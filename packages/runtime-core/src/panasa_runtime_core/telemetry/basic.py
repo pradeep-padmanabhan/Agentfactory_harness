@@ -62,6 +62,19 @@ class BasicTelemetryProvider:
         except Exception:  # telemetry must never break execution
             return
 
+    def warn(self, event: str, attributes: Mapping[str, TelemetryScalar]) -> None:
+        """Emit one WARNING record (e.g. ``telemetry.fallback``). Not part of the
+        ``TelemetryProvider`` Protocol; used by the runtime for operational warnings.
+        Same allowlist redaction as spans; never raises."""
+        try:
+            kept, dropped = redact_attributes(attributes)
+            record: dict[str, Any] = {"event": safe_name(event), **kept}
+            if dropped:
+                record["redacted_attributes"] = dropped
+            self._emit(logging.WARNING, record)
+        except Exception:
+            return
+
     def _emit(self, level: int, record: dict[str, Any]) -> None:
         try:
             if self._logger.isEnabledFor(level):

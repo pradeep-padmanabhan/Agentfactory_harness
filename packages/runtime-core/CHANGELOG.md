@@ -20,6 +20,11 @@ Added
 - Tests: registry, telemetry, lifecycle, discovery, NoOp contract, registry boundaries,
   frozen-container structural check.
 
+Follow-up (Phase 2 review)
+- Safe WARNING `telemetry.fallback` (ids and reason code only) when a full telemetry provider
+  fails to start and basic telemetry takes over; telemetry health reports DEGRADED
+  `telemetry_fallback_basic`. `BasicTelemetryProvider.warn()` added (outside the Protocol).
+
 No contract or error-code changes. No new dependencies.
 
 ## 0.1.1 — contract 1.0.0-draft.2 (P0 Phase 1.1, contract hardening)

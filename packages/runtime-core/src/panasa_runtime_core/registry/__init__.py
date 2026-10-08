@@ -7,7 +7,11 @@ from panasa_runtime_core.registry.capabilities import (
     CapabilityName,
     start_order,
 )
-from panasa_runtime_core.registry.capability_registry import BASIC_TELEMETRY_ID, CapabilityRegistry
+from panasa_runtime_core.registry.capability_registry import (
+    BASIC_TELEMETRY_ID,
+    TELEMETRY_FALLBACK_REASON,
+    CapabilityRegistry,
+)
 from panasa_runtime_core.registry.conformance import conformance_problems
 from panasa_runtime_core.registry.descriptors import (
     BindingStatus,
@@ -59,6 +63,7 @@ __all__ = [
     "DEFAULT_NOOPS",
     "ENTRY_POINT_GROUP",
     "SECURITY_CRITICAL",
+    "TELEMETRY_FALLBACK_REASON",
     "AllowedDistribution",
     "BindingStatus",
     "CapabilityDisabledError",

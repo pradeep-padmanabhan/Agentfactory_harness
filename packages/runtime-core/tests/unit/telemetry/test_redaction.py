@@ -152,6 +152,26 @@ def test_allowlist_contains_correlation_ids() -> None:
     assert not {"prompt", "response", "user_id", "email", "content"} & ALLOWED_ATTRIBUTE_KEYS
 
 
+def test_warn_is_warning_level_and_redacted(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger=DEFAULT_LOGGER_NAME)
+    BasicTelemetryProvider().warn(
+        "telemetry.fallback", {"provider_id": "otel-adapter", "detail": "SECRET failure text"}
+    )
+    (record,) = caplog.records
+    assert record.levelno == logging.WARNING
+    payload = json.loads(record.getMessage())
+    assert payload == {
+        "event": "telemetry.fallback",
+        "provider_id": "otel-adapter",
+        "redacted_attributes": 1,
+    }
+    assert "SECRET" not in caplog.text
+
+
+def test_warn_never_raises() -> None:
+    BasicTelemetryProvider().warn("x" * 200, ["not", "a", "mapping"])  # type: ignore[arg-type]
+
+
 def test_end_to_end_span_never_emits_unsafe_content(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, logger=DEFAULT_LOGGER_NAME)
     attributes = {

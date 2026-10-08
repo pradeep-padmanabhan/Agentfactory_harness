@@ -57,6 +57,7 @@ from panasa_runtime_core.registry.versioning import is_compatible
 from panasa_runtime_core.telemetry import BasicTelemetryProvider
 
 BASIC_TELEMETRY_ID = "basic-telemetry"
+TELEMETRY_FALLBACK_REASON = "telemetry_fallback_basic"
 
 
 class _State(StrEnum):
@@ -79,6 +80,7 @@ class CapabilityRegistry:
         self._resolved: ResolvedCapabilities | None = None
         self._started: list[CapabilityName] = []
         self._failed: set[CapabilityName] = set()
+        self._telemetry_fallback = False
         self._lock = asyncio.Lock()
 
     # --- registration ---------------------------------------------------------------
@@ -215,14 +217,26 @@ class CapabilityRegistry:
         if reason is None:
             self._started.append(CapabilityName.TELEMETRY)
             return
-        self._failed.add(CapabilityName.TELEMETRY)
         if self._level(CapabilityName.TELEMETRY) is RequirementLevel.REQUIRED:
+            self._failed.add(CapabilityName.TELEMETRY)
             self._state = _State.STOPPED
             raise ProviderLifecycleError("start", [(CapabilityName.TELEMETRY.value, reason)])
+        failed_provider_id = self._provider_id(CapabilityName.TELEMETRY)
         self._resolved = self._resolved._with_telemetry(
-            self._basic, self._basic_descriptor, reason_code="telemetry_fallback_basic"
+            self._basic, self._basic_descriptor, reason_code=TELEMETRY_FALLBACK_REASON
         )
+        self._telemetry_fallback = True
         self._started.append(CapabilityName.TELEMETRY)
+        # Safe operational warning: ids and reason codes only, never the failure detail.
+        self._basic.warn(
+            "telemetry.fallback",
+            {
+                "capability": CapabilityName.TELEMETRY.value,
+                "provider_id": failed_provider_id,
+                "reason_code": reason,
+                "outcome": "basic_telemetry_active",
+            },
+        )
 
     async def _run_hook(
         self,
@@ -294,6 +308,11 @@ class CapabilityRegistry:
             if self._state is not _State.STARTED or capability not in self._started:
                 results[capability] = ProviderHealth(
                     status=HealthStatus.UNAVAILABLE, reason_code="not_started"
+                )
+                continue
+            if capability is CapabilityName.TELEMETRY and self._telemetry_fallback:
+                results[capability] = ProviderHealth(
+                    status=HealthStatus.DEGRADED, reason_code=TELEMETRY_FALLBACK_REASON
                 )
                 continue
             provider = self._resolved.get(capability)
