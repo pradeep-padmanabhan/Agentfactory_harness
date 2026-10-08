@@ -1,0 +1,12 @@
+{
+  "fixture": "task_planner",
+  "agent": {
+    "tenant_id": "tenant-acme",
+    "agent_id": "payroll-verifier-d4e5f6",
+    "version": 1,
+    "name": "Payroll Verification Agent",
+    "agent_type": "standard"
+  },
+  "stored_configuration": "{\"model_id\": \"anthropic.claude-3-5-sonnet-20241022-v2:0\", \"model_provider\": \"bedrock\", \"temperature\": 0.3, \"max_tokens\": 2048, \"top_p\": 0.9, \"context_window_k\": 32, \"fallback_model_string\": null, \"system_prompt\": \"You verify payroll records against payroll policy.\", \"system_prompt_variables\": [], \"prompt_version\": null, \"guardrails\": {\"prompt_injection\": true, \"pii_detection\": true, \"toxicity_filter\": true, \"topic_filter\": false, \"blocked_topics\": [], \"hallucination_check\": true, \"pii_strip_output\": true}, \"policies\": [], \"knowledge_base\": null, \"tools\": [], \"tool_policies\": [], \"human_review\": null, \"token_budget_daily\": null, \"rate_limit_rpm\": null, \"rate_limit_rpd\": null, \"monthly_budget_usd\": null, \"observability_enabled\": true, \"langfuse_enabled\": true, \"audit_enabled\": true, \"audit_s3_prefix\": null, \"memory\": {\"memory_type\": \"none\", \"persistent_memory_ttl_days\": 30, \"max_session_turns\": 50}, \"output_format\": {\"format_type\": \"text\", \"json_schema\": null, \"output_instructions\": null}, \"orchestration\": null, \"mcp_servers\": [], \"skills\": [{\"skill_id\": \"skill-payroll-compliance\", \"enabled\": true, \"config\": {}}], \"kb_id\": \"kb-payroll-policy\", \"guardrail_policy_id\": \"gp-financial\", \"model_advanced\": null, \"memory_config\": null, \"tool_instances\": [{\"connector_id\": \"conn-payroll-api\", \"timeout_ms\": 10000, \"retry_count\": 1, \"cache_enabled\": false, \"cache_ttl_seconds\": 300, \"error_handling\": \"fail_request\", \"fallback_connector_id\": null, \"parallel_calls_allowed\": true}], \"output_schema\": null, \"persona_name\": null, \"greeting_message\": null, \"response_tone\": null, \"max_turns\": null, \"session_timeout_minutes\": null, \"skill_ids\": [], \"trigger\": null, \"access\": null, \"hitl\": null}",
+  "legacy_config_hash": "760998e60bfc4e99c46fe04b3364f9f1846eac98983ecb204b46296f61055a90"
+}

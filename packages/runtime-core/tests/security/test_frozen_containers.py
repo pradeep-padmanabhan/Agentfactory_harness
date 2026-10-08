@@ -58,11 +58,28 @@ def test_models_from_contracts_and_registry_are_covered() -> None:
     assert len(CONTAINER_FIELDS) >= 9
 
 
+def _has_freeze(metadata: Any) -> bool:
+    return any(isinstance(m, AfterValidator) and m.func is deep_freeze for m in metadata)
+
+
+def _annotation_frozen(tp: Any) -> bool:
+    """True if every mutable-container branch of ``tp`` carries the Frozen validator,
+    e.g. ``FrozenJsonObject | None`` (Annotated inside a union)."""
+    origin = typing.get_origin(tp)
+    if origin is typing.Annotated:
+        return _has_freeze(tp.__metadata__) or _annotation_frozen(typing.get_args(tp)[0])
+    if origin in (typing.Union, types.UnionType):
+        return all(
+            _annotation_frozen(arg) for arg in typing.get_args(tp) if _mutable_container(arg)
+        )
+    return False
+
+
 @pytest.mark.parametrize(
     ("model", "field"), CONTAINER_FIELDS, ids=[f"{m.__name__}.{f}" for m, f in CONTAINER_FIELDS]
 )
 def test_container_field_is_frozen(model: type[CoreModel], field: str) -> None:
-    metadata = model.model_fields[field].metadata
-    assert any(isinstance(m, AfterValidator) and m.func is deep_freeze for m in metadata), (
+    info = model.model_fields[field]
+    assert _has_freeze(info.metadata) or _annotation_frozen(info.annotation), (
         f"{model.__name__}.{field} must be annotated with Frozen"
     )

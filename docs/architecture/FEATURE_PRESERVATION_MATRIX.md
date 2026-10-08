@@ -79,7 +79,7 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 6925 | Section 48 — Missing UI Features: Settings, Navigation, Admin Pages | TBD | NOT REVIEWED | TBD |
 | 6986 | Section 49 — Agent Edit, Quick Edit, and Clone | TBD | NOT REVIEWED | TBD |
 | 7042 | Section 50 — Bugs Found During TS-01 Testing | TBD | NOT REVIEWED | TBD |
-| 7058 | Section 51 — Generic Agent Runtime Architecture | TBD | NOT REVIEWED | TBD |
+| 7058 | Section 51 — Generic Agent Runtime Architecture | runtime-core (config) | CONTRACT DEFINED — pinned Definition Artifact replaces runtime registry reads (D3); legacy registry adapter pending (DT-20) | `packages/runtime-core/tests/unit/config/`, `tests/contract/test_definition_sources.py` |
 | 7129 | Section 52 — Deployment Package Generator | TBD | NOT REVIEWED | TBD |
 | 7168 | Section 53 — Real Pipeline & Deployment Status Fixes | TBD | NOT REVIEWED | TBD |
 | 7220 | Section 54 — Model Provider Architecture | TBD | NOT REVIEWED | TBD |
@@ -90,7 +90,7 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 7536 | Section 59 — Production Deployment Gaps (To Fix Before Real AWS Deploy) | TBD | NOT REVIEWED | TBD |
 | 7591 | Section 60 — Pending UI Fixes — Full Consolidated List | TBD | NOT REVIEWED | TBD |
 | 7611 | Section 61 — Full Audit Trail | runtime-core (contract) | CONTRACT DEFINED — runtime event types only; writer/storage pending (Observability) | `packages/runtime-core/tests/legacy_parity/test_audit_event_types.py` |
-| 7736 | Section 62 — Agent Supply-Chain Security | TBD | NOT REVIEWED | TBD |
+| 7736 | Section 62 — Agent Supply-Chain Security | runtime-core (config) | PARTIAL — R68 config hash preserved byte-for-byte (R-MAP-10); definition hash + pinned verification added; signing pending | `packages/runtime-core/tests/legacy_parity/test_legacy_config_hash.py` |
 | 7918 | Section 63 — Security Sprint 3 Implementation Plan | TBD | NOT REVIEWED | TBD |
 | 7993 | Section 64 — Agent Runtime API — Code Patterns | runtime-core (contract) | CONTRACT DEFINED — AuthContext→SecurityContext, trust boundary, tool policy outcomes; implementation pending (runtime/Harness/Tools) | `packages/runtime-core/tests/legacy_parity/`, `tests/regression/` |
 | 8413 | Section 65 — Pending Security Items (Sprint 3) | TBD | NOT REVIEWED | TBD |

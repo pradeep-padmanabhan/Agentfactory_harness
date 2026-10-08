@@ -1,5 +1,34 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.3.0 — contract 1.0.0-draft.3 (P0 Phase 3, additive)
+
+Added: `panasa_runtime_core.config`
+- `AgentDefinition` v1:
+  - role `standard | orchestrator` (D2), with the exact legacy agent-type normalisation;
+  - the existing three model providers;
+  - capability, limit and identity settings;
+  - LD-3 delegation disabled unless enabled with an explicit origin.
+- Definition Artifact (D3): artifact with definition hash and legacy source hash, deployment
+  pin, approved active-version pointer.
+  - `FileDefinitionSource` / `InMemoryDefinitionSource`.
+  - `load_pinned_definition`: exact pinned version only, no fallback.
+  - `OperationalStateSource` contract.
+  - `RuntimeConfig.from_env` reads no Factory registry tables.
+- Integrity: `legacy_config_hash`, byte-compatible with legacy `AGENT_CONFIG_HASH`;
+  `definition_hash`; `verify_artifact`.
+- Legacy projection (D4 rev. 2):
+  - old/new field pairs are mapped and conflicts rejected, with all problems reported;
+  - knowledge-base, guardrail-policy, connector and executor references are resolved via
+    `CatalogResolver`, and unresolved ones are errors;
+  - unmapped fields are reported;
+  - LF-1 is fixed for the runtime.
+- `to_requirements`: Agent Definition → Phase 2 `CapabilityRequirements`. HIGH/DESTRUCTIVE
+  tool policies make HITL and State REQUIRED. Also `validate_definition`.
+- Tests: R-MAP-01..18 on legacy-generated fixtures (`tests/fixtures/legacy_configurations`),
+  config unit tests, definition-source contract kit, security tests.
+
+No new dependencies. No error-code changes.
+
 ## 0.2.0 — contract 1.0.0-draft.2 unchanged (P0 Phase 2)
 
 Added
