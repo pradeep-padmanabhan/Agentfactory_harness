@@ -2,10 +2,13 @@
 
 > **Project:** Panasa Agent Factory\
 > **Priority:** P0 --- Develop first\
-> **Runtime:** Python 3.11+\
+> **Runtime:** Python 3.12 (D1, approved 2026-10-08)\
 > **Framework:** LangGraph (selected)\
 > **Model abstraction:** LiteLLM\
-> **Architecture:** Modular runtime with pluggable capability packages
+> **Architecture:** Modular runtime with pluggable capability packages\
+> **Revision 2026-10-08:** §6, §8, §12, §17 and new §28 updated from the
+> approved P0 review. See `DECISIONS_AND_CONFLICTS.md` (D1–D10, LD-1–LD-3)
+> and `P0_RUNTIME_CORE_ANALYSIS.md`.
 
 ## 1. Purpose
 
@@ -208,6 +211,61 @@ class TelemetryProvider(Protocol):
 Shared contracts remain Panasa-owned. Do not expose LangGraph-specific
 objects between capability modules.
 
+### 6.1 Required contract extensions (approved 2026-10-08, D6)
+
+The Protocols above are the minimum shape. The legacy Generic Agent
+Runtime (`services/agent-runtime/`) has behaviour they cannot express,
+so Core v1 contracts MUST also include:
+
+``` python
+class ToolProvider(Protocol):
+    async def list_tools(self, security_context: SecurityContext) -> list[ToolDefinition]: ...
+    async def execute(self, call: ToolCall,
+                      security_context: SecurityContext) -> ToolResult: ...
+    # ToolCall.call_id is required. ToolResult carries the same call_id and a
+    # structured outcome: SUCCESS | ERROR | DENIED | APPROVAL_REQUIRED
+    # (+ reason code, approval reference). Policy denial and approval-required
+    # are outcomes, not ad-hoc exceptions.
+
+class GuardrailProvider(Protocol):
+    async def check_input(self, request: GuardrailRequest) -> GuardrailDecision: ...
+    async def check_output(self, response: GuardrailResponse) -> GuardrailDecision: ...
+    # GuardrailDecision.action: ALLOW | BLOCK | TRANSFORM
+    # (TRANSFORM carries the replacement text, e.g. PII-masked). Fail closed.
+
+class HITLProvider(Protocol):
+    async def request_review(self, request: HITLRequest) -> PendingReview: ...
+    async def get_decision(self, review_id: str,
+                           security_context: SecurityContext) -> ReviewDecision: ...
+    async def claim_resume(self, review_id: str,
+                           security_context: SecurityContext) -> bool: ...
+    # ReviewStatus is a CLOSED enum: PENDING | APPROVED | REJECTED | TIMED_OUT.
+    # Only APPROVED permits execution. claim_resume is atomic and idempotent:
+    # exactly one caller may resume a given review.
+
+class Authenticator(Protocol):
+    async def authenticate(self, credentials: Credentials,
+                           agent: AgentIdentity) -> SecurityContext | None: ...
+    # Returns None on ANY failure (fail closed). SecurityContext is only ever
+    # produced by an Authenticator, never from request-body fields.
+
+class QuotaProvider(Protocol):
+    async def check(self, security_context: SecurityContext,
+                    limits: QuotaLimits) -> QuotaDecision: ...
+    async def record_cost(self, security_context: SecurityContext,
+                          cost_usd: float | None) -> None: ...
+    # Rate-limit (rpm/rpd) checks may fail OPEN (R29/R39); budget and all
+    # other security checks fail CLOSED.
+
+class AuditSink(Protocol):
+    async def write(self, event: AuditEvent) -> None: ...
+    # AuditEventType is an enum covering every legacy runtime event type.
+    # Events carry ids and category codes only; never prompts, responses,
+    # tool payloads or secret values.
+```
+
+Exact field-level definitions are in `P0_PHASE1_PLAN.md`.
+
 ## 7. Capability Registry
 
 The Harness does not instantiate concrete modules directly.
@@ -279,6 +337,28 @@ settings:
 ```
 
 Secret values are never stored in Agent Definition.
+
+**Agent role (D2, conditional).** The initial supported values are
+`standard` and `orchestrator`, matching legacy Section 39.1 and the
+existing control-plane model. RAG, tool use and other behaviour come
+from the capabilities selected, not from a type label. Whether the
+original five types (`conversational`, `task`, `rag`, `multi-step`,
+`orchestrator`, F10 phase 2) are still contractual is **pending
+confirmation**; the contract must stay extensible, and no requirement is
+considered removed until that is approved.
+
+**Definition source (proposed, pending approval).** The deployed runtime
+loads an immutable, versioned Agent Definition produced at deployment/
+activation time and stored in customer-controlled infrastructure. It has
+no required runtime connection to the Factory registry. Mutable
+operational state (credential references, key revocation, spend
+counters) is a separate, narrow, agent-scoped concern. See
+`DECISIONS_AND_CONFLICTS.md` → "Runtime definition source".
+
+**Legacy configuration mapping (D4, pending review).** The control-plane
+`AgentConfiguration` remains the Factory API contract. A one-way mapping
+to Agent Definition will be documented and reviewed before
+implementation; ambiguous overlapping fields are not resolved silently.
 
 ## 9. LangGraph boundary
 
@@ -356,6 +436,24 @@ Deterministically enforce:
 A shared `SecurityContext` carries validated identity and scope. Secret
 values must never enter model context, logs, traces, evaluation datasets
 or Git.
+
+`SecurityContext` is trusted only when produced by an `Authenticator`.
+Tenant, agent and principal used for authorization or data scoping
+(memory, transcripts, approvals) MUST come from it, never from
+caller-supplied request fields (see LD-3).
+
+The end-user **subject** is resolved by the runtime API into
+`SecurityContext`, with an explicit source:
+
+-   `AUTHENTICATED` — taken from the credential itself (e.g. JWT `sub`).
+    A request-body user id that differs is rejected.
+-   `DELEGATED` — asserted in the request by a service principal (e.g. a
+    customer backend using the agent API key on behalf of its users).
+    Allowed only when the agent's configuration permits delegation for
+    that principal type; recorded with the asserting principal in audit.
+
+All subject-scoped data is keyed by tenant + agent + subject, so a
+subject from one tenant/agent can never reach another's data.
 
 ## 13. Tool abstraction
 
@@ -439,8 +537,10 @@ Use one error taxonomy, for example:
 ``` text
 VALIDATION_ERROR
 CONFIGURATION_ERROR
+AUTHENTICATION_ERROR      # added D5: credential missing/invalid/revoked (legacy HTTP 401)
 AUTHORIZATION_ERROR
 POLICY_BLOCKED
+BUDGET_EXCEEDED           # added D5: monthly cost budget exhausted (legacy HTTP 402)
 MODEL_ERROR
 TOOL_ERROR
 RAG_ERROR
@@ -455,6 +555,11 @@ INTERNAL_ERROR
 ```
 
 Recovery and Harness behavior operate on this common model.
+
+The runtime API maps these codes to HTTP status codes that preserve the
+legacy deployed-agent contract (401 authentication, 402 budget, 403
+authorization/tool denied, 429 rate limit, 500 internal), with fixed,
+content-free error bodies.
 
 ## 18. NoOp/development providers
 
@@ -631,6 +736,20 @@ pipeline:
 Configuration-only changes do not require unnecessary Terraform or image
 rebuilds, but still require versioning, applicable evaluation and
 mandatory customer human approval before production activation.
+
+## 28. Legacy reference and intentional changes (2026-10-08)
+
+-   The primary behavioural reference for the new execution
+    architecture is the legacy Generic Agent Runtime
+    (`legacy-reference/agent-factory-api/services/agent-runtime/`).
+-   The legacy `harness/` package and `/api/v1/harness/*` endpoints are
+    an Evaluation/Playground **test harness**, not an execution engine.
+    They are NOT migrated into the Agent Harness; they remain control
+    plane / future Evaluation scope.
+-   Three confirmed legacy defects are intentionally NOT carried
+    forward (LD-1 tool-result message format, LD-2 approval status fail-
+    open, LD-3 memory scoped by caller-supplied user id). Each requires
+    regression tests; see `DECISIONS_AND_CONFLICTS.md`.
 
 ------------------------------------------------------------------------
 

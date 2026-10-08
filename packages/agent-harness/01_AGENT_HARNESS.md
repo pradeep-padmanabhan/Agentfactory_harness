@@ -11,6 +11,14 @@ Central execution engine: validates requests, loads immutable agent
 config, coordinates all capability contracts, controls the LangGraph
 loop, recovery/end-turn and final response.
 
+**Legacy reference (2026-10-08).** The behavioural reference for this
+module is the legacy Generic Agent Runtime
+(`legacy-reference/agent-factory-api/services/agent-runtime/`, chiefly
+`orchestrator.py`). The legacy `harness/` package and
+`/api/v1/harness/*` endpoints share the name but are an
+Evaluation/Playground test harness; they are **not** migrated into this
+module.
+
 ## 2. Runtime position
 
 ``` text
@@ -85,9 +93,18 @@ panasa-agent-harness/
 
 ## 8. Legacy functionality that must be preserved
 
-Preserve /chat, /health, /config; all five agent types; A2A/nested
-orchestration and routing; output schema; triggers; capability contract;
-health-before-cutover.
+Preserve /chat, /approvals/{review_id}/resume, /health, /config; agent
+roles (see note); A2A/nested orchestration and routing; output schema;
+triggers; capability contract; health-before-cutover; tool-approval
+pause/resume; guardrail block/transform; quota and budget enforcement;
+audit events.
+
+**Agent roles (D2, conditional, 2026-10-08).** The legacy code and legacy
+Section 39.1 use `standard | orchestrator`; earlier sections (F10 phase
+2, Section 31) list five types. Initial implementation supports
+`standard` and `orchestrator`. Whether the five types remain contractual
+is pending confirmation; until approved, no requirement is treated as
+removed and the contract must stay extensible.
 
 The team MUST inspect `LEGACY_CLAUDE_FULL_UNMODIFIED.md` and
 `FEATURE_PRESERVATION_MATRIX.md` for nested requirements. Moving code is
@@ -125,6 +142,22 @@ checkpoint/resume, HITL, guardrail block, recovery, schema validation.
 Also require contract compatibility, fault injection, security negative
 tests, telemetry redaction, legacy parity and integrated runtime-image
 tests.
+
+**Mandatory regression tests for intentional legacy changes
+(`DECISIONS_AND_CONFLICTS.md` LD-1..LD-3):**
+
+-   LD-1: every tool result sent back to the model is a separate
+    provider-valid tool message with the matching `tool_call_id`, JSON
+    content, and the assistant turn carries provider-shaped tool calls;
+    multi-call batches keep the call/result pairing.
+-   LD-2: only `APPROVED` executes a paused tool; `REJECTED`,
+    `TIMED_OUT`, `PENDING` and any unknown/malformed status never execute
+    it; a second resume of the same review never re-executes it.
+-   LD-3: memory reads/writes are keyed by tenant + agent + subject from
+    `SecurityContext`. A JWT caller supplying a different user id in the
+    request body is rejected; a delegated (service-principal) subject is
+    accepted only where the agent permits delegation; data written under
+    one tenant/agent is never readable from another.
 
 ## 12. Definition of done
 

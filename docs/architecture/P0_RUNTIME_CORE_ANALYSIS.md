@@ -1,6 +1,6 @@
 # P0 Runtime Core — Legacy Analysis, Mapping and Implementation Plan
 
-> Status: **PROPOSAL — awaiting approval. No code has been written.**
+> Status: **REVIEWED 2026-10-08.** Outcomes are recorded in `DECISIONS_AND_CONFLICTS.md` (approved: D1, D5, D6, D10; pending: D2, D3, D4; legacy defects LD-1..LD-3; legacy finding LF-1). D4 evidence: `D4_CONFIG_FIELD_MAPPING.md`. Phase 1 plan: `P0_PHASE1_PLAN.md`. This document is kept as the original analysis; where it differs, the decisions file wins. Note: §7's L1–L3 are now LD-1–LD-3, and §3/§6's "subject from SecurityContext" is refined to AUTHENTICATED/DELEGATED in `00_AGENT_RUNTIME_CORE.md` §12.
 > Date: 2026-10-08
 > Legacy baseline: `legacy-reference/agent-factory-api/` (snapshot of `main@dc1c9b4` + uncommitted working tree; see `legacy-reference/README.md`)
 > Inputs: `CLAUDE.md`, `START_HERE.md`, `CLAUDE_COMMON.md`, `00_AGENT_RUNTIME_CORE.md`, `01_AGENT_HARNESS.md`, `DECISIONS_AND_CONFLICTS.md`, `FEATURE_PRESERVATION_MATRIX.md`, legacy spec, legacy code.
