@@ -193,3 +193,41 @@ Needed to close: review of default (`DISABLED`), the migration steps above, and 
 | ID | Finding | Evidence | Impact | Action |
 |---|---|---|---|---|
 | LF-1 | The Factory UI wizard and Task Planner write `kb_id` and `tool_instances`; the deployed runtime, IaC generator, config validator and capability contract read `knowledge_base` and `tools`. No code converts between them. | UI `AgentWizard.tsx:170-173`; `task_planner/executor.py:182-184`; runtime `orchestrator.py:59-64`; IaC `conditional.py:37,40`; no `KBConfig(`/`ToolConfig(` construction in control-plane code. | Agents created through the wizard/Task Planner deploy with **no RAG retrieval and no tools**, and no RAG/tools IaC. Change-impact rates edits to `kb_id`/`tool_instances` as LOW. | Preserved as a documented existing-product defect; report to the legacy product owner. No change made to the legacy project. The new mapping (D4) must not reproduce it: mandatory regression scenarios R-MAP-01, R-MAP-02 (and R-MAP-03..05) in `D4_CONFIG_FIELD_MAPPING.md` §3. |
+| LF-2 | The wizard collects orchestrator sub-agents (`sub_agent_ids`, Steps 3 and 6) but `toCreateAgentRequest` sends no `orchestration` or `sub_agent_ids`. Only Task Planner writes `OrchestrationConfig(is_manager=True, sub_agents=...)`. | UI `src/pages/AgentWizard.tsx` (no `orchestration`/`sub_agent`/`tool_policies` in the payload); `task_planner/executor.py:244`. | Wizard-created orchestrators are stored as `agent_type: orchestrator` with no orchestration. The legacy runtime ignores orchestration, so they ran as single agents. Under the approved D2 consistency rule the new projection rejects them (`role_orchestration_mismatch`). The wizard also sends no `tool_policies`, so its tools are default-denied. | Preserved as an existing-product defect; no change to the legacy project. Migration handling is decision P3-F9 below. |
+
+---
+
+## Ver3 architecture alignment — 2026-10-09
+
+Source: Ver3 documentation pack (`Agent Factory core/Harness/modules/Ver3`). **Baseline note:** Ver3 was built on Ver2, which is byte-identical to this repository's baseline commit `0b508d3`. Ver3's copies of this file, `00_AGENT_RUNTIME_CORE.md`, `FEATURE_PRESERVATION_MATRIX.md` and `01_AGENT_HARNESS.md` predate the P0 review and **must not replace** the repository versions. Only Ver3's additions were merged (`CLAUDE_COMMON.md` §13, `00` §29, module addenda, the matrix traceability table, `proposals/`). Every decision above remains in force.
+
+### Ver3 decision IDs mapped to existing records
+
+| Ver3 ID | Topic | Existing record | Status |
+|---|---|---|---|
+| V3-D1 | Wizard tool policies: explicit, reviewed, never auto-granted, default-deny | Phase 3 review §3 (`P0_PHASE3_REVIEW.md`); R64 | OPEN — design recommended in `proposals/PHASE3_1_AND_POLICY_DECISIONS.md` §3 |
+| V3-D2 | Model routing reuses LiteLLM and the three existing providers | "Approved overrides" (LiteLLM); P3-Q4 (three providers) | APPROVED (already). `00` §10 provider list corrected 2026-10-09 |
+| V3-D3 | Factory = control plane, Harness = execution runtime | D3 (approved with the Phase 3 plan, commit `79713b2`); F8; `00` §29 | APPROVED (already). Verified in code: no Factory table access in `config/` (static test). Note: the D2/D3/D4 rows above still carry their pre-approval label "PROPOSED RESOLUTION"; correcting those labels is a separate, pending clean-up |
+| V3-D4 | Production evaluation: customer-local, asynchronous/sampled, separate from telemetry | CLAUDE_COMMON §12.8, §13 | OPEN implementation gap (Evaluation module; not a Phase 4 prerequisite) |
+| V3-D5 | Packaging per execution target | CLAUDE_COMMON §1 (one modular image), §6 (Lambda for bounded runs) | OPEN — recommendation in `proposals/PHASE3_1_AND_POLICY_DECISIONS.md` §5 |
+| V3-D6 | Phase 4 gate: review, dependencies, tests, explicit approval | This review; `P0_PHASE4_PLAN.md` | REQUIRED — plan PROPOSED |
+
+### Decisions pending approval (2026-10-09)
+
+Recommendations: `proposals/PHASE3_1_AND_POLICY_DECISIONS.md`. Nothing below is implemented.
+
+| ID | Question | Recommended direction | Blocks |
+|---|---|---|---|
+| P3-F6 | How is an activation's approval verified? | Signed activation record (customer key) verified by the runtime before loading | **Mandatory before production activation** |
+| P3-F7 | Does `requires_human_approval: true` add an approval requirement (new) or stay informational (legacy)? | Keep the stricter behaviour; record as intentional change LD-4 | Legacy cut-over |
+| P3-F9 | Wizard orchestrators without sub-agents (LF-2) | BLOCKED in the migration report; optional explicit customer downgrade to `standard` as a new approved version | Legacy cut-over |
+| ToolPolicy draft.4 | Extend `ToolPolicy` (operation, data scope, review record; no implicit allow) | Contract draft.4 | **Mandatory before any Harness tool execution** and before the Core v1 freeze. Not a prerequisite for Phase 4 (LangGraph adapter) development |
+| Signing | Signed artifacts and approval references | Customer-key signature over definition hash + activation record; image signatures in customer CI/CD | **Mandatory before production activation** (activation record) and production deployment (images) |
+| V3-D5 | Packaging per execution target | One code base; default container image; Lambda as container-image variant only after tests; target matrix with status | Production deployment |
+| LD-3 | Delegated identity policy | Approve the existing proposal (above) with the listed refinements | Legacy cut-over, persistent memory |
+| P4-D1 | Where the LangGraph adapter lives | Separate package `packages/langgraph-adapter`; runtime-core keeps framework-neutral contracts only | Phase 4 development |
+| P4-D2 | LangGraph dependency | Exact version pin, licence and transitive-dependency review; installed only in the adapter package | Phase 4 development |
+| P4-D3 | Checkpoint serialization | JSON only; no pickle fallback | Phase 4 development |
+| P4-D4 | Contract version for the engine contracts | Contract `1.0.0-draft.4` (bundled with other approved draft.4 types, otherwise alone) | Phase 4 development |
+| P4-D5 | Interrupt semantics | At most one pending interrupt per run | Phase 4 development |
+| P4-D6 | Iteration-limit error code | New `EXECUTION_LIMIT_EXCEEDED` (non-retryable, HTTP 500) in draft.4 | Phase 4 development |

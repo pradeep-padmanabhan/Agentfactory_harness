@@ -8,7 +8,9 @@
 > **Architecture:** Modular runtime with pluggable capability packages\
 > **Revision 2026-10-08:** §6, §8, §12, §17 and new §28 updated from the
 > approved P0 review. See `DECISIONS_AND_CONFLICTS.md` (D1–D10, LD-1–LD-3)
-> and `P0_RUNTIME_CORE_ANALYSIS.md`.
+> and `P0_RUNTIME_CORE_ANALYSIS.md`.\
+> **Revision 2026-10-09:** §9 adapter-placement note, §10 provider list
+> corrected to the three supported providers, new §29 (Ver3 alignment).
 
 ## 1. Purpose
 
@@ -381,23 +383,39 @@ LangGraph
 Do not let LangGraph-specific types become shared contracts between
 Panasa modules.
 
+**Adapter placement (open, 2026-10-09).** §5 shows
+`framework/langgraph_adapter.py` inside runtime-core, but the approved
+Phase 1–3 import boundary keeps LangGraph out of runtime-core's
+dependencies (`tests/security/test_import_boundary.py`). Where the
+adapter lives is decision P4-D1 in `P0_PHASE4_PLAN.md`. Until it is
+approved, runtime-core holds only framework-neutral contracts.
+
 ## 10. LiteLLM boundary
 
 ``` text
 Harness / LangGraph
         |
-   LiteLLM Adapter
+   LiteLLM Adapter            (the single model-routing boundary)
         |
-        +-- Claude / Bedrock
-        +-- OpenAI
-        +-- Azure OpenAI
-        +-- Gemini
-        +-- approved self-hosted models
+        +-- bedrock        (Claude and other Bedrock models)
+        +-- azure_openai   (Azure OpenAI)
+        +-- self_hosted    (customer OpenAI-compatible endpoint)
 ```
 
 Support provider/model selection, timeout, retry, token/cost metadata,
 streaming, structured output and explicitly configured fallback.
 Credentials remain customer-controlled.
+
+**Supported providers (corrected 2026-10-09).** Exactly the three
+providers of the legacy runtime (`services/agent-runtime/llm_client.py`
+`PROVIDER_PREFIX`: `bedrock/`, `azure/`, `openai/` for `self_hosted`)
+and of the Phase 3 `ModelProvider` enum. An earlier revision of this
+diagram also listed OpenAI and Gemini; those are **candidates only**
+(legacy §54 mentions them as UI options, but no legacy code supports
+them) and require an approved decision plus tests before they are
+added. "Model Gateway / Router" in architecture diagrams refers to this
+LiteLLM boundary, not to a second router. Fallback is used only when
+the approved definition names it (`ModelSettings.fallback_model`, R38).
 
 ## 11. Context efficiency
 
@@ -767,6 +785,35 @@ mandatory customer human approval before production activation.
     forward (LD-1 tool-result message format, LD-2 approval status fail-
     open, LD-3 memory scoped by caller-supplied user id). Each requires
     regression tests; see `DECISIONS_AND_CONFLICTS.md`.
+
+## 29. Control-plane / runtime boundary — Ver3 alignment (2026-10-09)
+
+Documentation alignment; not implementation evidence. See
+`CLAUDE_COMMON.md` §13.
+
+-   Core keeps its existing contract, registry, telemetry and
+    pinned-definition semantics (Phases 1–3). Runtime Core and Agent
+    Harness stay separate packages.
+-   **Factory lifecycle** (create, configure, version, evaluate,
+    approve, deploy, monitor, roll back, retire) is a control-plane
+    responsibility. **Execution lifecycle** (load pinned definition,
+    run, pause/resume, recover, emit telemetry) is a Harness
+    responsibility.
+-   The runtime stays independent of Factory registry tables (D3). It
+    receives its definition through `RuntimeConfig` +
+    `load_pinned_definition`. The Harness entry point must accept only a
+    definition that went through pin verification, never the raw output
+    of `AgentDefinitionSource.load()` (Phase 3 review P3-F4; DT-22).
+-   One model-routing boundary: the LiteLLM adapter (§10). No second
+    router. A configuration change cannot silently change the model or
+    provider, tool permissions or the runtime security posture; each is
+    a new definition version that needs approval.
+-   The wizard tool-policy gap (Phase 3 review §3) is an open design
+    decision (V3-D1), not a resolved one. Until it is resolved, tools
+    without a policy stay denied.
+-   Configuration-only activation requires validation, applicable
+    evaluation and **mandatory customer human approval** (§27). There is
+    no automatic production activation.
 
 ------------------------------------------------------------------------
 

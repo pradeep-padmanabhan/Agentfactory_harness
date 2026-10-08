@@ -180,3 +180,41 @@ capabilities already in the approved runtime. Infrastructure changes
 follow the six-stage customer pipeline; production config-only
 activation uses validation/evaluation plus mandatory customer human
 approval without unnecessary Terraform.
+
+## 14. Harness scope — Ver3 alignment (2026-10-09)
+
+Documentation alignment; not implementation evidence. See
+`CLAUDE_COMMON.md` §13 and `00_AGENT_RUNTIME_CORE.md` §29.
+
+The Harness manages **execution**, not agent authoring or deployment
+governance. It:
+
+-   accepts only a pin-verified Agent Definition, never the raw output
+    of a definition source (P3-F4, DT-22);
+-   enforces time and iteration budgets (`ExecutionSettings`);
+-   routes model calls through the single LiteLLM boundary (`00` §10);
+    it never selects a provider or fallback the definition does not
+    name;
+-   authorizes every tool call at execution time, including after retry
+    or resume; it never trusts UI selection or Factory-side validation
+    (DT-03, DT-04, DT-10);
+-   manages durable HITL pause/resume and recovery; identity is
+    re-established on resume, never restored (F-5, DT-18);
+-   emits customer-local telemetry only.
+
+Control-plane approval (activation) and runtime HITL (per action) are
+separate checks; neither replaces the other. The Harness does not
+provision infrastructure, approve definitions or decide packaging.
+
+**Failure handling (from Ver3 `AGENT_HARNESS_RUNTIME_ARCHITECTURE.md`,
+folded in here rather than imported as a separate document):**
+
+| Condition | Required behaviour |
+|---|---|
+| Unapproved, unpinned or hash-mismatched definition | Refuse to start or execute; no fallback to another version |
+| Missing KB, connector, executor or guardrail reference | Explicit error at projection/validation, never a silent skip |
+| HITL or State missing for a high-risk tool | Capability resolution fails in production; execution is refused |
+| Model unavailable | Use the fallback only if the definition names one; otherwise fail safely |
+| Tool timeout | Bounded retry only for safe or idempotent operations; audit preserved |
+| HITL pending | Durable state; expiry → `TIMED_OUT`, which never executes (LD-2) |
+| Production evaluation failure | Alert and escalate; rollback is a governed control-plane action, not a Harness decision |

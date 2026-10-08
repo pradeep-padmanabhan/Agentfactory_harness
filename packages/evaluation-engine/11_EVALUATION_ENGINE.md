@@ -142,3 +142,36 @@ capabilities already in the approved runtime. Infrastructure changes
 follow the six-stage customer pipeline; production config-only
 activation uses validation/evaluation plus mandatory customer human
 approval without unnecessary Terraform.
+
+
+## 14. Pre-deployment and production evaluation — Ver3 alignment (2026-10-09)
+
+Documentation alignment; not implementation evidence.
+
+Pre-deployment evaluation (regression, safety, RAG, task success)
+remains an activation gate, followed by mandatory customer human
+approval. After activation, support customer-controlled asynchronous or
+sampled evaluation of:
+
+-   quality and grounding;
+-   drift;
+-   tool behaviour;
+-   policy violations.
+
+By default, production evaluation must not add synchronous LLM calls to
+latency-sensitive execution. Evaluation datasets, results and audit
+records stay customer-local unless the customer explicitly approves
+otherwise.
+
+**Contract gap (V3-D4).** `contracts/evaluation.py` defines only a
+per-run `EvaluationRequest`/`EvaluationResult`. Sampled production
+evaluation still needs these contracts, to be proposed when this
+module is planned:
+
+-   sampling policy;
+-   dataset provenance and PII redaction;
+-   asynchronous job;
+-   thresholds and rollback-trigger signal;
+-   evaluation audit events.
+
+It is not a Phase 4 prerequisite.

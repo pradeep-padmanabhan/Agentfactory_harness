@@ -143,3 +143,34 @@ capabilities already in the approved runtime. Infrastructure changes
 follow the six-stage customer pipeline; production config-only
 activation uses validation/evaluation plus mandatory customer human
 approval without unnecessary Terraform.
+
+
+## 14. Explicit tool-policy enforcement — Ver3 alignment (2026-10-09)
+
+Documentation alignment; not implementation evidence.
+
+Execution fails closed when the policy is absent or invalid. Before
+every invocation, resolve:
+
+-   the authenticated actor (`SecurityContext`) and agent identity and
+    version;
+-   tool and operation;
+-   resource/data scope;
+-   risk level and approval status;
+-   applicable customer policy.
+
+HIGH and DESTRUCTIVE actions require HITL and State; neither
+`auto_approve` nor `requires_human_approval: false` bypasses this. An
+approved call runs only if `approved_call_matches(decision, call)` holds
+(F-6). MCP, API, Lambda and database adapters share this one
+enforcement boundary. Log the decision and correlation id, never
+secrets or payloads.
+
+**Current contract (Phase 3, `config/agent_definition.py`):**
+`ToolPolicy(tool_name, allowed=True, risk=LOW, requires_human_approval,
+scope)`. A bound tool without a policy is denied. A policy entry that
+names only the tool currently means "allowed, LOW risk", and there is no
+operation, data scope or review record. The proposed extension (contract
+draft.4) is in `docs/architecture/proposals/PHASE3_1_AND_POLICY_DECISIONS.md`
+§3. This hardening is **mandatory before any Harness tool execution** (it does not block the Phase 4 LangGraph adapter). The Factory or wizard may generate **proposed** policies for review;
+tool selection alone grants no permission (V3-D1, DT-23).

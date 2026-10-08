@@ -363,3 +363,78 @@ compatibility adapter where necessary. No endpoint, field, skill, A2A
 behavior, trigger, OAuth/MCP flow, output schema, audit event, security
 control, telemetry rule or deployment behavior may disappear merely
 because code is moved into a module.
+
+## 13. Architecture alignment — Ver3 (2026-10-09)
+
+> Merged from the Ver3 documentation pack as an addendum. Ver3 was
+> authored on the pre-review baseline (`0b508d3`), so only its additions
+> are merged; every earlier approved decision in this repository
+> remains in force. This section describes target responsibilities, not
+> implemented functionality. Implementation status is tracked in
+> `FEATURE_PRESERVATION_MATRIX.md` ("Ver3 architecture-alignment
+> traceability") and `DEFERRED_TEST_REGISTER.md`.
+
+**Control plane vs execution runtime.** The **Agent Factory** (React UI
++ FastAPI control plane) is the customer-hosted control plane for the
+agent lifecycle: create, configure, version, evaluate, approve,
+package/deploy, monitor, roll back and retire. The **Agent Harness** is
+the execution engine inside the deployed runtime: it loads only
+approved, pinned Agent Definitions, coordinates capabilities, enforces
+policies, executes approved model and tool calls, and emits
+customer-local telemetry. **Runtime Core** (`packages/runtime-core`) and
+**Agent Harness** (`packages/agent-harness`) remain separate packages;
+neither provisions infrastructure or approves its own definition.
+Control-plane approval (release/activation) and runtime HITL (per-action
+approval during a run) are separate checks and never substitute for
+each other.
+
+**Model routing.** "Model Gateway / Router" in diagrams means the
+existing **LiteLLM boundary** (`00_AGENT_RUNTIME_CORE.md` §10) and its
+provider adapters. There is no second routing service. Supported
+providers are exactly the three legacy providers — `bedrock`,
+`azure_openai`, `self_hosted` (OpenAI-compatible endpoint) — matching
+the legacy `PROVIDER_PREFIX` and the Phase 3 `ModelProvider` enum.
+Claude models are reached through Bedrock (or a customer self-hosted
+OpenAI-compatible endpoint), not as a separate provider. Any further
+provider (for example direct OpenAI or Gemini, both mentioned in legacy
+§54) is a candidate requiring an approved decision and tests. Model
+fallback happens only when the approved definition names it
+(`ModelSettings.fallback_model`, R38) and data-residency policy allows
+it; never silently.
+
+**Tool authorization.** Every tool call passes independent runtime
+authorization (identity, agent, tool/action, scope, risk, HITL, audit)
+before execution, including after retry or resume. Default-deny
+remains: a missing or invalid policy denies the call. The wizard may
+**propose** policies, but selecting a tool grants nothing. HIGH and
+DESTRUCTIVE tools always require HITL and State (Phase 3,
+`to_requirements`). Guardrail approval of content is never permission
+to call a tool.
+
+**Deployment and activation.** Customer-controlled deployment uses
+signed, versioned artifacts and customer-owned CI/CD.
+- *Config-only change:* new immutable definition version → validation
+  (references, policies) → applicable evaluation → **mandatory customer
+  human approval** → activation of the exact pinned version and hash.
+  No Terraform and no image rebuild.
+- *New agent or infrastructure change:* IaC generation → the six-stage
+  customer pipeline (§5), including mandatory human approval → apply →
+  activation of the pinned definition.
+
+There is no automatic production apply or activation in either path.
+Packaging per execution target (container, Lambda, on-prem) follows the
+approved packaging decision (V3-D5 in `DECISIONS_AND_CONFLICTS.md`);
+until it is decided, the default remains the single modular runtime
+image of §1, and no target is claimed as supported without tests.
+
+**Evaluation.** Evaluation is separate from runtime telemetry.
+Pre-deployment evaluation (regression, safety, RAG, task success) gates
+activation. After activation, production evaluation is customer-local,
+asynchronous or sampled, and never adds a synchronous LLM-judge call to
+latency-sensitive requests by default. Evaluation datasets, results and
+audit records stay customer-local. No customer payload goes to Panasa
+by default.
+
+Proposal documents with PROPOSED status:
+`proposals/AGENT_FACTORY_ARCHITECTURE_ALIGNMENT.md`,
+`proposals/AGENT_FACTORY_SECURITY_DEPLOYMENT.md`.

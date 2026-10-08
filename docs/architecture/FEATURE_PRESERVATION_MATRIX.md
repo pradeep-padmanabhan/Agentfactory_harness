@@ -82,7 +82,7 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 7058 | Section 51 — Generic Agent Runtime Architecture | runtime-core (config) | CONTRACT DEFINED — pinned Definition Artifact replaces runtime registry reads (D3); legacy registry adapter pending (DT-20) | `packages/runtime-core/tests/unit/config/`, `tests/contract/test_definition_sources.py` |
 | 7129 | Section 52 — Deployment Package Generator | TBD | NOT REVIEWED | TBD |
 | 7168 | Section 53 — Real Pipeline & Deployment Status Fixes | TBD | NOT REVIEWED | TBD |
-| 7220 | Section 54 — Model Provider Architecture | TBD | NOT REVIEWED | TBD |
+| 7220 | Section 54 — Model Provider Architecture | runtime-core (config); LiteLLM adapter (Phase 5) | PARTIAL — the three legacy providers (`bedrock`, `azure_openai`, `self_hosted`) preserved in `ModelProvider`; OpenAI and Google listed in §54 are not supported by legacy code and are candidates requiring a decision (`00` §10) | `packages/runtime-core/tests/unit/config/` (provider validation) |
 | 7264 | Section 55 — UI Fixes Pending (Sprint 2 Batch) | TBD | NOT REVIEWED | TBD |
 | 7281 | Section 56 — Agent API Integration Panel (DEP-UI-03) | TBD | NOT REVIEWED | TBD |
 | 7480 | Section 57 — API Key Security Rules (R60–R63) | TBD | NOT REVIEWED | TBD |
@@ -97,3 +97,25 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 8438 | Section 66 — KB Ingestion-Time Security (S-14) | TBD | NOT REVIEWED | TBD |
 | 8557 | Section 67 — Rate Limiting & Quota Enforcement (S-03 update) | runtime-core (contract) | CONTRACT DEFINED — rate limit may fail open, budget fails closed; implementation pending (runtime) | `packages/runtime-core/tests/unit/test_quota.py`, `tests/contract/` |
 | 8702 | Section 68 — Known Test Flakiness: `tests/test_iac_validator.py` (environmental, not code) | TBD | NOT REVIEWED | TBD |
+
+## Ver3 architecture-alignment traceability (2026-10-09)
+
+Status values describe evidence in this repository, not intent. "Contract" means framework-neutral types and validation exist; behaviour is not implemented until a provider or the Harness exists.
+
+| Alignment requirement | Documentation owner | Implementation evidence | Tests | Status |
+|---|---|---|---|---|
+| Factory / Harness boundary | CLAUDE_COMMON §13, `00` §29, `01_AGENT_HARNESS` | `config/runtime_config.py` reads 6 env vars only; no Factory table names in `config/` | `tests/unit/config/test_runtime_config.py`, `tests/security/test_definition_security.py` (static table check) | CONTRACT — Harness package not yet implemented |
+| No runtime dependency on Factory registry tables | `00` §29, D3 | `RuntimeConfig.from_env`, `load_pinned_definition` | `tests/unit/config/test_runtime_config.py`, `tests/contract/test_definition_sources.py` | IMPLEMENTED (Core) |
+| Approved, pinned definitions; no fallback version | `00` §8, §29 | `config/sources.py`, `config/artifact.py` | `tests/unit/config/`, `tests/security/` | IMPLEMENTED (Core); approval reference unverified (P3-F6); raw `source.load()` bypass to be closed (P3-F4, DT-22) |
+| Legacy `AGENT_CONFIG_HASH` parity | `00` §8, R68 | `config/integrity.py` `legacy_config_hash` | `tests/legacy_parity/test_legacy_config_hash.py` | IMPLEMENTED on legacy-generated fixtures; real deployed agents pending (DT-15, DT-20) |
+| LiteLLM routing boundary, three providers | CLAUDE_COMMON §13, `00` §10 | `ModelProvider` enum, `ModelSettings.fallback_model` (explicit only) | `tests/unit/config/` | CONTRACT — LiteLLM adapter is runtime-core Phase 5 |
+| LangGraph boundary | `00` §9 | `framework/` is an empty package | — | NOT STARTED — Phase 4 (`P0_PHASE4_PLAN.md`, PROPOSED) |
+| Tool policy default-deny | `05_TOOL_RUNTIME`, `08_GUARDRAIL` | `ToolPolicy`, `ToolSettings`, `validation.py` (`tool_without_policy_denied`) | `tests/unit/config/`, `tests/legacy_parity/` (R-MAP) | CONTRACT; runtime enforcement pending (DT-03, DT-04, DT-10); wizard policy authoring open (V3-D1, DT-23) |
+| High-risk tools require HITL + State | `05_TOOL_RUNTIME`, `10_HITL` | `to_requirements`; registry refuses NoOp security providers in production | `tests/unit/config/test_validation_and_requirements.py`, `tests/unit/registry/` | IMPLEMENTED (Core resolution); runtime pause/resume pending (DT-05, DT-18) |
+| Delegation disabled by default | LD-3 | `ProjectionOptions.delegation_for_legacy` has no default; `IdentitySettings` | `tests/unit/config/` | CONTRACT — LD-3 policy pending approval (DT-06, DT-07) |
+| Pre-deployment evaluation | `11_EVALUATION` | `contracts/evaluation.py` (per-run contract) | `tests/unit/test_misc_contracts.py` | CONTRACT only |
+| Production (sampled, asynchronous) evaluation | `11_EVALUATION`, `12_OBSERVABILITY` | None | — | GAP (V3-D4) |
+| Customer-local telemetry, no Panasa egress | `12_OBSERVABILITY`, R30 | `telemetry/basic.py`, `telemetry/redaction.py` (allowlist) | `tests/unit/telemetry/` | PARTIAL — basic provider only |
+| Signed artifacts / approval verification | `proposals/AGENT_FACTORY_SECURITY_DEPLOYMENT.md` | Definition hash only; not signed | — | GAP (P3-F6, DT-24) |
+| Config-only vs IaC activation with mandatory approval | CLAUDE_COMMON §5, §13; `00` §27 | Control plane (outside this workspace) | — | DOCUMENTED; control-plane alignment pending (DT-19) |
+| Customer-owned data and artifacts | CLAUDE_COMMON §1, §6 | Import-boundary test (no cloud SDK in Core) | `tests/security/test_import_boundary.py` | PARTIAL — deployment evidence pending |

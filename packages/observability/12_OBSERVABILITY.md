@@ -142,3 +142,22 @@ capabilities already in the approved runtime. Infrastructure changes
 follow the six-stage customer pipeline; production config-only
 activation uses validation/evaluation plus mandatory customer human
 approval without unnecessary Terraform.
+
+
+## 14. Production telemetry and evaluation handoff — Ver3 alignment (2026-10-09)
+
+Documentation alignment; not implementation evidence.
+
+Observability records operational facts:
+
+-   latency and errors;
+-   token and cost budgets;
+-   policy decisions and tool use;
+-   HITL and rollback signals.
+
+Evaluation judges response and task quality. Support sanitized,
+customer-local sampling correlated to evaluation jobs by id, with
+access controls and a retention policy. Follow R30/R45/R46: the
+allowlist redaction in `telemetry/redaction.py` applies, and there is
+no automatic Panasa telemetry export. Alert on security failures and
+production regressions.

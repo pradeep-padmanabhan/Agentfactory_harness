@@ -143,3 +143,15 @@ capabilities already in the approved runtime. Infrastructure changes
 follow the six-stage customer pipeline; production config-only
 activation uses validation/evaluation plus mandatory customer human
 approval without unnecessary Terraform.
+
+
+## 14. Guardrails vs tool authorization — Ver3 alignment (2026-10-09)
+
+Documentation alignment; not implementation evidence.
+
+Content safety, prompt-injection checks and PII handling are separate
+from deterministic tool authorization. A model or guardrail approval is
+not permission to call a tool. The Tool Runtime enforces tool policy
+again before execution, including after retry or resume
+(`05_TOOL_RUNTIME.md` §14). A missing policy, invalid scope, or missing
+mandatory HITL/State fails closed.
