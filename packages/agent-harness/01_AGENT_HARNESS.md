@@ -99,12 +99,23 @@ triggers; capability contract; health-before-cutover; tool-approval
 pause/resume; guardrail block/transform; quota and budget enforcement;
 audit events.
 
-**Agent roles (D2, conditional, 2026-10-08).** The legacy code and legacy
-Section 39.1 use `standard | orchestrator`; earlier sections (F10 phase
-2, Section 31) list five types. Initial implementation supports
-`standard` and `orchestrator`. Whether the five types remain contractual
-is pending confirmation; until approved, no requirement is treated as
-removed and the contract must stay extensible.
+**Agent roles (D2, approved 2026-10-08, commit `79713b2`).** Roles
+are `standard | orchestrator` (`AgentDefinition.role`), as in the legacy
+code and legacy §39.1. What earlier sections (F10 phase 2, §31) called
+agent types (RAG, tool use, multi-step) is expressed through
+capabilities: knowledge base, tools, planning, orchestration. Stored
+legacy values are normalised at read time exactly as the legacy control
+plane does (`normalise_agent_type`):
+
+-   `conversational`, `task`, `rag`, `tool_executor` → `standard`;
+-   `multi-step` → `orchestrator`;
+-   any other value is rejected.
+
+Role `orchestrator` requires orchestration configuration with at least
+one sub-agent. A legacy agent without it is reported at migration
+(`role_orchestration_mismatch`; LF-2, P3-F9) and never silently
+changed. Full decision: `DECISIONS_AND_CONFLICTS.md` → "Resolutions for
+D2, D3, D4".
 
 The team MUST inspect `LEGACY_CLAUDE_FULL_UNMODIFIED.md` and
 `FEATURE_PRESERVATION_MATRIX.md` for nested requirements. Moving code is

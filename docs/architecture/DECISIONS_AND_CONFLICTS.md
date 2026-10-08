@@ -9,7 +9,7 @@
 | Cloud | Legacy AWS-specific Step Functions/DynamoDB/ECS templates | Cloud selector + AWS/Azure/GCP/on-prem execution/IaC adapters | Keep AWS implementation; add portable interfaces and new adapters incrementally |
 | Image references | Legacy examples use `:latest` | Signed immutable image digest pinned per agent | Migrate deployment specs and add tested rollback |
 | Model location | Some old diagrams imply Panasa model providers | Customer-owned model credentials/router; no business data through Panasa | Place router/provider integrations in customer environment |
-| Runtime/registry coupling | Section 51 runtime reads DynamoDB registry; F8 says no registry access | Agent runtime loads its own immutable customer-local config only | PROPOSAL recorded below ("Runtime definition source"); pending approval before implementation |
+| Runtime/registry coupling | Section 51 runtime reads DynamoDB registry; F8 says no registry access | Agent runtime loads its own immutable customer-local config only | RESOLVED: D3 **APPROVED** 2026-10-08 (commit `79713b2`); see "Resolutions for D2, D3, D4" below |
 | Human approval and long runs | Older automatic pipeline; runtime HITL already exists | Pipeline human approval PLUS runtime HITL; durable queue/checkpoint resume | Implement distinct approval domains and timeout/recovery tests |
 | Repo count | Separate teams requested | Separate repos vs monorepo undecided | Start with clear package boundaries; decide repository hosting after team ownership review |
 | Telemetry | Original opt-in telemetry URL exists | Enterprise zero egress by default | Preserve optional feature but never enable Panasa export without explicit customer approval |
@@ -42,13 +42,15 @@ Source: `P0_RUNTIME_CORE_ANALYSIS.md`. Scope of every decision below: **the new 
 
 | ID | Question | Current position | Evidence | Needed to close |
 |---|---|---|---|---|
-| D2 | Supported agent roles | **PROPOSED RESOLUTION** (§ "Proposed resolutions" below): `standard` + `orchestrator`; retired types normalised exactly as the legacy control plane does | See below | Approval; product owner confirms §39.1 supersedes F10/§31 |
-| D3 | Runtime definition source | **PROPOSED RESOLUTION** (below): versioned, deployment-time Agent Definition artifact; no runtime dependency on Factory registry tables | See below | Approval of the artifact model and the compatibility plan |
-| D4 | Canonical mapping of overlapping `AgentConfiguration` fields | **PROPOSED RESOLUTION** (below and `D4_CONFIG_FIELD_MAPPING.md` rev. 2): backward-compatible projection; conflicting values are rejected, never silently resolved | See below | Approval of per-pair rules, including pair 4 (HITL) and pair 8 (tools) |
+| D2 | Supported agent roles | **APPROVED** 2026-10-08 (commit `79713b2`): `standard` + `orchestrator`; retired types normalised exactly as the legacy control plane does (resolution below) | See below | Closed — approved with the Phase 3 plan |
+| D3 | Runtime definition source | **APPROVED** 2026-10-08 (commit `79713b2`): versioned, deployment-time Agent Definition artifact; no runtime dependency on Factory registry tables (resolution below) | See below | Closed — approved with the Phase 3 plan; compatibility items tracked as DT-15, DT-19, DT-20, DT-21 |
+| D4 | Canonical mapping of overlapping `AgentConfiguration` fields | **APPROVED** 2026-10-08 (commit `79713b2`): backward-compatible projection per `D4_CONFIG_FIELD_MAPPING.md` rev. 2; conflicting values are rejected, never silently resolved (resolution below) | See below | Closed — approved with the Phase 3 plan, including pair 4 (HITL) and pair 8 (tools) |
 | D7 | Fix other legacy runtime defects (L4–L9 in analysis) in the new path | Proposed yes; each to get its own row when its module is implemented. | `P0_RUNTIME_CORE_ANALYSIS.md` §7. | Per-module review. |
 | D9 | Playground long-term execution path | No change in P0. | Playground and deployed runtime share no execution code. | Post walking-skeleton decision. |
 
-### Proposed resolutions for D2, D3, D4 (2026-10-08, pending approval)
+### Resolutions for D2, D3, D4 (2026-10-08) — APPROVED, commit `79713b2`
+
+Status label updated 2026-10-09. The decision text below is unchanged from the approved version; "Proposal" wording inside it is historical.
 
 Reviewed against the legacy spec, the legacy control plane (`app/modules/registry/`, `app/api/v1/agents.py`, `app/modules/iac_generator/`), the legacy runtime (`services/agent-runtime/`) and the UI wizard (`AgentWizard.tsx`).
 
@@ -207,7 +209,7 @@ Source: Ver3 documentation pack (`Agent Factory core/Harness/modules/Ver3`). **B
 |---|---|---|---|
 | V3-D1 | Wizard tool policies: explicit, reviewed, never auto-granted, default-deny | Phase 3 review §3 (`P0_PHASE3_REVIEW.md`); R64 | OPEN — design recommended in `proposals/PHASE3_1_AND_POLICY_DECISIONS.md` §3 |
 | V3-D2 | Model routing reuses LiteLLM and the three existing providers | "Approved overrides" (LiteLLM); P3-Q4 (three providers) | APPROVED (already). `00` §10 provider list corrected 2026-10-09 |
-| V3-D3 | Factory = control plane, Harness = execution runtime | D3 (approved with the Phase 3 plan, commit `79713b2`); F8; `00` §29 | APPROVED (already). Verified in code: no Factory table access in `config/` (static test). Note: the D2/D3/D4 rows above still carry their pre-approval label "PROPOSED RESOLUTION"; correcting those labels is a separate, pending clean-up |
+| V3-D3 | Factory = control plane, Harness = execution runtime | D3 (approved with the Phase 3 plan, commit `79713b2`); F8; `00` §29 | APPROVED (already). Verified in code: no Factory table access in `config/` (static test). D2/D3/D4 status labels corrected to APPROVED on 2026-10-09 |
 | V3-D4 | Production evaluation: customer-local, asynchronous/sampled, separate from telemetry | CLAUDE_COMMON §12.8, §13 | OPEN implementation gap (Evaluation module; not a Phase 4 prerequisite) |
 | V3-D5 | Packaging per execution target | CLAUDE_COMMON §1 (one modular image), §6 (Lambda for bounded runs) | OPEN — recommendation in `proposals/PHASE3_1_AND_POLICY_DECISIONS.md` §5 |
 | V3-D6 | Phase 4 gate: review, dependencies, tests, explicit approval | This review; `P0_PHASE4_PLAN.md` | REQUIRED — plan PROPOSED |

@@ -150,7 +150,7 @@ panasa-agent-runtime-core/
 │   ├── registry/
 │   │   ├── capability_registry.py
 │   │   └── compatibility.py
-│   ├── framework/langgraph_adapter.py
+│   ├── framework/                    # LangGraph adapter location PENDING P4-D1 (see §9)
 │   ├── model/litellm_adapter.py
 │   ├── telemetry/
 │   ├── health/
@@ -163,6 +163,11 @@ panasa-agent-runtime-core/
     ├── performance/
     └── legacy_parity/
 ```
+
+**Pending P4-D1 (2026-10-09).** The location of the LangGraph adapter
+is not final. Until P4-D1 is approved, runtime-core's `framework/`
+holds framework-neutral contracts only, and the adapter's package
+layout is not fixed (proposal: `P0_PHASE4_PLAN.md` §2.1).
 
 ## 6. Capability contracts
 
@@ -383,10 +388,11 @@ LangGraph
 Do not let LangGraph-specific types become shared contracts between
 Panasa modules.
 
-**Adapter placement (open, 2026-10-09).** §5 shows
-`framework/langgraph_adapter.py` inside runtime-core, but the approved
-Phase 1–3 import boundary keeps LangGraph out of runtime-core's
-dependencies (`tests/security/test_import_boundary.py`). Where the
+**Adapter placement (open, 2026-10-09).** An earlier revision of §5
+placed `framework/langgraph_adapter.py` inside runtime-core. §5 now marks
+that location as pending, because the approved Phase 1–3 import boundary
+keeps LangGraph out of runtime-core's dependencies
+(`tests/security/test_import_boundary.py`). Where the
 adapter lives is decision P4-D1 in `P0_PHASE4_PLAN.md`. Until it is
 approved, runtime-core holds only framework-neutral contracts.
 
