@@ -42,28 +42,108 @@ Source: `P0_RUNTIME_CORE_ANALYSIS.md`. Scope of every decision below: **the new 
 
 | ID | Question | Current position | Evidence | Needed to close |
 |---|---|---|---|---|
-| D2 | Are the original five agent types (`conversational`, `task`, `rag`, `multi-step`, `orchestrator`) still a contractual requirement? | Implement `standard` + `orchestrator` initially; keep contract extensible; nothing treated as removed. | **For two:** legacy spec §39.1 (line 5297, 2026-08-19) — "Standard \| Orchestrator ONLY … RAG and Tool Executor are NOT agent types", `Literal["standard","orchestrator"]`, "Previously: conversational \| task \| rag \| multi-step \| orchestrator"; legacy control-plane `AgentType` matches; legacy runtime never reads `agent_type`. **For five:** F10 phase 2 (line 4402, marked FROZEN), Section 31 phase 2 (line 2957), §4.1 schema. §39's supersession note names Sections 18/22/23 only, not F10. | Product owner confirms §39.1 supersedes F10/§31 on agent types. |
-| D4 | Canonical mapping of overlapping `AgentConfiguration` fields | Evidence + proposal in `D4_CONFIG_FIELD_MAPPING.md`. Nothing ambiguous is implemented until reviewed. | See that document; includes a live legacy defect (LF-1). | Review of the proposed mapping per field pair. |
-| D3 | Runtime definition source | Proposal below. | Legacy runtime reads `panasa-agents` + `panasa-agent-versions` at startup and `panasa-agents` on every request. | Approval of proposal + compatibility plan. |
+| D2 | Supported agent roles | **PROPOSED RESOLUTION** (§ "Proposed resolutions" below): `standard` + `orchestrator`; retired types normalised exactly as the legacy control plane does | See below | Approval; product owner confirms §39.1 supersedes F10/§31 |
+| D3 | Runtime definition source | **PROPOSED RESOLUTION** (below): versioned, deployment-time Agent Definition artifact; no runtime dependency on Factory registry tables | See below | Approval of the artifact model and the compatibility plan |
+| D4 | Canonical mapping of overlapping `AgentConfiguration` fields | **PROPOSED RESOLUTION** (below and `D4_CONFIG_FIELD_MAPPING.md` rev. 2): backward-compatible projection; conflicting values are rejected, never silently resolved | See below | Approval of per-pair rules, including pair 4 (HITL) and pair 8 (tools) |
 | D7 | Fix other legacy runtime defects (L4–L9 in analysis) in the new path | Proposed yes; each to get its own row when its module is implemented. | `P0_RUNTIME_CORE_ANALYSIS.md` §7. | Per-module review. |
 | D9 | Playground long-term execution path | No change in P0. | Playground and deployed runtime share no execution code. | Post walking-skeleton decision. |
 
-### Runtime definition source (D3) — proposal
+### Proposed resolutions for D2, D3, D4 (2026-10-08, pending approval)
 
-**Proposal.** The deployed agent runtime loads an **immutable, versioned Agent Definition artifact** created by the Factory at deployment/activation time and stored in customer-controlled infrastructure (e.g. customer object store or config store). It has **no required runtime connection to the Factory registry tables.**
+Reviewed against the legacy spec, the legacy control plane (`app/modules/registry/`, `app/api/v1/agents.py`, `app/modules/iac_generator/`), the legacy runtime (`services/agent-runtime/`) and the UI wizard (`AgentWizard.tsx`).
 
-- The artifact is the "Agent Configuration JSON" the legacy Deployment Package Generator already produces (legacy §52.1 output 1), extended to carry the Agent Definition and its hash.
-- Integrity: the runtime verifies the artifact against the deployment-pinned hash (legacy R68 / `AGENT_CONFIG_HASH`, same canonicalisation) and refuses to start on mismatch.
-- **Config-only activation** (CLAUDE_COMMON §4A) must not require redeploying compute: activation writes a new immutable version and atomically moves an agent-scoped "active version" pointer after customer approval. The runtime picks it up on restart or a bounded refresh; version and hash are validated on every switch.
-- **Mutable operational state is separate** from the definition and served through a narrow, agent-scoped, read-mostly interface (not the registry): API-key secret reference and rotation window, key revocation flag, JWT trust settings, monthly spend counter. These must change without a new definition version.
+#### D2 — Agent roles: `standard` and `orchestrator`
 
-**Compatibility implications (to resolve before implementing Phase 3):**
+**Proposal.** `AgentDefinition.role` is a closed enum `STANDARD | ORCHESTRATOR`. What used to be an agent "type" (RAG, tool use, multi-step) is expressed through capabilities (knowledge base, tools, planning, orchestration).
 
-1. Legacy runtime reads the agent record on **every request** for key revocation, rotation grace and spend. Revocation must still take effect immediately → the operational-state interface must preserve per-request (or very short TTL) reads.
-2. Legacy runtime **writes** spend (`current_month_spend_usd`) back to `panasa-agents`, which the control plane reads. Moving spend elsewhere changes a control-plane read path → needs a sync or a shared customer-side store.
-3. Legacy loader falls back to `current_version` when `live_version` is unset (first health check). The new pointer model must define the equivalent bootstrap.
-4. Existing deployed agents carry `AGENT_ID`, `TENANT_ID`, `AGENT_CONFIG_HASH` and table-name env vars. A compatibility adapter that reads the existing tables must remain available until those agents are redeployed.
-5. The JSON-string `configuration` attribute and hash canonicalisation must remain byte-compatible for existing agents.
+**Legacy compatibility.** Retired values are normalised at read time with **exactly** the legacy control plane's table (`app/modules/registry/models.py:39-56`, `normalise_agent_type`). Anything else is rejected.
+
+| Stored legacy value | Role |
+|---|---|
+| `conversational`, `task`, `rag`, `tool_executor` | `standard` |
+| `multi-step` | `orchestrator` |
+| `standard`, `orchestrator` | unchanged |
+| anything else | rejected |
+
+**Consistency rule.** Role `orchestrator` ⇔ `orchestration.is_manager = true` with at least one sub-agent. A mismatch is rejected (`role_orchestration_mismatch`), never silently corrected.
+
+**Recorded conflict with the original five-type requirement.**
+
+| Source | Says | Status |
+|---|---|---|
+| Legacy §39.1 (2026-08-19), legacy `AgentType`, wizard | `standard \| orchestrator` only; "RAG and Tool Executor are NOT agent types" | Followed |
+| F10 phase 2 (marked FROZEN), §31 phase 2, §4.1 schema, `01_AGENT_HARNESS.md` (pre-2026-10-08 text) | "all 5 agent types incl. orchestrator" | **Conflict.** §39's supersession note names §18/22/23 only, not F10 |
+
+**Risks.**
+- A legacy `multi-step` agent normalises to `orchestrator` (legacy behaviour). If it has no orchestration configuration, projection rejects it (`role_orchestration_mismatch`) instead of running it as an orchestrator without sub-agents. These agents surface at migration and are not silently changed.
+- If the product owner decides the five types are still contractual, the role enum is extended. Capabilities are unaffected, so this is a minor contract change.
+
+#### D3 — Versioned deployment-time Agent Definition
+
+**Proposal.** The deployed runtime loads an **immutable, versioned Definition Artifact**. The Factory builds it at deployment/activation time and stores it in customer-controlled storage. The runtime has **no dependency on Factory registry tables**.
+
+- **Artifact** (`DefinitionArtifact`) contains:
+  - `artifact_schema_version`, `tenant_id`, `agent_id`, `version`;
+  - the projected `AgentDefinition`;
+  - `definition_hash`, a canonical SHA-256 over the definition;
+  - `source_config_hash`, the legacy `AGENT_CONFIG_HASH` over the stored legacy configuration, kept byte-compatible (R-MAP-10);
+  - the projection report (warnings and unmapped fields; content-free);
+  - `created_at`.
+- **All catalog references are resolved when the artifact is built,** not at runtime. Today the runtime looks them up in Factory tables at startup:
+  - knowledge base → provider KB reference, replacing `panasa-knowledge-bases`;
+  - guardrail policy → provider guardrail id and version, replacing `panasa-guardrail-policies`;
+  - tool instances → resolved tool bindings (connector catalog).
+- **Integrity.**
+  - The deployment pins `(version, definition_hash)`.
+  - The runtime refuses to start if the artifact's tenant, agent, version or hash differs.
+  - A pin carrying a legacy `source_config_hash` is also checked against the artifact.
+- **Loading.**
+  - Core defines `AgentDefinitionSource.load(identity, version)`.
+  - Core implements a file source (local or mounted JSON, standard library only) and an in-memory source.
+  - Object-store sources (S3 etc.) belong to the cloud adapters, outside Core.
+- **Config-only activation** (CLAUDE_COMMON §4A) needs no compute redeploy:
+  1. the Factory writes a new immutable artifact;
+  2. after customer approval, an agent-scoped `ActiveVersionPointer` (version + definition hash) is moved atomically;
+  3. the runtime switches on restart or bounded refresh, validating version and hash.
+  
+  No pointer means the runtime refuses to start, which replaces the legacy `current_version` fallback.
+- **Mutable operational state is separate.** It is read through an agent-scoped `OperationalStateSource` Protocol, not the Factory registry:
+  - API-key secret reference and rotation window;
+  - key revocation flag;
+  - JWT trust settings;
+  - monthly spend.
+  
+  These change without a new definition version.
+
+**Evidence for the change.**
+- The legacy runtime reads 5 Factory-owned tables: `panasa-agents` (startup, every request, and spend writes), `panasa-agent-versions`, `panasa-knowledge-bases`, `panasa-guardrail-policies` and `panasa-hitl-reviews`.
+- `deployment-metadata.json` carries no configuration (`app/api/v1/agents.py:896`).
+- `AGENT_CONFIG_HASH` is baked per version into the ECS task definition (`compute.tf.j2:54`), so today every new version means a new task definition.
+
+**Compatibility plan and risks.**
+1. **Revocation must stay immediate.** The legacy runtime re-reads the agent record on every request. `OperationalStateSource` must support per-request (or ≤ short TTL) reads; contract tests enforce "revoked ⇒ refused".
+2. **Spend write-back.** The legacy runtime writes `current_month_spend_usd` into `panasa-agents`, and the control plane reads it there. Until a shared customer-side quota store exists, the operational-state adapter for legacy deployments must keep writing that attribute. The new Core does not change this.
+3. **Existing deployed agents.** These agents carry `AGENT_ID`, `TENANT_ID`, `AGENT_CONFIG_HASH` and table env vars. A **legacy registry adapter** (cloud-adapter scope, not Core) builds the artifact from the existing tables until each agent is redeployed. It verifies `AGENT_CONFIG_HASH` with the legacy canonicalisation.
+4. **Shared operational tables are not registry.** `panasa-hitl-reviews` (approval decisions written by the Factory API) and `panasa-audit-log` remain shared customer-side stores behind the HITL and Audit providers. This is acceptable under D3: they are operational data, not definition.
+5. **Fixing LF-1 end to end needs the control plane too.** The projection fixes what the runtime receives, but legacy IaC also keys off `knowledge_base`/`tools`. Wizard agents therefore still get no RAG/tool IAM or Lambdas until IaC generation uses the same projection. That is control-plane work, outside this workspace's current scope, and is tracked as DT-19.
+
+#### D4 — Backward-compatible field mapping; conflicts rejected
+
+**Proposal** (full per-pair rules: `D4_CONFIG_FIELD_MAPPING.md` rev. 2).
+- Each overlapping pair maps from the field the current Factory UI or Task Planner writes, falling back to the older field.
+- **If both are set to different effective values, projection fails** with a named problem (`conflict:<pair>`). Values are never silently picked.
+- Fields that nothing consumes are listed in the projection report, never dropped silently.
+
+**HITL (pair 4) proposal.** `human_review` is what the legacy runtime enforces for the runtime pause, and stays the primary source. `hitl` supplies reviewer metadata (reviewer emails, threshold). If both are present with different `enabled` values, or with different set timeouts, projection is rejected.
+
+**Tools (pair 8) proposal.**
+- `tool_instances` entries are resolved through a catalog resolver (connector → tool binding: name, description, input schema, executor type, endpoint template), and tool policies come from `tool_policies`.
+- The connector catalog carries **no executor reference and no credentials**, so binding needs the tool's executor reference from the deployment, which is the legacy IaC naming convention for per-agent tool Lambdas. Credentials come from `connection_id` or a secret reference.
+- An unresolvable connector, or a tool without an executor reference, is a projection error, never a silent drop.
+
+**Risks.**
+- Existing agents with conflicting pairs, e.g. `hitl.enabled ≠ human_review.enabled` toggled separately in Agent Detail, will fail projection. This is intended: they surface at migration. A migration report tool lists them before cut-over.
+- Default-value differences between pairs (`temperature` 0.3 flat vs 0.7 in `model_advanced`) are handled by comparing **explicitly set** values only. The stored JSON includes defaults, so "explicitly set" is approximated as "present and different from the field's declared default", and documented as such.
 
 ### Intentional changes to legacy behaviour (security/correctness)
 
