@@ -7,9 +7,7 @@ catch violations.
 """
 
 import asyncio
-import inspect
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from panasa_runtime_core.contracts import (
     Checkpoint,
@@ -34,6 +32,7 @@ from panasa_runtime_core.contracts import (
     tool_call_digest,
     utc_now,
 )
+from panasa_runtime_core.registry.conformance import conformance_problems
 
 DecideFn = Callable[[str, ReviewStatus], Awaitable[None]]
 """Test hook that records a human decision for a review (e.g. via the provider's admin API)."""
@@ -43,33 +42,14 @@ class ContractViolationError(AssertionError):
     """A provider does not satisfy a Core contract."""
 
 
-def _protocol_methods(protocol: type) -> dict[str, Callable[..., Any]]:
-    return {
-        name: member
-        for name, member in vars(protocol).items()
-        if not name.startswith("_") and inspect.isfunction(member)
-    }
-
-
 def assert_protocol_shape(implementation: object, protocol: type) -> None:
-    """Every Protocol method exists, has the same async-ness and parameter names."""
-    for name, expected in _protocol_methods(protocol).items():
-        actual = getattr(implementation, name, None)
-        if actual is None or not callable(actual):
-            raise ContractViolationError(f"{type(implementation).__name__} lacks {name}()")
-        if inspect.iscoroutinefunction(expected) != inspect.iscoroutinefunction(actual):
-            kind = "async" if inspect.iscoroutinefunction(expected) else "sync"
-            raise ContractViolationError(f"{name}() must be {kind}")
-        expected_params = list(inspect.signature(expected).parameters)[1:]  # drop self
-        actual_params = list(inspect.signature(actual).parameters)
-        if expected_params != actual_params:
-            raise ContractViolationError(
-                f"{name}() parameters {actual_params} != contract {expected_params}"
-            )
-    if not isinstance(implementation, protocol):
-        raise ContractViolationError(
-            f"{type(implementation).__name__} is not a {protocol.__name__}"
-        )
+    """Every Protocol method exists, has the same async-ness and parameter names.
+
+    Delegates to the production check used by the Capability Registry at registration,
+    so the kits and the runtime enforce the identical rule."""
+    problems = conformance_problems(implementation, protocol)
+    if problems:
+        raise ContractViolationError("; ".join(problems))
 
 
 # --- HITL (LD-2) ------------------------------------------------------------------

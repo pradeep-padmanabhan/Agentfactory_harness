@@ -1,5 +1,27 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.2.0 — contract 1.0.0-draft.2 unchanged (P0 Phase 2)
+
+Added
+- `panasa_runtime_core.registry`: Capability Registry.
+  - Registration with Protocol-conformance, exact draft-version and uniqueness checks.
+  - Allowlisted entry-point discovery, disabled unless `discover()` is called.
+  - Resolution matrix: REQUIRED / OPTIONAL / DISABLED × environment; security-critical
+    capabilities never resolve to NoOp or non-production providers in PRODUCTION.
+  - Lifecycle: telemetry first, then security-critical, then the rest; rollback on REQUIRED
+    failure; timeouts; idempotent stop; health aggregation.
+  - Fail-safe NoOp/dev providers. There are no NoOps for authentication, guardrails, quota or audit.
+- `panasa_runtime_core.telemetry`: `BasicTelemetryProvider` on standard-library logging.
+  - Always bound; replaceable through the Registry; falls back automatically if a replaced
+    OPTIONAL provider fails to start.
+  - Records execution ids, timing and errors. Errors carry type and code only, never the
+    message or traceback.
+  - Allowlisted keys plus safe value shapes; credential-prefixed values are dropped.
+- Tests: registry, telemetry, lifecycle, discovery, NoOp contract, registry boundaries,
+  frozen-container structural check.
+
+No contract or error-code changes. No new dependencies.
+
 ## 0.1.1 — contract 1.0.0-draft.2 (P0 Phase 1.1, contract hardening)
 
 Security fixes from `docs/architecture/P0_PHASE1_REVIEW.md`. Draft contract; no frozen

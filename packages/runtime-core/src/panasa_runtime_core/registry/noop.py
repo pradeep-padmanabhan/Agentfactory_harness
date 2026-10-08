@@ -1,0 +1,148 @@
+"""Built-in NoOp / development providers (00 §18, Phase 2 plan §2.7).
+
+All are ``production_ready=False`` and fail safe: they deny, never approve and
+never report a passing evaluation. There are deliberately NO NoOps for
+authentication, guardrails, quota or audit. NoOp HITL and InMemoryState exist for
+explicit DEVELOPMENT/TEST registration only; they are never bound automatically.
+"""
+
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
+from typing import Final
+
+from panasa_runtime_core import CONTRACT_VERSION, __version__
+from panasa_runtime_core.contracts import (
+    Checkpoint,
+    EvaluationRequest,
+    EvaluationResult,
+    ExecutionPlan,
+    ExecutionState,
+    FailureContext,
+    HITLRequest,
+    MemoryQuery,
+    MemoryResult,
+    MemoryWrite,
+    PendingReview,
+    PlanningRequest,
+    RAGQuery,
+    RecoveryAction,
+    RecoveryDecision,
+    RetrievalResult,
+    ReviewDecision,
+    SecurityContext,
+    ToolCall,
+    ToolDefinition,
+    ToolOutcome,
+    ToolResult,
+)
+from panasa_runtime_core.errors import ConfigurationError
+from panasa_runtime_core.registry.capabilities import CapabilityName
+from panasa_runtime_core.registry.descriptors import ProviderDescriptor, ProviderOrigin
+
+
+class NoOpMemoryProvider:
+    async def search(self, query: MemoryQuery) -> MemoryResult:
+        return MemoryResult()
+
+    async def save(self, item: MemoryWrite) -> None:
+        return None
+
+
+class NoOpPlanningProvider:
+    async def plan(self, request: PlanningRequest) -> ExecutionPlan:
+        return ExecutionPlan()
+
+
+class NoOpRAGProvider:
+    async def retrieve(self, query: RAGQuery, security_context: SecurityContext) -> RetrievalResult:
+        return RetrievalResult()
+
+
+class NoOpToolProvider:
+    async def list_tools(self, security_context: SecurityContext) -> list[ToolDefinition]:
+        return []
+
+    async def execute(self, call: ToolCall, security_context: SecurityContext) -> ToolResult:
+        return ToolResult(
+            call_id=call.call_id, outcome=ToolOutcome.DENIED, reason_code="no_tool_provider"
+        )
+
+
+class NoOpHITLProvider:
+    """Never creates or approves a review: an action that needs approval cannot proceed."""
+
+    async def request_review(self, request: HITLRequest) -> PendingReview:
+        raise ConfigurationError("No HITL provider is configured")
+
+    async def get_decision(
+        self, review_id: str, security_context: SecurityContext
+    ) -> ReviewDecision:
+        raise ConfigurationError("No HITL provider is configured")
+
+    async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
+        return False
+
+
+class NoOpEvaluationProvider:
+    async def evaluate(self, request: EvaluationRequest) -> EvaluationResult:
+        return EvaluationResult(passed=False, failed_metrics=("not_evaluated",))
+
+
+class NoOpRecoveryProvider:
+    async def handle(self, failure: FailureContext, state: ExecutionState) -> RecoveryDecision:
+        return RecoveryDecision(action=RecoveryAction.ABORT)
+
+
+class InMemoryStateProvider:
+    """DEVELOPMENT/TEST only. Checkpoints are owned by (tenant, agent); others are refused."""
+
+    def __init__(self) -> None:
+        self._checkpoints: dict[str, Checkpoint] = {}
+
+    async def save(self, checkpoint: Checkpoint) -> None:
+        self._checkpoints[checkpoint.run_id] = checkpoint
+
+    async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:
+        checkpoint = self._checkpoints.get(run_id)
+        owner = (security_context.tenant_id, security_context.agent_id)
+        if checkpoint is None or (checkpoint.tenant_id, checkpoint.agent_id) != owner:
+            raise LookupError("unknown checkpoint")
+        return checkpoint
+
+
+def builtin_descriptor(
+    capability: CapabilityName, provider_id: str, *, production_ready: bool
+) -> ProviderDescriptor:
+    return ProviderDescriptor(
+        capability=capability,
+        provider_id=provider_id,
+        provider_version=__version__,
+        contract_version=CONTRACT_VERSION,
+        production_ready=production_ready,
+        origin=ProviderOrigin.BUILTIN,
+    )
+
+
+def dev_descriptor(capability: CapabilityName, provider_id: str) -> ProviderDescriptor:
+    """Descriptor for explicitly registering a NoOp/dev provider in DEVELOPMENT/TEST."""
+    return ProviderDescriptor(
+        capability=capability,
+        provider_id=provider_id,
+        provider_version=__version__,
+        contract_version=CONTRACT_VERSION,
+        production_ready=False,
+    )
+
+
+DEFAULT_NOOPS: Final[Mapping[CapabilityName, Callable[[], object]]] = MappingProxyType(
+    {
+        CapabilityName.MEMORY: NoOpMemoryProvider,
+        CapabilityName.PLANNING: NoOpPlanningProvider,
+        CapabilityName.RAG: NoOpRAGProvider,
+        CapabilityName.TOOLS: NoOpToolProvider,
+        CapabilityName.EVALUATION: NoOpEvaluationProvider,
+        CapabilityName.RECOVERY: NoOpRecoveryProvider,
+    }
+)
+"""NoOps bound automatically for OPTIONAL, non-security-critical capabilities with no
+registered provider. ``context`` and ``state`` have no default (resolution fails)."""

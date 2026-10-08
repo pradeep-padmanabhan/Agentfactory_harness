@@ -14,6 +14,7 @@ FORBIDDEN = [
     "fastapi",
     "starlette",
     "redis",
+    "opentelemetry",
 ]
 
 _PROBE = """
@@ -43,3 +44,21 @@ def test_pydantic_is_the_only_runtime_dependency() -> None:
     runtime = [r for r in declared if "extra ==" not in r]
     assert len(runtime) == 1
     assert runtime[0].replace(" ", "").startswith("pydantic")
+
+
+def test_registry_and_telemetry_are_probed_and_clean() -> None:
+    probe = """
+import importlib, json, sys
+importlib.import_module("panasa_runtime_core.registry")
+importlib.import_module("panasa_runtime_core.telemetry")
+forbidden = %r
+print(json.dumps(sorted(m for m in sys.modules if m.split(".")[0] in forbidden)))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", probe % (FORBIDDEN,)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    assert json.loads(result.stdout.strip().splitlines()[-1]) == []
