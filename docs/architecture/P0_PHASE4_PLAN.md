@@ -5,7 +5,7 @@
 > Source of the phase definition: `P0_RUNTIME_CORE_ANALYSIS.md` §10, "Phase 4 — LangGraph adapter: graph build/execute/interrupt/resume behind Panasa types; no LangGraph types exported."
 > Baseline: `p0/phase3-agent-definition` @ `8b63efc`.
 > Proposed branch: `p0/phase4-langgraph-adapter`, from the Phase 3.1 branch once Phase 3.1 is approved and done; otherwise from `8b63efc`.
-> Decisions required before implementation: P4-D1..P4-D6 (§7).
+> Decisions required before implementation: P4-D1..P4-D6 (§7). D1, D3, D5 and D6 are approved in principle; D2 and D4 are pending.
 
 ## 1. Purpose and scope
 
@@ -236,7 +236,11 @@ These block Harness tool execution, production deployment or legacy cut-over, an
 
 ## 7. Decisions for approval
 
-All six decisions are **PENDING**; none is treated as approved by this plan. They are also recorded in `DECISIONS_AND_CONFLICTS.md` ("Decisions pending approval (2026-10-09)").
+Status (2026-10-09, recorded in `DECISIONS_AND_CONFLICTS.md` → "Approvals recorded 2026-10-09"):
+- **Approved in principle:** P4-D1, P4-D3, P4-D5, P4-D6.
+- **Pending:** P4-D2 (needs the exact version plus licence/dependency review) and P4-D4 (needs the engine interface definitions, to be submitted for review in `proposals/CONTRACT_DRAFT4_PROPOSAL.md`).
+
+This plan stays **PROPOSED** until both are resolved and the plan is approved.
 
 | ID | Question | Recommendation |
 |---|---|---|

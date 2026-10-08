@@ -233,3 +233,28 @@ Recommendations: `proposals/PHASE3_1_AND_POLICY_DECISIONS.md`. Nothing below is 
 | P4-D4 | Contract version for the engine contracts | Contract `1.0.0-draft.4` (bundled with other approved draft.4 types, otherwise alone) | Phase 4 development |
 | P4-D5 | Interrupt semantics | At most one pending interrupt per run | Phase 4 development |
 | P4-D6 | Iteration-limit error code | New `EXECUTION_LIMIT_EXCEEDED` (non-retryable, HTTP 500) in draft.4 | Phase 4 development |
+
+### Approvals recorded 2026-10-09
+
+| ID | Status | Conditions / what remains |
+|---|---|---|
+| Phase 3.1 scope | **APPROVED (scope)** | Package `0.3.1` = P3-F1, P3-F2, P3-F8, P3-F12. Contract version stays `1.0.0-draft.3`. Implementation needs separate approval of the Phase 3.1 implementation plan |
+| P4-D1 | **APPROVED IN PRINCIPLE** | Separate `packages/langgraph-adapter`; runtime-core stays framework-independent. Final package layout is fixed with the approved Phase 4 plan |
+| P4-D3 | **APPROVED IN PRINCIPLE** | JSON-only checkpoints; no pickle fallback |
+| P4-D5 | **APPROVED IN PRINCIPLE** | At most one pending pause (interrupt) per run |
+| P4-D6 | **APPROVED IN PRINCIPLE** | New error code `EXECUTION_LIMIT_EXCEEDED`, added with draft.4 |
+| P4-D2 | **PENDING** | Final approval needs the exact LangGraph version plus licence and transitive-dependency review |
+| P4-D4 | **PENDING** | Final approval needs the proposed engine interface definitions (to be submitted for review as `proposals/CONTRACT_DRAFT4_PROPOSAL.md`) |
+| draft.4 | **PENDING** | Schema and compatibility impact to be reviewed before implementation |
+
+"Approved in principle" means the direction is fixed. Nothing is implemented, and `P0_PHASE4_PLAN.md` stays PROPOSED until P4-D2 and P4-D4 are resolved and the plan itself is approved.
+
+**Tracked gates that stay open:**
+- customer-signed activation verification (P3-F6, DT-24);
+- image signature verification;
+- target-specific packaging (V3-D5);
+- delegated identity (LD-3, DT-06..09);
+- legacy migration (DT-15, DT-20, P3-F7, P3-F9);
+- production evaluation (V3-D4).
+
+These may be closed only with evidence recorded here and in `DEFERRED_TEST_REGISTER.md`. None may be silently marked complete or removed.
