@@ -23,6 +23,7 @@ from pydantic import (
 from panasa_runtime_core.contracts.common import (
     AgentId,
     CoreModel,
+    Frozen,
     Identifier,
     PrincipalId,
     RequestId,
@@ -99,7 +100,7 @@ class AuditEvent(CoreModel):
     result: AuditResult
     request_id: RequestId | None = None
     source_ip: Annotated[str, StringConstraints(max_length=64)] | None = None
-    attributes: dict[AttributeKey, AttributeValue] = Field(
+    attributes: Annotated[dict[AttributeKey, AttributeValue], Frozen] = Field(
         default_factory=dict, max_length=MAX_ATTRIBUTES
     )
 

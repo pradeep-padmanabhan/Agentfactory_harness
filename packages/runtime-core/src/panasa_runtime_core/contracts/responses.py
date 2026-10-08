@@ -10,14 +10,19 @@ from typing import Annotated, Self
 
 from pydantic import (
     Field,
-    JsonValue,
     NonNegativeFloat,
     NonNegativeInt,
     StringConstraints,
     model_validator,
 )
 
-from panasa_runtime_core.contracts.common import CoreModel, ReviewId, RunId, SessionId
+from panasa_runtime_core.contracts.common import (
+    CoreModel,
+    FrozenJsonValue,
+    ReviewId,
+    RunId,
+    SessionId,
+)
 from panasa_runtime_core.contracts.hitl import ReviewKind, ReviewStatus
 from panasa_runtime_core.errors.codes import ErrorCode
 from panasa_runtime_core.errors.exceptions import PanasaRuntimeError
@@ -67,7 +72,7 @@ class AgentResponse(CoreModel):
     session_id: SessionId
     status: RunStatus
     output_text: str | None = None
-    structured_output: JsonValue = None
+    structured_output: FrozenJsonValue = None
     pending: PendingRun | None = None
     usage: Usage = Field(default_factory=Usage)
     error: ErrorInfo | None = None

@@ -4,10 +4,16 @@ Legacy defect LD-3: persistent memory was keyed ``{agent_id}#{user_id}`` with no
 tenant and a ``user_id`` taken from the request body. Here every query and write
 carries a ``MemoryScope`` (tenant + agent + subject) that can only be derived
 from a ``SecurityContext``; there is no free-text user-id field.
+
+Architecture rule (F-5): a ``MemoryScope`` — and therefore any ``MemoryQuery`` or
+``MemoryWrite`` — is never deserialized, checkpointed or pickled. It is rebuilt
+from the authenticated ``SecurityContext`` on every request and every resume.
+Direct construction, ``model_validate``/JSON, ``model_construct``, copy-with-update
+and pickling are rejected (Phase 1.1, F-1/F-2).
 """
 
 from enum import StrEnum
-from typing import Annotated, Any, Protocol, runtime_checkable
+from typing import Annotated, Any, NoReturn, Protocol, runtime_checkable
 
 from pydantic import AwareDatetime, Field, StringConstraints, ValidationInfo, model_validator
 
@@ -62,6 +68,9 @@ class MemoryScope(CoreModel):
             },
             context={_SCOPE_CONTEXT_KEY: _SCOPE_TOKEN},
         )
+
+    def __reduce_ex__(self, protocol: Any) -> NoReturn:
+        raise TypeError("MemoryScope cannot be pickled; rebuild it from the SecurityContext (F-5)")
 
 
 class MemoryKind(StrEnum):

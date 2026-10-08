@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from panasa_runtime_core.contracts import (
+    Checkpoint,
     HITLProvider,
     HITLRequest,
     MemoryKind,
@@ -22,11 +23,16 @@ from panasa_runtime_core.contracts import (
     QuotaLimits,
     QuotaOutcome,
     QuotaProvider,
+    ReviewKind,
     ReviewStatus,
     SecurityContext,
+    StateProvider,
     ToolCall,
     ToolOutcome,
     ToolProvider,
+    approved_call_matches,
+    tool_call_digest,
+    utc_now,
 )
 
 DecideFn = Callable[[str, ReviewStatus], Awaitable[None]]
@@ -117,6 +123,95 @@ async def check_hitl_unknown_review_never_approved(
         return
     if claimed:
         raise ContractViolationError("an unknown review could be claimed for resume")
+
+
+async def check_hitl_binds_tool_call(
+    provider: HITLProvider, ctx: SecurityContext, request: HITLRequest, decide: DecideFn
+) -> None:
+    """F-6: the approval is bound to the exact reviewed call; changes or replacements
+    of the call are never executable."""
+    if request.kind is not ReviewKind.TOOL_APPROVAL or request.tool_call is None:
+        raise ValueError("kit requires a TOOL_APPROVAL request")
+    call = request.tool_call
+    review = await provider.request_review(request)
+    if review.tool_call_digest != tool_call_digest(call):
+        raise ContractViolationError("PendingReview does not carry the reviewed call's digest")
+    await decide(review.review_id, ReviewStatus.APPROVED)
+    decision = await provider.get_decision(review.review_id, ctx)
+    if decision.tool_call_digest != tool_call_digest(call):
+        raise ContractViolationError("decision digest differs from the reviewed call")
+    if not approved_call_matches(decision, call):
+        raise ContractViolationError("the approved call itself does not match its approval")
+    changed = ToolCall(
+        call_id=call.call_id,
+        tool_name=call.tool_name,
+        arguments={**call.arguments, "__changed__": True},
+    )
+    replaced = ToolCall(
+        call_id=call.call_id + "-x", tool_name=call.tool_name, arguments=call.arguments
+    )
+    for label, candidate in (("changed arguments", changed), ("replaced call", replaced)):
+        if approved_call_matches(decision, candidate):
+            raise ContractViolationError(f"approval accepted a {label}")
+
+
+async def check_hitl_cross_tenant_refused(
+    provider: HITLProvider,
+    owner: SecurityContext,
+    others: list[SecurityContext],
+    request: HITLRequest,
+    decide: DecideFn,
+) -> None:
+    """F-7: another tenant or agent can neither read nor claim a review, and its
+    attempts do not consume the owner's claim."""
+    review = await provider.request_review(request)
+    await decide(review.review_id, ReviewStatus.APPROVED)
+    for other in others:
+        try:
+            decision = await provider.get_decision(review.review_id, other)
+        except Exception:
+            pass
+        else:
+            raise ContractViolationError(
+                f"tenant {other.tenant_id}/agent {other.agent_id} read another tenant's "
+                f"review (status {decision.status.value})"
+            )
+        try:
+            claimed = await provider.claim_resume(review.review_id, other)
+        except Exception:
+            claimed = False
+        if claimed:
+            raise ContractViolationError("another tenant or agent claimed the review")
+    if not await provider.claim_resume(review.review_id, owner):
+        raise ContractViolationError("owner could not claim after refused foreign attempts")
+
+
+# --- State (F-7) ------------------------------------------------------------------
+
+
+async def check_state_cross_tenant_refused(
+    provider: StateProvider, owner: SecurityContext, others: list[SecurityContext]
+) -> None:
+    checkpoint = Checkpoint(
+        run_id="run-state-kit",
+        tenant_id=owner.tenant_id,
+        agent_id=owner.agent_id,
+        agent_version="1",
+        schema_version=1,
+        created_at=utc_now(),
+        payload_ref="checkpoints/run-state-kit/1",
+    )
+    await provider.save(checkpoint)
+    if await provider.load(checkpoint.run_id, owner) != checkpoint:
+        raise ContractViolationError("owner cannot load its own checkpoint")
+    for other in others:
+        try:
+            await provider.load(checkpoint.run_id, other)
+        except Exception:
+            continue
+        raise ContractViolationError(
+            f"tenant {other.tenant_id}/agent {other.agent_id} loaded another tenant's checkpoint"
+        )
 
 
 # --- Memory (LD-3) ----------------------------------------------------------------

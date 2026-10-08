@@ -40,7 +40,7 @@ def make_ctx(
             source=source,
             asserted_by=principal_id if source is SubjectSource.DELEGATED else None,
         )
-    return SecurityContext(
+    return SecurityContext.issue(
         tenant_id=tenant_id,
         agent_id=agent_id,
         principal_id=principal_id,

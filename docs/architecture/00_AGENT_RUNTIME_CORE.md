@@ -506,6 +506,23 @@ Lambda is suitable only where execution characteristics fit its limits.
 Long-running/HITL workflows must resume from durable state rather than
 keeping a function alive.
 
+**Architecture rule — identity is re-established, never restored (F-5,
+Phase 1.1).** A `SecurityContext` and anything derived from it
+(`MemoryScope`, `MemoryQuery`, `MemoryWrite`) is never deserialized,
+checkpointed or pickled. Checkpoints store ids and payload references only.
+On resume the caller is authenticated again, a new `SecurityContext` is
+issued, and memory scopes are rebuilt from it; the checkpoint's
+tenant/agent must match the new context. The contracts enforce this:
+deserialization, copy-with-update, `model_construct` and pickling of these
+types are rejected. `SecurityContext.issue` is the single construction path
+and may be called only by the runtime API's authentication step; that rule
+is enforced across packages by architecture tests (DT-17).
+
+**Approved tool calls (F-6).** A tool approval binds the exact call
+(call id, tool name, arguments) through `tool_call_digest`. Contracts are
+deeply immutable, and an executor may run an approved call only if
+`approved_call_matches(decision, call)` is true (DT-04).
+
 ## 16. Telemetry from day one
 
 Full Observability remains a module, but P0 defines

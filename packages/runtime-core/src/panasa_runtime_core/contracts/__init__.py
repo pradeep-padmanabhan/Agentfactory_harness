@@ -11,7 +11,7 @@ from panasa_runtime_core.contracts.audit import (
     AuditSink,
 )
 from panasa_runtime_core.contracts.auth import AgentIdentity, Authenticator, Credentials
-from panasa_runtime_core.contracts.common import CoreModel, utc_now
+from panasa_runtime_core.contracts.common import CoreModel, FrozenDict, FrozenList, utc_now
 from panasa_runtime_core.contracts.context import (
     ContentTrust,
     ContextProvider,
@@ -46,6 +46,7 @@ from panasa_runtime_core.contracts.hitl import (
     ReviewDecision,
     ReviewKind,
     ReviewStatus,
+    approved_call_matches,
     permits_execution,
 )
 from panasa_runtime_core.contracts.memory import (
@@ -102,6 +103,7 @@ from panasa_runtime_core.contracts.tools import (
     ToolPairingError,
     ToolProvider,
     ToolResult,
+    tool_call_digest,
     validate_tool_result_pairing,
 )
 
@@ -132,6 +134,8 @@ __all__ = [
     "ExecutionState",
     "ExecutionStatus",
     "FailureContext",
+    "FrozenDict",
+    "FrozenList",
     "GuardrailAction",
     "GuardrailDecision",
     "GuardrailProvider",
@@ -186,7 +190,9 @@ __all__ = [
     "ToolProvider",
     "ToolResult",
     "Usage",
+    "approved_call_matches",
     "permits_execution",
+    "tool_call_digest",
     "utc_now",
     "validate_tool_result_pairing",
 ]

@@ -18,10 +18,12 @@ from panasa_runtime_core.contracts import (
     ResumeOutcome,
     ResumeResult,
     ReviewDecision,
+    ReviewKind,
     ReviewStatus,
     RunStatus,
+    tool_call_digest,
 )
-from tests.factories import NOW
+from tests.factories import NOW, make_call
 
 # Legacy fixed strings (services/agent-runtime/orchestrator.py:36-42, guardrail.py:29).
 HITL_PENDING_MESSAGE = "This request requires human review. You will be notified."
@@ -165,8 +167,15 @@ def resume_to_legacy(result: ResumeResult) -> str:
 @pytest.mark.parametrize("legacy_status", list(LEGACY_RESUME_STATUSES))
 def test_legacy_resume_statuses_map_one_to_one(legacy_status: str) -> None:
     outcome, review_status = LEGACY_RESUME_STATUSES[legacy_status]
+    # Legacy resume applied to tool approvals only, so decisions carry the call digest.
     decision = (
-        ReviewDecision(review_id="TAPR-1", status=review_status, decided_at=NOW)
+        ReviewDecision(
+            kind=ReviewKind.TOOL_APPROVAL,
+            review_id="TAPR-1",
+            status=review_status,
+            decided_at=NOW,
+            tool_call_digest=tool_call_digest(make_call()),
+        )
         if review_status is not None
         else None
     )

@@ -74,7 +74,7 @@ def test_scope_includes_tenant() -> None:
 def test_delegated_subject_requires_service_principal_and_assertion() -> None:
     delegated = Subject(subject_id="user-2", source=SubjectSource.DELEGATED, asserted_by="p")
     with pytest.raises(ValidationError):
-        SecurityContext(
+        SecurityContext.issue(
             tenant_id="t",
             agent_id="a",
             principal_id="p",
@@ -88,7 +88,7 @@ def test_delegated_subject_requires_service_principal_and_assertion() -> None:
 
 def test_api_key_cannot_claim_authenticated_end_user() -> None:
     with pytest.raises(ValidationError):
-        SecurityContext(
+        SecurityContext.issue(
             tenant_id="t",
             agent_id="a",
             principal_id="api_key_caller",

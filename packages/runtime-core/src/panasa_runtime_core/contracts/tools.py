@@ -3,20 +3,34 @@
 LD-1: every tool call carries a mandatory ``call_id`` and every result echoes
 it, so tool results can be returned to a model as one correctly linked message
 per call. Arguments are a parsed JSON object, never a raw string.
+
+F-3/F-6 (Phase 1.1): a ``ToolCall`` is deeply immutable, and
+``tool_call_digest`` fingerprints it (call id, tool name, arguments) so a human
+approval can be bound to the exact call that was reviewed.
 """
 
+import hashlib
+import json
 from collections import Counter
 from collections.abc import Sequence
 from enum import StrEnum
 from typing import Annotated, Protocol, Self, runtime_checkable
 
-from pydantic import Field, JsonValue, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
-from panasa_runtime_core.contracts.common import CoreModel, Identifier, ReasonCode, ReviewId
+from panasa_runtime_core.contracts.common import (
+    CoreModel,
+    FrozenJsonObject,
+    FrozenJsonValue,
+    Identifier,
+    ReasonCode,
+    ReviewId,
+)
 from panasa_runtime_core.contracts.security import SecurityContext
 
 ToolName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,128}$")]
 ToolCallId = Identifier
+ToolCallDigest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
 class ToolDefinition(CoreModel):
@@ -24,13 +38,29 @@ class ToolDefinition(CoreModel):
 
     name: ToolName
     description: Annotated[str, StringConstraints(max_length=4096)] = ""
-    input_schema: dict[str, JsonValue] = Field(default_factory=dict)
+    input_schema: FrozenJsonObject = Field(default_factory=dict)
 
 
 class ToolCall(CoreModel):
     call_id: ToolCallId
     tool_name: ToolName
-    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+    arguments: FrozenJsonObject = Field(default_factory=dict)
+
+
+def tool_call_digest(call: ToolCall) -> str:
+    """Canonical SHA-256 fingerprint of a tool call (call id, tool name, arguments).
+
+    Independent of argument key order. Any change to the call, or replacement with
+    a different call, produces a different digest.
+    """
+    canonical = json.dumps(
+        {"call_id": call.call_id, "tool_name": call.tool_name, "arguments": call.arguments},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class ToolOutcome(StrEnum):
@@ -45,7 +75,7 @@ class ToolOutcome(StrEnum):
 class ToolResult(CoreModel):
     call_id: ToolCallId
     outcome: ToolOutcome
-    content: JsonValue = None
+    content: FrozenJsonValue = None
     reason_code: ReasonCode | None = None
     approval_review_id: ReviewId | None = None
 

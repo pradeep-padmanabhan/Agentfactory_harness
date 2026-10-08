@@ -1,5 +1,30 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.1.1 — contract 1.0.0-draft.2 (P0 Phase 1.1, contract hardening)
+
+Security fixes from `docs/architecture/P0_PHASE1_REVIEW.md`. Draft contract; no frozen
+consumers. Legacy deployed-agent wire contracts unchanged (legacy-parity tests pass).
+
+Changed (contract-tightening)
+- F-1: `model_copy(update=...)` re-validates; copies can no longer violate validators.
+- F-2: `model_construct` disabled on every contract.
+- F-3: dict/list fields deep-frozen (`FrozenDict`, `FrozenList`), including defaults
+  (`validate_default=True`). Serialisation unchanged.
+- F-4: `Credentials` rejects mask-only tokens, so a masked dump cannot be loaded back.
+- F-6: `tool_call_digest(call)`; `PendingReview`/`ReviewDecision` carry `tool_call_digest`
+  (required for, and only for, TOOL_APPROVAL); `ReviewDecision.kind` is now required;
+  `approved_call_matches(decision, call)` is the execution gate; `HITLRequest.tool_call`
+  is allowed only for TOOL_APPROVAL.
+- Identity: `SecurityContext.issue(...)` is the only construction path. Direct construction,
+  deserialization, copy-with-update, `model_construct` and pickling are rejected.
+  `MemoryScope` likewise cannot be deserialized, copied with changes or pickled (F-5 rule).
+
+Added
+- Contract kits: `check_hitl_binds_tool_call`, `check_hitl_cross_tenant_refused`,
+  `check_state_cross_tenant_refused` (F-7); reference `InMemoryStateProvider`.
+- Regression tests: `test_f1_*`, `test_f2_*`, `test_f3_*`, `test_f4_*`, `test_f6_*`,
+  `test_f7_*`, `test_identity_integrity.py`.
+
 ## 0.1.0 — contract 1.0.0-draft.1 (P0 Phase 1)
 
 Added

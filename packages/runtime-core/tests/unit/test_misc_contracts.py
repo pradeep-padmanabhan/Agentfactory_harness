@@ -24,8 +24,8 @@ from tests.factories import NOW
 
 
 def test_package_versions() -> None:
-    assert panasa_runtime_core.__version__ == "0.1.0"
-    assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.1"
+    assert panasa_runtime_core.__version__ == "0.1.1"
+    assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.2"
 
 
 def test_checkpoint_holds_payload_by_reference() -> None:

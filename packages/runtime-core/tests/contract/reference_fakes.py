@@ -53,8 +53,12 @@ from panasa_runtime_core.contracts import (
 
 
 class InMemoryHITLProvider:
+    """Reviews are owned by (tenant, agent). The tool-call digest is stored at request
+    time and returned unchanged on every decision (F-6)."""
+
     def __init__(self) -> None:
         self._decisions: dict[str, ReviewDecision] = {}
+        self._owners: dict[str, tuple[str, str]] = {}
         self._claimed: set[str] = set()
         self._lock = asyncio.Lock()
         self._ids = itertools.count(1)
@@ -62,39 +66,69 @@ class InMemoryHITLProvider:
     async def request_review(self, request: HITLRequest) -> PendingReview:
         review_id = f"TAPR-{next(self._ids):04d}"
         now = utc_now()
+        digest = request.tool_call_digest()
+        ctx = request.security_context
+        self._owners[review_id] = (ctx.tenant_id, ctx.agent_id)
         self._decisions[review_id] = ReviewDecision(
-            review_id=review_id, status=ReviewStatus.PENDING
+            review_id=review_id,
+            kind=request.kind,
+            status=ReviewStatus.PENDING,
+            tool_call_digest=digest,
         )
         return PendingReview(
             review_id=review_id,
             kind=request.kind,
             requested_at=now,
             expires_at=now + timedelta(hours=request.timeout_hours),
+            tool_call_digest=digest,
         )
 
     async def decide(self, review_id: str, status: ReviewStatus) -> None:
-        self._decisions[review_id] = ReviewDecision(
-            review_id=review_id, status=status, decided_at=utc_now()
+        """Test hook standing in for the human decision API."""
+        self._decisions[review_id] = self._decisions[review_id].model_copy(
+            update={"status": status, "decided_at": utc_now()}
         )
+
+    def _owned(self, review_id: str, security_context: SecurityContext) -> bool:
+        owner = self._owners.get(review_id)
+        return owner == (security_context.tenant_id, security_context.agent_id)
 
     async def get_decision(
         self, review_id: str, security_context: SecurityContext
     ) -> ReviewDecision:
-        try:
-            return self._decisions[review_id]
-        except KeyError:
-            raise LookupError("unknown review") from None
+        if not self._owned(review_id, security_context):
+            raise LookupError("unknown review")  # same error as unknown: no existence oracle
+        return self._decisions[review_id]
 
     async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
         async with self._lock:
-            decision = self._decisions.get(review_id)
-            if decision is None or decision.status is ReviewStatus.PENDING:
+            if not self._owned(review_id, security_context):
                 return False
-            if review_id in self._claimed:
+            decision = self._decisions[review_id]
+            if decision.status is ReviewStatus.PENDING or review_id in self._claimed:
                 return False
             await asyncio.sleep(0)  # widen the race window; the lock must still hold
             self._claimed.add(review_id)
             return True
+
+
+class InMemoryStateProvider:
+    """Checkpoints are owned by (tenant, agent); other tenants/agents are refused."""
+
+    def __init__(self) -> None:
+        self._checkpoints: dict[str, Checkpoint] = {}
+
+    async def save(self, checkpoint: Checkpoint) -> None:
+        self._checkpoints[checkpoint.run_id] = checkpoint
+
+    async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:
+        checkpoint = self._checkpoints.get(run_id)
+        if checkpoint is None or (checkpoint.tenant_id, checkpoint.agent_id) != (
+            security_context.tenant_id,
+            security_context.agent_id,
+        ):
+            raise LookupError("unknown checkpoint")
+        return checkpoint
 
 
 class InMemoryMemoryProvider:

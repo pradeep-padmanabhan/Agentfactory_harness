@@ -4,7 +4,13 @@ from typing import Annotated
 
 from pydantic import Field, StringConstraints
 
-from panasa_runtime_core.contracts.common import CoreModel, RequestId, SessionId, SubjectId
+from panasa_runtime_core.contracts.common import (
+    CoreModel,
+    Frozen,
+    RequestId,
+    SessionId,
+    SubjectId,
+)
 
 MetadataKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 MetadataValue = Annotated[str, StringConstraints(max_length=256)]
@@ -18,4 +24,6 @@ class AgentRequest(CoreModel):
     """Legacy body ``user_id``. Untrusted: only an assertion that the runtime API
     resolves into ``SecurityContext.subject`` according to the agent's delegation
     policy (LD-3). Never used directly for authorization or data scoping."""
-    metadata: dict[MetadataKey, MetadataValue] = Field(default_factory=dict, max_length=32)
+    metadata: Annotated[dict[MetadataKey, MetadataValue], Frozen] = Field(
+        default_factory=dict, max_length=32
+    )

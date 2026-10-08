@@ -1,6 +1,6 @@
 # P0 Phase 1 — Final compatibility and security review
 
-> Status: **REVIEW — findings reported before any code change.**
+> Status: **RESOLVED in Phase 1.1** (branch `p0/phase1.1-contract-hardening`, contract `1.0.0-draft.2`). F-1, F-2, F-3, F-4, F-6, F-7 fixed with regression tests; F-5 documented as an architecture rule (`00_AGENT_RUNTIME_CORE.md` §15). Provenance of `SecurityContext` tracked as DT-17.
 > Date: 2026-10-08 · Branch `p0/phase1-core-contracts` @ `f39066f`
 > Method: empirical probe against the committed contracts (scratchpad script, not in the repo),
 > plus code review. No Phase 1 code was modified.

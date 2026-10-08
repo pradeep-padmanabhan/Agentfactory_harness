@@ -51,7 +51,14 @@ from tests.factories import NOW, make_call
 )
 def test_unknown_or_malformed_status_rejected(raw_status: object) -> None:
     with pytest.raises(ValidationError):
-        ReviewDecision.model_validate({"review_id": "r", "status": raw_status, "decided_at": NOW})
+        ReviewDecision.model_validate(
+            {
+                "review_id": "r",
+                "kind": "conversation_review",
+                "status": raw_status,
+                "decided_at": NOW,
+            }
+        )
 
 
 def test_review_status_is_closed() -> None:
@@ -79,9 +86,21 @@ def test_pending_run_status_restricted_to_review_status() -> None:
     "decision",
     [
         None,
-        ReviewDecision(review_id="r", status=ReviewStatus.PENDING),
-        ReviewDecision(review_id="r", status=ReviewStatus.REJECTED, decided_at=NOW),
-        ReviewDecision(review_id="r", status=ReviewStatus.TIMED_OUT, decided_at=NOW),
+        ReviewDecision(
+            kind=ReviewKind.CONVERSATION_REVIEW, review_id="r", status=ReviewStatus.PENDING
+        ),
+        ReviewDecision(
+            kind=ReviewKind.CONVERSATION_REVIEW,
+            review_id="r",
+            status=ReviewStatus.REJECTED,
+            decided_at=NOW,
+        ),
+        ReviewDecision(
+            kind=ReviewKind.CONVERSATION_REVIEW,
+            review_id="r",
+            status=ReviewStatus.TIMED_OUT,
+            decided_at=NOW,
+        ),
     ],
     ids=["no_decision", "pending", "rejected", "timed_out"],
 )
@@ -91,7 +110,12 @@ def test_resumed_requires_approved_decision(decision: ReviewDecision | None) -> 
 
 
 def test_resumed_with_approved_decision_is_valid() -> None:
-    approved = ReviewDecision(review_id="r", status=ReviewStatus.APPROVED, decided_at=NOW)
+    approved = ReviewDecision(
+        kind=ReviewKind.CONVERSATION_REVIEW,
+        review_id="r",
+        status=ReviewStatus.APPROVED,
+        decided_at=NOW,
+    )
     assert ResumeResult(review_id="r", outcome=ResumeOutcome.RESUMED, decision=approved)
 
 

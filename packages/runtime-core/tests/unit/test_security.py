@@ -14,7 +14,7 @@ from tests.factories import NOW, make_ctx
 def _ctx(
     principal_type: PrincipalType, subject: Subject, principal_id: str = "p-1"
 ) -> SecurityContext:
-    return SecurityContext(
+    return SecurityContext.issue(
         tenant_id="t",
         agent_id="a",
         principal_id=principal_id,
@@ -82,7 +82,7 @@ def test_no_subject_is_valid_for_any_principal() -> None:
 
 def test_authenticated_at_must_be_timezone_aware() -> None:
     with pytest.raises(ValidationError):
-        SecurityContext(
+        SecurityContext.issue(
             tenant_id="t",
             agent_id="a",
             principal_id="p",
@@ -92,7 +92,7 @@ def test_authenticated_at_must_be_timezone_aware() -> None:
 
 
 def test_scopes_are_immutable() -> None:
-    ctx = SecurityContext(
+    ctx = SecurityContext.issue(
         tenant_id="t",
         agent_id="a",
         principal_id="p",

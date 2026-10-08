@@ -5,7 +5,7 @@ from typing import Annotated, Protocol, runtime_checkable
 
 from pydantic import Field, StringConstraints
 
-from panasa_runtime_core.contracts.common import CoreModel, RunId
+from panasa_runtime_core.contracts.common import CoreModel, Frozen, RunId
 from panasa_runtime_core.contracts.security import SecurityContext
 
 MetricName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
@@ -18,7 +18,7 @@ class EvaluationRequest(CoreModel):
 
 
 class EvaluationResult(CoreModel):
-    scores: dict[MetricName, float] = Field(default_factory=dict)
+    scores: Annotated[dict[MetricName, float], Frozen] = Field(default_factory=dict)
     passed: bool
     failed_metrics: tuple[MetricName, ...] = ()
 

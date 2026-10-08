@@ -9,16 +9,24 @@ from panasa_runtime_core.contracts.security import SecurityContext
 
 
 class Credentials(CoreModel):
-    """Raw caller credential. The only contract field allowed to hold secret material."""
+    """Raw caller credential. The only contract field allowed to hold secret material.
+
+    Never serialized: a dump masks the token, and a masked token is rejected on
+    input (F-4), so a serialize/deserialize round trip can never produce a usable
+    credential.
+    """
 
     scheme: Literal["bearer"] = "bearer"
     token: SecretStr
 
     @field_validator("token")
     @classmethod
-    def _non_empty(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value():
+    def _valid_token(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value()
+        if not secret:
             raise ValueError("token must not be empty")
+        if set(secret) == {"*"}:
+            raise ValueError("token is a masked placeholder, not a credential")
         return value
 
 
