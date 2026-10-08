@@ -1,0 +1,16 @@
+# Replace placeholder team handles with your actual GitHub teams.
+/packages/runtime-core/        @panasa/core-team
+/packages/agent-harness/       @panasa/harness-team
+/packages/context-engine/      @panasa/context-team
+/packages/memory-engine/       @panasa/memory-team
+/packages/planning-engine/     @panasa/planning-team
+/packages/tool-runtime/        @panasa/tool-team
+/packages/rag-engine/          @panasa/rag-team
+/packages/recovery-engine/     @panasa/recovery-team
+/packages/guardrail-engine/    @panasa/security-team
+/packages/state-engine/        @panasa/state-team
+/packages/hitl/                @panasa/hitl-team
+/packages/evaluation-engine/   @panasa/evaluation-team
+/packages/observability/       @panasa/observability-team
+/runtime/                      @panasa/core-team
+/docs/architecture/            @panasa/architecture-team

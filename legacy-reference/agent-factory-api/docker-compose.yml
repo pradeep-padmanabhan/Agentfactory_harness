@@ -1,0 +1,112 @@
+services:
+  agent-builder-runtime:
+    build: .
+    container_name: agent-builder-runtime
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DYNAMODB_ENDPOINT=http://dynamodb-local:8000
+      - SECRETS_MANAGER_ENDPOINT=http://localstack:4566
+      - S3_ENDPOINT=http://localstack:4566
+      # .env's EVENTBRIDGE_ENDPOINT is host-relative (http://localhost:4566
+      # — correct if the app ran directly on the host). Inside this
+      # container "localhost" is the container itself, not the localstack
+      # service, so DeploymentOrchestrator.trigger_deployment()'s put_events
+      # call (POST /deploy) fails with "Could not connect to the endpoint
+      # URL". Same class of bug conftest.py already documents for tests —
+      # this override was simply missing from the container's own list.
+      - EVENTBRIDGE_ENDPOINT=http://localstack:4566
+      - IAC_OUTPUT_BUCKET=panasa-iac-artifacts-local
+      - DATABASE_URL=postgresql+asyncpg://panasa:panasa@postgres:5432/panasa_agent_builder
+      - REDIS_URL=redis://redis:6379/0
+      # DynamoDB Local/LocalStack don't validate these, but boto3 refuses to
+      # sign ANY request (even to a local emulator) without something
+      # present — there's no IAM role to fall back to outside real AWS.
+      - AWS_ACCESS_KEY_ID=local
+      - AWS_SECRET_ACCESS_KEY=local
+      # .env's TERRAFORM_BINARY_PATH is a Windows host path (WinGet install,
+      # for running pytest directly on the host) — meaningless inside this
+      # Linux container, where it makes the validator's "file not found"
+      # fallback report "Skipped — terraform CLI not installed" even though
+      # the Dockerfile installs a real terraform 1.9.8 at this exact path.
+      # tfsec/checkov have no equivalent override: neither is installed in
+      # this image, so their "not installed" result is accurate as-is.
+      - TERRAFORM_BINARY_PATH=/usr/local/bin/terraform
+    depends_on:
+      - dynamodb-local
+      - localstack
+      - postgres
+      - redis
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    container_name: dynamodb-local
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "8001:8000"
+
+  localstack:
+    # :latest now requires a paid LocalStack account (confirmed: it exits at
+    # startup with "License activation failed" / exit code 55, even for
+    # community-tier services like S3/SecretsManager). 3.8 predates that
+    # enforcement and starts anonymously — pin deliberately, same reasoning
+    # as the Dockerfile's uv pin.
+    image: localstack/localstack:3.8
+    container_name: localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=secretsmanager,sts,s3,events,stepfunctions
+      - DEBUG=0
+      # Without this, LocalStack's Secrets Manager (git-token, jwt-secret)
+      # and S3 buckets reset to nothing on every container restart —
+      # including a Docker Desktop crash/restart, not just `compose down`.
+      # seed_localstack.py re-syncs git-token from .env's GIT_PROVIDER_TOKEN
+      # when it runs, but the runtime container only fetches that secret
+      # ONCE at its own startup (app/main.py) — if the runtime comes up
+      # before LocalStack is reseeded, it caches a stale/placeholder token
+      # for its entire process lifetime, causing a git-provider 401 that
+      # a re-seed alone (without also restarting the runtime) won't fix.
+      - PERSISTENCE=1
+    volumes:
+      - localstack-data:/var/lib/localstack
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    ports:
+      # Mapped to 5433, not 5432: this machine already has a native Windows
+      # PostgreSQL service bound to 5432, which silently intercepts host
+      # connections meant for this container (docker exec still reaches the
+      # container fine over its internal loopback — only host->5432 TCP is
+      # hijacked). Left the native service alone and moved this instead.
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=panasa
+      - POSTGRES_PASSWORD=panasa
+      - POSTGRES_DB=panasa_agent_builder
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U panasa -d panasa_agent_builder"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: panasa-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres-data:
+  localstack-data:

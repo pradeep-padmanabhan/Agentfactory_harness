@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# JS
+node_modules/
+dist/
+build/
+.next/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+# legacy snapshot: app/modules/secrets/ is Secrets Manager client CODE, not secret values
+!legacy-reference/agent-factory-api/app/modules/secrets/
+
+# Runtime/test output
+coverage.xml
+.coverage
+htmlcov/
+logs/
+tmp/

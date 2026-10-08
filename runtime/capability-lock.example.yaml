@@ -1,0 +1,4 @@
+runtime_core: 0.1.0
+agent_harness: 0.1.0
+context_engine: 0.1.0
+# Pin approved capability versions here as they become available.

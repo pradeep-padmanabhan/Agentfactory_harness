@@ -1,0 +1,646 @@
+# 00 --- Agent Runtime Core
+
+> **Project:** Panasa Agent Factory\
+> **Priority:** P0 --- Develop first\
+> **Runtime:** Python 3.11+\
+> **Framework:** LangGraph (selected)\
+> **Model abstraction:** LiteLLM\
+> **Architecture:** Modular runtime with pluggable capability packages
+
+## 1. Purpose
+
+The Agent Runtime Core is the foundation of every deployed Panasa agent.
+It provides the stable contracts, Agent Definition, capability registry,
+error model, LangGraph boundary, LiteLLM boundary, telemetry conventions
+and module integration rules.
+
+The Core is developed first. It does **not** replace or redesign the
+existing Agent Factory. It modularizes the generated Agent Runtime while
+preserving existing functionality.
+
+## 2. Core architecture
+
+``` text
+Runtime API
+    |
+    v
++--------------------------------------+
+|          AGENT RUNTIME CORE          |
+|                                      |
+| Contracts / Agent Definition         |
+| Capability Registry / Error Model    |
+| Runtime Config / Telemetry Contract  |
+| LangGraph Adapter / LiteLLM Adapter  |
+|                                      |
+|        +--------------------+        |
+|        |   Agent Harness    |        |
+|        |   Central Engine   |        |
+|        +---------+----------+        |
++------------------|-------------------+
+                   |
+          Panasa Capability Contracts
+                   |
+   +---------------+-------------------+
+   |       |       |       |           |
+ Context Memory Planning Tools        RAG
+   |       |       |       |           |
+ Guardrail Recovery State  HITL  Evaluation
+                   |
+              Observability
+```
+
+The **Agent Harness is the central execution engine**. Capability
+modules are independently developed/versioned Python packages but are
+composed into the approved Generic Agent Runtime image and called
+in-process by default.
+
+Separate repositories do **not** mean one microservice/container per
+module.
+
+## 3. Development priority
+
+``` text
+P0 Agent Runtime Core
+   ├─ Shared contracts
+   ├─ Agent Definition
+   ├─ Capability Registry
+   ├─ Common error model
+   ├─ LangGraph adapter
+   ├─ LiteLLM adapter
+   └─ Basic telemetry conventions
+        |
+        v
+P1 Agent Harness + simple end-to-end agent
+        |
+        v
+P2+ Capability modules plugged into the Core
+```
+
+Before broad parallel development, prove:
+
+``` text
+POST /chat
+ -> Runtime API
+ -> Harness
+ -> ContextProvider
+ -> LangGraph
+ -> LiteLLM
+ -> Configured Model
+ -> Structured Response
+```
+
+Unfinished capabilities use explicit NoOp/development providers rather
+than temporary business logic inside the Harness.
+
+## 4. Core responsibilities
+
+The Core owns:
+
+-   Shared Pydantic request/response models.
+-   Python Protocol/interface definitions for capabilities.
+-   Agent Definition schema and validation.
+-   Runtime configuration loading.
+-   Capability discovery/registration and version compatibility.
+-   Common runtime error taxonomy.
+-   LangGraph integration boundary.
+-   LiteLLM model-routing boundary.
+-   Common security/execution context models.
+-   Correlation identifiers and base OpenTelemetry conventions.
+-   Runtime health/readiness contracts.
+-   Common contract-test requirements.
+
+The Core does **not** own concrete Memory, RAG, Tool, Planning,
+Guardrail, Recovery, State, HITL, Evaluation or Observability
+implementations. It also does not own React UI, Factory FastAPI
+CRUD/deployment management, or cloud IaC generation.
+
+## 5. Proposed repository
+
+``` text
+panasa-agent-runtime-core/
+├── pyproject.toml
+├── README.md
+├── CHANGELOG.md
+├── src/panasa_runtime_core/
+│   ├── contracts/
+│   │   ├── requests.py
+│   │   ├── responses.py
+│   │   ├── context.py
+│   │   ├── memory.py
+│   │   ├── planning.py
+│   │   ├── tools.py
+│   │   ├── rag.py
+│   │   ├── guardrails.py
+│   │   ├── recovery.py
+│   │   ├── state.py
+│   │   ├── hitl.py
+│   │   ├── evaluation.py
+│   │   ├── telemetry.py
+│   │   ├── security.py
+│   │   └── errors.py
+│   ├── config/
+│   │   ├── agent_definition.py
+│   │   ├── runtime_config.py
+│   │   └── validation.py
+│   ├── registry/
+│   │   ├── capability_registry.py
+│   │   └── compatibility.py
+│   ├── framework/langgraph_adapter.py
+│   ├── model/litellm_adapter.py
+│   ├── telemetry/
+│   ├── health/
+│   └── errors/
+└── tests/
+    ├── unit/
+    ├── contract/
+    ├── integration/
+    ├── security/
+    ├── performance/
+    └── legacy_parity/
+```
+
+## 6. Capability contracts
+
+The Core defines interfaces; capability packages implement them.
+
+``` python
+class ContextProvider(Protocol):
+    async def build_context(self, request: ContextRequest) -> ModelContext: ...
+
+class MemoryProvider(Protocol):
+    async def search(self, query: MemoryQuery) -> MemoryResult: ...
+    async def save(self, item: MemoryWrite) -> None: ...
+
+class PlanningProvider(Protocol):
+    async def plan(self, request: PlanningRequest) -> ExecutionPlan: ...
+
+class ToolProvider(Protocol):
+    async def execute(self, call: ToolCall,
+                      security_context: SecurityContext) -> ToolResult: ...
+
+class RAGProvider(Protocol):
+    async def retrieve(self, query: RAGQuery,
+                       security_context: SecurityContext) -> RetrievalResult: ...
+
+class GuardrailProvider(Protocol):
+    async def check_input(self, request: GuardrailRequest) -> GuardrailDecision: ...
+    async def check_output(self, response: GuardrailResponse) -> GuardrailDecision: ...
+
+class RecoveryProvider(Protocol):
+    async def handle(self, failure: FailureContext,
+                     state: ExecutionState) -> RecoveryDecision: ...
+
+class StateProvider(Protocol):
+    async def save(self, checkpoint: Checkpoint) -> None: ...
+    async def load(self, run_id: str) -> Checkpoint: ...
+
+class HITLProvider(Protocol):
+    async def request_review(self, request: HITLRequest) -> PendingReview: ...
+
+class EvaluationProvider(Protocol):
+    async def evaluate(self, request: EvaluationRequest) -> EvaluationResult: ...
+
+class TelemetryProvider(Protocol):
+    def start_span(self, name: str, attributes: dict): ...
+    def record_metric(self, name: str, value: float, attributes: dict): ...
+```
+
+Shared contracts remain Panasa-owned. Do not expose LangGraph-specific
+objects between capability modules.
+
+## 7. Capability Registry
+
+The Harness does not instantiate concrete modules directly.
+
+``` text
+Agent Definition
+      |
+      v
+Capability Registry
+      |
+      +-- context    -> ContextProvider
+      +-- memory     -> MemoryProvider
+      +-- planning   -> PlanningProvider
+      +-- tools      -> ToolProvider
+      +-- rag        -> RAGProvider
+      +-- guardrail  -> GuardrailProvider
+      +-- recovery   -> RecoveryProvider
+      +-- state      -> StateProvider
+      +-- hitl       -> HITLProvider
+      +-- evaluation -> EvaluationProvider
+```
+
+Required capabilities missing at startup/readiness must fail explicitly.
+
+## 8. Agent Definition
+
+The Agent Definition is immutable/versioned configuration, not
+executable code.
+
+``` yaml
+agent:
+  id: kyc-agent
+  version: 1.3.0
+
+runtime:
+  runtime_version: 2.1.0
+
+model:
+  provider: bedrock
+  model: claude-sonnet
+
+capabilities:
+  context:
+    enabled: true
+  memory:
+    enabled: true
+    strategy: summary
+  planning:
+    enabled: true
+    strategy: plan_execute
+  tools:
+    enabled: true
+  rag:
+    enabled: true
+  guardrails:
+    enabled: true
+    policy: pii-policy
+  recovery:
+    enabled: true
+  state:
+    enabled: true
+  hitl:
+    enabled: true
+
+settings:
+  max_iterations: 10
+  timeout_seconds: 30
+  streaming: true
+```
+
+Secret values are never stored in Agent Definition.
+
+## 9. LangGraph boundary
+
+LangGraph is the selected runtime framework.
+
+Use it for graph execution, conditional routing, execution-loop
+transitions, checkpoint integration and interrupt/resume where
+appropriate.
+
+``` text
+Panasa Harness
+     |
+Panasa Contracts
+     |
+LangGraph Adapter
+     |
+LangGraph
+```
+
+Do not let LangGraph-specific types become shared contracts between
+Panasa modules.
+
+## 10. LiteLLM boundary
+
+``` text
+Harness / LangGraph
+        |
+   LiteLLM Adapter
+        |
+        +-- Claude / Bedrock
+        +-- OpenAI
+        +-- Azure OpenAI
+        +-- Gemini
+        +-- approved self-hosted models
+```
+
+Support provider/model selection, timeout, retry, token/cost metadata,
+streaming, structured output and explicitly configured fallback.
+Credentials remain customer-controlled.
+
+## 11. Context efficiency
+
+Large tool results, full documents and unbounded history must not be
+dumped into the LLM context.
+
+``` text
+Large Tool/RAG Result
+       |
+       +--> external/customer-controlled storage or processing
+       |
+       +--> bounded relevant content + reference
+                         |
+                    Context Manager
+                         |
+              token/relevance budget
+                         |
+                       Model
+```
+
+This applies to tools, memory, RAG and conversation history.
+
+## 12. Security boundary
+
+LLMs and prompts are not authoritative security controls.
+
+Deterministically enforce:
+
+-   Tenant/bank/customer access.
+-   User/resource authorization.
+-   Per-agent tool permissions.
+-   Transaction/business authorization.
+-   Secret access.
+-   Network egress policy.
+
+A shared `SecurityContext` carries validated identity and scope. Secret
+values must never enter model context, logs, traces, evaluation datasets
+or Git.
+
+## 13. Tool abstraction
+
+Tools integrate through `ToolProvider`, not directly through LangGraph.
+
+Supported implementations may include:
+
+-   MCP.
+-   HTTP/OpenAPI.
+-   Customer Lambda/Functions.
+-   Internal services.
+-   Approved built-in skills.
+
+MCP is an integration protocol, not the core architecture.
+
+## 14. RAG contract baseline
+
+The RAG interface should preserve existing KB/RAG functionality while
+allowing:
+
+-   Vector retrieval.
+-   Metadata and permission filters.
+-   Optional lexical/BM25 or hybrid retrieval.
+-   Optional reranking.
+-   Bounded evidence returned to Context.
+
+Graph RAG is optional only where relationship-heavy data justifies it.
+
+## 15. State and long-running execution
+
+Long-running or paused runs must use durable state.
+
+``` text
+Harness / LangGraph
+      |
+   Checkpoint
+      |
+Customer Durable Store
+      |
+Queue / Workflow Wait
+      |
+Resume Event
+      |
+Validate version + identity
+      |
+Harness resumes
+```
+
+Lambda is suitable only where execution characteristics fit its limits.
+Long-running/HITL workflows must resume from durable state rather than
+keeping a function alive.
+
+## 16. Telemetry from day one
+
+Full Observability remains a module, but P0 defines
+OpenTelemetry-compatible conventions.
+
+Recommended correlation fields:
+
+``` text
+trace_id
+run_id
+agent_id
+agent_version
+tenant_id
+session_id
+runtime_version
+```
+
+Expected spans include `agent.run`, `context.build`, `memory.search`,
+`planning.plan`, `rag.retrieve`, `model.call`, `tool.execute`,
+`guardrail.check`, `recovery.handle`, `state.checkpoint`, `hitl.wait`
+and `evaluation.run`.
+
+Telemetry is sanitized and routed to customer-controlled backends.
+
+## 17. Common error model
+
+Use one error taxonomy, for example:
+
+``` text
+VALIDATION_ERROR
+CONFIGURATION_ERROR
+AUTHORIZATION_ERROR
+POLICY_BLOCKED
+MODEL_ERROR
+TOOL_ERROR
+RAG_ERROR
+MEMORY_ERROR
+PLANNING_ERROR
+CHECKPOINT_ERROR
+HITL_PENDING
+TIMEOUT
+RATE_LIMIT
+DEPENDENCY_UNAVAILABLE
+INTERNAL_ERROR
+```
+
+Recovery and Harness behavior operate on this common model.
+
+## 18. NoOp/development providers
+
+P0 can include:
+
+``` text
+NoOpMemoryProvider
+NoOpPlanningProvider
+NoOpRAGProvider
+NoOpToolProvider
+NoOpHITLProvider
+NoOpEvaluationProvider
+BasicGuardrailProvider
+InMemoryStateProvider     # development/test only
+BasicTelemetryProvider
+```
+
+A required-but-missing production capability must fail
+validation/readiness; it must not silently succeed.
+
+## 19. Health and readiness
+
+`GET /health` checks process liveness.
+
+`GET /ready` verifies that the selected agent can safely receive
+traffic, including Agent Definition validity, required capabilities,
+compatibility and required configuration/dependencies.
+
+## 20. Runtime image model
+
+``` text
+Core + Harness + approved capability packages
+                 |
+                 v
+       Generic Runtime Image
+                 |
+        + Agent Definition
+        + customer configuration
+        + provisioned cloud resources
+                 |
+                 v
+          Deployed Agent
+```
+
+Normal agent creation/configuration does **not** rebuild the runtime
+image. A new image is required when runtime code or dependencies change.
+
+## 21. Cloud neutrality
+
+General Core contracts must not hard-code AWS/Azure/GCP SDKs.
+
+``` text
+Panasa Contract
+    |
+    +-- AWS adapter
+    +-- Azure adapter
+    +-- GCP adapter
+    +-- On-prem adapter
+```
+
+Cloud target selection and IaC generation remain
+deployment/control-plane responsibilities.
+
+## 22. Testing baseline
+
+Before capability-team integration, Core requires:
+
+-   Unit tests for Agent Definition, registry, errors and compatibility.
+-   Shared contract-test suite for providers.
+-   End-to-end Harness → Context → LangGraph → LiteLLM test path.
+-   Security negative tests.
+-   Secret/log/context leakage tests.
+-   Performance measurement of Core/Harness overhead.
+-   Legacy parity tests for affected existing Agent Factory behavior.
+-   Fault-injection and dependency-failure tests.
+
+## 23. First milestone --- walking skeleton
+
+Core v1 must support:
+
+``` text
+1. POST /chat
+2. Validate AgentRequest
+3. Load immutable Agent Definition
+4. Resolve required capabilities
+5. Build basic Context
+6. Execute LangGraph
+7. Invoke model through LiteLLM
+8. Capture basic telemetry
+9. Return structured AgentResponse
+```
+
+Long-term Memory, RAG, MCP tools, advanced Planning/Recovery, HITL,
+RAGAS and multi-agent orchestration need contracts in P0 but can be
+implemented subsequently.
+
+## 24. Definition of Done --- Core v1
+
+Core v1 is ready when:
+
+1.  Common contracts are reviewed and versioned.
+2.  Agent Definition v1 is stable.
+3.  Capability Registry works.
+4.  Harness resolves modules only through contracts.
+5.  LangGraph adapter executes a simple agent.
+6.  LiteLLM adapter invokes an approved model/test provider.
+7.  Common error model works.
+8.  OpenTelemetry correlation is present.
+9.  Development/NoOp providers exist.
+10. Health/readiness endpoints work.
+11. Unit, contract, integration and security tests pass.
+12. Simple end-to-end agent works.
+13. Affected legacy behavior has parity tests.
+14. Runtime image can be built, scanned, SBOM-generated and signed.
+15. Capability teams can develop against the contracts without modifying
+    Core.
+
+## 25. Module-team contract governance
+
+After Core v1 contracts are frozen:
+
+``` text
+Core Team publishes versioned contracts
+             |
+   +---------+---------+---------+
+   |         |         |         |
+ Context    State   Guardrail   Tools
+   |         |         |         |
+   +---------+---------+---------+
+             |
+        Integration
+             |
+       Generic Runtime
+```
+
+A module team must not change Core contracts unilaterally. Contract
+changes require compatibility analysis, version impact, contract tests,
+Core-team review and runtime integration testing.
+
+## 26. Compatibility principle
+
+Modularization must not remove existing Agent Factory functionality
+merely to simplify module boundaries.
+
+``` text
+Inventory legacy behavior
+        |
+Map to new contract/module
+        |
+Create parity tests
+        |
+Extract/refactor
+        |
+Run legacy + new tests
+        |
+Remove old implementation only after parity
+```
+
+The existing master specification and feature-preservation matrix remain
+mandatory references during implementation.
+
+## 27. Production activation
+
+Infrastructure changes follow the customer-owned six-stage deployment
+pipeline:
+
+1.  Security scanning.
+2.  Terraform/IaC checks.
+3.  Customer security and compliance policy.
+4.  Applicable RAGAS/AI evaluation.
+5.  Mandatory customer human approval.
+6.  Apply, verify and activate.
+
+Configuration-only changes do not require unnecessary Terraform or image
+rebuilds, but still require versioning, applicable evaluation and
+mandatory customer human approval before production activation.
+
+------------------------------------------------------------------------
+
+## Summary
+
+**Develop the Agent Runtime Core first.** Establish stable Panasa
+contracts, Capability Registry, Agent Definition, common errors,
+LangGraph/LiteLLM boundaries and basic telemetry. Prove one simple
+end-to-end agent. Freeze Core v1 contracts. Then develop Context, State,
+Guardrails, Tools, Memory, RAG, Planning, Recovery, HITL, Evaluation and
+Observability as independently owned packages that plug into the same
+approved runtime without unnecessarily changing existing Agent Factory
+functionality.

@@ -1,0 +1,46 @@
+version: 0.2
+
+# Panasa Agent Builder — TERRAFORM_VALIDATE stage.
+# R05: customer CI/CD owns terraform init/refresh/plan/apply; the Runtime
+# never runs terraform itself. This stage is syntax/schema validation only
+# (F1) — no AWS call, no drift check.
+
+env:
+  variables:
+    STAGE_NAME: "TERRAFORM_VALIDATE"
+
+phases:
+  install:
+    commands:
+      # R43: pinned everywhere terraform is installed (this buildspec,
+      # Dockerfile, scripts/local-setup.sh) — never :latest/whatever the
+      # build image happens to ship, and the version must match exactly.
+      - curl -fsSL -o /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip
+      - unzip -q /tmp/terraform.zip -d /usr/local/bin
+      - rm /tmp/terraform.zip
+      - terraform -version
+      - jq --version
+  build:
+    commands:
+      - bash codebuild/scripts/write_stage_result.sh "$STAGE_NAME" RUNNING
+      - cd "terraform/agents/${AGENT_ID}"
+      - terraform init -backend=false
+      - |
+        if terraform validate -json > /tmp/validate-result.json; then
+          echo "VALIDATE_STATUS=PASSED" >> /tmp/build-env
+        else
+          echo "VALIDATE_STATUS=FAILED" >> /tmp/build-env
+        fi
+  post_build:
+    commands:
+      - source /tmp/build-env
+      - |
+        if [ "$VALIDATE_STATUS" = "PASSED" ]; then
+          bash "$CODEBUILD_SRC_DIR/codebuild/scripts/write_stage_result.sh" \
+            "$STAGE_NAME" PASSED "terraform validate passed"
+        else
+          bash "$CODEBUILD_SRC_DIR/codebuild/scripts/write_stage_result.sh" \
+            "$STAGE_NAME" FAILED "terraform validate failed" \
+            "$(cat /tmp/validate-result.json)"
+          exit 1
+        fi
