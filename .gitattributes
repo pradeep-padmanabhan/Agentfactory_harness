@@ -1,0 +1,6 @@
+# Keep LF in the working tree on every OS. The legacy specification and the
+# legacy-reference snapshot must stay byte-identical to their originals.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.zip binary
