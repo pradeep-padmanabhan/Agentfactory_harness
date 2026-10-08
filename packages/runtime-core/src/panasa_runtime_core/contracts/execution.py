@@ -1,0 +1,50 @@
+"""Framework-neutral execution settings and state (no LangGraph types)."""
+
+from enum import StrEnum
+from typing import Self
+
+from pydantic import AwareDatetime, Field, NonNegativeInt, model_validator
+
+from panasa_runtime_core.contracts.common import (
+    AgentId,
+    CoreModel,
+    RunId,
+    SessionId,
+    TenantId,
+    VersionLabel,
+)
+
+
+class ExecutionSettings(CoreModel):
+    max_iterations: int = Field(default=10, ge=1, le=50)
+    timeout_seconds: float = Field(default=30.0, gt=0, le=3600)
+    streaming: bool = False
+
+
+class ExecutionStatus(StrEnum):
+    RUNNING = "running"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ExecutionState(CoreModel):
+    run_id: RunId
+    tenant_id: TenantId
+    agent_id: AgentId
+    agent_version: VersionLabel
+    session_id: SessionId
+    settings: ExecutionSettings = Field(default_factory=ExecutionSettings)
+    iteration: NonNegativeInt = 0
+    status: ExecutionStatus = ExecutionStatus.RUNNING
+    started_at: AwareDatetime
+    updated_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _check_bounds(self) -> Self:
+        if self.iteration > self.settings.max_iterations:
+            raise ValueError("iteration exceeds settings.max_iterations")
+        if self.updated_at < self.started_at:
+            raise ValueError("updated_at must not be before started_at")
+        return self

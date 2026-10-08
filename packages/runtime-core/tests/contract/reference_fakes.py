@@ -1,0 +1,231 @@
+"""In-memory reference providers. Test-only: they demonstrate that the contracts are
+implementable and that the contract kits accept correct behaviour."""
+
+import asyncio
+import itertools
+from collections.abc import Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
+from datetime import timedelta
+
+from panasa_runtime_core.contracts import (
+    AgentIdentity,
+    AuditEvent,
+    Checkpoint,
+    ContentTrust,
+    ContextRequest,
+    ContextSegment,
+    Credentials,
+    EvaluationRequest,
+    EvaluationResult,
+    ExecutionPlan,
+    ExecutionState,
+    FailureContext,
+    GuardrailAction,
+    GuardrailDecision,
+    GuardrailRequest,
+    GuardrailResponse,
+    GuardrailStage,
+    HITLRequest,
+    MemoryItem,
+    MemoryQuery,
+    MemoryResult,
+    MemoryScope,
+    MemoryWrite,
+    ModelContext,
+    PendingReview,
+    PlanningRequest,
+    QuotaDecision,
+    QuotaLimits,
+    QuotaOutcome,
+    RAGQuery,
+    RecoveryAction,
+    RecoveryDecision,
+    RetrievalResult,
+    ReviewDecision,
+    ReviewStatus,
+    SecurityContext,
+    ToolCall,
+    ToolDefinition,
+    ToolOutcome,
+    ToolResult,
+    utc_now,
+)
+
+
+class InMemoryHITLProvider:
+    def __init__(self) -> None:
+        self._decisions: dict[str, ReviewDecision] = {}
+        self._claimed: set[str] = set()
+        self._lock = asyncio.Lock()
+        self._ids = itertools.count(1)
+
+    async def request_review(self, request: HITLRequest) -> PendingReview:
+        review_id = f"TAPR-{next(self._ids):04d}"
+        now = utc_now()
+        self._decisions[review_id] = ReviewDecision(
+            review_id=review_id, status=ReviewStatus.PENDING
+        )
+        return PendingReview(
+            review_id=review_id,
+            kind=request.kind,
+            requested_at=now,
+            expires_at=now + timedelta(hours=request.timeout_hours),
+        )
+
+    async def decide(self, review_id: str, status: ReviewStatus) -> None:
+        self._decisions[review_id] = ReviewDecision(
+            review_id=review_id, status=status, decided_at=utc_now()
+        )
+
+    async def get_decision(
+        self, review_id: str, security_context: SecurityContext
+    ) -> ReviewDecision:
+        try:
+            return self._decisions[review_id]
+        except KeyError:
+            raise LookupError("unknown review") from None
+
+    async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
+        async with self._lock:
+            decision = self._decisions.get(review_id)
+            if decision is None or decision.status is ReviewStatus.PENDING:
+                return False
+            if review_id in self._claimed:
+                return False
+            await asyncio.sleep(0)  # widen the race window; the lock must still hold
+            self._claimed.add(review_id)
+            return True
+
+
+class InMemoryMemoryProvider:
+    def __init__(self) -> None:
+        self._items: dict[tuple[MemoryScope, str], list[MemoryItem]] = {}
+        self._ids = itertools.count(1)
+
+    async def search(self, query: MemoryQuery) -> MemoryResult:
+        items = self._items.get((query.scope, query.kind.value), [])
+        return MemoryResult(items=tuple(items[-query.limit :]))
+
+    async def save(self, item: MemoryWrite) -> None:
+        self._items.setdefault((item.scope, item.kind.value), []).append(
+            MemoryItem(
+                memory_id=f"m-{next(self._ids)}",
+                kind=item.kind,
+                session_id=item.session_id,
+                content=item.content,
+                created_at=utc_now(),
+            )
+        )
+
+
+class DictToolProvider:
+    """Executes only registered tools; everything else is DENIED (default deny, R64)."""
+
+    def __init__(self, tools: Mapping[str, ToolDefinition]) -> None:
+        self._tools = dict(tools)
+
+    async def list_tools(self, security_context: SecurityContext) -> list[ToolDefinition]:
+        return list(self._tools.values())
+
+    async def execute(self, call: ToolCall, security_context: SecurityContext) -> ToolResult:
+        if call.tool_name not in self._tools:
+            return ToolResult(
+                call_id=call.call_id, outcome=ToolOutcome.DENIED, reason_code="not_in_policy"
+            )
+        return ToolResult(call_id=call.call_id, outcome=ToolOutcome.SUCCESS, content={"ok": True})
+
+
+class InMemoryQuotaProvider:
+    def __init__(self, spent_usd: float = 0.0) -> None:
+        self._spent = spent_usd
+
+    async def check(self, security_context: SecurityContext, limits: QuotaLimits) -> QuotaDecision:
+        if limits.monthly_budget_usd is not None and self._spent >= limits.monthly_budget_usd:
+            return QuotaDecision(
+                outcome=QuotaOutcome.BUDGET_EXCEEDED, reason_code="monthly_budget_exceeded"
+            )
+        return QuotaDecision(outcome=QuotaOutcome.ALLOWED)
+
+    async def record_cost(self, security_context: SecurityContext, cost_usd: float | None) -> None:
+        if cost_usd is not None:
+            self._spent += cost_usd
+
+
+# --- Minimal stubs used only for Protocol shape checks ------------------------------
+
+
+class StubAuthenticator:
+    async def authenticate(
+        self, credentials: Credentials, agent: AgentIdentity
+    ) -> SecurityContext | None:
+        return None
+
+
+class StubContextProvider:
+    async def build_context(self, request: ContextRequest) -> ModelContext:
+        return ModelContext(
+            system=ContextSegment(trust=ContentTrust.TRUSTED_SYSTEM, content="system"),
+            segments=(
+                ContextSegment(trust=ContentTrust.UNTRUSTED_USER, content=request.request.message),
+            ),
+        )
+
+
+class StubGuardrailProvider:
+    async def check_input(self, request: GuardrailRequest) -> GuardrailDecision:
+        return GuardrailDecision(stage=GuardrailStage.INPUT, action=GuardrailAction.ALLOW)
+
+    async def check_output(self, response: GuardrailResponse) -> GuardrailDecision:
+        return GuardrailDecision(stage=GuardrailStage.OUTPUT, action=GuardrailAction.ALLOW)
+
+
+class StubRAGProvider:
+    async def retrieve(self, query: RAGQuery, security_context: SecurityContext) -> RetrievalResult:
+        return RetrievalResult()
+
+
+class StubPlanningProvider:
+    async def plan(self, request: PlanningRequest) -> ExecutionPlan:
+        return ExecutionPlan()
+
+
+class StubRecoveryProvider:
+    async def handle(self, failure: FailureContext, state: ExecutionState) -> RecoveryDecision:
+        return RecoveryDecision(action=RecoveryAction.ABORT)
+
+
+class StubStateProvider:
+    async def save(self, checkpoint: Checkpoint) -> None:
+        return None
+
+    async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:
+        raise LookupError("no checkpoint")
+
+
+class StubEvaluationProvider:
+    async def evaluate(self, request: EvaluationRequest) -> EvaluationResult:
+        return EvaluationResult(passed=True)
+
+
+class StubAuditSink:
+    def __init__(self) -> None:
+        self.events: list[AuditEvent] = []
+
+    async def write(self, event: AuditEvent) -> None:
+        self.events.append(event)
+
+
+class StubTelemetryProvider:
+    def start_span(
+        self, name: str, attributes: Mapping[str, str | int | float | bool]
+    ) -> AbstractContextManager[object]:
+        @contextmanager
+        def _span() -> Iterator[object]:
+            yield object()
+
+        return _span()
+
+    def record_metric(
+        self, name: str, value: float, attributes: Mapping[str, str | int | float | bool]
+    ) -> None:
+        return None

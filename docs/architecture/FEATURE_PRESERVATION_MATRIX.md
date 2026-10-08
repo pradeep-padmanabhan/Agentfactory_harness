@@ -89,11 +89,11 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 7512 | Section 58 — Terraform File Structure (Current — v5) | TBD | NOT REVIEWED | TBD |
 | 7536 | Section 59 — Production Deployment Gaps (To Fix Before Real AWS Deploy) | TBD | NOT REVIEWED | TBD |
 | 7591 | Section 60 — Pending UI Fixes — Full Consolidated List | TBD | NOT REVIEWED | TBD |
-| 7611 | Section 61 — Full Audit Trail | TBD | NOT REVIEWED | TBD |
+| 7611 | Section 61 — Full Audit Trail | runtime-core (contract) | CONTRACT DEFINED — runtime event types only; writer/storage pending (Observability) | `packages/runtime-core/tests/legacy_parity/test_audit_event_types.py` |
 | 7736 | Section 62 — Agent Supply-Chain Security | TBD | NOT REVIEWED | TBD |
 | 7918 | Section 63 — Security Sprint 3 Implementation Plan | TBD | NOT REVIEWED | TBD |
-| 7993 | Section 64 — Agent Runtime API — Code Patterns | TBD | NOT REVIEWED | TBD |
+| 7993 | Section 64 — Agent Runtime API — Code Patterns | runtime-core (contract) | CONTRACT DEFINED — AuthContext→SecurityContext, trust boundary, tool policy outcomes; implementation pending (runtime/Harness/Tools) | `packages/runtime-core/tests/legacy_parity/`, `tests/regression/` |
 | 8413 | Section 65 — Pending Security Items (Sprint 3) | TBD | NOT REVIEWED | TBD |
 | 8438 | Section 66 — KB Ingestion-Time Security (S-14) | TBD | NOT REVIEWED | TBD |
-| 8557 | Section 67 — Rate Limiting & Quota Enforcement (S-03 update) | TBD | NOT REVIEWED | TBD |
+| 8557 | Section 67 — Rate Limiting & Quota Enforcement (S-03 update) | runtime-core (contract) | CONTRACT DEFINED — rate limit may fail open, budget fails closed; implementation pending (runtime) | `packages/runtime-core/tests/unit/test_quota.py`, `tests/contract/` |
 | 8702 | Section 68 — Known Test Flakiness: `tests/test_iac_validator.py` (environmental, not code) | TBD | NOT REVIEWED | TBD |

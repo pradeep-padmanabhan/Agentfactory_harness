@@ -1,0 +1,120 @@
+"""Audit-event contract (D6, R30, R61).
+
+Event types match the legacy runtime's strings exactly
+(services/agent-runtime). Events are content-free: ids, enums and bounded
+scalar attributes only. Prompts, responses, tool payloads, raw user ids and
+secret values can never be attached.
+"""
+
+from enum import StrEnum
+from typing import Annotated, Final, Protocol, runtime_checkable
+
+from pydantic import (
+    AwareDatetime,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    StringConstraints,
+    field_validator,
+)
+
+from panasa_runtime_core.contracts.common import (
+    AgentId,
+    CoreModel,
+    Identifier,
+    PrincipalId,
+    RequestId,
+    TenantId,
+)
+
+
+class AuditEventType(StrEnum):
+    AUTH_FAILED = "auth.failed"
+    AUTH_TENANT_MISMATCH = "auth.tenant_mismatch"
+    RATE_LIMIT_EXCEEDED = "rate_limit.exceeded"
+    BUDGET_EXCEEDED = "budget.exceeded"
+    AGENT_INVOKED = "agent.invoked"
+    AGENT_CONFIG_INTEGRITY_FAILED = "agent.config_integrity_failed"
+    GUARDRAIL_INPUT_BLOCKED = "guardrail.input_blocked"
+    GUARDRAIL_OUTPUT_BLOCKED = "guardrail.output_blocked"
+    TOOL_INVOKED = "tool.invoked"
+    TOOL_FAILED = "tool.failed"
+    TOOL_DENIED = "tool.denied"
+    HUMAN_APPROVAL_REQUESTED = "human.approval.requested"
+    HUMAN_APPROVAL_GRANTED = "human.approval.granted"
+    HUMAN_APPROVAL_REJECTED = "human.approval.rejected"
+    HUMAN_APPROVAL_TIMEOUT = "human.approval.timeout"
+    SUBJECT_DELEGATED = "subject.delegated"
+    """New (LD-3): a service principal asserted an end-user subject."""
+
+
+class AuditResult(StrEnum):
+    SUCCESS = "success"
+    ERROR = "error"
+    DENIED = "denied"
+    ALLOWED = "allowed"
+    PENDING = "pending"
+
+
+MAX_ATTRIBUTES: Final = 32
+
+DENIED_ATTRIBUTE_PARTS: Final = frozenset(
+    {
+        "prompt",
+        "response",
+        "message",
+        "content",
+        "arguments",
+        "payload",
+        "secret",
+        "token",
+        "password",
+        "credential",
+        "credentials",
+        "email",
+        "phone",
+    }
+)
+"""Attribute-key words that indicate content or secrets. Matched per ``_``-part."""
+
+DENIED_ATTRIBUTE_PHRASES: Final = frozenset({"api_key", "user_id"})
+"""Multi-word phrases rejected anywhere in a key (e.g. raw ``user_id``; use a
+keyed hash attribute such as ``subject_hash`` instead)."""
+
+AttributeKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+AttributeValue = StrictBool | StrictInt | StrictFloat | Annotated[StrictStr, Field(max_length=256)]
+
+
+class AuditEvent(CoreModel):
+    event_id: Identifier
+    timestamp: AwareDatetime
+    tenant_id: TenantId
+    agent_id: AgentId
+    event_type: AuditEventType
+    principal_id: PrincipalId
+    action: Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^\S+$")]
+    resource: Annotated[str, StringConstraints(min_length=1, max_length=256, pattern=r"^\S+$")]
+    result: AuditResult
+    request_id: RequestId | None = None
+    source_ip: Annotated[str, StringConstraints(max_length=64)] | None = None
+    attributes: dict[AttributeKey, AttributeValue] = Field(
+        default_factory=dict, max_length=MAX_ATTRIBUTES
+    )
+
+    @field_validator("attributes")
+    @classmethod
+    def _reject_content_keys(cls, value: dict[str, AttributeValue]) -> dict[str, AttributeValue]:
+        for key in value:
+            parts = set(key.split("_"))
+            if parts & DENIED_ATTRIBUTE_PARTS or any(p in key for p in DENIED_ATTRIBUTE_PHRASES):
+                raise ValueError(f"audit attribute key '{key}' may carry content or secrets")
+        return value
+
+
+@runtime_checkable
+class AuditSink(Protocol):
+    async def write(self, event: AuditEvent) -> None:
+        """Best-effort durable write; must never raise into the request path."""
+        ...
