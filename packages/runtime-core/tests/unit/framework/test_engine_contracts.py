@@ -139,7 +139,8 @@ async def test_step_context_never_serialised() -> None:
         with pytest.raises(TypeError):
             attempt(ctx)
     with pytest.raises(AttributeError):
-        ctx._subject_binding = None  # type: ignore[misc]
+        ctx._subject_binder = None  # type: ignore[misc]
+    assert repr(ctx) == "StepContext(<runtime-only>)"
     assert "security_context" not in RunState.model_fields
 
 
@@ -151,7 +152,19 @@ async def test_step_context_requires_verified_definition() -> None:
             ctx.security_context,
             ctx.capabilities,
             ctx.definition.definition,  # type: ignore[arg-type]
-            BINDING_A,
+            ctx.subject_binder,
+        )
+
+
+async def test_step_context_requires_subject_binder() -> None:
+    harness = Harness(lambda s, p: ReferenceEngine(s, p))
+    ctx = await harness.ctx()
+    with pytest.raises(TypeError, match="SubjectBinder"):
+        StepContext(
+            ctx.security_context,
+            ctx.capabilities,
+            ctx.definition,
+            BINDING_A,  # type: ignore[arg-type]  # a precomputed binding is not accepted
         )
 
 

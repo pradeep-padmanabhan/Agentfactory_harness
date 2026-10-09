@@ -84,9 +84,10 @@ DENIED_ATTRIBUTE_PARTS: Final = frozenset(
 )
 """Attribute-key words that indicate content or secrets. Matched per ``_``-part."""
 
-DENIED_ATTRIBUTE_PHRASES: Final = frozenset({"api_key", "user_id"})
+DENIED_ATTRIBUTE_PHRASES: Final = frozenset({"api_key", "user_id", "subject_binding"})
 """Multi-word phrases rejected anywhere in a key (e.g. raw ``user_id``; use a
-keyed hash attribute such as ``subject_hash`` instead)."""
+keyed hash attribute such as ``subject_hash`` instead). Per-run subject bindings stay in
+checkpoints only and are never audit attributes (R4-5)."""
 
 AttributeKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 AttributeValue = StrictBool | StrictInt | StrictFloat | Annotated[StrictStr, Field(max_length=256)]

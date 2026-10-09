@@ -41,7 +41,7 @@ from panasa_runtime_core.contracts.execution import ExecutionSettings, Execution
 from panasa_runtime_core.contracts.hitl import ReviewKind, ReviewStatus
 from panasa_runtime_core.contracts.responses import ErrorInfo
 from panasa_runtime_core.contracts.security import SecurityContext
-from panasa_runtime_core.contracts.subject import SubjectBinding
+from panasa_runtime_core.contracts.subject import SubjectBinder, SubjectBinding
 from panasa_runtime_core.registry.resolution import ResolvedCapabilities
 
 StepName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
@@ -119,7 +119,12 @@ class ResumeInput(CoreModel):
 
 
 class RunState(CoreModel):
-    """The ONLY state an engine checkpoints. Never contains a ``SecurityContext``."""
+    """The ONLY state an engine checkpoints. Never contains a ``SecurityContext``.
+
+    ``subject_binding`` is owned by the engine (R4-5): ``run`` requires it to be None and
+    sets it from ``ctx.subject_binder.bind(security_context, run_id)``; ``resume`` accepts
+    only a context for which ``ctx.subject_binder.matches(...)`` holds. The binding is
+    per run, so it never links two runs of the same subject."""
 
     execution: ExecutionState
     subject_binding: SubjectBinding | None
@@ -177,28 +182,31 @@ class EngineOutcome(CoreModel):
 class StepContext:
     """Runtime-only context for a step. Never part of ``RunState``, never serialised,
     copied or pickled (F-5). Built per ``run``/``resume`` call from a fresh
-    ``SecurityContext``; ``subject_binding`` is computed by the runtime's ``SubjectBinder``.
+    ``SecurityContext``. Carries the runtime's ``SubjectBinder`` (never a key and never a
+    precomputed binding): the engine binds at run start and matches on resume (R4-5).
     """
 
-    __slots__ = ("_capabilities", "_definition", "_security_context", "_subject_binding")
+    __slots__ = ("_capabilities", "_definition", "_security_context", "_subject_binder")
     _security_context: SecurityContext
     _capabilities: ResolvedCapabilities
     _definition: VerifiedDefinition
-    _subject_binding: str | None
+    _subject_binder: SubjectBinder
 
     def __init__(
         self,
         security_context: SecurityContext,
         capabilities: ResolvedCapabilities,
         definition: VerifiedDefinition,
-        subject_binding: SubjectBinding | None,
+        subject_binder: SubjectBinder,
     ) -> None:
         if not isinstance(definition, VerifiedDefinition):
             raise TypeError("StepContext requires a VerifiedDefinition")
+        if not isinstance(subject_binder, SubjectBinder):
+            raise TypeError("StepContext requires a SubjectBinder")
         object.__setattr__(self, "_security_context", security_context)
         object.__setattr__(self, "_capabilities", capabilities)
         object.__setattr__(self, "_definition", definition)
-        object.__setattr__(self, "_subject_binding", subject_binding)
+        object.__setattr__(self, "_subject_binder", subject_binder)
 
     def __setattr__(self, name: str, value: Any) -> NoReturn:
         raise AttributeError("StepContext is immutable")
@@ -228,8 +236,11 @@ class StepContext:
         return self._definition
 
     @property
-    def subject_binding(self) -> str | None:
-        return self._subject_binding
+    def subject_binder(self) -> SubjectBinder:
+        return self._subject_binder
+
+    def __repr__(self) -> str:
+        return "StepContext(<runtime-only>)"
 
 
 @runtime_checkable

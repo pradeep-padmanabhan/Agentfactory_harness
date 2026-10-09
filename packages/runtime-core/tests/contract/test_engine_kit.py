@@ -55,6 +55,14 @@ class _NoClaimEngine(ReferenceEngine):
         return await self._drive(spec, steps, ctx, claimed)
 
 
+class _AlwaysMatches:
+    def bind(self, security_context: Any, run_id: str) -> str | None:
+        return None
+
+    def matches(self, security_context: Any, run_id: str, stored: str | None) -> bool:
+        return True
+
+
 class _NoSubjectCheckEngine(ReferenceEngine):
     """Broken: ignores the subject binding on resume."""
 
@@ -62,12 +70,30 @@ class _NoSubjectCheckEngine(ReferenceEngine):
         self, spec: Any, steps: Any, run_id: Any, resume: Any, ctx: StepContext, settings: Any
     ) -> EngineOutcome:
         patched = StepContext(
-            ctx.security_context,
-            ctx.capabilities,
-            ctx.definition,
-            engine_kit.BINDING_A,
+            ctx.security_context, ctx.capabilities, ctx.definition, _AlwaysMatches()
         )
         return await super().resume(spec, steps, run_id, resume, patched, settings)
+
+
+class _SharedBindingEngine(ReferenceEngine):
+    """Broken: binds the subject without the run id, so a subject's runs are linkable."""
+
+    async def run(
+        self, spec: Any, steps: Any, initial: RunState, ctx: StepContext, settings: Any
+    ) -> EngineOutcome:
+        binder = ctx.subject_binder
+
+        class _RunAgnostic:
+            def bind(self, sc: Any, run_id: str) -> str | None:
+                return binder.bind(sc, "fixed")
+
+            def matches(self, sc: Any, run_id: str, stored: str | None) -> bool:
+                return binder.matches(sc, "fixed", stored)
+
+        patched = StepContext(
+            ctx.security_context, ctx.capabilities, ctx.definition, _RunAgnostic()
+        )
+        return await super().run(spec, steps, initial, patched, settings)
 
 
 class _LeakyStateEngine(ReferenceEngine):
@@ -91,12 +117,23 @@ class _LeakyStateEngine(ReferenceEngine):
         (_NoClaimEngine, engine_kit.check_engine_concurrent_resumes_single_winner, "exactly one"),
         (_NoSubjectCheckEngine, engine_kit.check_engine_resume_identity_bound, "subject"),
         (
+            _SharedBindingEngine,
+            engine_kit.check_engine_subject_binding_is_per_run,
+            "must not share|another run",
+        ),
+        (
             _LeakyStateEngine,
             engine_kit.check_engine_checkpoint_has_no_identity_or_secrets,
             "principal",
         ),
     ],
-    ids=["no-claim-duplicate", "no-claim-concurrent", "no-subject-check", "leaky-checkpoint"],
+    ids=[
+        "no-claim-duplicate",
+        "no-claim-concurrent",
+        "no-subject-check",
+        "linkable-binding",
+        "leaky-checkpoint",
+    ],
 )
 async def test_kit_catches_broken_engines(
     engine: type[ReferenceEngine], check: Check, match: str

@@ -19,7 +19,6 @@ from panasa_runtime_core.contracts import (
     ExecutionStatus,
     SecurityContext,
     StateProvider,
-    bindings_equal,
     utc_now,
 )
 from panasa_runtime_core.contracts.common import RunId
@@ -205,8 +204,13 @@ class ReferenceEngine:
         execution = initial.execution
         if (execution.tenant_id, execution.agent_id) != (sc.tenant_id, sc.agent_id):
             raise AuthorizationError()
-        if not bindings_equal(initial.subject_binding, ctx.subject_binding):
-            raise AuthorizationError()
+        if initial.subject_binding is not None:
+            raise InputValidationError()  # the engine owns the binding (R4-5)
+        try:
+            binding = ctx.subject_binder.bind(sc, execution.run_id)
+        except Exception:
+            raise AuthorizationError() from None  # no usable key: fail closed
+        initial = initial.model_copy(update={"subject_binding": binding})
         if (
             execution.agent_version != str(ctx.definition.definition.version)
             or execution.settings != settings
@@ -245,7 +249,11 @@ class ReferenceEngine:
             or execution.settings != settings
         ):
             raise CheckpointError()
-        if not bindings_equal(state.subject_binding, ctx.subject_binding):
+        try:
+            same_subject = ctx.subject_binder.matches(sc, run_id, state.subject_binding)
+        except Exception:
+            same_subject = False  # binder failure: fail closed
+        if not same_subject:
             raise AuthorizationError()
         if execution.status is ExecutionStatus.CANCELLED:
             return EngineOutcome(status=EngineStatus.CANCELLED, state=state)

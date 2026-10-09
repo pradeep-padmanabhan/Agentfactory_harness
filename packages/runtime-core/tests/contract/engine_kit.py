@@ -24,7 +24,13 @@ from panasa_runtime_core.contracts import (
     StateProvider,
     utc_now,
 )
-from panasa_runtime_core.errors import AuthorizationError, CheckpointError, ErrorCode
+from panasa_runtime_core.contracts.subject import SubjectBinder
+from panasa_runtime_core.errors import (
+    AuthorizationError,
+    CheckpointError,
+    ErrorCode,
+    InputValidationError,
+)
 from panasa_runtime_core.framework import (
     END,
     CheckpointPayloadStore,
@@ -51,6 +57,7 @@ from panasa_runtime_core.registry import (
 from tests.contract.kits import ContractViolationError
 from tests.contract.reference_engine import InMemoryPayloadStore
 from tests.contract.reference_fakes import InMemoryStateProvider
+from tests.contract.subject_fakes import make_binder
 from tests.factories import make_ctx
 from tests.unit.config.conftest import make_artifact
 
@@ -68,6 +75,7 @@ class Harness:
         self.payloads = InMemoryPayloadStore()
         self.engine = make_engine(self.state_provider, self.payloads)
         self.calls: dict[str, int] = {}
+        self.binder, self.keys = make_binder()
 
     async def ctx(
         self,
@@ -75,8 +83,9 @@ class Harness:
         tenant_id: str = "tenant-a",
         agent_id: str = "agent-a",
         version: int = 1,
-        binding: str | None = BINDING_A,
+        subject_id: str | None = "user-1",
         security_context: SecurityContext | None = None,
+        binder: SubjectBinder | None = None,
     ) -> StepContext:
         artifact = make_artifact(tenant_id=tenant_id, agent_id=agent_id, version=version)
         source = InMemoryDefinitionSource()
@@ -99,15 +108,17 @@ class Harness:
             ),
             RuntimeEnvironment.TEST,
         )
-        sc = security_context or make_ctx(tenant_id=tenant_id, agent_id=agent_id)
-        return StepContext(sc, capabilities, verified, binding)
+        sc = security_context or make_ctx(
+            tenant_id=tenant_id, agent_id=agent_id, subject_id=subject_id
+        )
+        return StepContext(sc, capabilities, verified, binder or self.binder)
 
     def initial(
         self,
         run_id: str,
         *,
         entry: str = "first",
-        binding: str | None = BINDING_A,
+        binding: str | None = None,
         settings: ExecutionSettings = SETTINGS,
         tenant_id: str = "tenant-a",
         agent_id: str = "agent-a",
@@ -315,8 +326,8 @@ async def check_engine_resume_identity_bound(make_engine: EngineFactory) -> None
         (await h.ctx(tenant_id="tenant-b"), CheckpointError, "another tenant"),
         (await h.ctx(agent_id="agent-b"), CheckpointError, "another agent"),
         (await h.ctx(version=2), CheckpointError, "another definition version"),
-        (await h.ctx(binding=BINDING_B), AuthorizationError, "another subject"),
-        (await h.ctx(binding=None), AuthorizationError, "a missing subject"),
+        (await h.ctx(subject_id="user-2"), AuthorizationError, "another subject"),
+        (await h.ctx(subject_id=None), AuthorizationError, "a missing subject"),
     ]
     for ctx, expected, label in cases:
         try:
@@ -415,6 +426,72 @@ async def check_engine_checkpoint_has_no_identity_or_secrets(make_engine: Engine
         _expect("security_context" not in text, "no SecurityContext in a checkpoint")
 
 
+async def check_engine_subject_binding_is_per_run(make_engine: EngineFactory) -> None:
+    """R4-5: the engine owns the binding, and two runs of one subject are unlinkable."""
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    try:
+        await h.engine.run(
+            spec, steps, h.initial("run-prefilled", binding=BINDING_A), await h.ctx(), SETTINGS
+        )
+    except InputValidationError:
+        pass
+    else:
+        raise ContractViolationError("a caller-supplied subject binding must be refused")
+    _expect(not h.calls, "nothing runs when the binding is refused")
+    ctx = await h.ctx()
+    first = await h.engine.run(spec, steps, h.initial("run-one"), ctx, SETTINGS)
+    second = await h.engine.run(spec, steps, h.initial("run-two"), ctx, SETTINGS)
+    a, b = first.state.subject_binding, second.state.subject_binding
+    _expect(a is not None and b is not None, "a run with a subject stores a binding")
+    _expect(a != b, "two runs of the same subject must not share a binding")
+    sc = ctx.security_context
+    _expect(h.binder.matches(sc, "run-one", a), "the binding matches its own run")
+    _expect(not h.binder.matches(sc, "run-two", a), "a binding never matches another run")
+    for payload in h.payloads.raw():
+        _expect("user-1" not in payload.decode("utf-8"), "no raw subject id is checkpointed")
+    anonymous = await h.engine.run(
+        spec, steps, h.initial("run-anon"), await h.ctx(subject_id=None), SETTINGS
+    )
+    _expect(anonymous.state.subject_binding is None, "no subject means no binding")
+
+
+async def check_engine_subject_key_rotation(make_engine: EngineFactory) -> None:
+    """R4-5: a run paused before a rotation resumes while its key version is retained;
+    once that version is retired, resume fails closed and runs nothing."""
+    approved = ResumeInput(review_id="review-1", status=ReviewStatus.APPROVED)
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    await h.engine.run(spec, steps, h.initial("run-rotate"), await h.ctx(), SETTINGS)
+    h.keys.rotate()
+    resumed = await h.engine.resume(spec, steps, "run-rotate", approved, await h.ctx(), SETTINGS)
+    _expect(resumed.status is EngineStatus.COMPLETED, "a retained key version still resumes")
+
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    await h.engine.run(spec, steps, h.initial("run-retired"), await h.ctx(), SETTINGS)
+    h.keys.rotate()
+    h.keys.retire(1)
+    try:
+        await h.engine.resume(spec, steps, "run-retired", approved, await h.ctx(), SETTINGS)
+    except AuthorizationError:
+        pass
+    else:
+        raise ContractViolationError("resume under a retired key version must be refused")
+    _expect("after_pause" not in h.calls, "a refused resume runs no step")
+
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    h.keys.retire(1)
+    try:
+        await h.engine.run(spec, steps, h.initial("run-nokey"), await h.ctx(), SETTINGS)
+    except AuthorizationError:
+        pass
+    else:
+        raise ContractViolationError("a run without a usable binding key must be refused")
+    _expect(not h.calls, "nothing runs without a usable binding key")
+
+
 ALL_CHECKS = (
     check_engine_linear_run_counts_iterations,
     check_engine_rejects_undeclared_transition,
@@ -424,6 +501,8 @@ ALL_CHECKS = (
     check_engine_duplicate_and_wrong_resume_refused,
     check_engine_concurrent_resumes_single_winner,
     check_engine_resume_identity_bound,
+    check_engine_subject_binding_is_per_run,
+    check_engine_subject_key_rotation,
     check_engine_errors_are_safe,
     check_engine_timeout,
     check_engine_cancellation_propagates,
