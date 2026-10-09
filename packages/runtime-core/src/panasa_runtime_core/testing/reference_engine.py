@@ -2,7 +2,7 @@
 
 It implements the normative semantics in ``panasa_runtime_core.framework.engine`` and is
 what the engine contract kit is proven against. The Phase 4 LangGraph adapter must pass
-the same kit. Not part of the package; no LangGraph.
+the same kit. No LangGraph.
 """
 
 import asyncio

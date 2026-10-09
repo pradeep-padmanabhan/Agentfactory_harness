@@ -16,7 +16,7 @@ from panasa_runtime_core.registry import (
     CapabilityRegistry,
     conformance_problems,
 )
-from tests.contract.reference_fakes import InMemoryMemoryProvider
+from panasa_runtime_core.testing.reference_fakes import InMemoryMemoryProvider
 from tests.unit.registry.conftest import desc
 
 

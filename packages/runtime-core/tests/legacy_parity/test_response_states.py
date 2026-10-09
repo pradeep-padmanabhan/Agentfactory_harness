@@ -23,7 +23,7 @@ from panasa_runtime_core.contracts import (
     RunStatus,
     tool_call_digest,
 )
-from tests.factories import NOW, make_call
+from panasa_runtime_core.testing.builders import NOW, make_call
 
 # Legacy fixed strings (services/agent-runtime/orchestrator.py:36-42, guardrail.py:29).
 HITL_PENDING_MESSAGE = "This request requires human review. You will be notified."

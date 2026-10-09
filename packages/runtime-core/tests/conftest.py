@@ -1,7 +1,7 @@
 import pytest
 
 from panasa_runtime_core.contracts import SecurityContext
-from tests.factories import make_ctx
+from panasa_runtime_core.testing.builders import make_ctx
 
 
 @pytest.fixture

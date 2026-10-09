@@ -12,7 +12,7 @@ from panasa_runtime_core.registry import (
     RegistryFrozenError,
     RuntimeEnvironment,
 )
-from tests.contract.reference_fakes import DictToolProvider, InMemoryMemoryProvider
+from panasa_runtime_core.testing.reference_fakes import DictToolProvider, InMemoryMemoryProvider
 from tests.unit.registry.conftest import desc, register, requirements
 
 

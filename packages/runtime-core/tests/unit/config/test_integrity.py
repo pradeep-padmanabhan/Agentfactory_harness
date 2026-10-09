@@ -2,7 +2,7 @@ import hashlib
 import json
 
 from panasa_runtime_core.config import definition_hash, hashes_equal, legacy_config_hash
-from tests.unit.config.conftest import make_definition
+from panasa_runtime_core.testing.builders import make_definition
 
 
 def _independent_legacy_hash(stored_json: str) -> str:

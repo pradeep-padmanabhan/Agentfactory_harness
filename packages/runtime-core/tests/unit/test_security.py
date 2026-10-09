@@ -8,7 +8,7 @@ from panasa_runtime_core.contracts import (
     Subject,
     SubjectSource,
 )
-from tests.factories import NOW, make_ctx
+from panasa_runtime_core.testing.builders import NOW, make_ctx
 
 
 def _ctx(

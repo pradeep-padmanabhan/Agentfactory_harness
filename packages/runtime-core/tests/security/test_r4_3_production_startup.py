@@ -22,9 +22,8 @@ from panasa_runtime_core.config import (
 from panasa_runtime_core.contracts import AuditEvent, AuditEventType
 from panasa_runtime_core.contracts.auth import AgentIdentity
 from panasa_runtime_core.registry import RuntimeEnvironment
-from tests.contract.activation_fakes import TEST_KEY_ID, TestSignatureVerifier, sign
-from tests.factories import NOW
-from tests.unit.config.conftest import make_artifact
+from panasa_runtime_core.testing.activation import TEST_KEY_ID, TestSignatureVerifier, sign
+from panasa_runtime_core.testing.builders import NOW, make_artifact
 
 PROD, DEV = RuntimeEnvironment.PRODUCTION, RuntimeEnvironment.DEVELOPMENT
 ARTIFACT = make_artifact(version=2)

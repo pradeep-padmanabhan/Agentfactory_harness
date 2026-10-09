@@ -13,7 +13,7 @@ from panasa_runtime_core.contracts import (
     ReviewStatus,
     SecurityContext,
 )
-from tests.factories import NOW, make_call
+from panasa_runtime_core.testing.builders import NOW, make_call
 
 
 def test_decided_at_required_for_final_status() -> None:

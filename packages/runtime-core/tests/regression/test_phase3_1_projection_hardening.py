@@ -19,7 +19,7 @@ from panasa_runtime_core.config import (
 )
 from panasa_runtime_core.contracts import DelegationMode
 from panasa_runtime_core.registry import CapabilityName, RequirementLevel
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 from tests.legacy_parity.fake_catalog import (
     RESOLVER_FAILURE_SENTINEL,
     FakeCatalog,

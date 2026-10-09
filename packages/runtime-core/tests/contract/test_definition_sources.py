@@ -17,7 +17,7 @@ from panasa_runtime_core.config import (
 )
 from panasa_runtime_core.contracts import AgentIdentity
 from panasa_runtime_core.registry import conformance_problems
-from tests.unit.config.conftest import make_artifact
+from panasa_runtime_core.testing.builders import make_artifact
 
 PutFn = Callable[[DefinitionArtifact], Awaitable[None]]
 

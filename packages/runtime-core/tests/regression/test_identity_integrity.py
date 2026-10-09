@@ -19,7 +19,7 @@ from panasa_runtime_core.contracts import (
     PrincipalType,
     SecurityContext,
 )
-from tests.factories import NOW, make_ctx
+from panasa_runtime_core.testing.builders import NOW, make_ctx
 
 CTX = make_ctx(tenant_id="tenant-a", agent_id="agent-a", subject_id="user-1")
 SCOPE = MemoryScope.from_security_context(CTX)

@@ -21,7 +21,7 @@ from panasa_runtime_core.config import (
     project_legacy_configuration,
 )
 from panasa_runtime_core.contracts import DelegationMode
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "legacy_configurations"
 FIXTURE_NAMES = ("wizard_kb_tools", "task_planner", "pre_wizard_kyc")

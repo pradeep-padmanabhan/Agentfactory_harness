@@ -18,9 +18,9 @@ from panasa_runtime_core.contracts import (
     approved_call_matches,
     tool_call_digest,
 )
-from tests.contract import kits
-from tests.contract.reference_fakes import InMemoryHITLProvider
-from tests.factories import NOW
+from panasa_runtime_core.testing import kits
+from panasa_runtime_core.testing.builders import NOW
+from panasa_runtime_core.testing.reference_fakes import InMemoryHITLProvider
 
 CALL = ToolCall(call_id="call-7", tool_name="payments.transfer", arguments={"amount": 10})
 DIGEST = tool_call_digest(CALL)

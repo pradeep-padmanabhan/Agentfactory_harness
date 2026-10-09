@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from panasa_runtime_core.config import LEGACY_ROLE_MAP, AgentRole, normalise_role
-from tests.unit.config.conftest import make_definition, orchestration
+from panasa_runtime_core.testing.builders import make_definition, orchestration
 
 # Literal copy of legacy app/modules/registry/models.py _LEGACY_AGENT_TYPE_MAP.
 LEGACY_TABLE = {

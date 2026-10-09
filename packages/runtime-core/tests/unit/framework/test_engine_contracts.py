@@ -29,8 +29,8 @@ from panasa_runtime_core.framework import (
     run_state_from_payload,
     run_state_payload,
 )
-from tests.contract.engine_kit import BINDING_A, Harness
-from tests.contract.reference_engine import ReferenceEngine
+from panasa_runtime_core.testing.engine_kit import BINDING_A, Harness
+from panasa_runtime_core.testing.reference_engine import ReferenceEngine
 
 INTERRUPT = InterruptRequest(kind=ReviewKind.TOOL_APPROVAL, review_id="r-1")
 

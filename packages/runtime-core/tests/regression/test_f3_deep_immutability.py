@@ -27,7 +27,7 @@ from panasa_runtime_core.contracts import (
     ToolResult,
     tool_call_digest,
 )
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 
 EVENT = AuditEvent(
     event_id="e",

@@ -21,7 +21,7 @@ from panasa_runtime_core.contracts import (
     ToolResult,
     permits_execution,
 )
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 
 PENDING = ReviewDecision(
     kind=ReviewKind.CONVERSATION_REVIEW, review_id="r", status=ReviewStatus.PENDING

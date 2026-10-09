@@ -36,8 +36,8 @@ from panasa_runtime_core.registry import (
     conformance_problems,
 )
 from panasa_runtime_core.telemetry import BasicTelemetryProvider
-from tests.contract import kits
-from tests.factories import NOW, make_call, make_ctx
+from panasa_runtime_core.testing import kits
+from panasa_runtime_core.testing.builders import NOW, make_call, make_ctx
 
 PROVIDERS: list[tuple[object, CapabilityName]] = [
     (NoOpMemoryProvider(), CapabilityName.MEMORY),

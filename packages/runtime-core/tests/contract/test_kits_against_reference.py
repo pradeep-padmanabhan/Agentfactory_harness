@@ -33,8 +33,9 @@ from panasa_runtime_core.contracts import (
     ToolProvider,
     ToolResult,
 )
-from tests.contract import kits
-from tests.contract.reference_fakes import (
+from panasa_runtime_core.testing import kits
+from panasa_runtime_core.testing.builders import make_call, make_ctx
+from panasa_runtime_core.testing.reference_fakes import (
     DictToolProvider,
     InMemoryHITLProvider,
     InMemoryMemoryProvider,
@@ -51,7 +52,6 @@ from tests.contract.reference_fakes import (
     StubStateProvider,
     StubTelemetryProvider,
 )
-from tests.factories import make_call, make_ctx
 from tests.legacy_parity.fake_catalog import FIXTURE_TENANT, FakeCatalog
 
 SHAPE_CASES = [
@@ -147,7 +147,7 @@ async def test_memory_kit_catches_scope_leak() -> None:
 
         async def search(self, query: MemoryQuery) -> MemoryResult:
             from panasa_runtime_core.contracts import MemoryItem
-            from tests.factories import NOW
+            from panasa_runtime_core.testing.builders import NOW
 
             return MemoryResult(
                 items=tuple(

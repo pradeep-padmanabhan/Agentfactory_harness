@@ -19,8 +19,7 @@ from panasa_runtime_core.config import (
     verify_artifact,
 )
 from panasa_runtime_core.contracts import AgentIdentity
-from tests.factories import NOW
-from tests.unit.config.conftest import make_artifact, make_definition
+from panasa_runtime_core.testing.builders import NOW, make_artifact, make_definition
 
 LEGACY_HASH = "a" * 64
 

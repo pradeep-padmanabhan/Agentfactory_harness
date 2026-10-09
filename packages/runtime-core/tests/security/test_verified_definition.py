@@ -19,7 +19,7 @@ from panasa_runtime_core.config import (
     VerifiedDefinition,
     load_pinned_definition,
 )
-from tests.unit.config.conftest import make_artifact, make_definition
+from panasa_runtime_core.testing.builders import make_artifact, make_definition
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "panasa_runtime_core"
 

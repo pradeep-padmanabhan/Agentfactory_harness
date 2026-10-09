@@ -16,7 +16,7 @@ from panasa_runtime_core.registry import (
     RequirementLevel,
     RuntimeEnvironment,
 )
-from tests.unit.config.conftest import (
+from panasa_runtime_core.testing.builders import (
     KB_REF,
     make_definition,
     orchestration,

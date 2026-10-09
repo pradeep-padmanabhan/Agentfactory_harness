@@ -17,9 +17,9 @@ from panasa_runtime_core.framework import (
     RunState,
     StepContext,
 )
-from tests.contract import engine_kit
-from tests.contract.kits import ContractViolationError
-from tests.contract.reference_engine import ReferenceEngine
+from panasa_runtime_core.testing import engine_kit
+from panasa_runtime_core.testing.kits import ContractViolationError
+from panasa_runtime_core.testing.reference_engine import ReferenceEngine
 
 Check = Callable[[engine_kit.EngineFactory], Coroutine[Any, Any, None]]
 

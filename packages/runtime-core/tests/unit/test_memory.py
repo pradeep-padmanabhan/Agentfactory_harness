@@ -10,7 +10,7 @@ from panasa_runtime_core.contracts import (
     MemoryWrite,
     SecurityContext,
 )
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 
 
 def test_scope_from_security_context(ctx: SecurityContext) -> None:

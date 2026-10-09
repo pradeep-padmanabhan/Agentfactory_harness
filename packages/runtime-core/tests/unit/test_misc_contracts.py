@@ -20,7 +20,7 @@ from panasa_runtime_core.contracts import (
     SpanName,
 )
 from panasa_runtime_core.errors import ErrorCode
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 
 
 def test_package_versions() -> None:

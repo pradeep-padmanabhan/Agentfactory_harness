@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from panasa_runtime_core.contracts import ExecutionSettings, ExecutionState, ExecutionStatus
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 
 
 def _state(**overrides: object) -> ExecutionState:

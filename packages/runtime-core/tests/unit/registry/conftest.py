@@ -13,7 +13,7 @@ from panasa_runtime_core.registry import (
     ProviderHealth,
     RequirementLevel,
 )
-from tests.contract.reference_fakes import (
+from panasa_runtime_core.testing.reference_fakes import (
     DictToolProvider,
     InMemoryHITLProvider,
     InMemoryMemoryProvider,

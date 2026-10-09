@@ -19,9 +19,9 @@ from panasa_runtime_core.contracts import (
     SecurityContext,
     permits_execution,
 )
-from tests.contract import kits
-from tests.contract.reference_fakes import InMemoryHITLProvider
-from tests.factories import NOW, make_call
+from panasa_runtime_core.testing import kits
+from panasa_runtime_core.testing.builders import NOW, make_call
+from panasa_runtime_core.testing.reference_fakes import InMemoryHITLProvider
 
 
 @pytest.mark.parametrize(

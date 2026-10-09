@@ -10,7 +10,7 @@ from panasa_runtime_core.config import (
     ToolRisk,
 )
 from panasa_runtime_core.contracts import DelegationMode, FrozenDict
-from tests.unit.config.conftest import KB_REF, make_definition, policy, tool_binding
+from panasa_runtime_core.testing.builders import KB_REF, make_definition, policy, tool_binding
 
 
 def test_minimal_definition_defaults() -> None:

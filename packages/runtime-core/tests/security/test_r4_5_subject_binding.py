@@ -14,8 +14,8 @@ from panasa_runtime_core.contracts.subject import (
     SubjectKeyRing,
 )
 from panasa_runtime_core.telemetry.redaction import ALLOWED_ATTRIBUTE_KEYS, redact_attributes
-from tests.contract.subject_fakes import TestSubjectKeyRing, make_binder
-from tests.factories import NOW, make_ctx
+from panasa_runtime_core.testing.builders import NOW, make_ctx
+from panasa_runtime_core.testing.subject import TestSubjectKeyRing, make_binder
 
 SECRET = bytes(range(100, 132))
 

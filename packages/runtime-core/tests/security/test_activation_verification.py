@@ -26,9 +26,8 @@ from panasa_runtime_core.config import (
     verify_activation,
 )
 from panasa_runtime_core.registry import RuntimeEnvironment
-from tests.contract.activation_fakes import TEST_KEY_ID, TestSignatureVerifier, sign
-from tests.factories import NOW
-from tests.unit.config.conftest import make_artifact
+from panasa_runtime_core.testing.activation import TEST_KEY_ID, TestSignatureVerifier, sign
+from panasa_runtime_core.testing.builders import NOW, make_artifact
 
 ENV = RuntimeEnvironment.PRODUCTION
 ARTIFACT = make_artifact(version=3)

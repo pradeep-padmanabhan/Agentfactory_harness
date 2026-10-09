@@ -16,9 +16,8 @@ from panasa_runtime_core.config import (
     ToolRisk,
     validate_tool_registry,
 )
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW, make_definition, policy, tool_binding
 from tests.legacy_parity.fake_catalog import FakeCatalog, project, with_changes
-from tests.unit.config.conftest import make_definition, policy, tool_binding
 
 
 class Registry:

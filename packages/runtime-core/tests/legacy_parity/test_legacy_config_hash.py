@@ -28,7 +28,7 @@ def test_r_map_10_projection_preserves_source_hash(fixture: str) -> None:
 
 @pytest.mark.parametrize("fixture", FIXTURE_NAMES)
 def test_r_map_10_artifact_carries_legacy_hash(fixture: str) -> None:
-    from tests.factories import NOW
+    from panasa_runtime_core.testing.builders import NOW
 
     artifact = project(fixture).to_artifact(created_at=NOW)
     assert artifact.source_config_hash == load_fixture(fixture)["legacy_config_hash"]

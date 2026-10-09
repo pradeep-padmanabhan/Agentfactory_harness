@@ -9,9 +9,9 @@ from panasa_runtime_core.contracts import (
     ReviewKind,
     SecurityContext,
 )
-from tests.contract import kits
-from tests.contract.reference_fakes import InMemoryHITLProvider, InMemoryStateProvider
-from tests.factories import make_call, make_ctx
+from panasa_runtime_core.testing import kits
+from panasa_runtime_core.testing.builders import make_call, make_ctx
+from panasa_runtime_core.testing.reference_fakes import InMemoryHITLProvider, InMemoryStateProvider
 
 OWNER = make_ctx(tenant_id="tenant-a", agent_id="agent-a")
 OTHERS = [

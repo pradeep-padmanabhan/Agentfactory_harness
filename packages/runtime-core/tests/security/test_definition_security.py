@@ -11,7 +11,7 @@ import pytest
 
 import panasa_runtime_core.config as config_pkg
 from panasa_runtime_core.config import ProjectionError
-from tests.factories import NOW
+from panasa_runtime_core.testing.builders import NOW
 from tests.legacy_parity.fake_catalog import FIXTURE_NAMES, project, with_changes
 from tests.security.test_import_boundary import FORBIDDEN
 
