@@ -1,267 +1,204 @@
-# P0 Phase 4 — LangGraph adapter: implementation plan
+# P0 Phase 4 — LangGraph engine adapter: implementation plan (rev. 2)
 
-> Status: **PROPOSED — awaiting approval. Not implemented. Phase 4 has not started.**
-> Date: 2026-10-09
-> Source of the phase definition: `P0_RUNTIME_CORE_ANALYSIS.md` §10, "Phase 4 — LangGraph adapter: graph build/execute/interrupt/resume behind Panasa types; no LangGraph types exported."
-> Baseline: `p0/phase3-agent-definition` @ `8b63efc`.
-> Proposed branch: `p0/phase4-langgraph-adapter`, from the Phase 3.1 branch once Phase 3.1 is approved and done; otherwise from `8b63efc`.
-> Decisions required before implementation: P4-D1..P4-D6 (§7). D1, D3, D5 and D6 are approved in principle; D2 and D4 are pending.
+> Status: **APPROVED 2026-10-09 (rev. 2).** Only step 4.0 (dependency and security verification) may run. No adapter code until P4-D2 receives final approval.
+> Date: 2026-10-09 · Baseline: Runtime Core `0.4.0`, contract `1.0.0-draft.4` (`p0/draft4-contracts` @ `f990ff8`).
+> Rev. 2 replaces rev. 1. The engine contracts (P4-D4) are now implemented in runtime-core. Phase 4 implements an adapter to them; it adds no contract.
+> Inputs: `P0_DRAFT4_REVIEW.md` (verification, findings R4-1..R4-5, P4-D2 evidence) and `proposals/CONTRACT_DRAFT4_PROPOSAL.md` rev. 3.
+> Decision status (2026-10-09):
+> - P4-D1, D3, D5, D6: approved in principle; D4: implemented.
+> - **P4-D2: conditionally approved for evaluation**; final approval after legal review, a scan of the built environment, disabled external tracing and passing no-outbound-network tests.
+> - P4-D7, P4-D8, P4-D9, P4-D10: **approved** (§7).
+> - R4-1..R4-5: **open, mandatory before Agent Harness integration** (Runtime Core 0.4.1).
 
-## 1. Purpose and scope
+## 1. Scope
 
-Provide **one LangGraph adapter** behind framework-neutral Panasa contracts (`00_AGENT_RUNTIME_CORE.md` §9, CLAUDE_COMMON §1/§12.2). The adapter runs a Panasa-defined execution graph:
-- steps;
-- transitions;
-- loop limits and timeout;
-- cancellation;
-- pause (interrupt) and resume through durable checkpoints.
+Phase 4 delivers **one package, `packages/langgraph-adapter`** (`panasa-runtime-langgraph`). It provides a `LangGraphExecutionEngine` that implements runtime-core's `panasa_runtime_core.framework.ExecutionEngine`, and it passes the existing **engine contract kit** (12 checks) unchanged.
 
-No LangGraph type crosses a package boundary.
+**What exists already in runtime-core (reuse, never duplicate):**
 
-**In scope**
-1. **Framework-neutral engine contracts** in runtime-core (`framework/`). Pydantic and Protocols only; contract draft.4, P4-D4.
-2. **New package** `packages/langgraph-adapter` (P4-D1), implementing the engine contract with LangGraph. It contains:
-   - graph construction from a Panasa `GraphSpec`;
-   - execution with iteration and time budgets;
-   - mapping of interrupt and resume;
-   - a checkpoint saver that stores LangGraph checkpoints through Panasa contracts.
-3. **Reference fakes and a contract kit** for the engine, so later packages (Harness) can test against either the fake or the LangGraph implementation.
-4. **Security, regression and performance tests** for the adapter (§5).
+| Contract | Role for the adapter |
+|---|---|
+| `ExecutionEngine` (`run`, `resume`) | The interface the adapter implements |
+| `ExecutionStep` | Panasa step callables; each becomes one LangGraph node via a wrapper |
+| `GraphSpec`, `Transition`, `END` | The only graph shape accepted; declared targets only |
+| `RunState` | The only checkpointed state (JSON, ≤ 256 KiB, `sequence`, `pending`, `resume`, `subject_binding`) |
+| `StepResult`, `InterruptRequest`, `ResumeInput` | Step output, one pause per run, typed resume decision |
+| `EngineOutcome`, `EngineStatus` | Result of every call (invariants enforced by the model) |
+| `StepContext` | Runtime-only context (security context, capabilities, `VerifiedDefinition`, subject binding); never checkpointed |
+| `CheckpointPayloadStore` + `run_state_payload` / `run_state_from_payload` | Durable JSON payloads |
+| `StateProvider.save(checkpoint, expected_sequence)` | Compare-and-set; the resume claim |
+| `bindings_equal`, `SubjectBinding` | Subject check on resume |
+| `ExecutionSettings`, `ErrorInfo`, `ErrorCode` (incl. `EXECUTION_LIMIT_EXCEEDED`) | Limits and safe error mapping |
+| Engine kit (`tests/contract/engine_kit.py`) + reference engine | Normative semantics; the adapter must pass the same checks |
 
-**Out of scope**
-- The Harness (agent-harness P1), the request lifecycle and capability orchestration.
-- LiteLLM and any model call (runtime-core Phase 5). Steps in Phase 4 tests are Panasa test callables.
-- Real durable State/HITL providers (state-engine, hitl modules). Phase 4 uses reference fakes.
-- Streaming of model tokens (Phase 5).
-- `/ready`, runtime API, cloud adapters.
-- Any change to the old project, frontend or FastAPI routes.
-- Phase 3.1 fixes and the draft.4 policy/signing types (separate approvals; see §6).
+**Not in Phase 4 (later phases; §4):** the Harness (agent loop, tools, model, HITL, memory, guardrails, delegation, audit wiring), the LiteLLM adapter (runtime-core Phase 5), real State/HITL/Memory providers, the runtime API, cloud adapters, and the draft.4.1 hardening (R4-1..R4-5).
 
-## 2. Design
+## 2. Engine adapter vs Harness
 
-### 2.1 Package placement (P4-D1)
-
-| Option | Description | Assessment |
+| | Engine adapter (Phase 4) | Harness (agent-harness, later) |
 |---|---|---|
-| **A (recommended)** | runtime-core keeps only framework-neutral engine contracts. New package `packages/langgraph-adapter` (`panasa-runtime-langgraph`) depends on runtime-core and LangGraph | Preserves the approved import boundary (`tests/security/test_import_boundary.py`: runtime-core never imports `langgraph`). Keeps runtime-core's single runtime dependency (pydantic). Matches the module model (independently versioned packages composed into one image) |
-| B | `framework/langgraph_adapter.py` inside runtime-core, with LangGraph as an optional extra and lazy import | Matches the old `00` §5 tree, but weakens the import-boundary rule and mixes framework code into Core |
+| Knows about | `GraphSpec`, steps, `RunState`, checkpoints, limits | Agents, tools, models, policies, users |
+| Decides | Nothing about business logic; it only runs declared transitions | Which steps exist, what they do, routing inside declared targets |
+| Calls | `ExecutionStep`, `CheckpointPayloadStore`, `StateProvider` | Capability providers via `ResolvedCapabilities`, the engine via `ExecutionEngine` |
+| Security role | Enforces limits, CAS claim, identity/version/settings/subject binding on resume, JSON-only state, safe errors | Authentication → `SecurityContext`, verified activation, tool authorization, HITL decisions, guardrails, audit |
+| LangGraph | The only package importing LangGraph | Never imports LangGraph (it uses the `ExecutionEngine` Protocol) |
 
-The `00` §5 tree and §9 note will be updated to match the approved option once P4-D1 is decided.
+## 3. Adapter design
 
-### 2.2 Engine contracts (runtime-core, draft.4, framework-neutral)
+- **LangGraph as in-call executor only (P4-D9):**
+  - `StateGraph` over a minimal internal state;
+  - `compile(checkpointer=None, cache=None, store=None)`;
+  - no LangGraph `interrupt()`, no LangGraph checkpointers or serializers, no `RemoteGraph`, no caching.
+  - Durability, pause and resume are owned by the Panasa contracts, exactly as in the reference engine. This removes LangGraph's permissive serializer from the trust boundary (`P0_DRAFT4_REVIEW.md` §5.2).
+- **Node wrapper.** Each declared step is one node, and the wrapper:
+  1. checks the iteration limit before invoking;
+  2. invokes the Panasa `ExecutionStep`;
+  3. validates `StepResult` and its target;
+  4. advances `RunState` (iteration + 1, `resume` cleared);
+  5. **persists with CAS** (`expected_sequence = sequence`);
+  6. routes on — a pause routes to LangGraph `END` after persisting `pending`.
+- **Entry on resume.** `START` has a conditional edge that reads `current_step`, so a resumed run continues at the stored step without replaying earlier nodes.
+- **Limits and timeout.**
+  - The Panasa iteration counter is authoritative; `recursion_limit = max_iterations + 2` is only a backstop.
+  - `asyncio.timeout(settings.timeout_seconds)` wraps each `run`/`resume` call.
+  - Cancellation re-raises after a shielded CANCELLED checkpoint.
+- **Errors.** The mapping is identical to the reference engine; LangGraph exceptions (e.g. `GraphRecursionError`) map to `EXECUTION_LIMIT_EXCEEDED` / `INTERNAL_ERROR` without text.
+- **Tracing off.** Execution runs inside `langsmith.run_helpers.tracing_context(enabled=False)`. Construction refuses (PRODUCTION) or warns (DEV/TEST) when a tracing environment variable is `true`.
 
-Indicative shapes; final names are subject to plan approval.
+## 4. Harness responsibilities (later phase; listed so Phase 4 does not absorb them)
 
-```
-GraphSpec (CoreModel)
-  name: Identifier
-  entry: StepName
-  steps: tuple[StepName, ...]                     # unique; must include entry
-  transitions: tuple[Transition, ...]             # from_step -> allowed to_steps (closed set); END allowed
+| Concern | Harness behaviour | Core contracts used | Gate |
+|---|---|---|---|
+| Agent loading and verified activation | Start-up: `RuntimeConfig.from_env` → explicit `SignatureVerifier` → `ActivationRecordSource.load` → `verify_activation` → `load_active_definition` → `VerifiedDefinition`. **PRODUCTION refuses `activation is None`** (R4-3 guard). The registry is resolved from `to_requirements` | config.activation, sources, validation, registry | DT-22, DT-24 |
+| Tool execution and authorization | Model-visible name → `exposed_operations` entry only; `is_executable_at(now)` (migration expiry); `needs_approval` → HITL pause; execute only with `APPROVED` + `approved_call_matches`; per-operation audit | config.agent_definition, contracts.tools/hitl | DT-03, DT-04, DT-10 |
+| Model invocation | Through the LiteLLM adapter only (runtime-core Phase 5); the provider comes from the definition; fallback only if named | contracts (model adapter, Phase 5) | DT-01, DT-02 |
+| HITL | A step returns `InterruptRequest`; the engine pauses; the runtime API's resume handler calls `HITLProvider.claim_resume`, then `engine.resume`; the next step decides on `ResumeInput.status` | contracts.hitl, framework | DT-03, DT-05, DT-18 |
+| Memory | Memory scopes are rebuilt from the fresh `SecurityContext` on every call, never restored; persistent memory only with a subject | contracts.memory | DT-08, DT-09, LD-3 |
+| Guardrails | Input/output guardrail steps; BLOCK/TRANSFORM outcomes; never grant tool permission | contracts.guardrails | — |
+| Delegation | Sub-agent calls are ordinary steps creating a separate run with its own context; bounded by `max_delegation_depth`; the subject is delegated only per LD-3 | config (orchestration), contracts.security | DT-06, DT-07 |
+| Audit and telemetry | Audit sink for every security event (incl. `agent.activation_refused`, `tool.migration_exception_used`); telemetry through the provider with allowlist redaction | contracts.audit/telemetry | DT-16 |
+| Error handling | `EngineOutcome` → `AgentResponse` / legacy HTTP mapping (`default_http_status`); parity with legacy `/chat` and `/approvals/{id}/resume` | contracts.responses, errors | DT-13 |
 
-Transition (CoreModel)
-  from_step: StepName
-  to: tuple[StepName | Literal["END"], ...]       # a step may only route to a declared target
+## 5. Implementation steps (each independently testable; one commit each)
 
-RunState (CoreModel)                              # what is checkpointed
-  execution: ExecutionState                       # existing contract: run/tenant/agent/version/session/iteration/status
-  data: FrozenJsonValue                           # plain JSON only; ids and payload references, never secrets
+### Step 4.0 — Package scaffold and dependency gates (no engine code)
 
-StepContext                                       # runtime-only, NEVER checkpointed or serialised (F-5)
-  security_context: SecurityContext
-  capabilities: ResolvedCapabilities              # Phase 2 token-guarded
-
-StepResult (CoreModel)
-  data: FrozenJsonValue                           # new data (replaces RunState.data)
-  next: StepName | Literal["END"]                 # must be a declared transition target
-  interrupt: InterruptRequest | None              # pause request (HITL)
-
-InterruptRequest (CoreModel)
-  kind: ReviewKind                                # existing enum
-  review_id: ReviewId
-
-ResumeInput (CoreModel)
-  review_id: ReviewId
-  status: ReviewStatus                            # existing closed enum (LD-2); only APPROVED continues the paused step
-
-EngineOutcome (CoreModel)
-  status: COMPLETED | INTERRUPTED | FAILED | CANCELLED
-  state: RunState
-  interrupt: InterruptRequest | None              # set iff INTERRUPTED
-  error: ErrorInfo | None                         # set iff FAILED; safe message only
-
-ExecutionStep (Protocol)
-  async __call__(ctx: StepContext, state: RunState) -> StepResult
-
-ExecutionEngine (Protocol)
-  async run(spec, steps: Mapping[StepName, ExecutionStep], initial: RunState,
-            ctx: StepContext, settings: ExecutionSettings) -> EngineOutcome
-  async resume(spec, steps, run_id: RunId, resume: ResumeInput,
-               ctx: StepContext, settings: ExecutionSettings) -> EngineOutcome
-```
-
-Rules:
-- The engine decides nothing about business logic. Steps (later: Harness) decide routing within the declared transitions.
-- An undeclared `next` is a `FAILED` outcome, not a silent end.
-- `ResumeInput.status` other than `APPROVED` never re-runs the paused step's action. The engine returns the state to the caller with the decision; the Harness decides the denial response (DT-03 at Harness level).
-- Resume needs a **freshly issued** `StepContext`. The checkpoint's tenant and agent must match `ctx.security_context`, otherwise `AUTHORIZATION_ERROR` (F-5, DT-18).
-
-### 2.3 LangGraph mapping (adapter package)
-
-These mappings must be verified against the pinned LangGraph version (P4-D2) before implementation.
-
-| Panasa concept | LangGraph mechanism |
+| Item | Content |
 |---|---|
-| `GraphSpec` steps/transitions | `StateGraph` nodes; conditional edges limited to the declared targets |
-| `RunState` | Graph state as a plain JSON-compatible dict; converted to and from `RunState` at the boundary |
-| `ExecutionSettings.max_iterations` | Adapter's own iteration counter (authoritative) plus a matching `recursion_limit` as a backstop |
-| `ExecutionSettings.timeout_seconds` | `asyncio.timeout` around execution → `FAILED`/`TIMEOUT` |
-| Cancellation | Task cancellation → `CANCELLED`; a checkpoint is written only at step boundaries |
-| `InterruptRequest` | LangGraph interrupt inside the node wrapper; outcome `INTERRUPTED` |
-| `ResumeInput` | Resume command carrying only the validated `ResumeInput` |
-| Durable checkpoint | Custom checkpoint saver: LangGraph checkpoint → JSON → `CheckpointPayloadStore` (reference fake in Phase 4) → Panasa `Checkpoint` record (`payload_ref`) through `StateProvider`. `thread_id` = `run_id` |
+| Scope / files | `packages/langgraph-adapter/{pyproject.toml, uv.lock, CLAUDE.md, README.md, CHANGELOG.md}`, `src/panasa_runtime_langgraph/__init__.py`, `tests/security/` (socket guard, tracing-env, forbidden-imports tests), `tests/conftest.py` |
+| Dependencies | P4-D2 conditional approval; P4-D7 (kit distribution); runtime-core 0.4.0 as a path dependency |
+| Security controls | Exact pins (`langgraph==1.2.14`, `langgraph-checkpoint==4.2.0`), hashed lock; licence report from the lock; vulnerability scan of the locked environment (pip-audit or equivalent, run in an isolated environment); runtime-core lock unchanged |
+| Contract tests | — |
+| Regression tests | runtime-core suite (1082) unchanged; runtime-core `uv tree --no-dev` still pydantic-only; import-boundary test unchanged |
+| Acceptance | Lock reviewed; licence report (MPL-2.0 items flagged for legal); zero known vulnerabilities or each one assessed; socket guard and forbidden-import tests pass on the empty package |
+| Decisions | P4-D2 (final after this step), P4-D7, P4-D10 |
 
-**Serialization:** JSON only, no pickle fallback (P4-D3). `StepContext` is never part of the graph state.
+### Step 4.1 — Graph builder
 
-### 2.4 Error mapping
-
-| Condition | Outcome | ErrorCode |
-|---|---|---|
-| Iteration limit exceeded | `FAILED` | P4-D6: new `EXECUTION_LIMIT_EXCEEDED` (draft.4) or existing `INTERNAL_ERROR` |
-| Timeout | `FAILED` | `TIMEOUT` |
-| Undeclared transition, invalid `StepResult` | `FAILED` | `INTERNAL_ERROR` (safe message) |
-| Checkpoint save/load failure | `FAILED` | `CHECKPOINT_ERROR` |
-| Resume tenant/agent mismatch | refused (raise) | `AUTHORIZATION_ERROR` |
-| Unknown `run_id` on resume | refused (raise) | `CHECKPOINT_ERROR` |
-| Step raises `PanasaRuntimeError` | `FAILED` | the step's code |
-| Step raises anything else | `FAILED` | `INTERNAL_ERROR`; exception text never in `ErrorInfo` |
-
-Legacy has no execution loop: the legacy runtime makes one model call, at most one tool round, and one follow-up call (`services/agent-runtime/orchestrator.py`). So iteration limits are new behaviour, with no legacy parity to preserve. Parity of the wire format (`/chat`, `/approvals/{id}/resume`) stays with the Harness and runtime API (DT-13).
-
-## 3. Files (proposed)
-
-```
-packages/runtime-core/                       (draft.4, framework-neutral only)
-  src/panasa_runtime_core/framework/__init__.py      exports
-  src/panasa_runtime_core/framework/engine.py         GraphSpec, Transition, RunState, StepResult,
-                                                      InterruptRequest, ResumeInput, EngineOutcome,
-                                                      ExecutionStep, ExecutionEngine, CheckpointPayloadStore
-  tests/unit/framework/                              model validation
-  tests/contract/kits.py                             + ExecutionEngine kit
-  tests/contract/reference_fakes.py                  + in-memory ExecutionEngine, CheckpointPayloadStore
-  CHANGELOG.md, README.md, __init__ (CONTRACT_VERSION draft.4)
-
-packages/langgraph-adapter/                  (new; P4-D1 option A)
-  pyproject.toml          deps: panasa-agent-runtime-core (path), langgraph (exact pin, P4-D2)
-  uv.lock
-  CLAUDE.md, README.md, CHANGELOG.md
-  src/panasa_runtime_langgraph/
-    __init__.py           exports only Panasa types + LangGraphExecutionEngine
-    engine.py             ExecutionEngine implementation
-    graph_builder.py      GraphSpec -> StateGraph
-    checkpoint.py         checkpoint saver over StateProvider + CheckpointPayloadStore, JSON serde
-    errors.py             error mapping (§2.4)
-  tests/unit, tests/contract (runs the runtime-core kit), tests/security,
-  tests/regression, tests/performance
-```
-
-No change to `packages/agent-harness`, other packages, the old project or the frontend.
-
-## 4. Implementation steps
-
-1. Add the framework-neutral contracts and fakes to runtime-core. Contract draft.4. Run the full existing suite: 905 tests must still pass, and the import boundary must be unchanged.
-2. Create `packages/langgraph-adapter` with the pinned dependency. Check the licence and transitive dependencies, and run the dependency scan.
-3. Implement graph build and run with budgets, cancellation and error mapping.
-4. Implement the checkpoint saver and interrupt/resume, including tenant/agent checks on resume.
-5. Run the engine contract kit against both the fake and the LangGraph engine.
-6. Add security, regression and performance tests; run lint, type checks and the secret scan.
-7. Report results. No push or merge.
-
-## 5. Tests
-
-| Category | Tests |
+| Item | Content |
 |---|---|
-| Unit (contracts) | `GraphSpec` validation (unique steps, entry present, targets declared); `StepResult.next` must be a declared target; `EngineOutcome` invariants (interrupt iff INTERRUPTED, error iff FAILED); `RunState.data` JSON-only |
-| Contract kit (fake + LangGraph) | linear run; conditional routing; END; undeclared transition → FAILED; iteration limit; timeout; cancellation; interrupt → INTERRUPTED with review id; resume APPROVED continues; resume REJECTED/TIMED_OUT does not re-run the step's action; double resume executes at most once; resume unknown run refused |
-| Security | No `SecurityContext`, memory scope or secret-like value in any stored checkpoint payload; serializer refuses non-JSON (no pickle); cross-tenant and cross-agent resume refused (F-5, DT-18 at engine level); public API of `panasa_runtime_langgraph` exposes no LangGraph type (AST/introspection architecture test); runtime-core import boundary still excludes `langgraph` |
-| Regression | LD-2 at engine level: only `APPROVED` continues; malformed resume input rejected at parse; exception text never in `ErrorInfo` |
-| Performance | Adapter overhead per step and per checkpoint measured with no-op steps; report p50/p95; budget proposed after the first measurement (not a gate in Phase 4) |
-| Fault injection | Checkpoint store failure on save and on load → `CHECKPOINT_ERROR`; step failure mid-graph leaves the last good checkpoint intact |
+| Scope / files | `graph_builder.py`: `GraphSpec` → `StateGraph`; one node per step; conditional edges limited to declared targets; `START` router on `current_step`; `compile(checkpointer=None, cache=None, store=None)` |
+| Dependencies | 4.0 |
+| Security controls | Undeclared target impossible to route; no checkpointer, cache or store (asserted) |
+| Contract tests | — |
+| Regression tests | Unit: every `GraphSpec` from the engine-kit graphs builds; the compiled graph has no checkpointer or cache; no LangGraph type in any public signature (introspection test) |
+| Acceptance | Builder unit tests and forbidden-import AST test pass |
+| Decisions | P4-D9 |
 
-Deferred tests partially covered at engine level, staying OPEN until the Harness and real providers exist: DT-03, DT-18.
+### Step 4.2 — `run()` with Panasa persistence
 
-## 6. Prerequisites — what blocks what
-
-### 6.1 Prerequisites for Phase 4 development
-
-| Item | Why |
+| Item | Content |
 |---|---|
-| Approval of this plan | Phase gate (V3-D6) |
-| **P4-D1** adapter placement | Determines the package layout and keeps the import boundary |
-| **P4-D2** LangGraph version pin + licence/dependency review | New third-party dependency (requires explicit approval) |
-| **P4-D3** JSON-only checkpoint serialization | Security baseline for stored state |
-| **P4-D4** engine contracts in draft.4 | Contract change (requires explicit approval) |
-| **P4-D5** interrupt semantics (one pending interrupt per run) | Defines resume behaviour |
-| **P4-D6** iteration-limit error code | Error-model change if a new code is chosen |
+| Scope / files | `engine.py`: `LangGraphExecutionEngine.run`; node wrapper (limit check, step call, result validation, CAS save, pause routing); `errors.py` mapping |
+| Dependencies | 4.1 |
+| Security controls | CAS on every save; JSON-only `RunState`; safe errors; start checks identical to the reference engine (tenant/agent, binding, version, settings, sequence 0) |
+| Contract tests | Engine kit: linear run, undeclared transition, iteration limit, errors are safe, checkpoint has no identity |
+| Regression tests | Payloads decode only with `run_state_from_payload`; iteration equals executed steps |
+| Acceptance | The five listed kit checks pass under the socket guard |
+| Decisions | — |
 
-**Recommended but not blocking:** finish Phase 3.1 (P3-F1, F2, F8, F12) first, so Phase 4 branches from a corrected base. Phase 3.1 doesn't touch the files Phase 4 adds.
+### Step 4.3 — `resume()` (claim, identity, continuation)
 
-### 6.2 Not required for Phase 4 development
-
-These block Harness tool execution, production deployment or legacy cut-over, and stay tracked:
-
-| Item | Blocks |
+| Item | Content |
 |---|---|
-| P3-F3, P3-F4 (draft.4), ToolPolicy extension (V3-D1) | Harness tool execution, Core v1 freeze |
-| DT-23 wizard tool policies | Production use of wizard agents; cut-over |
-| P3-F6 / signing, DT-24 | Production deployment |
-| V3-D5 packaging | Production deployment |
-| DT-15, DT-20 legacy registry adapter / deployed hashes | Legacy cut-over |
-| DT-19 control-plane IaC alignment | Production deployment of wizard/Task Planner agents |
-| DT-21 operational state | Production deployment; cut-over |
-| LD-3 delegation policy (DT-06..09) | Cut-over; persistent memory |
-| P3-F7 (LD-4), P3-F9 (LF-2) | Cut-over |
-| V3-D4 production evaluation | Production operations |
-| DT-01, DT-02 | runtime-core Phase 5 (LiteLLM) |
+| Scope / files | `engine.py`: `resume`; load → identity/version/settings/subject checks → CAS claim **before** any step → continue at `current_step` |
+| Dependencies | 4.2 |
+| Security controls | Claim-before-execute; `bindings_equal`; unknown/foreign run → `CheckpointError` (no existence leak) |
+| Contract tests | Engine kit: pause consumes no iteration, typed decision, duplicate/wrong resume, concurrent single winner, identity bound |
+| Regression tests | Re-run with an existing `run_id` refused |
+| Acceptance | All 12 kit checks pass |
+| Decisions | P4-D8 (approved): a paused run stays bound to its original definition and settings until its approved expiry; enforced by the existing version/settings checks |
 
-### 6.3 Gate summary
+### Step 4.4 — Timeout, cancellation and tracing hardening
 
-| Gate | Contents | Required before |
-|---|---|---|
-| **Phase 3.1** (package 0.3.1, contract unchanged) | P3-F1, P3-F2, P3-F8, P3-F12 | Recommended before Phase 4; mandatory before legacy cut-over |
-| **draft.4** (contract `1.0.0-draft.4`) | Phase 4 engine contracts (P4-D4); P3-F3, P3-F4; ToolPolicy hardening; activation record and verifier Protocol | Engine contracts: Phase 4 development. ToolPolicy hardening, P3-F3, P3-F4: **mandatory before Harness tool execution**. Activation types: before production activation |
-| **Phase 4** (LangGraph adapter) | §1–§5 of this plan | Approval of this plan and P4-D1..P4-D6 |
-| **Production activation / deployment** | Customer-signed activation verification (**mandatory**, DT-24), image signatures, V3-D5 packaging, DT-19, DT-21 | First production activation of any agent on the new runtime |
-| **Legacy cut-over** (per agent) | DT-15, DT-20, LD-3 (DT-06..09), P3-F7 (LD-4), P3-F9 (LF-2), DT-23 | Moving an existing legacy agent to the new runtime |
+| Item | Content |
+|---|---|
+| Scope / files | `engine.py` (timeout, shielded cancellation), `tracing.py` (`tracing_context(enabled=False)`, environment check) |
+| Dependencies | 4.3 |
+| Security controls | Tracing disabled even with tracing variables set to `true`; no outbound connection (socket guard over the full kit) |
+| Contract tests | Engine kit: timeout, cancellation |
+| Regression tests | Tracing-env test (`LANGSMITH_TRACING=true`, endpoint `127.0.0.1:9`): zero tracer callbacks, zero connection attempts; PRODUCTION refuses construction with tracing on |
+| Acceptance | Full kit + security suite pass |
+| Decisions | — |
+
+### Step 4.5 — Performance baseline and report
+
+| Item | Content |
+|---|---|
+| Scope / files | `tests/performance/` (no-op steps): per-step and per-checkpoint overhead, reference engine vs LangGraph engine |
+| Dependencies | 4.4 |
+| Security controls | — |
+| Contract tests | — |
+| Regression tests | — |
+| Acceptance | p50/p95 reported; a budget proposed (not a gate in Phase 4) |
+| Decisions | — |
+
+## 6. Phase 4 prerequisites vs production gates
+
+**Required to START Phase 4 development:**
+
+| Item | Status |
+|---|---|
+| Approval of this plan (rev. 2) | Pending |
+| P4-D2 **conditional** approval (pins as in §5.1 of the review) | Pending — final approval after step 4.0 evidence |
+| P4-D7 kit distribution | Pending |
+| P4-D9 in-call executor only | Pending (recommended) |
+| P4-D10 dependency resolution policy | Pending |
+
+**Not required for Phase 4; required later:**
+
+| Item | Required before |
+|---|---|
+| R4-1 legacy operation grants (draft.4.1) | Legacy cut-over |
+| R4-2 private issuer + architecture test | Harness |
+| R4-3 production activation guard (draft.4.1) | Harness start-up; production |
+| R4-4 `validate_tool_registry` (draft.4.1) | Factory definitions; Harness tool execution |
+| R4-5 per-run subject binding (draft.4.1) | LD-3 key design; production |
+| P4-D8 runtime support: original-version resources stay available for paused runs until expiry; resume fails safely otherwise (DT-28) | First production activation of a new version |
+| DT-24 real signer/verifier, DT-12 real state CAS, DT-10 Tool Runtime, LD-3 | Production |
+| DT-15/19/20/21/23 | Legacy cut-over / production |
+| MPL-2.0 legal sign-off; image vulnerability scan | Production release |
 
 ## 7. Decisions for approval
 
-Status (2026-10-09, recorded in `DECISIONS_AND_CONFLICTS.md` → "Approvals recorded 2026-10-09"):
-- **Approved in principle:** P4-D1, P4-D3, P4-D5, P4-D6.
-- **Pending:** P4-D2 (needs the exact version plus licence/dependency review) and P4-D4 (needs the engine interface definitions, to be submitted for review in `proposals/CONTRACT_DRAFT4_PROPOSAL.md`).
-
-This plan stays **PROPOSED** until both are resolved and the plan is approved.
-
 | ID | Question | Recommendation |
 |---|---|---|
-| P4-D1 | Adapter placement | Option A: separate `packages/langgraph-adapter`; runtime-core keeps framework-neutral contracts only |
-| P4-D2 | LangGraph dependency | Exact pin of the current stable release at approval time, verified licence (MIT expected) and transitive dependencies, installed only in the adapter package's own environment |
-| P4-D3 | Checkpoint serialization | JSON only; no pickle fallback; a non-JSON value is a failure |
-| P4-D4 | Contract version | Engine contracts join contract `1.0.0-draft.4` together with the Phase 3.1 type additions (P3-F3, P3-F4), ToolPolicy and activation-record types if those are approved at the same time; otherwise draft.4 = engine contracts only, and the others take draft.5 |
-| P4-D5 | Interrupts | At most one pending interrupt per run; a second interrupt while pending is `FAILED`/`INTERNAL_ERROR` |
-| P4-D6 | Iteration-limit error | Add `EXECUTION_LIMIT_EXCEEDED` (non-retryable, HTTP 500 mapping) to the error model in draft.4 rather than overloading `INTERNAL_ERROR`, so operators can distinguish runaway loops |
+| P4-D2 | LangGraph pins | **CONDITIONALLY APPROVED for evaluation.** Conditional approval of `langgraph==1.2.14`, `langgraph-checkpoint==4.2.0`; final after step 4.0 (licence report, environment vulnerability scan, network/tracing tests) and MPL-2.0 sign-off |
+| P4-D7 | How the adapter runs the engine kit (currently in runtime-core `tests/`) | **APPROVED.** Publish the engine kit, reference engine and in-memory providers as a test-support module `panasa_runtime_core.testing` (a runtime-core change, approved separately; pydantic-only, no new dependencies). Interim alternative: the adapter's tests import runtime-core's `tests` package by path, which is fragile |
+| P4-D8 | Pending HITL runs when a new definition version is activated | **APPROVED:** no automatic expiry. A paused run stays bound to its original definition version and execution settings until its approved expiry. Resume fails safely (no execution, audited) if a required approved resource of that version is unavailable |
+| P4-D9 | LangGraph usage mode | **APPROVED.** In-call executor only; no LangGraph checkpointer, interrupt, cache, store or remote graph |
+| P4-D10 | Dependency resolution for the integrated image | **APPROVED.** The adapter lock owns the LangGraph set; runtime-core keeps `pydantic>=2.10,<3`, and its test suite must pass on the version the adapter resolves (currently 2.14.0) |
+| draft.4.1 | R4-1..R4-5 | **OPEN — mandatory before Agent Harness integration.** Plan: `P0_CORE_041_SECURITY_PLAN.md`; independent of Phase 4 |
 
-## 8. Acceptance criteria
+## 8. Acceptance criteria (Phase 4 as a whole)
 
-1. All existing runtime-core tests pass unchanged (905 at baseline), plus the new ones.
-2. `uv tree --no-dev` for runtime-core still shows only pydantic; the import-boundary test is unchanged.
-3. The engine contract kit passes against the fake and the LangGraph engine.
-4. No LangGraph type in any public signature of the adapter (architecture test).
-5. Checkpoints contain no `SecurityContext`, memory scope or secret-like values; no pickle.
-6. Resume across tenant or agent is refused; non-`APPROVED` resume never re-runs the paused action; double resume runs at most once.
-7. mypy --strict, ruff and format clean; secret scan clean; the dependency scan of the adapter is reviewed.
-8. Old project unchanged (`dc1c9b4`, same 17 status entries); no push or merge.
+1. The adapter passes **all 12 engine-kit checks unchanged**, under the socket guard.
+2. Runtime-core is unchanged: 1082 tests, pydantic-only tree, import boundary intact; no LangGraph import outside the adapter package.
+3. No LangGraph checkpointer, serializer, cache, store, interrupt or remote graph in use (tests).
+4. Tracing is disabled and no outbound connection occurs (tests).
+5. mypy strict, ruff and format are clean; a licence report and vulnerability scan are attached.
+6. Old project unchanged; no push or merge.
 
 ## 9. Rollback
 
-Phase 4 only adds files: new contracts in runtime-core and a new package. Rollback means not merging the branch. No existing behaviour, definition hash or legacy hash changes, except that adding draft.4 types bumps `CONTRACT_VERSION`, which providers pin by exact match (Phase 2 rule) and which is reviewed with the plan.
+Phase 4 adds a new package only. Rollback means not merging the branch; runtime-core and the contracts are untouched.

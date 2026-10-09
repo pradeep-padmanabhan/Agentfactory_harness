@@ -277,6 +277,23 @@ These may be closed only with evidence recorded here and in `DEFERRED_TEST_REGIS
 | D4-Q5 | **APPROVED** | Validate provider-specific tool-name limits, permitted characters and uniqueness; reject invalid or colliding mappings; never silently truncate |
 | D4-Q6 | **APPROVED** | Migration exceptions of at most 90 days; customer approval, limited scope, audit on every use, HIGH minimum risk, mandatory HITL; expired exceptions never authorize execution |
 
+### Phase 4 review approvals — 2026-10-09
+
+Review documents approved: `P0_DRAFT4_REVIEW.md`, `P0_PHASE4_PLAN.md` rev. 2, `DEFERRED_TEST_REGISTER.md` (DT-25..DT-29, ownership matrix).
+
+| ID | Status | Decision |
+|---|---|---|
+| P4-D2 | **CONDITIONALLY APPROVED (evaluation only)** | `langgraph==1.2.14`, `langgraph-checkpoint==4.2.0`. Final approval requires legal review, a vulnerability scan of the built environment, disabled external tracing and passing no-unauthorized-outbound-network tests. No adapter code before final approval |
+| P4-D7 | **APPROVED** | Engine contract kit exposed through `panasa_runtime_core.testing`, without weakening Runtime Core's dependency boundaries |
+| P4-D8 | **APPROVED (differs from the review recommendation)** | No automatic expiry of paused runs on version activation. A paused run stays bound to its original definition and execution settings until its approved expiry. Resume fails safely if required approved resources are unavailable (DT-28) |
+| P4-D9 | **APPROVED** | LangGraph only as an in-call graph executor; checkpoints persisted exclusively through Panasa's JSON-only checkpoint contracts |
+| P4-D10 | **APPROVED** | The adapter environment's resolved Pydantic version is used; all Runtime Core tests run against it |
+| R4-1 | **OPEN — mandatory before Agent Harness integration** | Pin the exact approved tool operations and permissions; new registry entries never expand existing agent permissions automatically |
+| R4-2 | **OPEN — mandatory before Agent Harness integration** | No ordinary importable path can forge `VerifiedDefinition` |
+| R4-3 | **OPEN — mandatory before Agent Harness integration** | Trusted signed activation enforced at the production runtime start-up boundary |
+| R4-4 | **OPEN — mandatory before Agent Harness integration** | Registry checks apply to Factory-created agents as well as migrated agents |
+| R4-5 | **OPEN — mandatory before Agent Harness integration** | No cross-user run correlation or disclosure |
+
 ---
 
 ## Evaluation framework — 2026-10-09
