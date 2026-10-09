@@ -115,8 +115,8 @@ async def load_runtime_definition(
 
 def require_verified_activation(
     verified: VerifiedDefinition, environment: RuntimeEnvironment
-) -> VerifiedDefinition:
-    """Guard (R4-3): in PRODUCTION a definition must carry a verified activation."""
+) -> None:
+    """Guard (R4-3): in PRODUCTION a definition must carry a verified activation.
+    Returns nothing, so the guard can never be used to obtain a verified object."""
     if environment is RuntimeEnvironment.PRODUCTION and verified.activation is None:
         raise ActivationVerificationError(["activation_required"])
-    return verified

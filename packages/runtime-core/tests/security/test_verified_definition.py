@@ -94,6 +94,8 @@ def test_dt22_only_the_loaders_call_source_load() -> None:
                 and node.func.attr == "load"
                 and isinstance(node.func.value, ast.Name)
                 and "source" in node.func.value.id
+                and "activation"
+                not in node.func.value.id  # activation-record source, not a definition source
             ):
                 offenders.append(f"{path.relative_to(SRC)}:{node.lineno}")
     assert offenders == []

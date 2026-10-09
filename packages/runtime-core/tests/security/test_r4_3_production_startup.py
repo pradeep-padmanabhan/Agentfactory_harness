@@ -97,7 +97,7 @@ async def test_production_signed_start_succeeds() -> None:
     assert verified.activation is not None
     assert verified.definition.version == PIN.version
     assert audit.events == []
-    assert require_verified_activation(verified, PROD) is verified
+    require_verified_activation(verified, PROD)  # passes without raising
 
 
 @pytest.mark.parametrize(
@@ -144,7 +144,7 @@ async def test_review_probe_pin_only_definition_rejected_by_guard() -> None:
     with pytest.raises(ActivationVerificationError) as info:
         require_verified_activation(verified, PROD)
     assert info.value.reasons == ("activation_required",)
-    assert require_verified_activation(verified, DEV) is verified
+    require_verified_activation(verified, DEV)  # allowed outside production
 
 
 async def test_development_pin_only_requires_explicit_opt_in() -> None:
