@@ -9,7 +9,9 @@ Principles (``docs/architecture/D4_CONFIG_FIELD_MAPPING.md`` §2):
    configurations always contain every default).
 4. Nothing is silently dropped: fields without a consumer are reported as ``unmapped``.
 5. Catalog references (knowledge base, guardrail policy, connectors, tool executors) are
-   resolved through ``CatalogResolver``; anything unresolved is an error.
+   resolved through ``CatalogResolver``; anything unresolved is an error. A resolver must
+   return the id it was asked for (``resolver_mismatch:<kind>``), and an exception inside
+   a resolver becomes ``resolver_failed:<kind>`` without its message (Phase 3.1).
 
 The legacy ``AGENT_CONFIG_HASH`` is computed over the stored configuration BEFORE
 projection, byte-compatible with the legacy algorithm (R68, R-MAP-10).
@@ -19,7 +21,7 @@ Problems and report entries carry codes and field paths only, never values.
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Annotated, Any, Final
 
 from pydantic import AwareDatetime, PositiveInt, StringConstraints, ValidationError
@@ -31,6 +33,7 @@ from panasa_runtime_core.config.agent_definition import (
     ModelProvider,
     OutputFormat,
     ToolRisk,
+    is_wildcard_scope,
     normalise_role,
 )
 from panasa_runtime_core.config.artifact import (
@@ -193,6 +196,39 @@ class _Collector:
         safe = _safe_field(field)
         if safe not in self.unmapped:
             self.unmapped.append(safe)
+
+
+def _resolve[T](
+    c: _Collector,
+    kind: str,
+    field: str,
+    lookup: Callable[[str, str], T | None],
+    scope_id: str,
+    requested: str,
+    returned_id: Callable[[T], str] | None,
+) -> T | None:
+    """Call ``lookup(scope_id, requested)`` and record any problem under ``field``.
+
+    ``scope_id`` is the tenant id (or the agent id for ``tool_executor_ref``).
+
+    - The resolver raises -> ``resolver_failed:<kind>`` (P3-F12). The exception is
+      neither re-raised nor chained, and its message is never recorded. Only
+      ``Exception`` is caught: cancellation and interrupts propagate.
+    - ``None`` or an empty reference -> ``unresolved:<kind>`` (unchanged).
+    - A reference for another id -> ``resolver_mismatch:<kind>`` (P3-F1).
+    """
+    try:
+        result = lookup(scope_id, requested)
+    except Exception:
+        c.problem(f"resolver_failed:{kind}", field)
+        return None
+    if result is None or (isinstance(result, str) and not result):
+        c.problem(f"unresolved:{kind}", field)
+        return None
+    if returned_id is not None and returned_id(result) != requested:
+        c.problem(f"resolver_mismatch:{kind}", field)
+        return None
+    return result
 
 
 def _safe_field(field: str) -> str:
@@ -368,9 +404,16 @@ def _knowledge_base(
             return None
     if not chosen:
         return None
-    ref = resolver.resolve_knowledge_base(tenant_id, chosen)
+    ref = _resolve(
+        c,
+        "knowledge_base",
+        field,
+        resolver.resolve_knowledge_base,
+        tenant_id,
+        chosen,
+        lambda r: r.kb_id,
+    )
     if ref is None:
-        c.problem("unresolved:knowledge_base", field)
         return None
     rag: dict[str, Any] = {"knowledge_base": ref}
     if kb is not None:
@@ -409,13 +452,27 @@ def _tools(
         if not connector_id:
             c.problem("missing_reference", f"{field}.connector_id")
             continue
-        spec = resolver.resolve_connector(legacy.tenant_id, connector_id)
+        spec = _resolve(
+            c,
+            "connector",
+            f"{field}.connector_id",
+            resolver.resolve_connector,
+            legacy.tenant_id,
+            connector_id,
+            lambda s: s.connector_id,
+        )
         if spec is None:
-            c.problem("unresolved:connector", f"{field}.connector_id")
             continue
-        executor_ref = resolver.tool_executor_ref(legacy.agent_id, connector_id)
-        if not executor_ref:
-            c.problem("unresolved:tool_executor", field)
+        executor_ref = _resolve(
+            c,
+            "tool_executor",
+            field,
+            resolver.tool_executor_ref,
+            legacy.agent_id,
+            connector_id,
+            None,
+        )
+        if executor_ref is None:
             continue
         legacy_tool = tool_by_id.get(connector_id, {})
         for key, default in (
@@ -448,9 +505,16 @@ def _tools(
             if not tool_id:
                 c.problem("missing_reference", f"{field}.tool_id")
                 continue
-            executor_ref = resolver.tool_executor_ref(legacy.agent_id, tool_id)
-            if not executor_ref:
-                c.problem("unresolved:tool_executor", field)
+            executor_ref = _resolve(
+                c,
+                "tool_executor",
+                field,
+                resolver.tool_executor_ref,
+                legacy.agent_id,
+                tool_id,
+                None,
+            )
+            if executor_ref is None:
                 continue
             for key in ("lambda_arn", "endpoint_cidr"):
                 if tool.get(key) is not None:
@@ -473,8 +537,18 @@ def _tools(
     for index, policy in enumerate(policies):
         field = f"tool_policies[{index}]"
         name = policy.get("tool")
+        if not isinstance(name, str) or not name:
+            c.problem("invalid_value", f"{field}.tool")
+            continue
         if name not in bound:
-            c.problem("unknown_tool_policy", field)
+            # P3-F8: a policy for a tool that is not bound grants nothing. It is dropped
+            # and reported, as the legacy system tolerated stale policies.
+            c.warn("policy_for_unbound_tool", field)
+            c.unmap(field)
+            continue
+        scope = policy.get("scope")
+        if isinstance(scope, str) and is_wildcard_scope(scope):
+            c.problem("invalid_scope", f"{field}.scope")  # P3-F2
             continue
         risk = policy.get("risk", ToolRisk.LOW.value)
         if risk not in {r.value for r in ToolRisk}:
@@ -506,10 +580,16 @@ def _guardrails(
     policy_id = cfg.get("guardrail_policy_id")
     section: dict[str, Any] = {"flags": flags}
     if policy_id:
-        ref = resolver.resolve_guardrail_policy(tenant_id, policy_id)
-        if ref is None:
-            c.problem("unresolved:guardrail_policy", "guardrail_policy_id")
-        else:
+        ref = _resolve(
+            c,
+            "guardrail_policy",
+            "guardrail_policy_id",
+            resolver.resolve_guardrail_policy,
+            tenant_id,
+            policy_id,
+            lambda r: r.policy_id,
+        )
+        if ref is not None:
             section["policy"] = ref
         boolean_flags = [v for k, v in flags.items() if k != "blocked_topics"]
         if flags and not any(boolean_flags):

@@ -9,6 +9,7 @@ catch violations.
 import asyncio
 from collections.abc import Awaitable, Callable
 
+from panasa_runtime_core.config import CatalogResolver
 from panasa_runtime_core.contracts import (
     Checkpoint,
     HITLProvider,
@@ -264,3 +265,48 @@ async def check_budget_never_fails_open(
     if decision.outcome is not QuotaOutcome.BUDGET_EXCEEDED or decision.failed_open:
         raise ContractViolationError("an exhausted budget was not reported as BUDGET_EXCEEDED")
     await provider.record_cost(ctx, None)  # cost unavailable must be accepted
+
+
+# --- Catalog resolver (Phase 3.1, P3-F1) -------------------------------------------
+
+
+def check_catalog_echoes_requested_id(
+    resolver: CatalogResolver, tenant_id: str, kb_id: str, connector_id: str, policy_id: str
+) -> None:
+    """A resolver returns the reference for exactly the id it was asked for."""
+    kb = resolver.resolve_knowledge_base(tenant_id, kb_id)
+    if kb is None or kb.kb_id != kb_id:
+        raise ContractViolationError("resolve_knowledge_base must echo the requested kb_id")
+    connector = resolver.resolve_connector(tenant_id, connector_id)
+    if connector is None or connector.connector_id != connector_id:
+        raise ContractViolationError("resolve_connector must echo the requested connector_id")
+    policy = resolver.resolve_guardrail_policy(tenant_id, policy_id)
+    if policy is None or policy.policy_id != policy_id:
+        raise ContractViolationError("resolve_guardrail_policy must echo the requested policy_id")
+
+
+def check_catalog_unknown_is_none(resolver: CatalogResolver, tenant_id: str) -> None:
+    """Unknown ids resolve to None; a resolver never substitutes another reference."""
+    unknown = "kit-unknown-reference"
+    if resolver.resolve_knowledge_base(tenant_id, unknown) is not None:
+        raise ContractViolationError("unknown knowledge base must resolve to None")
+    if resolver.resolve_connector(tenant_id, unknown) is not None:
+        raise ContractViolationError("unknown connector must resolve to None")
+    if resolver.resolve_guardrail_policy(tenant_id, unknown) is not None:
+        raise ContractViolationError("unknown guardrail policy must resolve to None")
+
+
+def check_catalog_cross_tenant_refused(
+    resolver: CatalogResolver, other_tenant: str, kb_id: str, connector_id: str, policy_id: str
+) -> None:
+    """Ids owned by one tenant never resolve for another tenant.
+
+    Pass TENANT-OWNED ids only: legacy connector catalog entries may be global
+    (``ConnectorRecord.is_global``, Panasa-provided templates) and legitimately resolve
+    for every tenant."""
+    if resolver.resolve_knowledge_base(other_tenant, kb_id) is not None:
+        raise ContractViolationError("knowledge base resolved for another tenant")
+    if resolver.resolve_connector(other_tenant, connector_id) is not None:
+        raise ContractViolationError("connector resolved for another tenant")
+    if resolver.resolve_guardrail_policy(other_tenant, policy_id) is not None:
+        raise ContractViolationError("guardrail policy resolved for another tenant")

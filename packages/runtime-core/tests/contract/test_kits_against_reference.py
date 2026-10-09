@@ -2,6 +2,7 @@
 
 import pytest
 
+from panasa_runtime_core.config import KnowledgeBaseRef
 from panasa_runtime_core.contracts import (
     AuditSink,
     Authenticator,
@@ -50,6 +51,7 @@ from tests.contract.reference_fakes import (
     StubTelemetryProvider,
 )
 from tests.factories import make_call, make_ctx
+from tests.legacy_parity.fake_catalog import FIXTURE_TENANT, FakeCatalog
 
 SHAPE_CASES = [
     (StubAuthenticator(), Authenticator),
@@ -197,3 +199,33 @@ async def test_quota_kit_catches_budget_fail_open(ctx: SecurityContext) -> None:
         await kits.check_budget_never_fails_open(
             FailsOpen(), ctx, QuotaLimits(monthly_budget_usd=1.0)
         )
+
+
+# --- Catalog resolver kits (Phase 3.1, P3-F1) ---------------------------------------
+
+_KB, _CONNECTOR, _POLICY = "kb-kyc-policies", "conn-companies-house", "gp-kyc-strict"
+
+
+def test_catalog_kits_pass_for_reference_catalog() -> None:
+    catalog = FakeCatalog()
+    kits.check_catalog_echoes_requested_id(catalog, FIXTURE_TENANT, _KB, _CONNECTOR, _POLICY)
+    kits.check_catalog_unknown_is_none(catalog, FIXTURE_TENANT)
+    kits.check_catalog_cross_tenant_refused(catalog, "tenant-other", _KB, _CONNECTOR, _POLICY)
+
+
+@pytest.mark.parametrize("kind", ["knowledge_base", "connector", "guardrail_policy"])
+def test_catalog_echo_kit_catches_wrong_id(kind: str) -> None:
+    broken = FakeCatalog(wrong_id=frozenset({kind}))
+    with pytest.raises(kits.ContractViolationError, match="echo"):
+        kits.check_catalog_echoes_requested_id(broken, FIXTURE_TENANT, _KB, _CONNECTOR, _POLICY)
+
+
+def test_catalog_kits_catch_substitution_and_tenant_leak() -> None:
+    class Leaky(FakeCatalog):
+        def resolve_knowledge_base(self, tenant_id: str, kb_id: str) -> KnowledgeBaseRef | None:
+            return KnowledgeBaseRef(kb_id=kb_id, provider_kb_ref="ANY")
+
+    with pytest.raises(kits.ContractViolationError, match="unknown knowledge base"):
+        kits.check_catalog_unknown_is_none(Leaky(), FIXTURE_TENANT)
+    with pytest.raises(kits.ContractViolationError, match="another tenant"):
+        kits.check_catalog_cross_tenant_refused(Leaky(), "tenant-other", _KB, _CONNECTOR, _POLICY)

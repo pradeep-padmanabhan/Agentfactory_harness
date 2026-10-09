@@ -22,6 +22,7 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -198,6 +199,15 @@ class ToolRisk(StrEnum):
 
 _APPROVAL_RISKS: Final = frozenset({ToolRisk.HIGH, ToolRisk.DESTRUCTIVE})
 
+WILDCARD_SCOPES: Final = frozenset({"*", "all", "admin"})
+"""Scopes the legacy validator rejects (``config_validator.py:26``). Partial patterns such
+as ``project:*`` are allowed, as in the legacy tool registry's ``allowed_scopes``."""
+
+
+def is_wildcard_scope(scope: str) -> bool:
+    """Case-insensitive like legacy; surrounding whitespace is also ignored (P3-F2)."""
+    return scope.strip().casefold() in WILDCARD_SCOPES
+
 
 class ToolPolicy(CoreModel):
     tool_name: ToolName
@@ -206,6 +216,13 @@ class ToolPolicy(CoreModel):
     requires_human_approval: bool = False
     """Can only ADD an approval requirement; HIGH/DESTRUCTIVE always require approval."""
     scope: Annotated[str, StringConstraints(max_length=256)] | None = None
+
+    @field_validator("scope")
+    @classmethod
+    def _no_wildcard_scope(cls, value: str | None) -> str | None:
+        if value is not None and is_wildcard_scope(value):
+            raise ValueError("wildcard scope is not allowed")
+        return value
 
     @property
     def needs_approval(self) -> bool:

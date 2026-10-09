@@ -1,5 +1,32 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.3.1 — contract 1.0.0-draft.3 unchanged (P0 Phase 3.1, projection hardening)
+
+Fixed (findings from `docs/architecture/P0_PHASE3_REVIEW.md`):
+- P3-F1: a `CatalogResolver` result whose id differs from the requested id is rejected with
+  `resolver_mismatch:<kind>` (knowledge base, connector, guardrail policy) instead of being
+  bound.
+- P3-F2: wildcard tool scopes `*`, `all`, `admin` (any case, surrounding whitespace
+  ignored) are rejected: `invalid_scope` in projection, and `ToolPolicy` validation fails
+  for definitions built directly. Partial patterns such as `project:*` remain valid.
+- P3-F8: a policy naming a tool that is not bound is dropped with warning
+  `policy_for_unbound_tool` and listed as unmapped (it grants nothing), instead of failing
+  projection with `unknown_tool_policy`. A policy without a tool name fails with
+  `invalid_value`.
+- P3-F12: an exception raised inside a resolver becomes `resolver_failed:<kind>`. The
+  exception is not chained and its message is never recorded; all other problems are still
+  reported. Cancellation and interrupts (`BaseException`) propagate.
+
+Behaviour change for callers: resolver exceptions no longer propagate out of
+`project_legacy_configuration`; they are reported in `ProjectionError.problems`.
+
+Added (test support only): tenant scoping and fault injection in the test `FakeCatalog`;
+catalog contract checks `check_catalog_echoes_requested_id`, `check_catalog_unknown_is_none`,
+`check_catalog_cross_tenant_refused`.
+
+No new public types, fields or Protocol methods. No dependency changes. Legacy
+`AGENT_CONFIG_HASH` unchanged.
+
 ## 0.3.0 — contract 1.0.0-draft.3 (P0 Phase 3, additive)
 
 Added: `panasa_runtime_core.config`
