@@ -9,6 +9,7 @@ cannot be pickled or copied: a process re-verifies instead of restoring.
 
 from typing import Any, Final, NoReturn
 
+from panasa_runtime_core.config.activation import VerifiedActivation
 from panasa_runtime_core.config.agent_definition import AgentDefinition
 from panasa_runtime_core.config.artifact import DefinitionPin
 
@@ -20,7 +21,7 @@ class VerifiedDefinition:
     _definition: AgentDefinition
     _pin: DefinitionPin
     _definition_hash: str
-    _activation: object | None
+    _activation: VerifiedActivation | None
 
     def __init__(
         self,
@@ -28,7 +29,7 @@ class VerifiedDefinition:
         definition: AgentDefinition,
         pin: DefinitionPin,
         definition_hash: str,
-        activation: object | None = None,
+        activation: VerifiedActivation | None = None,
     ) -> None:
         if token is not _ISSUE_TOKEN:
             raise TypeError("VerifiedDefinition is created by the pinned definition loaders only")
@@ -65,7 +66,7 @@ class VerifiedDefinition:
         return self._definition_hash
 
     @property
-    def activation(self) -> object | None:
+    def activation(self) -> VerifiedActivation | None:
         """The verified activation the definition was loaded under (draft.4 §5), if any."""
         return self._activation
 
@@ -77,11 +78,12 @@ class VerifiedDefinition:
         )
 
 
-def issue_verified_definition(
+def _issue_verified_definition(
     definition: AgentDefinition,
     pin: DefinitionPin,
     definition_hash: str,
-    activation: object | None = None,
+    activation: VerifiedActivation | None = None,
 ) -> VerifiedDefinition:
-    """Internal: called only by ``sources.py`` after ``verify_artifact`` succeeded."""
+    """Private (R4-2): called only by ``config/sources.py`` after ``verify_artifact``
+    succeeded. An architecture test enforces that no other module references it."""
     return VerifiedDefinition(_ISSUE_TOKEN, definition, pin, definition_hash, activation)

@@ -19,7 +19,7 @@ from panasa_runtime_core.config.artifact import (
     verify_artifact,
 )
 from panasa_runtime_core.config.errors import DefinitionIntegrityError, DefinitionNotFoundError
-from panasa_runtime_core.config.verified import VerifiedDefinition, issue_verified_definition
+from panasa_runtime_core.config.verified import VerifiedDefinition, _issue_verified_definition
 from panasa_runtime_core.contracts.auth import AgentIdentity
 
 MAX_ARTIFACT_BYTES: Final = 5 * 1024 * 1024
@@ -91,7 +91,9 @@ async def _load_verified(
     identity = AgentIdentity(tenant_id=pin.tenant_id, agent_id=pin.agent_id)
     artifact = await source.load(identity, pin.version)
     verify_artifact(artifact, pin)
-    return issue_verified_definition(artifact.definition, pin, artifact.definition_hash, activation)
+    return _issue_verified_definition(
+        artifact.definition, pin, artifact.definition_hash, activation
+    )
 
 
 async def load_pinned_definition(
