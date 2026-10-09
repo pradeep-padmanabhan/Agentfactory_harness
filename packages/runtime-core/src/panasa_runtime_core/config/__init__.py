@@ -114,6 +114,11 @@ from panasa_runtime_core.config.sources import (
     load_active_definition,
     load_pinned_definition,
 )
+from panasa_runtime_core.config.startup import (
+    RUNTIME_PRINCIPAL,
+    load_runtime_definition,
+    require_verified_activation,
+)
 from panasa_runtime_core.config.validation import (
     Severity,
     ValidationProblem,
@@ -133,6 +138,7 @@ __all__ = [
     "MIGRATION_EXCEPTION_MAX_DAYS",
     "MIGRATION_EXCEPTION_MIN_RISK",
     "PROVIDER_TOOL_NAME_RULES",
+    "RUNTIME_PRINCIPAL",
     "ActivationRecord",
     "ActivationRecordSource",
     "ActivationVerificationError",
@@ -211,10 +217,12 @@ __all__ = [
     "legacy_config_hash",
     "load_active_definition",
     "load_pinned_definition",
+    "load_runtime_definition",
     "max_risk",
     "model_visible_name",
     "normalise_role",
     "project_legacy_configuration",
+    "require_verified_activation",
     "requires_tool_approval",
     "risk_rank",
     "to_requirements",
