@@ -38,9 +38,16 @@ def test_legacy_event_type_preserved(event_type: str) -> None:
     assert AuditEventType(event_type).value == event_type
 
 
-def test_only_addition_is_subject_delegated() -> None:
+APPROVED_ADDITIONS = {
+    "subject.delegated",  # LD-3
+    "tool.migration_exception_used",  # draft.4 D4-Q1b
+    "agent.activation_refused",  # draft.4 §5
+}
+
+
+def test_only_approved_additions() -> None:
     added = {e.value for e in AuditEventType} - set(LEGACY_EVENT_TYPES)
-    assert added == {"subject.delegated"}
+    assert added == APPROVED_ADDITIONS
 
 
 def test_legacy_result_values_preserved() -> None:

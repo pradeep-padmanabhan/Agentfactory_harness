@@ -51,3 +51,21 @@ def test_retryable_defaults() -> None:
 
 def test_repr_shows_code_only() -> None:
     assert repr(ToolError()) == "ToolError(code='TOOL_ERROR', retryable=False)"
+
+
+def test_execution_limit_exceeded_draft4() -> None:
+    """draft.4 / P4-D6: fixed safe message, HTTP 500, not retryable, own exception class."""
+    from panasa_runtime_core.errors import (
+        DEFAULT_SAFE_MESSAGES,
+        ErrorCode,
+        ExecutionLimitExceededError,
+        default_http_status,
+        exception_for,
+    )
+
+    code = ErrorCode.EXECUTION_LIMIT_EXCEEDED
+    assert code.value == "EXECUTION_LIMIT_EXCEEDED"
+    assert DEFAULT_SAFE_MESSAGES[code] == "Execution limit exceeded"
+    assert default_http_status(code) == 500
+    assert exception_for(code) is ExecutionLimitExceededError
+    assert ExecutionLimitExceededError().retryable is False

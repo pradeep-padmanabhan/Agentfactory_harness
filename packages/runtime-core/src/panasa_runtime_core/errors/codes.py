@@ -23,6 +23,9 @@ class ErrorCode(StrEnum):
     RATE_LIMIT = "RATE_LIMIT"
     DEPENDENCY_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE"
     INTERNAL_ERROR = "INTERNAL_ERROR"
+    EXECUTION_LIMIT_EXCEEDED = "EXECUTION_LIMIT_EXCEEDED"
+    """draft.4 (P4-D6): an execution exceeded its iteration/step limit. No legacy equivalent:
+    the legacy runtime had no execution loop."""
 
 
 DEFAULT_SAFE_MESSAGES: dict[ErrorCode, str] = {
@@ -45,6 +48,7 @@ DEFAULT_SAFE_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.RATE_LIMIT: "Rate limit exceeded",
     ErrorCode.DEPENDENCY_UNAVAILABLE: "A required service is temporarily unavailable.",
     ErrorCode.INTERNAL_ERROR: "Agent execution failed",
+    ErrorCode.EXECUTION_LIMIT_EXCEEDED: "Execution limit exceeded",
 }
 """Fixed, content-free messages. Never derived from exception causes or payloads."""
 

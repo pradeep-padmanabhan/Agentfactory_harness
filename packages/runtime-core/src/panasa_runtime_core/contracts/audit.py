@@ -49,6 +49,10 @@ class AuditEventType(StrEnum):
     HUMAN_APPROVAL_TIMEOUT = "human.approval.timeout"
     SUBJECT_DELEGATED = "subject.delegated"
     """New (LD-3): a service principal asserted an end-user subject."""
+    TOOL_MIGRATION_EXCEPTION_USED = "tool.migration_exception_used"
+    """New (draft.4, D4-Q1b): a time-limited migration exception authorized a tool operation."""
+    ACTIVATION_REFUSED = "agent.activation_refused"
+    """New (draft.4, §5): activation-record verification refused start-up (reason code only)."""
 
 
 class AuditResult(StrEnum):

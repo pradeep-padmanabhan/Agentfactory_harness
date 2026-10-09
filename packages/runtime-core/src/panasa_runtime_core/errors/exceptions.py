@@ -99,6 +99,10 @@ class InternalError(PanasaRuntimeError):
     code = ErrorCode.INTERNAL_ERROR
 
 
+class ExecutionLimitExceededError(PanasaRuntimeError):
+    code = ErrorCode.EXECUTION_LIMIT_EXCEEDED
+
+
 EXCEPTION_BY_CODE: dict[ErrorCode, type[PanasaRuntimeError]] = {
     cls.code: cls
     for cls in (
@@ -119,6 +123,7 @@ EXCEPTION_BY_CODE: dict[ErrorCode, type[PanasaRuntimeError]] = {
         RateLimitError,
         DependencyUnavailableError,
         InternalError,
+        ExecutionLimitExceededError,
     )
 }
 
