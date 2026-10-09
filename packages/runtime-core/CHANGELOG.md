@@ -1,5 +1,42 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.1 — contract 1.0.0-draft.5 (security fixes R4-1..R4-5, P4-D7)
+
+Plan: `docs/architecture/P0_CORE_041_SECURITY_PLAN.md` (approved). Closes the five
+findings of the draft.4 review probe.
+
+Security
+- R4-1: `ProjectionOptions.legacy_operation_grants` (required). A legacy ALLOW policy on a
+  registry-derived connector covers exactly the customer-confirmed operations; no grant
+  means no permission (`legacy_policy_needs_operation_confirmation`), an unknown granted
+  operation is an error (`grant_for_unregistered_operation`). Registry additions never
+  expand a migrated agent's permissions.
+- R4-2: `VerifiedDefinition` can only be produced by the pinned/active loaders (the issuer
+  is private; `activation` is typed `VerifiedActivation | None`); AST regression test.
+- R4-3: `config.load_runtime_definition` and `require_verified_activation`: PRODUCTION
+  start-up requires a signed, verified activation; every refusal is audited
+  (`agent.activation_refused`) and an audit failure never weakens a refusal.
+- R4-4: `config.validate_tool_registry` applies registry checks to Factory-created and
+  migrated definitions alike (exists, echoes, same operation, APPROVED, risk floor,
+  allowed scopes); grandfathering only for legacy projections; resolver errors fail closed.
+- R4-5: per-run subject binding. `SubjectBinder.bind(security_context, run_id)` /
+  `.matches(...)`; reference `HmacSubjectBinder` over a versioned `SubjectKeyRing`
+  (keys >= 32 bytes, never stored, logged or in repr/errors; length-prefixed input;
+  retired or unknown key versions fail closed). Two runs of one subject are unlinkable.
+
+Changed (contract-breaking within the draft series)
+- `StepContext(security_context, capabilities, definition, subject_binder)`: carries the
+  binder, not a precomputed binding. Engines own `RunState.subject_binding`: `run`
+  refuses a caller-supplied binding and binds; `resume` requires `matches`.
+- `SubjectBinder` protocol signature (see R4-5); `ProjectionOptions` gains a required field.
+- `subject_binding` is a denied audit attribute phrase.
+
+Added
+- `panasa_runtime_core.testing` (P4-D7): contract kits, engine kit (14 checks incl.
+  per-run binding and key rotation), reference engine and providers, activation and
+  subject-binding doubles, builders. pydantic + stdlib only; architecture test keeps
+  runtime modules from importing it.
+
 ## 0.4.0 — contract 1.0.0-draft.4 (draft.4 bundle, approved 2026-10-09)
 
 Specification: `docs/architecture/proposals/CONTRACT_DRAFT4_PROPOSAL.md` rev. 3;
