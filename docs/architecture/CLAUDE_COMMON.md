@@ -355,6 +355,29 @@ regression, latency and cost evaluation as applicable. Production
 activation remains subject to customer-configured gates and mandatory
 customer human approval.
 
+**Evaluation framework (approved 2026-10-09; specification, not
+implemented).** Planned capabilities, all modular and optional per
+customer deployment:
+-   RAGAS, preserving the legacy F4 metrics, thresholds and
+    blocking/advisory rules exactly;
+-   LLM-as-a-Judge with versioned rubrics, offline or sampled only;
+-   confidence probing with offline calibration; raw LLM self-reported
+    confidence is never a trusted probability;
+-   versioned golden datasets and regression testing;
+-   tool-call and workflow (trajectory) accuracy;
+-   human feedback as a label source;
+-   groundedness evaluation for RAG and non-RAG agents.
+
+RAGAS, judge libraries and Langfuse are optional adapters, never
+runtime-image or runtime-core dependencies. Langfuse defaults to off and
+is customer-hosted only. HITL decisions are deterministic; confidence
+and evaluation signals can only add review and never bypass mandatory
+security or tool-risk approvals. Missing evidence never counts as a
+pass. Detailed evaluation stays off the synchronous request path, with
+sampling, budgets and data kept in customer infrastructure. Details:
+`11_EVALUATION_ENGINE.md` §15, `12_OBSERVABILITY.md` §15,
+`10_HITL.md` §14, `08_GUARDRAIL_POLICY_ENGINE.md` §15.
+
 ### 12.9 Compatibility rule
 
 Every extracted module MUST first inventory the related legacy behavior,

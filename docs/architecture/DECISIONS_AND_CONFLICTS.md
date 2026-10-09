@@ -276,3 +276,26 @@ These may be closed only with evidence recorded here and in `DEFERRED_TEST_REGIS
 | draft.4 contract | **APPROVED with conditions** | `proposals/CONTRACT_DRAFT4_PROPOSAL.md` rev. 3 and `P0_DRAFT4_PLAN.md`: default-deny for unlisted operations; strict activation verification; legacy hashes preserved; reference providers and contract tests updated together |
 | D4-Q5 | **APPROVED** | Validate provider-specific tool-name limits, permitted characters and uniqueness; reject invalid or colliding mappings; never silently truncate |
 | D4-Q6 | **APPROVED** | Migration exceptions of at most 90 days; customer approval, limited scope, audit on every use, HIGH minimum risk, mandatory HITL; expired exceptions never authorize execution |
+
+---
+
+## Evaluation framework — 2026-10-09
+
+The specification improvements were approved 2026-10-09 (documentation only): `11_EVALUATION_ENGINE.md` §15, `12_OBSERVABILITY.md` §15, `10_HITL.md` §14, `08_GUARDRAIL_POLICY_ENGINE.md` §15, `CLAUDE_COMMON.md` §12.8. They are separate from draft.4 and Phase 4. Nothing is implemented, and no Core contract changes.
+
+### Decisions
+
+| ID | Question | Recommendation | Status |
+|---|---|---|---|
+| EV-D1 | Judge model and providers | A pinned, customer-configured judge model through the LiteLLM boundary, using only the approved providers (`bedrock`, `azure_openai`, `self_hosted`); external providers only with explicit customer approval; calibrated against human labels before gating | **APPROVED** 2026-10-09: customer-approved judge models through LiteLLM, configurable per evaluation suite |
+| EV-D2 | Human-feedback API | New runtime API endpoint for ratings and corrections. This is a public API addition; any UI change needs a separate approval | **APPROVED (design only)** 2026-10-09: no public API is introduced without a separate review |
+| EV-D3 | Confidence-source policy | Which sources may be used per agent; calibration maps are mandatory before a signal is used as a probability; uncalibrated or missing signals only add review | **APPROVED** 2026-10-09: validated and calibrated signals only; missing or uncalibrated confidence never bypasses mandatory HITL |
+| EV-D4 | Evaluation contract timing | A separate contract draft (suite, report, job, sampling, budget, confidence signal, calibration map, feedback, result sink, audit events, definition `evaluation` section) when the Evaluation module is planned; not draft.4 | **APPROVED** 2026-10-09: evaluation contracts deferred to the Evaluation module phase |
+
+### Conflicts (recorded, not silently resolved)
+
+| ID | Conflict | Evidence | Recommendation | Status |
+|---|---|---|---|---|
+| EV-C1 | Langfuse default. Legacy per-agent `AgentConfiguration.langfuse_enabled` defaults to `True`; platform settings and R45/R46 default to off | Legacy `app/modules/registry/models.py:425`, legacy spec §4.3 (line 406) vs `app/config.py:241`, `app/modules/platform_settings/models.py:37`, R45; the legacy runtime does not read the per-agent flag | Effective enablement = customer platform setting (default **off**) **and** the per-agent flag. A legacy per-agent `True` never enables Langfuse alone. The projection keeps reporting the field as unmapped | **RESOLVED** 2026-10-09: enabled only when both platform and per-agent settings allow it; default off |
+| EV-C2 | `noise_sensitivity` direction. Legacy F4 and code block when the score is **below** 0.65; RAGAS documents that for this metric **lower is better** (0–1) | Legacy F4; `app/modules/evaluation/models.py:29`, `gate.py:32`; RAGAS docs (Noise Sensitivity) | Values are preserved exactly as required. The legacy rule appears inverted: it would block better systems and pass noisier ones. Needs a product decision: keep legacy semantics, or record an intentional change (e.g. "block if above threshold" with a reviewed value) | **RECORDED AS DEFECT** 2026-10-09: confirm the pinned metric direction and prepare corrected regression tests; existing customer thresholds are not migrated silently |
+| EV-C3 | Missing metric at the gate. The legacy gate blocks only on metrics present in the scores, so a missing blocking metric passes | `app/modules/evaluation/gate.py:32` (`name in scores`) | The new specification fails the gate when a blocking metric is missing (`11` §15.8). Record as an intentional change once approved | **APPROVED** 2026-10-09 as an intentional change: a missing blocking metric prevents the gate from passing |

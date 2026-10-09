@@ -161,3 +161,27 @@ access controls and a retention policy. Follow R30/R45/R46: the
 allowlist redaction in `telemetry/redaction.py` applies, and there is
 no automatic Panasa telemetry export. Alert on security failures and
 production regressions.
+
+
+## 15. Evaluation export and Langfuse (approved 2026-10-09)
+
+Specification only; nothing is implemented. See `11_EVALUATION_ENGINE.md` §15.
+
+**Evaluation result export.**
+- Evaluation results leave the Evaluation module only through an `EvaluationResultSink` Protocol (future contract, `11` §15.10).
+- The default sink is customer storage.
+- Exports carry scores, metric/rubric versions, dataset versions, run/trace ids and pass/fail. They never carry raw prompts or responses unless the customer explicitly enables content export to a customer-hosted backend.
+
+**Langfuse (optional adapter):**
+- **Default off.** Enabled only when **both** the customer platform setting and the agent's setting allow it (EV-C1, resolved 2026-10-09). The legacy per-agent `langfuse_enabled: True` default never enables Langfuse alone.
+- **Customer-hosted only.** A Langfuse endpoint outside the customer's approved infrastructure (e.g. Langfuse Cloud) is refused unless the customer explicitly approves that egress.
+- **Credentials:** come from the customer secret store, never from the definition or logs.
+- **Content:** traces exported through the adapter follow the same redaction rules as OpenTelemetry spans (R30). Evaluation scores may be attached to traces by trace id.
+- **No dependency:** Langfuse is not a runtime-image or runtime-core dependency; the adapter is packaged separately.
+- **Failure:** a Langfuse outage never affects request handling or evaluation results. Exports are dropped or queued with bounded memory, and an operational metric records the loss.
+
+**Trace data for workflow evaluation.**
+- Trajectory metrics (`11` §15.2) are computed from sanitized spans: step names, tool names, operation, outcome, approval status, latency, tokens and cost.
+- Content needed for groundedness or judge evaluation comes from the customer-local sampling store, not from operational telemetry.
+
+**Correlation.** Every evaluation record references `run_id`, `trace_id`, agent version and definition hash, so production quality can be traced to the exact approved configuration.

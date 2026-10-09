@@ -155,3 +155,17 @@ not permission to call a tool. The Tool Runtime enforces tool policy
 again before execution, including after retry or resume
 (`05_TOOL_RUNTIME.md` §14). A missing policy, invalid scope, or missing
 mandatory HITL/State fails closed.
+
+
+## 15. Runtime hallucination check vs offline groundedness (approved 2026-10-09)
+
+Specification only; nothing is implemented.
+
+**Two separate controls:**
+- **Runtime check (this module):** the legacy `hallucination_check` output-guardrail flag. It runs synchronously and cheaply, and its outcome is ALLOW/BLOCK/TRANSFORM. It uses only checks that fit the latency budget, such as claim-to-retrieved-context overlap for RAG answers, schema checks or a lightweight classifier. It is not a full LLM judge by default.
+- **Offline evaluation (`11_EVALUATION_ENGINE.md` §15):** groundedness and hallucination metrics (RAGAS faithfulness and groundedness; judge-based claim verification for non-RAG agents), computed on golden datasets or production samples.
+
+**Rules:**
+- Runtime guardrail scores are **uncalibrated signals** unless an approved calibration map exists (`11` §15.5). They may trigger review (`10_HITL.md` §14) but are never treated as a trusted probability.
+- If the runtime check can't run (classifier unavailable, no retrieved context to compare), the outcome follows the guardrail's configured fail-closed or review behaviour. It is never a silent pass for a policy that requires the check.
+- A content guardrail never grants tool permission (§14).

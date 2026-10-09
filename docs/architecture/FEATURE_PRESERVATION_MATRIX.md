@@ -31,8 +31,8 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 2136 | 24. Output Format Configuration | TBD | NOT REVIEWED | TBD |
 | 2187 | 25. Updated Phase Plan (incorporating all critical features) | TBD | NOT REVIEWED | TBD |
 | 2212 | 26. Orchestrator Agent — Full Design (Multiple Orchestrators) | TBD | NOT REVIEWED | TBD |
-| 2313 | 27. Monitoring — Trace, Transcript, Report, Log | TBD | NOT REVIEWED | TBD |
-| 2552 | 28. RAGAS — RAG Evaluation Framework | TBD | NOT REVIEWED | TBD |
+| 2313 | 27. Monitoring — Trace, Transcript, Report, Log | observability; evaluation (reports) | SPECIFIED — `12_OBSERVABILITY.md` §15, `11_EVALUATION_ENGINE.md` §15 (2026-10-09); not implemented | TBD |
+| 2552 | 28. RAGAS — RAG Evaluation Framework | evaluation | SPECIFIED — superseded by F4; `answer_correctness` advisory only (`11` §15.3); not implemented | TBD |
 | 2690 | 29. Skills — Built-in Platform Capabilities | TBD | NOT REVIEWED | TBD |
 | 2882 | 30. Output Schema — Enhanced Spec | TBD | NOT REVIEWED | TBD |
 | 2952 | 31. Updated Phase Plan (final — all features) | TBD | NOT REVIEWED | TBD |
@@ -41,7 +41,7 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 3206 | A3. Multi-Orchestrator Support (Confirmed) | TBD | NOT REVIEWED | TBD |
 | 3222 | A4. Nested Orchestrator Support (Updated) | TBD | NOT REVIEWED | TBD |
 | 3256 | A5. Circular Dependency Prevention (Confirmed) | TBD | NOT REVIEWED | TBD |
-| 3297 | A6. Enhanced RAG Evaluation — Extended RAGAS Metrics | TBD | NOT REVIEWED | TBD |
+| 3297 | A6. Enhanced RAG Evaluation — Extended RAGAS Metrics | evaluation | SPECIFIED — superseded by F4 (`11` §15.3); not implemented | TBD |
 | 3359 | A7. Transcript vs Operational Telemetry — Formal Separation | TBD | NOT REVIEWED | TBD |
 | 3432 | A8. Enterprise Security Boundary (Formal Statement) | TBD | NOT REVIEWED | TBD |
 | 3464 | A9. Existing Configuration Import | TBD | NOT REVIEWED | TBD |
@@ -54,7 +54,7 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 3826 | F1. REMOVE PLAN_REVIEW — FULLY AUTOMATED PIPELINE (SUPERSEDES A11, A12, Section 6) | TBD | NOT REVIEWED | TBD |
 | 3910 | F2. TERRAFORM RECONCILIATION MODEL (SUPERSEDES A10, Section 5.8 import, any reference to "Runtime reads Terraform state") | TBD | NOT REVIEWED | TBD |
 | 4045 | F3. CONFIGURATION IMPORT — CORRECTED SOURCES (SUPERSEDES A9) | TBD | NOT REVIEWED | TBD |
-| 4090 | F4. RAGAS METRICS — NORMALIZED DEFINITION (SUPERSEDES Section 28, A6) | TBD | NOT REVIEWED | TBD |
+| 4090 | F4. RAGAS METRICS — NORMALIZED DEFINITION (SUPERSEDES Section 28, A6) | evaluation | SPECIFIED — metrics, thresholds, blocking/advisory and SKIPPED rule preserved exactly (`11` §15.3); open conflicts EV-C2, EV-C3; not implemented | TBD (F4 parity test planned) |
 | 4132 | F5. AUTO GIT → CI/CD FLOW — NO MANUAL PR APPROVAL (SUPERSEDES any git flow reference) | TBD | NOT REVIEWED | TBD |
 | 4198 | F6. DEFAULT-DENY EGRESS POLICY | TBD | NOT REVIEWED | TBD |
 | 4279 | F7. ENTERPRISE BOUNDARY — CANONICAL DIAGRAM | TBD | NOT REVIEWED | TBD |
@@ -65,11 +65,11 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 4694 | 32. Stack Additions — LiteLLM · Redis · UV | TBD | NOT REVIEWED | TBD |
 | 5234 | 33–38. ⚠ SECTIONS MISSING — retrieve from prior session transcript | TBD | NOT REVIEWED | TBD |
 | 5238 | R44 — No Composio in Enterprise Runtime | TBD | NOT REVIEWED | TBD |
-| 5261 | R45 — Observability OTel Hierarchy and Langfuse Rule | TBD | NOT REVIEWED | TBD |
+| 5261 | R45 — Observability OTel Hierarchy and Langfuse Rule | observability | SPECIFIED — Langfuse optional, customer-hosted, default off (`12` §15); conflict EV-C1; not implemented | TBD |
 | 5289 | 39. UI Wizard Redesign — Agent Factory (2026-08-19) | TBD | NOT REVIEWED | TBD |
 | 5486 | 40. Runs & Observability Feature (2026-08-19) | TBD | NOT REVIEWED | TBD |
-| 5620 | R46 — Observability Principle (Master Rule) | TBD | NOT REVIEWED | TBD |
-| 5640 | 41. Observability — Definitive Specification (2026-08-19) | TBD | NOT REVIEWED | TBD |
+| 5620 | R46 — Observability Principle (Master Rule) | observability | SPECIFIED — optional customer-controlled integrations (`12` §15); not implemented | TBD |
+| 5640 | 41. Observability — Definitive Specification (2026-08-19) | observability | PARTIAL — evaluation export and Langfuse specified (`12` §15); Trace Viewer and remaining items not yet reviewed | TBD |
 | 5904 | 42. Task Planner — Resource Resolution Design (2026-08-19) | TBD | NOT REVIEWED | TBD |
 | 6248 | 43. Knowledge Base — Model and S3 Structure Fix (2026-08-19) | TBD | NOT REVIEWED | TBD |
 | 6316 | Section 44 — Agent System Prompt Standards | TBD | NOT REVIEWED | TBD |

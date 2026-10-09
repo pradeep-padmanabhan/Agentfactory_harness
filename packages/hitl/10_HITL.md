@@ -140,3 +140,36 @@ capabilities already in the approved runtime. Infrastructure changes
 follow the six-stage customer pipeline; production config-only
 activation uses validation/evaluation plus mandatory customer human
 approval without unnecessary Terraform.
+
+
+## 14. Deterministic risk-based HITL policy (approved 2026-10-09)
+
+Specification only; nothing is implemented. See `11_EVALUATION_ENGINE.md` §15.5 and §15.8.
+
+**Mandatory approvals (cannot be bypassed).** These always require human approval, whatever any confidence or evaluation score says:
+- HIGH/DESTRUCTIVE tool operations (by effective risk);
+- operations under a migration exception;
+- `requires_human_approval: true`;
+- security controls.
+
+No score can lower, skip or auto-approve them. Approval stays bound to the exact call (`approved_call_matches`).
+
+**Additional, risk-based triggers.** `HITLSettings.trigger_conditions` and `threshold` (existing Agent Definition fields) are evaluated by a **deterministic policy**: fixed conditions and thresholds from the approved definition. Inputs are:
+- calibrated confidence (`11` §15.5);
+- guardrail outcomes and scores;
+- tool effective risk;
+- configured business conditions (e.g. a decision outcome field in structured output).
+
+An LLM never decides whether review is required.
+
+**Direction of effect.** Signals can only **add** review, never remove a mandatory one.
+- Low or **missing** confidence, an uncalibrated signal, or missing evidence is treated as "review required" where the agent's policy uses confidence. It never means "safe to proceed".
+- High confidence never skips a mandatory approval.
+
+**Audit.** Every trigger decision records the policy id/version, the inputs by reference (signal source, calibration-map version, values rounded) and the outcome. Content is excluded.
+
+**Tests:**
+- mandatory approvals still required at confidence 1.0;
+- missing or uncalibrated confidence triggers review where configured;
+- deterministic decisions for identical inputs;
+- audit record contents.
