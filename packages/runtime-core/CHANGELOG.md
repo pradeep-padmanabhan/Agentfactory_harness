@@ -1,5 +1,45 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.0 — contract 1.0.0-draft.4 (draft.4 bundle, approved 2026-10-09)
+
+Specification: `docs/architecture/proposals/CONTRACT_DRAFT4_PROPOSAL.md` rev. 3;
+plan: `docs/architecture/P0_DRAFT4_PLAN.md`.
+
+Added
+- Errors and audit: `ErrorCode.EXECUTION_LIMIT_EXCEEDED` (HTTP 500, not retryable) and
+  `ExecutionLimitExceededError`; audit event types `tool.migration_exception_used`,
+  `agent.activation_refused`.
+- Tool registry (Option B): `ToolRegistryRef` per operation with `connector_id`,
+  `ToolRegistryStatus` (legacy values), `OperationName`, `INVOKE`, risk ordering;
+  `CatalogResolver.resolve_tool_registry` and `.resolve_connector_operations`.
+- Per-operation tool policy: `ToolPolicy(effect, operations, data_scope, review)`,
+  `OperationPolicy` (declared and effective risk; effective = max(declared, registry)),
+  `PolicyReview`/`PolicyOrigin`, `MigrationException` (at most 90 days, HIGH minimum risk,
+  active window), `ToolBinding.operations`, `AgentDefinition.provenance`.
+- Provider tool-name rules (bedrock, azure_openai, self_hosted): invalid or colliding
+  model-visible names are rejected, never truncated; `exposed_operations` default-deny view.
+- `VerifiedDefinition`: token-guarded result of the pinned loaders; the only accepted form.
+- Activation: `ActivationRecord`, `SignedActivationRecord`, `canonical_activation_payload`,
+  `SignatureVerifier`, `ActivationRecordSource`, `VerifiedActivation`, `verify_activation`,
+  `ActivationVerificationError` (customer-controlled keys; Core holds none).
+- Engine contracts (`panasa_runtime_core.framework`): `GraphSpec`, `Transition`, `RunState`,
+  `StepResult`, `InterruptRequest`, `ResumeInput`, `EngineOutcome`, `EngineStatus`,
+  `StepContext`, `ExecutionStep`, `ExecutionEngine`, `CheckpointPayloadStore`.
+- `SubjectBinding`, `SubjectBinder` (in `contracts.subject`), `bindings_equal`.
+
+Changed (contract-breaking within the draft series)
+- `ToolPolicy` shape (old `allowed`/`risk`/`scope` replaced); no implicit allow.
+- `ToolRisk` moved to `config.catalog` (still importable from `config.agent_definition`).
+- `load_pinned_definition` returns `VerifiedDefinition`; `load_active_definition` requires a
+  `VerifiedActivation` (an unsigned `ActiveVersionPointer` can no longer activate).
+- `ProjectionOptions` requires `grandfathered_legacy`, `migration_exceptions`, `as_of`.
+- `Checkpoint.sequence` required; `StateProvider.save(checkpoint, expected_sequence)` is
+  compare-and-set.
+- `validate_definition(..., as_of=...)` flags inactive migration exceptions.
+
+Unchanged: legacy `AGENT_CONFIG_HASH`; default-deny; HIGH/DESTRUCTIVE ⇒ HITL + State;
+three model providers; no new runtime dependency (pydantic only).
+
 ## 0.3.1 — contract 1.0.0-draft.3 unchanged (P0 Phase 3.1, projection hardening)
 
 Fixed (findings from `docs/architecture/P0_PHASE3_REVIEW.md`):
