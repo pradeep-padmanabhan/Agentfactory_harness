@@ -258,3 +258,21 @@ Recommendations: `proposals/PHASE3_1_AND_POLICY_DECISIONS.md`. Nothing below is 
 - production evaluation (V3-D4).
 
 These may be closed only with evidence recorded here and in `DEFERRED_TEST_REGISTER.md`. None may be silently marked complete or removed.
+
+---
+
+## draft.4 decisions and Phase 3.1 — 2026-10-09
+
+| ID | Status | Decision |
+|---|---|---|
+| Phase 3.1 | **APPROVED** | Package 0.3.1 (P3-F1, P3-F2, P3-F8, P3-F12), contract draft.3, 956 tests passing (`070ac11`) |
+| D4-Q1a | **APPROVED** | Option B: tool-registry entries per operation, linked to their connector by `connector_id`; permissions and risk per operation |
+| D4-Q1b | **APPROVED** | Unregistered legacy tool operations blocked by default; migration exceptions need explicit customer approval, limited scope, an expiry and audit |
+| D4-Q2 | **APPROVED** | Checkpoint `sequence` and compare-and-set `StateProvider.save` for safe resume |
+| D4-Q3 | **APPROVED** | `subject_binding` to prevent another user from resuming a paused run |
+| Risk calculation | **APPROVED** | `effective_risk = max(declared risk, registry risk)` per operation; all controls use it |
+| Activation signing | **APPROVED** | Customer-controlled activation signature verification; production start-up fails closed |
+| P4-D2 | **CONDITIONAL** (unchanged) | LangGraph approval depends on dependency, licence, vulnerability and network-security checks |
+| draft.4 contract | **APPROVED with conditions** | `proposals/CONTRACT_DRAFT4_PROPOSAL.md` rev. 3 and `P0_DRAFT4_PLAN.md`: default-deny for unlisted operations; strict activation verification; legacy hashes preserved; reference providers and contract tests updated together |
+| D4-Q5 | **APPROVED** | Validate provider-specific tool-name limits, permitted characters and uniqueness; reject invalid or colliding mappings; never silently truncate |
+| D4-Q6 | **APPROVED** | Migration exceptions of at most 90 days; customer approval, limited scope, audit on every use, HIGH minimum risk, mandatory HITL; expired exceptions never authorize execution |
