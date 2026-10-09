@@ -53,14 +53,16 @@ from panasa_runtime_core.config.artifact import (
 from panasa_runtime_core.config.catalog import (
     INVOKE,
     CatalogResolver,
+    OperationName,
     ToolRegistryRef,
     ToolRegistryStatus,
     max_risk,
 )
 from panasa_runtime_core.config.errors import Problem, ProjectionError
 from panasa_runtime_core.config.integrity import legacy_config_hash
-from panasa_runtime_core.contracts.common import AgentId, CoreModel, TenantId
+from panasa_runtime_core.contracts.common import AgentId, CoreModel, Frozen, TenantId
 from panasa_runtime_core.contracts.security import DelegationMode
+from panasa_runtime_core.contracts.tools import ToolName
 
 BUILTIN_SKILLS: Final = frozenset(
     {
@@ -182,12 +184,19 @@ class ProjectionOptions(CoreModel):
       Allows DEPRECATED registry entries (with a warning) and migration exceptions.
     - ``migration_exceptions``: customer-approved, time-limited exceptions (D4-Q1b/Q6).
     - ``as_of``: the instant at which exception validity is evaluated (deterministic).
+    - ``legacy_operation_grants`` (R4-1): tool name -> operations the customer confirmed in
+      the migration report. For a connector whose operations come from the tool registry,
+      a legacy ALLOW policy covers EXACTLY the granted operations; no grant means no
+      permission. Registry additions therefore never expand a legacy agent's permissions.
     """
 
     delegation_for_legacy: DelegationMode
     grandfathered_legacy: bool
     migration_exceptions: tuple[MigrationException, ...] = Field(max_length=256)
     as_of: AwareDatetime
+    legacy_operation_grants: Annotated[dict[ToolName, tuple[OperationName, ...]], Frozen] = Field(
+        max_length=512
+    )
 
 
 class ProjectionResult(CoreModel):
@@ -523,6 +532,7 @@ def _tools(
     bindings: list[dict[str, Any]] = []
     registry: dict[str, dict[str, ToolRegistryRef]] = {}
     binding_fields: dict[str, str] = {}
+    registry_derived: set[str] = set()  # connector bindings whose operations come from the registry
     for index, instance in enumerate(instances):
         field = f"tool_instances[{index}]"
         connector_id = instance.get("connector_id")
@@ -557,6 +567,8 @@ def _tools(
         if resolved is None:
             continue
         operations, registry[connector_id] = resolved
+        if registry[connector_id]:
+            registry_derived.add(connector_id)
         binding_fields[connector_id] = field
         legacy_tool = tool_by_id.get(connector_id, {})
         for key, default in (
@@ -653,16 +665,29 @@ def _tools(
             c.warn("approval_cannot_be_disabled", f"{field}.requires_human_approval")
         if policy.get("auto_approve") is not None:
             c.unmap(f"{field}.auto_approve")  # never bypasses approval
+        effect = ToolEffect.ALLOW if policy.get("allowed", True) else ToolEffect.DENY
+        operations = operations_by_tool[name]
+        if effect is ToolEffect.ALLOW and name in registry_derived:
+            # R4-1: only customer-confirmed operations; never "whatever is registered now".
+            granted = options.legacy_operation_grants.get(name, ())
+            if any(op not in operations for op in granted):
+                c.problem("grant_for_unregistered_operation", field)
+                continue
+            if not granted:
+                c.warn("legacy_policy_needs_operation_confirmation", field)
+                c.unmap(field)
+                continue
+            operations = tuple(op for op in operations if op in granted)
         mapped = _policy(
             c,
             options,
             legacy,
             name=name,
-            effect=ToolEffect.ALLOW if policy.get("allowed", True) else ToolEffect.DENY,
+            effect=effect,
             declared=ToolRisk(risk),
             requires=bool(requires),
             scope=scope if isinstance(scope, str) and scope else None,
-            operations=operations_by_tool[name],
+            operations=operations,
             registry=registry[name],
             field=field,
         )

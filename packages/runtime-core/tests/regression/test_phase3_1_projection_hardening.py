@@ -253,6 +253,7 @@ def test_unchanged_lookup_for_another_tenant_is_unresolved() -> None:
                 grandfathered_legacy=True,
                 migration_exceptions=(),
                 as_of=NOW,
+                legacy_operation_grants={},
             ),
         )
     assert ("unresolved:knowledge_base", "kb_id") in info.value.problems

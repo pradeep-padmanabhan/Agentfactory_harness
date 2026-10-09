@@ -198,6 +198,7 @@ def project(
     grandfathered: bool = True,
     exceptions: tuple[MigrationException, ...] = (),
     as_of: datetime = NOW,
+    grants: Mapping[str, tuple[str, ...]] | None = None,
     **agent_overrides: Any,
 ) -> ProjectionResult:
     """Fixtures are existing legacy agents, so ``grandfathered`` defaults to True here."""
@@ -211,6 +212,7 @@ def project(
             grandfathered_legacy=grandfathered,
             migration_exceptions=exceptions,
             as_of=as_of,
+            legacy_operation_grants=dict(grants or {}),
         ),
     )
 

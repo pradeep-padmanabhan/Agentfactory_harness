@@ -258,7 +258,8 @@ def test_declared_risk_above_registry_is_kept() -> None:
 
 def test_per_operation_risk_on_multi_operation_connector() -> None:
     cfg = with_changes(WIZARD, tool_policies=[{"tool": "conn-jira", "risk": "LOW"}])
-    tools = project(WIZARD, cfg).definition.capabilities.tools
+    grants = {"conn-jira": ("create_issue", "search")}  # R4-1: customer-confirmed
+    tools = project(WIZARD, cfg, grants=grants).definition.capabilities.tools
     assert tools is not None
     risks = {o.operation: o.effective_risk for o in tools.policies[0].operations}
     assert risks == {"create_issue": ToolRisk.MEDIUM, "search": ToolRisk.LOW}
