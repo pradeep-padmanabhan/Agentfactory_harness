@@ -1,0 +1,194 @@
+"""Customer-signed activation records (draft.4 §5; P3-F5, P3-F6; mandatory before production).
+
+The customer's approval system signs an ``ActivationRecord`` with a CUSTOMER-CONTROLLED
+asymmetric key. The runtime verifies it before loading a definition. Core defines only the
+record, its canonical bytes, the Protocols and the checks: it holds no keys and no
+cryptography (the standard library cannot verify asymmetric signatures). Verifiers are
+adapters (e.g. KMS ``Verify``) configured by the customer.
+
+Trust comes ONLY from the verifier's customer configuration. A key id inside the record is a
+selector, never a reason to trust a key.
+"""
+
+import base64
+import binascii
+import json
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Annotated, Any, Final, Literal, NoReturn, Protocol, runtime_checkable
+
+from pydantic import AwareDatetime, PositiveInt, StringConstraints
+
+from panasa_runtime_core.config.artifact import DefinitionHash, DefinitionPin
+from panasa_runtime_core.config.errors import ActivationVerificationError
+from panasa_runtime_core.config.integrity import hashes_equal
+from panasa_runtime_core.config.runtime_config import RuntimeConfig
+from panasa_runtime_core.contracts.auth import AgentIdentity
+from panasa_runtime_core.contracts.common import AgentId, CoreModel, Identifier, TenantId
+from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
+
+ACTIVATION_RECORD_SCHEMA_VERSION: Final = "1"
+CLOCK_SKEW: Final = timedelta(minutes=5)
+"""Tolerance for an ``approved_at`` slightly in the future (clock drift between systems)."""
+
+
+class ActivationRecord(CoreModel):
+    record_schema_version: Literal["1"] = ACTIVATION_RECORD_SCHEMA_VERSION
+    tenant_id: TenantId
+    agent_id: AgentId
+    version: PositiveInt
+    definition_hash: DefinitionHash
+    environment: RuntimeEnvironment
+    """Binds the approval to one environment (P3-F5): a production approval cannot start a
+    development runtime and vice versa."""
+    approved_by_ref: Identifier
+    approved_at: AwareDatetime
+    not_after: AwareDatetime | None = None
+    key_id: Identifier
+    """Selects a key from the verifier's configuration; never a source of trust."""
+
+
+class SignatureAlgorithm(StrEnum):
+    ECDSA_P256_SHA256 = "ECDSA_P256_SHA256"
+    ED25519 = "ED25519"
+
+
+class SignedActivationRecord(CoreModel):
+    record: ActivationRecord
+    algorithm: SignatureAlgorithm
+    signature_b64: Annotated[
+        str, StringConstraints(min_length=1, max_length=1024, pattern=r"^[A-Za-z0-9+/=]+$")
+    ]
+
+
+def canonical_activation_payload(record: ActivationRecord) -> bytes:
+    """The exact bytes that are signed: UTF-8 JSON, sorted keys, no whitespace."""
+    return json.dumps(
+        record.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+@runtime_checkable
+class SignatureVerifier(Protocol):
+    """Adapter holding the CUSTOMER-CONFIGURED trust set: key ids, their public keys or KMS
+    key references, and the single algorithm allowed per key."""
+
+    @property
+    def is_production_grade(self) -> bool:
+        """False for test/development verifiers; they are refused in PRODUCTION."""
+        ...
+
+    def trusts(self, key_id: str, algorithm: SignatureAlgorithm) -> bool:
+        """True only if the key is configured AND ``algorithm`` is the one allowed for it."""
+        ...
+
+    async def verify(
+        self, key_id: str, algorithm: SignatureAlgorithm, payload: bytes, signature: bytes
+    ) -> bool: ...
+
+
+@runtime_checkable
+class ActivationRecordSource(Protocol):
+    """Customer-side store of signed activation records."""
+
+    async def load(self, identity: AgentIdentity, version: int) -> SignedActivationRecord: ...
+
+
+_ISSUE_TOKEN: Final = object()
+
+
+class VerifiedActivation:
+    """Proof that an activation record was verified for this runtime. Token-guarded,
+    immutable, not picklable or copyable."""
+
+    __slots__ = ("_record",)
+    _record: ActivationRecord
+
+    def __init__(self, token: object, record: ActivationRecord) -> None:
+        if token is not _ISSUE_TOKEN:
+            raise TypeError("VerifiedActivation is created by verify_activation only")
+        object.__setattr__(self, "_record", record)
+
+    def __setattr__(self, name: str, value: Any) -> NoReturn:
+        raise AttributeError("VerifiedActivation is immutable")
+
+    def __delattr__(self, name: str) -> NoReturn:
+        raise AttributeError("VerifiedActivation is immutable")
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("VerifiedActivation cannot be pickled; verify again")
+
+    def __copy__(self) -> NoReturn:
+        raise TypeError("VerifiedActivation cannot be copied")
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> NoReturn:
+        raise TypeError("VerifiedActivation cannot be copied")
+
+    @property
+    def record(self) -> ActivationRecord:
+        return self._record
+
+    def to_pin(self) -> DefinitionPin:
+        r = self._record
+        return DefinitionPin(
+            tenant_id=r.tenant_id,
+            agent_id=r.agent_id,
+            version=r.version,
+            definition_hash=r.definition_hash,
+        )
+
+
+async def verify_activation(
+    signed: SignedActivationRecord,
+    verifier: SignatureVerifier | None,
+    config: RuntimeConfig,
+    now: datetime,
+) -> VerifiedActivation:
+    """Verify a signed activation record for this runtime. Fails closed on any problem.
+
+    Raises ``ActivationVerificationError`` with reason codes only (never values). The caller
+    emits the ``agent.activation_refused`` audit event with those codes.
+    """
+    reasons: list[str] = []
+    record = signed.record
+    if verifier is None:
+        raise ActivationVerificationError(["verifier_missing"])
+    if config.environment is RuntimeEnvironment.PRODUCTION and not verifier.is_production_grade:
+        raise ActivationVerificationError(["verifier_not_production_grade"])
+    if not verifier.trusts(record.key_id, signed.algorithm):
+        raise ActivationVerificationError(["untrusted_key_or_algorithm"])
+    try:
+        signature = base64.b64decode(signed.signature_b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise ActivationVerificationError(["invalid_record"]) from None
+    try:
+        valid = await verifier.verify(
+            record.key_id, signed.algorithm, canonical_activation_payload(record), signature
+        )
+    except Exception:
+        valid = False  # a verifier error never counts as a valid signature
+    if not valid:
+        raise ActivationVerificationError(["invalid_signature"])
+
+    pin = config.pin
+    if (record.tenant_id, record.agent_id, record.version) != (
+        pin.tenant_id,
+        pin.agent_id,
+        pin.version,
+    ):
+        reasons.append("identity_mismatch")
+    if not hashes_equal(record.definition_hash, pin.definition_hash):
+        reasons.append("definition_hash_mismatch")
+    if record.environment is not config.environment:
+        reasons.append("environment_mismatch")
+    if record.approved_at > now + CLOCK_SKEW:
+        reasons.append("not_yet_valid")
+    if record.not_after is not None and record.not_after <= now:
+        reasons.append("expired")
+    if reasons:
+        raise ActivationVerificationError(reasons)
+    return VerifiedActivation(_ISSUE_TOKEN, record)

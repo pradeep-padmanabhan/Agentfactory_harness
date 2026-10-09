@@ -12,8 +12,8 @@ from typing import Final, Protocol, runtime_checkable
 
 from pydantic import ValidationError
 
+from panasa_runtime_core.config.activation import VerifiedActivation
 from panasa_runtime_core.config.artifact import (
-    ActiveVersionPointer,
     DefinitionArtifact,
     DefinitionPin,
     verify_artifact,
@@ -85,20 +85,32 @@ def _read_bounded(path: Path) -> bytes:
     return data
 
 
+async def _load_verified(
+    source: AgentDefinitionSource, pin: DefinitionPin, activation: VerifiedActivation | None
+) -> VerifiedDefinition:
+    identity = AgentIdentity(tenant_id=pin.tenant_id, agent_id=pin.agent_id)
+    artifact = await source.load(identity, pin.version)
+    verify_artifact(artifact, pin)
+    return issue_verified_definition(artifact.definition, pin, artifact.definition_hash, activation)
+
+
 async def load_pinned_definition(
     source: AgentDefinitionSource, pin: DefinitionPin
 ) -> VerifiedDefinition:
     """Load and verify exactly the pinned version. Any mismatch or absence prevents
     start-up; there is no fallback version. The result is the only form the Harness
     accepts (draft.4 §3, P3-F4)."""
-    identity = AgentIdentity(tenant_id=pin.tenant_id, agent_id=pin.agent_id)
-    artifact = await source.load(identity, pin.version)
-    verify_artifact(artifact, pin)
-    return issue_verified_definition(artifact.definition, pin, artifact.definition_hash)
+    return await _load_verified(source, pin, None)
 
 
 async def load_active_definition(
-    source: AgentDefinitionSource, pointer: ActiveVersionPointer
+    source: AgentDefinitionSource, activation: VerifiedActivation
 ) -> VerifiedDefinition:
-    """Config-only activation: the pointer exists only after customer approval."""
-    return await load_pinned_definition(source, pointer.to_pin())
+    """Config-only activation (draft.4 §5): load exactly the definition the customer
+    signed (``verify_activation`` succeeded), verify it against the signed pin, and attach
+    the verified activation. Replaces the unsigned ``ActiveVersionPointer`` path (P3-F6)."""
+    if not isinstance(activation, VerifiedActivation):
+        # Duck-typed objects with ``to_pin`` (e.g. an unsigned ActiveVersionPointer) are
+        # refused: only a record that passed ``verify_activation`` may activate.
+        raise TypeError("load_active_definition requires a VerifiedActivation")
+    return await _load_verified(source, activation.to_pin(), activation)

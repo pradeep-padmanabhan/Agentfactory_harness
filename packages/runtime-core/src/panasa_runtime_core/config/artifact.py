@@ -92,7 +92,9 @@ class DefinitionPin(CoreModel):
 
 
 class ActiveVersionPointer(CoreModel):
-    """Config-only activation: moved atomically only after customer approval."""
+    """Config-only activation pointer (Phase 3). Superseded for loading by the
+    customer-signed ``ActivationRecord`` (draft.4 §5): ``approved_by_ref`` here is not
+    verifiable, so no loader accepts this pointer any more. Kept for data compatibility."""
 
     tenant_id: TenantId
     agent_id: AgentId

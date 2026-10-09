@@ -41,3 +41,12 @@ class RuntimeConfigError(ConfigurationError):
     def __init__(self, problems: Iterable[Problem]) -> None:
         self.problems: tuple[Problem, ...] = tuple(problems)
         super().__init__(f"Runtime configuration invalid: {_join(self.problems)}")
+
+
+class ActivationVerificationError(ConfigurationError):
+    """A signed activation record failed verification (draft.4 §5). The runtime must not
+    start. ``reasons`` are codes only; no record values, keys or signatures."""
+
+    def __init__(self, reasons: Iterable[str]) -> None:
+        self.reasons: tuple[str, ...] = tuple(reasons)
+        super().__init__(f"Activation verification failed: {', '.join(self.reasons)}")

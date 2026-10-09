@@ -136,7 +136,7 @@ async def test_file_source_rejects_path_traversal(tmp_path: Path, bad_tenant: st
         await source.load(AgentIdentity(tenant_id=bad_tenant, agent_id="agent-a"), 1)
 
 
-async def test_active_pointer_requires_approval_reference() -> None:
+async def test_active_pointer_requires_approval_but_cannot_activate() -> None:
     artifact = make_artifact()
     with pytest.raises(ValidationError):
         ActiveVersionPointer.model_validate(
@@ -158,4 +158,6 @@ async def test_active_pointer_requires_approval_reference() -> None:
     )
     source = InMemoryDefinitionSource()
     source.put(artifact)
-    assert (await load_active_definition(source, pointer)).definition.version == artifact.version
+    # draft.4 §5: an unsigned pointer can no longer activate a definition (P3-F6).
+    with pytest.raises(TypeError, match="VerifiedActivation"):
+        await load_active_definition(source, pointer)  # type: ignore[arg-type]

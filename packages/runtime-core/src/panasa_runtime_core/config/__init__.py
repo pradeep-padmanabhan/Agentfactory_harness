@@ -4,6 +4,17 @@ Decisions D2, D3, D4 (approved 2026-10-08). The deployed runtime loads only a pi
 approved, verified definition and never reads Factory registry tables.
 """
 
+from panasa_runtime_core.config.activation import (
+    ACTIVATION_RECORD_SCHEMA_VERSION,
+    ActivationRecord,
+    ActivationRecordSource,
+    SignatureAlgorithm,
+    SignatureVerifier,
+    SignedActivationRecord,
+    VerifiedActivation,
+    canonical_activation_payload,
+    verify_activation,
+)
 from panasa_runtime_core.config.agent_definition import (
     DEFINITION_SCHEMA_VERSION,
     LEGACY_ROLE_MAP,
@@ -72,6 +83,7 @@ from panasa_runtime_core.config.catalog import (
     risk_rank,
 )
 from panasa_runtime_core.config.errors import (
+    ActivationVerificationError,
     DefinitionIntegrityError,
     DefinitionNotFoundError,
     ProjectionError,
@@ -112,6 +124,7 @@ from panasa_runtime_core.config.validation import (
 from panasa_runtime_core.config.verified import VerifiedDefinition
 
 __all__ = [
+    "ACTIVATION_RECORD_SCHEMA_VERSION",
     "ARTIFACT_SCHEMA_VERSION",
     "BUILTIN_SKILLS",
     "DEFINITION_SCHEMA_VERSION",
@@ -120,6 +133,9 @@ __all__ = [
     "MIGRATION_EXCEPTION_MAX_DAYS",
     "MIGRATION_EXCEPTION_MIN_RISK",
     "PROVIDER_TOOL_NAME_RULES",
+    "ActivationRecord",
+    "ActivationRecordSource",
+    "ActivationVerificationError",
     "ActiveVersionPointer",
     "AgentDefinition",
     "AgentDefinitionSource",
@@ -171,6 +187,9 @@ __all__ = [
     "RuntimeConfigError",
     "ScopeEntry",
     "Severity",
+    "SignatureAlgorithm",
+    "SignatureVerifier",
+    "SignedActivationRecord",
     "SkillRef",
     "SubAgentRef",
     "ToolBinding",
@@ -182,7 +201,9 @@ __all__ = [
     "ToolRisk",
     "ToolSettings",
     "ValidationProblem",
+    "VerifiedActivation",
     "VerifiedDefinition",
+    "canonical_activation_payload",
     "definition_hash",
     "ensure_not_revoked",
     "exposed_operations",
@@ -199,5 +220,6 @@ __all__ = [
     "to_requirements",
     "tool_name_problems",
     "validate_definition",
+    "verify_activation",
     "verify_artifact",
 ]
