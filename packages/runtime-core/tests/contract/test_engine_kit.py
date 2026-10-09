@@ -1,0 +1,108 @@
+"""Run the engine contract kit against the reference engine, and prove the kit catches
+engines that break the normative semantics (draft.4 §6)."""
+
+from collections.abc import Callable, Coroutine, Mapping
+from typing import Any
+
+import pytest
+
+from panasa_runtime_core.contracts import StateProvider
+from panasa_runtime_core.framework import (
+    CheckpointPayloadStore,
+    EngineOutcome,
+    ExecutionEngine,
+    ExecutionStep,
+    GraphSpec,
+    ResumeInput,
+    RunState,
+    StepContext,
+)
+from tests.contract import engine_kit
+from tests.contract.kits import ContractViolationError
+from tests.contract.reference_engine import ReferenceEngine
+
+Check = Callable[[engine_kit.EngineFactory], Coroutine[Any, Any, None]]
+
+
+def reference(state: StateProvider, payloads: CheckpointPayloadStore) -> ExecutionEngine:
+    return ReferenceEngine(state, payloads)
+
+
+@pytest.mark.parametrize("check", engine_kit.ALL_CHECKS, ids=lambda c: c.__name__)
+async def test_reference_engine_passes(check: Check) -> None:
+    await check(reference)
+
+
+class _NoClaimEngine(ReferenceEngine):
+    """Broken: runs the next step before claiming the resume (duplicate execution)."""
+
+    async def resume(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        run_id: str,
+        resume: ResumeInput,
+        ctx: StepContext,
+        settings: Any,
+    ) -> EngineOutcome:
+        checkpoint = await self.state_provider.load(run_id, ctx.security_context)
+        from panasa_runtime_core.framework import run_state_from_payload
+
+        state = run_state_from_payload(
+            await self.payloads.get(ctx.security_context, checkpoint.payload_ref)
+        )
+        claimed = state.model_copy(update={"pending": None, "resume": resume})
+        return await self._drive(spec, steps, ctx, claimed)
+
+
+class _NoSubjectCheckEngine(ReferenceEngine):
+    """Broken: ignores the subject binding on resume."""
+
+    async def resume(
+        self, spec: Any, steps: Any, run_id: Any, resume: Any, ctx: StepContext, settings: Any
+    ) -> EngineOutcome:
+        patched = StepContext(
+            ctx.security_context,
+            ctx.capabilities,
+            ctx.definition,
+            engine_kit.BINDING_A,
+        )
+        return await super().resume(spec, steps, run_id, resume, patched, settings)
+
+
+class _LeakyStateEngine(ReferenceEngine):
+    """Broken: copies the principal id into the checkpointed data."""
+
+    async def _save(self, ctx: StepContext, state: RunState, expected: int | None) -> RunState:
+        leaked = state.model_copy(
+            update={"data": {**dict(state.data), "who": ctx.security_context.principal_id}}
+        )
+        return await super()._save(ctx, leaked, expected)
+
+
+@pytest.mark.parametrize(
+    ("engine", "check", "match"),
+    [
+        (
+            _NoClaimEngine,
+            engine_kit.check_engine_duplicate_and_wrong_resume_refused,
+            "another review|duplicate",
+        ),
+        (_NoClaimEngine, engine_kit.check_engine_concurrent_resumes_single_winner, "exactly one"),
+        (_NoSubjectCheckEngine, engine_kit.check_engine_resume_identity_bound, "subject"),
+        (
+            _LeakyStateEngine,
+            engine_kit.check_engine_checkpoint_has_no_identity_or_secrets,
+            "principal",
+        ),
+    ],
+    ids=["no-claim-duplicate", "no-claim-concurrent", "no-subject-check", "leaky-checkpoint"],
+)
+async def test_kit_catches_broken_engines(
+    engine: type[ReferenceEngine], check: Check, match: str
+) -> None:
+    def make(state: StateProvider, payloads: CheckpointPayloadStore) -> ExecutionEngine:
+        return engine(state, payloads)
+
+    with pytest.raises(ContractViolationError, match=match):
+        await check(make)

@@ -37,6 +37,7 @@ def test_checkpoint_holds_payload_by_reference() -> None:
         schema_version=1,
         created_at=NOW,
         payload_ref="checkpoints/r/1",
+        sequence=0,
     )
     assert cp.payload_ref
     assert "payload" not in Checkpoint.model_fields

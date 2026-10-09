@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable
 from panasa_runtime_core.config import CatalogResolver
 from panasa_runtime_core.contracts import (
     Checkpoint,
+    CheckpointConflictError,
     HITLProvider,
     HITLRequest,
     MemoryKind,
@@ -181,8 +182,9 @@ async def check_state_cross_tenant_refused(
         schema_version=1,
         created_at=utc_now(),
         payload_ref="checkpoints/run-state-kit/1",
+        sequence=0,
     )
-    await provider.save(checkpoint)
+    await provider.save(checkpoint, None)
     if await provider.load(checkpoint.run_id, owner) != checkpoint:
         raise ContractViolationError("owner cannot load its own checkpoint")
     for other in others:
@@ -193,6 +195,47 @@ async def check_state_cross_tenant_refused(
         raise ContractViolationError(
             f"tenant {other.tenant_id}/agent {other.agent_id} loaded another tenant's checkpoint"
         )
+
+
+async def check_state_compare_and_set(provider: StateProvider, owner: SecurityContext) -> None:
+    """draft.4 D4-Q2: create once; stale or skipped sequences refused; one winner."""
+
+    def cp(sequence: int) -> Checkpoint:
+        return Checkpoint(
+            run_id="run-cas-kit",
+            tenant_id=owner.tenant_id,
+            agent_id=owner.agent_id,
+            agent_version="1",
+            schema_version=1,
+            created_at=utc_now(),
+            payload_ref=f"checkpoints/run-cas-kit/{sequence}",
+            sequence=sequence,
+        )
+
+    async def refused(checkpoint: Checkpoint, expected: int | None) -> bool:
+        try:
+            await provider.save(checkpoint, expected)
+        except CheckpointConflictError:
+            return True
+        return False
+
+    await provider.save(cp(0), None)
+    if not await refused(cp(0), None):
+        raise ContractViolationError("a run was created twice")
+    if not await refused(cp(2), 0):
+        raise ContractViolationError("a sequence was skipped")
+    if not await refused(cp(1), 5):
+        raise ContractViolationError("a stale expectation was accepted")
+    results = await asyncio.gather(
+        *(provider.save(cp(1), 0) for _ in range(5)), return_exceptions=True
+    )
+    winners = [r for r in results if r is None]
+    if len(winners) != 1 or not all(
+        isinstance(r, CheckpointConflictError) for r in results if r is not None
+    ):
+        raise ContractViolationError("concurrent saves must produce exactly one winner")
+    if (await provider.load("run-cas-kit", owner)).sequence != 1:
+        raise ContractViolationError("the winning checkpoint was not stored")
 
 
 # --- Memory (LD-3) ----------------------------------------------------------------

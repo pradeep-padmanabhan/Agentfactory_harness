@@ -1,0 +1,262 @@
+"""In-memory reference ``ExecutionEngine`` (test-only; draft.4 §6).
+
+It implements the normative semantics in ``panasa_runtime_core.framework.engine`` and is
+what the engine contract kit is proven against. The Phase 4 LangGraph adapter must pass
+the same kit. Not part of the package; no LangGraph.
+"""
+
+import asyncio
+import contextlib
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from pydantic import ValidationError
+
+from panasa_runtime_core.contracts import (
+    Checkpoint,
+    CheckpointConflictError,
+    ExecutionSettings,
+    ExecutionStatus,
+    SecurityContext,
+    StateProvider,
+    bindings_equal,
+    utc_now,
+)
+from panasa_runtime_core.contracts.common import RunId
+from panasa_runtime_core.contracts.responses import ErrorInfo
+from panasa_runtime_core.errors import (
+    AuthorizationError,
+    CheckpointError,
+    ExecutionLimitExceededError,
+    InputValidationError,
+    InternalError,
+    PanasaRuntimeError,
+    RuntimeTimeoutError,
+)
+from panasa_runtime_core.framework import (
+    END,
+    CheckpointPayloadStore,
+    EngineOutcome,
+    EngineStatus,
+    ExecutionStep,
+    GraphSpec,
+    ResumeInput,
+    RunState,
+    StepContext,
+    StepResult,
+    run_state_from_payload,
+    run_state_payload,
+)
+
+CHECKPOINT_SCHEMA_VERSION = 1
+
+
+class InMemoryPayloadStore:
+    """Payloads owned by (tenant, agent); other tenants/agents are refused."""
+
+    def __init__(self) -> None:
+        self._payloads: dict[str, tuple[str, str, bytes]] = {}
+
+    async def put(
+        self, security_context: SecurityContext, run_id: RunId, sequence: int, payload: bytes
+    ) -> str:
+        ref = f"payloads/{run_id}/{sequence}"
+        self._payloads[ref] = (security_context.tenant_id, security_context.agent_id, payload)
+        return ref
+
+    async def get(self, security_context: SecurityContext, payload_ref: str) -> bytes:
+        item = self._payloads.get(payload_ref)
+        owner = (security_context.tenant_id, security_context.agent_id)
+        if item is None or item[:2] != owner:
+            raise LookupError("unknown payload")
+        return item[2]
+
+    def raw(self) -> list[bytes]:
+        """Test hook: every stored payload."""
+        return [p for _, _, p in self._payloads.values()]
+
+
+@dataclass
+class ReferenceEngine:
+    state_provider: StateProvider
+    payloads: CheckpointPayloadStore
+
+    # --- persistence ----------------------------------------------------------------
+
+    async def _save(self, ctx: StepContext, state: RunState, expected: int | None) -> RunState:
+        if expected is not None:
+            state = state.model_copy(update={"sequence": expected + 1})
+        sc = ctx.security_context
+        run_id = state.execution.run_id
+        ref = await self.payloads.put(sc, run_id, state.sequence, run_state_payload(state))
+        await self.state_provider.save(
+            Checkpoint(
+                run_id=run_id,
+                tenant_id=state.execution.tenant_id,
+                agent_id=state.execution.agent_id,
+                agent_version=state.execution.agent_version,
+                schema_version=CHECKPOINT_SCHEMA_VERSION,
+                created_at=utc_now(),
+                payload_ref=ref,
+                sequence=state.sequence,
+            ),
+            expected,
+        )
+        return state
+
+    @staticmethod
+    def _with_status(state: RunState, status: ExecutionStatus) -> RunState:
+        execution = state.execution.model_copy(update={"status": status, "updated_at": utc_now()})
+        return state.model_copy(update={"execution": execution})
+
+    async def _fail(
+        self, ctx: StepContext, state: RunState, error: PanasaRuntimeError
+    ) -> EngineOutcome:
+        failed = self._with_status(state, ExecutionStatus.FAILED)
+        try:
+            failed = await self._save(ctx, failed, state.sequence)
+        except (CheckpointConflictError, LookupError, OSError):
+            error = CheckpointError()
+        return EngineOutcome(
+            status=EngineStatus.FAILED, state=failed, error=ErrorInfo.from_exception(error)
+        )
+
+    # --- execution loop ------------------------------------------------------------------
+
+    async def _drive(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        ctx: StepContext,
+        state: RunState,
+    ) -> EngineOutcome:
+        settings = state.execution.settings
+        try:
+            async with asyncio.timeout(settings.timeout_seconds):
+                while state.current_step != END:
+                    execution = state.execution
+                    if execution.iteration >= settings.max_iterations:
+                        return await self._fail(ctx, state, ExecutionLimitExceededError())
+                    step = steps.get(state.current_step)
+                    if step is None:
+                        return await self._fail(ctx, state, InternalError())
+                    try:
+                        result = await step(ctx, state)
+                    except PanasaRuntimeError as exc:
+                        return await self._fail(ctx, state, exc)
+                    except Exception:
+                        return await self._fail(ctx, state, InternalError())
+                    if not isinstance(result, StepResult) or result.next not in (
+                        spec.allowed_targets(state.current_step)
+                    ):
+                        return await self._fail(ctx, state, InternalError())
+                    status = ExecutionStatus.PAUSED if result.interrupt else ExecutionStatus.RUNNING
+                    advanced = state.model_copy(
+                        update={
+                            "execution": execution.model_copy(
+                                update={
+                                    "iteration": execution.iteration + 1,
+                                    "status": status,
+                                    "updated_at": utc_now(),
+                                }
+                            ),
+                            "data": result.data,
+                            "current_step": result.next,
+                            "resume": None,
+                            "pending": result.interrupt,
+                        }
+                    )
+                    try:
+                        state = await self._save(ctx, advanced, state.sequence)
+                    except (CheckpointConflictError, LookupError, OSError):
+                        return EngineOutcome(
+                            status=EngineStatus.FAILED,
+                            state=advanced,
+                            error=ErrorInfo.from_exception(CheckpointError()),
+                        )
+                    if result.interrupt is not None:
+                        return EngineOutcome(
+                            status=EngineStatus.INTERRUPTED,
+                            state=state,
+                            interrupt=result.interrupt,
+                        )
+                completed = self._with_status(state, ExecutionStatus.COMPLETED)
+                completed = await self._save(ctx, completed, state.sequence)
+                return EngineOutcome(status=EngineStatus.COMPLETED, state=completed)
+        except TimeoutError:
+            return await self._fail(ctx, state, RuntimeTimeoutError())
+        except asyncio.CancelledError:
+            cancelled = self._with_status(state, ExecutionStatus.CANCELLED)
+            with contextlib.suppress(Exception):  # best effort; the cancellation propagates
+                await asyncio.shield(self._save(ctx, cancelled, state.sequence))
+            raise
+
+    # --- ExecutionEngine -------------------------------------------------------------------
+
+    async def run(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        initial: RunState,
+        ctx: StepContext,
+        settings: ExecutionSettings,
+    ) -> EngineOutcome:
+        sc = ctx.security_context
+        execution = initial.execution
+        if (execution.tenant_id, execution.agent_id) != (sc.tenant_id, sc.agent_id):
+            raise AuthorizationError()
+        if not bindings_equal(initial.subject_binding, ctx.subject_binding):
+            raise AuthorizationError()
+        if (
+            execution.agent_version != str(ctx.definition.definition.version)
+            or execution.settings != settings
+            or initial.sequence != 0
+            or initial.pending is not None
+            or initial.resume is not None
+            or initial.current_step not in spec.steps
+        ):
+            raise InputValidationError()
+        try:
+            state = await self._save(ctx, self._with_status(initial, ExecutionStatus.RUNNING), None)
+        except CheckpointConflictError:
+            raise CheckpointError() from None
+        return await self._drive(spec, steps, ctx, state)
+
+    async def resume(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        run_id: RunId,
+        resume: ResumeInput,
+        ctx: StepContext,
+        settings: ExecutionSettings,
+    ) -> EngineOutcome:
+        sc = ctx.security_context
+        try:
+            checkpoint = await self.state_provider.load(run_id, sc)
+            state = run_state_from_payload(await self.payloads.get(sc, checkpoint.payload_ref))
+        except (LookupError, ValidationError, ValueError):
+            raise CheckpointError() from None
+        execution = state.execution
+        if (
+            state.sequence != checkpoint.sequence
+            or execution.run_id != run_id
+            or execution.agent_version != str(ctx.definition.definition.version)
+            or execution.settings != settings
+        ):
+            raise CheckpointError()
+        if not bindings_equal(state.subject_binding, ctx.subject_binding):
+            raise AuthorizationError()
+        if execution.status is ExecutionStatus.CANCELLED:
+            return EngineOutcome(status=EngineStatus.CANCELLED, state=state)
+        if state.pending is None or state.pending.review_id != resume.review_id:
+            raise CheckpointError()
+        claimed = self._with_status(
+            state.model_copy(update={"pending": None, "resume": resume}),
+            ExecutionStatus.RUNNING,
+        )
+        try:
+            claimed = await self._save(ctx, claimed, state.sequence)
+        except CheckpointConflictError:
+            raise CheckpointError() from None  # a concurrent resume already claimed it
+        return await self._drive(spec, steps, ctx, claimed)

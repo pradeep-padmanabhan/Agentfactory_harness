@@ -3,10 +3,11 @@ customer-controlled storage behind the provider, never inline in the contract (L
 
 from typing import Annotated, Protocol, runtime_checkable
 
-from pydantic import AwareDatetime, PositiveInt, StringConstraints
+from pydantic import AwareDatetime, NonNegativeInt, PositiveInt, StringConstraints
 
 from panasa_runtime_core.contracts.common import AgentId, CoreModel, RunId, TenantId, VersionLabel
 from panasa_runtime_core.contracts.security import SecurityContext
+from panasa_runtime_core.errors import CheckpointError
 
 
 class Checkpoint(CoreModel):
@@ -17,11 +18,27 @@ class Checkpoint(CoreModel):
     schema_version: PositiveInt
     created_at: AwareDatetime
     payload_ref: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    sequence: NonNegativeInt
+    """draft.4 (D4-Q2): +1 on every save of a run; the compare-and-set key."""
+
+
+class CheckpointConflictError(CheckpointError):
+    """Compare-and-set failed: another writer saved this run first (draft.4 D4-Q2).
+    Carries no checkpoint content."""
 
 
 @runtime_checkable
 class StateProvider(Protocol):
-    async def save(self, checkpoint: Checkpoint) -> None: ...
+    async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
+        """Compare-and-set save (draft.4 D4-Q2).
+
+        ``expected_sequence=None``: create; the run must not exist yet and
+        ``checkpoint.sequence`` must be 0. Otherwise the stored sequence must equal
+        ``expected_sequence`` and ``checkpoint.sequence`` must be ``expected_sequence + 1``.
+        Any mismatch raises ``CheckpointConflictError`` and stores nothing. Concurrent
+        saves with the same expectation: exactly one succeeds.
+        """
+        ...
 
     async def load(self, run_id: RunId, security_context: SecurityContext) -> Checkpoint:
         """Must refuse checkpoints belonging to another tenant or agent."""

@@ -6,6 +6,7 @@ from panasa_runtime_core.config import KnowledgeBaseRef
 from panasa_runtime_core.contracts import (
     AuditSink,
     Authenticator,
+    Checkpoint,
     ContextProvider,
     EvaluationProvider,
     GuardrailProvider,
@@ -240,3 +241,17 @@ def test_registry_echo_kit_passes_for_reference_and_catches_broken() -> None:
             "companies-house",
             "conn-jira",
         )
+
+
+async def test_state_compare_and_set_kit() -> None:
+    from panasa_runtime_core.registry.noop import InMemoryStateProvider as DevStateProvider
+
+    await kits.check_state_compare_and_set(InMemoryStateProvider(), make_ctx())
+    await kits.check_state_compare_and_set(DevStateProvider(), make_ctx())
+
+    class LastWriteWins(InMemoryStateProvider):
+        async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
+            self._checkpoints[checkpoint.run_id] = checkpoint
+
+    with pytest.raises(kits.ContractViolationError, match="created twice"):
+        await kits.check_state_compare_and_set(LastWriteWins(), make_ctx())

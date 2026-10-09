@@ -11,6 +11,7 @@ from panasa_runtime_core.contracts import (
     AgentIdentity,
     AuditEvent,
     Checkpoint,
+    CheckpointConflictError,
     ContentTrust,
     ContextRequest,
     ContextSegment,
@@ -117,9 +118,24 @@ class InMemoryStateProvider:
 
     def __init__(self) -> None:
         self._checkpoints: dict[str, Checkpoint] = {}
+        self._lock = asyncio.Lock()
 
-    async def save(self, checkpoint: Checkpoint) -> None:
-        self._checkpoints[checkpoint.run_id] = checkpoint
+    async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
+        async with self._lock:
+            await asyncio.sleep(0)  # widen the race window; the lock must still hold
+            current = self._checkpoints.get(checkpoint.run_id)
+            if expected_sequence is None:
+                if current is not None or checkpoint.sequence != 0:
+                    raise CheckpointConflictError()
+            elif (
+                current is None
+                or current.sequence != expected_sequence
+                or checkpoint.sequence != expected_sequence + 1
+                or (current.tenant_id, current.agent_id)
+                != (checkpoint.tenant_id, checkpoint.agent_id)
+            ):
+                raise CheckpointConflictError()
+            self._checkpoints[checkpoint.run_id] = checkpoint
 
     async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:
         checkpoint = self._checkpoints.get(run_id)
@@ -229,7 +245,7 @@ class StubRecoveryProvider:
 
 
 class StubStateProvider:
-    async def save(self, checkpoint: Checkpoint) -> None:
+    async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
         return None
 
     async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:

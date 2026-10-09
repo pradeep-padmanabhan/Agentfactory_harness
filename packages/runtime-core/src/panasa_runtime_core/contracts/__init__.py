@@ -94,7 +94,15 @@ from panasa_runtime_core.contracts.security import (
     Subject,
     SubjectSource,
 )
-from panasa_runtime_core.contracts.state import Checkpoint, StateProvider
+from panasa_runtime_core.contracts.state import (
+    Checkpoint,
+    CheckpointConflictError,
+    StateProvider,
+)
+
+# SubjectBinder (an adapter Protocol, not a capability) is imported from
+# panasa_runtime_core.contracts.subject; the root exports capability Protocols only.
+from panasa_runtime_core.contracts.subject import SubjectBinding, bindings_equal
 from panasa_runtime_core.contracts.telemetry import CorrelationContext, SpanName, TelemetryProvider
 from panasa_runtime_core.contracts.tools import (
     ToolCall,
@@ -117,6 +125,7 @@ __all__ = [
     "AuditSink",
     "Authenticator",
     "Checkpoint",
+    "CheckpointConflictError",
     "ContentTrust",
     "ContextProvider",
     "ContextRequest",
@@ -181,6 +190,7 @@ __all__ = [
     "SpanName",
     "StateProvider",
     "Subject",
+    "SubjectBinding",
     "SubjectSource",
     "TelemetryProvider",
     "ToolCall",
@@ -191,6 +201,7 @@ __all__ = [
     "ToolResult",
     "Usage",
     "approved_call_matches",
+    "bindings_equal",
     "permits_execution",
     "tool_call_digest",
     "utc_now",

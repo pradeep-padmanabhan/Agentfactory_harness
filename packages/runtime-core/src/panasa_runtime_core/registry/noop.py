@@ -13,6 +13,7 @@ from typing import Final
 from panasa_runtime_core import CONTRACT_VERSION, __version__
 from panasa_runtime_core.contracts import (
     Checkpoint,
+    CheckpointConflictError,
     EvaluationRequest,
     EvaluationResult,
     ExecutionPlan,
@@ -99,7 +100,20 @@ class InMemoryStateProvider:
     def __init__(self) -> None:
         self._checkpoints: dict[str, Checkpoint] = {}
 
-    async def save(self, checkpoint: Checkpoint) -> None:
+    async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
+        """Compare-and-set (draft.4 D4-Q2). No await between check and write, so the
+        check-and-set is atomic on the event loop."""
+        current = self._checkpoints.get(checkpoint.run_id)
+        if expected_sequence is None:
+            if current is not None or checkpoint.sequence != 0:
+                raise CheckpointConflictError()
+        elif (
+            current is None
+            or current.sequence != expected_sequence
+            or checkpoint.sequence != expected_sequence + 1
+            or (current.tenant_id, current.agent_id) != (checkpoint.tenant_id, checkpoint.agent_id)
+        ):
+            raise CheckpointConflictError()
         self._checkpoints[checkpoint.run_id] = checkpoint
 
     async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:
