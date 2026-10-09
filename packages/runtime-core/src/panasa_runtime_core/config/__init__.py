@@ -125,6 +125,7 @@ from panasa_runtime_core.config.validation import (
     requires_tool_approval,
     to_requirements,
     validate_definition,
+    validate_tool_registry,
 )
 from panasa_runtime_core.config.verified import VerifiedDefinition
 
@@ -228,6 +229,7 @@ __all__ = [
     "to_requirements",
     "tool_name_problems",
     "validate_definition",
+    "validate_tool_registry",
     "verify_activation",
     "verify_artifact",
 ]

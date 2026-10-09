@@ -8,8 +8,10 @@ approval can never be bypassed by a missing provider.
 
 from datetime import datetime
 from enum import StrEnum
+from fnmatch import fnmatchcase
 
-from panasa_runtime_core.config.agent_definition import AgentDefinition, MemoryType
+from panasa_runtime_core.config.agent_definition import AgentDefinition, MemoryType, ToolEffect
+from panasa_runtime_core.config.catalog import CatalogResolver, ToolRegistryStatus, risk_rank
 from panasa_runtime_core.contracts.common import CoreModel, ReasonCode
 from panasa_runtime_core.contracts.security import DelegationMode
 from panasa_runtime_core.registry.capabilities import CapabilityName
@@ -130,4 +132,78 @@ def validate_definition(
     if orchestration is not None and orchestration.fallback_agent_id == definition.agent_id:
         add("fallback_is_self", "capabilities.orchestration.fallback_agent_id", Severity.ERROR)
 
+    return tuple(problems)
+
+
+def validate_tool_registry(
+    definition: AgentDefinition,
+    resolver: CatalogResolver,
+    *,
+    grandfathered_legacy: bool,
+    as_of: datetime,
+) -> tuple[ValidationProblem, ...]:
+    """R4-4: registry checks for EVERY definition (Factory-created and migrated).
+
+    Run by the control plane at Factory save and artifact build; the runtime never queries
+    the registry (D3), and the customer-signed activation binds the validated definition.
+    For each operation of each ALLOW policy: the registry entry must exist, echo the id,
+    describe the same operation, be APPROVED (DEPRECATED only for grandfathered legacy
+    definitions, as a warning), have ``effective_risk >= registry risk_level``, and allow
+    every ``data_scope`` entry. An operation without a registry entry is valid only under an
+    active migration exception of a grandfathered legacy definition. Resolver errors fail
+    closed (codes ``resolver_failed.tool_registry`` / ``resolver_mismatch.tool_registry``;
+    validation codes use ``.`` where projection codes use ``:``). Grandfathering never
+    applies to Factory-created definitions.
+    """
+    problems: list[ValidationProblem] = []
+    tools = definition.capabilities.tools
+    if tools is None:
+        return ()
+    grandfathered = grandfathered_legacy and definition.provenance == "legacy_projection"
+
+    def add(code: str, field: str, severity: Severity = Severity.ERROR) -> None:
+        problems.append(ValidationProblem(code=code, field=field, severity=severity))
+
+    for policy in tools.policies:
+        if policy.effect is not ToolEffect.ALLOW:
+            continue
+        exception = policy.review.migration_exception
+        for op in policy.operations:
+            field = f"capabilities.tools.{policy.tool_name}.{op.operation}"
+            if op.registry_tool_id is None:
+                if not (
+                    grandfathered
+                    and exception is not None
+                    and exception.is_active(as_of)
+                    and op.operation in exception.operations
+                ):
+                    add("unregistered_tool", field)
+                continue
+            try:
+                entry = resolver.resolve_tool_registry(definition.tenant_id, op.registry_tool_id)
+            except Exception:
+                add("resolver_failed.tool_registry", field)
+                continue
+            if entry is None:
+                add("unregistered_tool", field)
+                continue
+            if entry.tool_id != op.registry_tool_id:
+                add("resolver_mismatch.tool_registry", field)
+                continue
+            if entry.operation != op.operation:
+                add("registry_operation_mismatch", field)
+                continue
+            if entry.status is ToolRegistryStatus.REJECTED:
+                add("unapproved_tool", field)
+            elif entry.status is ToolRegistryStatus.DEPRECATED:
+                if grandfathered:
+                    add("deprecated_tool", field, Severity.WARNING)
+                else:
+                    add("unapproved_tool", field)
+            if risk_rank(op.effective_risk) < risk_rank(entry.risk_level):
+                add("risk_below_registry_floor", field)
+            if entry.allowed_scopes:
+                for scope in policy.data_scope:
+                    if not any(fnmatchcase(scope, pattern) for pattern in entry.allowed_scopes):
+                        add("scope_not_allowed", f"{field}.data_scope")
     return tuple(problems)
