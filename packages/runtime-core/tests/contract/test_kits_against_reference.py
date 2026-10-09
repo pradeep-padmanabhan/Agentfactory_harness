@@ -229,3 +229,14 @@ def test_catalog_kits_catch_substitution_and_tenant_leak() -> None:
         kits.check_catalog_unknown_is_none(Leaky(), FIXTURE_TENANT)
     with pytest.raises(kits.ContractViolationError, match="another tenant"):
         kits.check_catalog_cross_tenant_refused(Leaky(), "tenant-other", _KB, _CONNECTOR, _POLICY)
+
+
+def test_registry_echo_kit_passes_for_reference_and_catches_broken() -> None:
+    kits.check_catalog_registry_echo(FakeCatalog(), FIXTURE_TENANT, "companies-house", "conn-jira")
+    with pytest.raises(kits.ContractViolationError, match=r"echo|requested connector"):
+        kits.check_catalog_registry_echo(
+            FakeCatalog(wrong_id=frozenset({"tool_registry"})),
+            FIXTURE_TENANT,
+            "companies-house",
+            "conn-jira",
+        )

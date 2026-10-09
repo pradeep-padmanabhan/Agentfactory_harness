@@ -6,6 +6,7 @@ REQUIRED, so the Phase 2 registry fails closed if either provider is unavailable
 approval can never be bypassed by a missing provider.
 """
 
+from datetime import datetime
 from enum import StrEnum
 
 from panasa_runtime_core.config.agent_definition import AgentDefinition, MemoryType
@@ -69,14 +70,30 @@ def to_requirements(definition: AgentDefinition) -> CapabilityRequirements:
 
 
 def validate_definition(
-    definition: AgentDefinition, environment: RuntimeEnvironment
+    definition: AgentDefinition,
+    environment: RuntimeEnvironment,
+    *,
+    as_of: datetime | None = None,
 ) -> tuple[ValidationProblem, ...]:
-    """Cross-field checks beyond the model validators. Returns every problem found."""
+    """Cross-field checks beyond the model validators. Returns every problem found.
+
+    With ``as_of``, migration exceptions that are not active at that instant are ERRORs:
+    an expired exception never authorizes execution (D4-Q6)."""
     problems: list[ValidationProblem] = []
     caps = definition.capabilities
 
     def add(code: str, field: str, severity: Severity) -> None:
         problems.append(ValidationProblem(code=code, field=field, severity=severity))
+
+    if as_of is not None and caps.tools is not None:
+        for policy in caps.tools.policies:
+            exception = policy.review.migration_exception
+            if exception is not None and not exception.is_active(as_of):
+                add(
+                    "migration_exception_not_active",
+                    f"capabilities.tools.{policy.tool_name}",
+                    Severity.ERROR,
+                )
 
     if (
         caps.memory is not None

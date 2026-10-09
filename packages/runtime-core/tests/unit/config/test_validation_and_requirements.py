@@ -16,7 +16,13 @@ from panasa_runtime_core.registry import (
     RequirementLevel,
     RuntimeEnvironment,
 )
-from tests.unit.config.conftest import KB_REF, make_definition, orchestration, tool_binding
+from tests.unit.config.conftest import (
+    KB_REF,
+    make_definition,
+    orchestration,
+    policy,
+    tool_binding,
+)
 from tests.unit.registry.conftest import register
 
 C = CapabilityName
@@ -78,7 +84,7 @@ def test_high_risk_tool_requires_hitl_and_state(risk: str) -> None:
         capabilities={
             "tools": {
                 "bindings": [tool_binding("transfer")],
-                "policies": [{"tool_name": "transfer", "risk": risk}],
+                "policies": [policy("transfer", risk)],
             }
         }
     )
@@ -92,7 +98,7 @@ def test_explicit_approval_on_low_risk_tool_requires_hitl() -> None:
         capabilities={
             "tools": {
                 "bindings": [tool_binding()],
-                "policies": [{"tool_name": "lookup", "requires_human_approval": True}],
+                "policies": [policy("lookup", requires=True)],
             }
         }
     )
@@ -101,9 +107,7 @@ def test_explicit_approval_on_low_risk_tool_requires_hitl() -> None:
 
 def test_low_risk_tool_does_not_require_hitl() -> None:
     d = make_definition(
-        capabilities={
-            "tools": {"bindings": [tool_binding()], "policies": [{"tool_name": "lookup"}]}
-        }
+        capabilities={"tools": {"bindings": [tool_binding()], "policies": [policy("lookup")]}}
     )
     assert _levels(d)[C.HITL] is DIS
 
@@ -115,7 +119,7 @@ async def test_high_risk_tool_never_runs_without_hitl_provider_in_production() -
         capabilities={
             "tools": {
                 "bindings": [tool_binding("transfer")],
-                "policies": [{"tool_name": "transfer", "risk": "DESTRUCTIVE"}],
+                "policies": [policy("transfer", "DESTRUCTIVE")],
             }
         },
     )

@@ -10,7 +10,7 @@ from panasa_runtime_core.config import (
     ToolRisk,
 )
 from panasa_runtime_core.contracts import DelegationMode, FrozenDict
-from tests.unit.config.conftest import KB_REF, make_definition, tool_binding
+from tests.unit.config.conftest import KB_REF, make_definition, policy, tool_binding
 
 
 def test_minimal_definition_defaults() -> None:
@@ -71,9 +71,7 @@ def test_tool_names_unique_and_policies_must_refer_to_bound_tools() -> None:
         make_definition(capabilities={"tools": {"bindings": [tool_binding(), tool_binding()]}})
     with pytest.raises(ValidationError):
         make_definition(
-            capabilities={
-                "tools": {"bindings": [tool_binding()], "policies": [{"tool_name": "other"}]}
-            }
+            capabilities={"tools": {"bindings": [tool_binding()], "policies": [policy("other")]}}
         )
 
 
@@ -95,14 +93,13 @@ def test_tool_binding_requires_executor_ref() -> None:
     ],
 )
 def test_tool_policy_needs_approval(risk: ToolRisk, requires: bool, expected: bool) -> None:
-    policy = ToolPolicy(tool_name="t", risk=risk, requires_human_approval=requires)
-    assert policy.needs_approval is expected
+    built = ToolPolicy.model_validate(policy("t", risk.value, requires=requires))
+    assert built.needs_approval is expected
 
 
 def test_disallowed_tool_never_needs_approval() -> None:
-    assert (
-        ToolPolicy(tool_name="t", allowed=False, risk=ToolRisk.DESTRUCTIVE).needs_approval is False
-    )
+    denied = ToolPolicy.model_validate(policy("t", "DESTRUCTIVE", effect="deny"))
+    assert denied.needs_approval is False
 
 
 def test_rag_settings_carry_resolved_reference() -> None:

@@ -15,6 +15,7 @@ def definition_data(**overrides: Any) -> dict[str, Any]:
         "role": "standard",
         "model": {"provider": "bedrock", "model_id": "anthropic.claude-3-5-sonnet"},
         "prompt": {"system_prompt": "You are a helpful agent."},
+        "provenance": "factory",
     }
     data.update(overrides)
     return data
@@ -36,6 +37,40 @@ def tool_binding(name: str = "lookup", **overrides: Any) -> dict[str, Any]:
         "tool_name": name,
         "executor_type": "http",
         "executor_ref": f"panasa-agent-a-tool-{name}",
+        **overrides,
+    }
+
+
+def policy(
+    tool: str = "lookup",
+    risk: str = "LOW",
+    *,
+    effect: str = "allow",
+    requires: bool = False,
+    operations: tuple[str, ...] = ("invoke",),
+    effective: str | None = None,
+    registered: bool = True,
+    origin: str = "customer_authored",
+    **overrides: Any,
+) -> dict[str, Any]:
+    """A draft.4 tool policy: one OperationPolicy per operation, reviewed by default."""
+    review: dict[str, Any] = {"origin": origin}
+    if origin != "legacy_projected":
+        review |= {"reviewed_by_ref": "reviewer-1", "reviewed_at": NOW}
+    return {
+        "tool_name": tool,
+        "effect": effect,
+        "operations": [
+            {
+                "operation": op,
+                "registry_tool_id": f"reg-{tool}-{op}" if registered else None,
+                "declared_risk": risk,
+                "effective_risk": effective or risk,
+                "requires_human_approval": requires,
+            }
+            for op in operations
+        ],
+        "review": review,
         **overrides,
     }
 

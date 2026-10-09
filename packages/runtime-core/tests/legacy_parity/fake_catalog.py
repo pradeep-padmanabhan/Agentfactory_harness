@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,11 +12,16 @@ from panasa_runtime_core.config import (
     GuardrailRef,
     KnowledgeBaseRef,
     LegacyAgentFields,
+    MigrationException,
     ProjectionOptions,
     ProjectionResult,
+    ToolRegistryRef,
+    ToolRegistryStatus,
+    ToolRisk,
     project_legacy_configuration,
 )
 from panasa_runtime_core.contracts import DelegationMode
+from tests.factories import NOW
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "legacy_configurations"
 FIXTURE_NAMES = ("wizard_kb_tools", "task_planner", "pre_wizard_kyc")
@@ -29,7 +35,12 @@ class FakeCatalog:
 
     Fault injection (Phase 3.1): ``wrong_id`` kinds return a reference for another id;
     ``raises`` kinds raise. Kinds: ``knowledge_base``, ``connector``, ``guardrail_policy``,
-    ``tool_executor``. Lookups for any tenant other than ``tenant_id`` return None."""
+    ``tool_executor``, ``tool_registry``. Lookups for any tenant other than ``tenant_id``
+    return None.
+
+    Tool registry (draft.4 Option B): ``registry`` holds legacy ``tools[]`` entries by
+    registry id; ``connector_operations`` holds each connector's operation entries.
+    ``conn-payroll-api`` is deliberately unregistered."""
 
     def __init__(
         self,
@@ -39,6 +50,8 @@ class FakeCatalog:
         wrong_id: frozenset[str] = frozenset(),
         raises: frozenset[str] = frozenset(),
         tenant_id: str = FIXTURE_TENANT,
+        registry_status: ToolRegistryStatus | None = None,
+        allowed_scopes: tuple[str, ...] = (),
     ) -> None:
         self.wrong_id = wrong_id
         self.raises = raises
@@ -73,6 +86,35 @@ class FakeCatalog:
         }
         self.missing = missing
         self.no_executor = no_executor
+        status = registry_status or ToolRegistryStatus.APPROVED
+
+        def entry(
+            tool_id: str, connector: str | None, op: str, risk: ToolRisk, **kw: Any
+        ) -> ToolRegistryRef:
+            return ToolRegistryRef(
+                tool_id=tool_id,
+                connector_id=connector,
+                operation=op,
+                status=status,
+                risk_level=risk,
+                **kw,
+            )
+
+        self.registry: dict[str, ToolRegistryRef] = {
+            "companies-house": entry(
+                "companies-house", None, "invoke", ToolRisk.LOW, allowed_scopes=allowed_scopes
+            ),
+        }
+        self.connector_operations: dict[str, tuple[ToolRegistryRef, ...]] = {
+            "conn-companies-house": (
+                entry("ch_lookup", "conn-companies-house", "lookup", ToolRisk.LOW),
+            ),
+            "conn-jira": (
+                entry("jira_search", "conn-jira", "search", ToolRisk.LOW),
+                entry("jira_create_issue", "conn-jira", "create_issue", ToolRisk.MEDIUM),
+            ),
+            "conn-payroll-api": (),
+        }
 
     def _fault(self, kind: str) -> None:
         if kind in self.raises:
@@ -114,6 +156,26 @@ class FakeCatalog:
             return None
         return f"panasa-{agent_id}-tool-{tool_id}"  # legacy per-agent tool Lambda naming
 
+    def resolve_tool_registry(self, tenant_id: str, tool_id: str) -> ToolRegistryRef | None:
+        self._fault("tool_registry")
+        if tenant_id != self.tenant_id or tool_id in self.missing:
+            return None
+        ref = self.registry.get(tool_id)
+        if ref is not None and "tool_registry" in self.wrong_id:
+            return ref.model_copy(update={"tool_id": f"{tool_id}-other"})
+        return ref
+
+    def resolve_connector_operations(
+        self, tenant_id: str, connector_id: str
+    ) -> tuple[ToolRegistryRef, ...]:
+        self._fault("tool_registry")
+        if tenant_id != self.tenant_id or connector_id in self.missing:
+            return ()
+        refs = self.connector_operations.get(connector_id, ())
+        if "tool_registry" in self.wrong_id:
+            return tuple(r.model_copy(update={"connector_id": "conn-other"}) for r in refs)
+        return refs
+
 
 def load_fixture(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))  # type: ignore[no-any-return]
@@ -133,14 +195,23 @@ def project(
     *,
     catalog: FakeCatalog | None = None,
     delegation: DelegationMode = DelegationMode.DISABLED,
+    grandfathered: bool = True,
+    exceptions: tuple[MigrationException, ...] = (),
+    as_of: datetime = NOW,
     **agent_overrides: Any,
 ) -> ProjectionResult:
+    """Fixtures are existing legacy agents, so ``grandfathered`` defaults to True here."""
     fixture = load_fixture(name)
     return project_legacy_configuration(
         agent_fields(name, **agent_overrides),
         fixture["stored_configuration"] if configuration is None else configuration,
         catalog or FakeCatalog(),
-        ProjectionOptions(delegation_for_legacy=delegation),
+        ProjectionOptions(
+            delegation_for_legacy=delegation,
+            grandfathered_legacy=grandfathered,
+            migration_exceptions=exceptions,
+            as_of=as_of,
+        ),
     )
 
 

@@ -19,6 +19,7 @@ from panasa_runtime_core.config import (
 )
 from panasa_runtime_core.contracts import DelegationMode
 from panasa_runtime_core.registry import CapabilityName, RequirementLevel
+from tests.factories import NOW
 from tests.legacy_parity.fake_catalog import (
     RESOLVER_FAILURE_SENTINEL,
     FakeCatalog,
@@ -87,18 +88,35 @@ def test_f2_projection_rejects_wildcard_scope(scope: str) -> None:
 @pytest.mark.parametrize("scope", ["project:*", "project:X", "allowed", "administrator"])
 def test_f2_non_wildcard_scopes_are_accepted(scope: str) -> None:
     tools = project(KYC, _kyc_policy(scope=scope)).definition.capabilities.tools
-    assert tools is not None and tools.policies[0].scope == scope
+    assert tools is not None and tools.policies[0].data_scope == (scope,)
 
 
 def test_f2_no_scope_is_accepted() -> None:
     tools = project(KYC, _kyc_policy(scope=None)).definition.capabilities.tools
-    assert tools is not None and tools.policies[0].scope is None
+    assert tools is not None and tools.policies[0].data_scope == ()
 
 
 @pytest.mark.parametrize("scope", WILDCARDS)
 def test_f2_model_rejects_wildcard_scope_outside_projection(scope: str) -> None:
     with pytest.raises(ValidationError):
-        ToolPolicy(tool_name="companies-house", scope=scope)
+        ToolPolicy.model_validate(_reviewed_policy(scope))
+
+
+def _reviewed_policy(scope: str) -> dict[str, Any]:
+    return {
+        "tool_name": "companies-house",
+        "effect": "allow",
+        "operations": [
+            {
+                "operation": "invoke",
+                "registry_tool_id": "companies-house",
+                "declared_risk": "LOW",
+                "effective_risk": "LOW",
+            }
+        ],
+        "data_scope": [scope],
+        "review": {"origin": "customer_authored", "reviewed_by_ref": "r-1", "reviewed_at": NOW},
+    }
 
 
 # --- P3-F8: policies for tools that are not bound -----------------------------------------
@@ -230,6 +248,11 @@ def test_unchanged_lookup_for_another_tenant_is_unresolved() -> None:
             agent_fields(WIZARD, tenant_id="tenant-other"),
             stored_dict(WIZARD),
             FakeCatalog(),
-            ProjectionOptions(delegation_for_legacy=DelegationMode.DISABLED),
+            ProjectionOptions(
+                delegation_for_legacy=DelegationMode.DISABLED,
+                grandfathered_legacy=True,
+                migration_exceptions=(),
+                as_of=NOW,
+            ),
         )
     assert ("unresolved:knowledge_base", "kb_id") in info.value.problems

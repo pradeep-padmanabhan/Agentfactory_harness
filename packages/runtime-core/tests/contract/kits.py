@@ -310,3 +310,19 @@ def check_catalog_cross_tenant_refused(
         raise ContractViolationError("connector resolved for another tenant")
     if resolver.resolve_guardrail_policy(other_tenant, policy_id) is not None:
         raise ContractViolationError("guardrail policy resolved for another tenant")
+
+
+def check_catalog_registry_echo(
+    resolver: CatalogResolver, tenant_id: str, tool_id: str, connector_id: str
+) -> None:
+    """draft.4 §2: registry lookups echo the requested registry id / connector id."""
+    entry = resolver.resolve_tool_registry(tenant_id, tool_id)
+    if entry is None or entry.tool_id != tool_id:
+        raise ContractViolationError("resolve_tool_registry must echo the requested tool_id")
+    operations = resolver.resolve_connector_operations(tenant_id, connector_id)
+    if not operations or any(r.connector_id != connector_id for r in operations):
+        raise ContractViolationError(
+            "resolve_connector_operations must return entries of the requested connector"
+        )
+    if len({r.operation for r in operations}) != len(operations):
+        raise ContractViolationError("a connector must not register the same operation twice")

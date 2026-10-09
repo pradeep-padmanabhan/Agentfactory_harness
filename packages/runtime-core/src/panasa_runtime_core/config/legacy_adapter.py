@@ -22,19 +22,27 @@ Problems and report entries carry codes and field paths only, never values.
 import json
 import re
 from collections.abc import Callable, Mapping
+from fnmatch import fnmatchcase
 from typing import Annotated, Any, Final
 
-from pydantic import AwareDatetime, PositiveInt, StringConstraints, ValidationError
+from pydantic import AwareDatetime, Field, PositiveInt, StringConstraints, ValidationError
 
 from panasa_runtime_core.config.agent_definition import (
+    MIGRATION_EXCEPTION_MIN_RISK,
     AgentDefinition,
     AgentRole,
     DelegationOrigin,
+    MigrationException,
     ModelProvider,
     OutputFormat,
+    PolicyOrigin,
+    ToolEffect,
     ToolRisk,
+    ToolSettings,
+    exposed_operations,
     is_wildcard_scope,
     normalise_role,
+    tool_name_problems,
 )
 from panasa_runtime_core.config.artifact import (
     DefinitionArtifact,
@@ -42,7 +50,13 @@ from panasa_runtime_core.config.artifact import (
     ProjectionReport,
     ReportItem,
 )
-from panasa_runtime_core.config.catalog import CatalogResolver
+from panasa_runtime_core.config.catalog import (
+    INVOKE,
+    CatalogResolver,
+    ToolRegistryRef,
+    ToolRegistryStatus,
+    max_risk,
+)
 from panasa_runtime_core.config.errors import Problem, ProjectionError
 from panasa_runtime_core.config.integrity import legacy_config_hash
 from panasa_runtime_core.contracts.common import AgentId, CoreModel, TenantId
@@ -161,9 +175,19 @@ class LegacyAgentFields(CoreModel):
 
 
 class ProjectionOptions(CoreModel):
-    """LD-3 stays open: the caller (Factory) must choose delegation explicitly."""
+    """Every option is explicit; none has a default (the control plane decides).
+
+    - ``delegation_for_legacy``: LD-3 stays open.
+    - ``grandfathered_legacy``: True only for agents deployed before cut-over (draft.4).
+      Allows DEPRECATED registry entries (with a warning) and migration exceptions.
+    - ``migration_exceptions``: customer-approved, time-limited exceptions (D4-Q1b/Q6).
+    - ``as_of``: the instant at which exception validity is evaluated (deterministic).
+    """
 
     delegation_for_legacy: DelegationMode
+    grandfathered_legacy: bool
+    migration_exceptions: tuple[MigrationException, ...] = Field(max_length=256)
+    as_of: AwareDatetime
 
 
 class ProjectionResult(CoreModel):
@@ -433,8 +457,59 @@ def _knowledge_base(
     return rag
 
 
+def _registry_for_operations(
+    c: _Collector,
+    resolver: CatalogResolver,
+    legacy: LegacyAgentFields,
+    *,
+    connector_id: str | None,
+    tool_id: str,
+    field: str,
+) -> tuple[tuple[str, ...], dict[str, ToolRegistryRef]] | None:
+    """Registered operations of a bound tool (draft.4 D4-Q1a, Option B).
+
+    Connector binding: every registry entry of the connector (each must echo the
+    connector id). Legacy ``tools[]`` binding: the registry entry with that id, as the
+    single ``invoke`` operation. Returns ``(binding operations, registry by operation)``;
+    an unregistered tool has the single ``invoke`` operation and no entries.
+    """
+    if connector_id is not None:
+        try:
+            refs = tuple(resolver.resolve_connector_operations(legacy.tenant_id, connector_id))
+        except Exception:
+            c.problem("resolver_failed:tool_registry", field)
+            return None
+        if any(r.connector_id != connector_id for r in refs):
+            c.problem("resolver_mismatch:tool_registry", field)
+            return None
+        by_operation: dict[str, ToolRegistryRef] = {}
+        for ref in refs:
+            if ref.operation in by_operation:
+                c.problem("resolver_mismatch:tool_registry", field)  # duplicate operation
+                return None
+            by_operation[ref.operation] = ref
+        if not by_operation:
+            return (INVOKE,), {}
+        return tuple(sorted(by_operation)), by_operation
+    try:
+        entry = resolver.resolve_tool_registry(legacy.tenant_id, tool_id)
+    except Exception:
+        c.problem("resolver_failed:tool_registry", field)
+        return None
+    if entry is None:
+        return (INVOKE,), {}
+    if entry.tool_id != tool_id:
+        c.problem("resolver_mismatch:tool_registry", field)
+        return None
+    return (INVOKE,), {INVOKE: entry}
+
+
 def _tools(
-    cfg: Mapping[str, Any], legacy: LegacyAgentFields, resolver: CatalogResolver, c: _Collector
+    cfg: Mapping[str, Any],
+    legacy: LegacyAgentFields,
+    resolver: CatalogResolver,
+    options: ProjectionOptions,
+    c: _Collector,
 ) -> dict[str, Any] | None:
     instances = _items(cfg, "tool_instances", c)
     tools = _items(cfg, "tools", c)
@@ -446,6 +521,8 @@ def _tools(
         return None
 
     bindings: list[dict[str, Any]] = []
+    registry: dict[str, dict[str, ToolRegistryRef]] = {}
+    binding_fields: dict[str, str] = {}
     for index, instance in enumerate(instances):
         field = f"tool_instances[{index}]"
         connector_id = instance.get("connector_id")
@@ -474,6 +551,13 @@ def _tools(
         )
         if executor_ref is None:
             continue
+        resolved = _registry_for_operations(
+            c, resolver, legacy, connector_id=connector_id, tool_id=connector_id, field=field
+        )
+        if resolved is None:
+            continue
+        operations, registry[connector_id] = resolved
+        binding_fields[connector_id] = field
         legacy_tool = tool_by_id.get(connector_id, {})
         for key, default in (
             ("cache_enabled", False),
@@ -496,6 +580,7 @@ def _tools(
                 "timeout_ms": instance.get("timeout_ms", 10_000),
                 "retry_count": instance.get("retry_count", 1),
                 "error_handling": instance.get("error_handling", "fail_request"),
+                "operations": operations,
             }
         )
     if not instances:
@@ -516,6 +601,13 @@ def _tools(
             )
             if executor_ref is None:
                 continue
+            resolved = _registry_for_operations(
+                c, resolver, legacy, connector_id=None, tool_id=tool_id, field=field
+            )
+            if resolved is None:
+                continue
+            operations, registry[tool_id] = resolved
+            binding_fields[tool_id] = field
             for key in ("lambda_arn", "endpoint_cidr"):
                 if tool.get(key) is not None:
                     c.unmap(f"{field}.{key}")
@@ -529,10 +621,12 @@ def _tools(
                     "endpoint": tool.get("endpoint"),
                     "auth_ref": tool.get("credentials_secret_arn"),
                     "connection_id": tool.get("connection_id"),
+                    "operations": operations,
                 }
             )
 
-    bound = {b["tool_name"] for b in bindings}
+    operations_by_tool = {b["tool_name"]: b["operations"] for b in bindings}
+    policed: set[str] = set()
     mapped_policies: list[dict[str, Any]] = []
     for index, policy in enumerate(policies):
         field = f"tool_policies[{index}]"
@@ -540,7 +634,7 @@ def _tools(
         if not isinstance(name, str) or not name:
             c.problem("invalid_value", f"{field}.tool")
             continue
-        if name not in bound:
+        if name not in operations_by_tool:
             # P3-F8: a policy for a tool that is not bound grants nothing. It is dropped
             # and reported, as the legacy system tolerated stale policies.
             c.warn("policy_for_unbound_tool", field)
@@ -559,18 +653,160 @@ def _tools(
             c.warn("approval_cannot_be_disabled", f"{field}.requires_human_approval")
         if policy.get("auto_approve") is not None:
             c.unmap(f"{field}.auto_approve")  # never bypasses approval
-        mapped_policies.append(
-            {
-                "tool_name": name,
-                "allowed": policy.get("allowed", True),
-                "risk": risk,
-                "requires_human_approval": bool(requires),
-                "scope": policy.get("scope"),
-            }
+        mapped = _policy(
+            c,
+            options,
+            legacy,
+            name=name,
+            effect=ToolEffect.ALLOW if policy.get("allowed", True) else ToolEffect.DENY,
+            declared=ToolRisk(risk),
+            requires=bool(requires),
+            scope=scope if isinstance(scope, str) and scope else None,
+            operations=operations_by_tool[name],
+            registry=registry[name],
+            field=field,
         )
+        if mapped is not None:
+            policed.add(name)
+            mapped_policies.append(mapped)
+
+    for binding in bindings:
+        name = binding["tool_name"]
+        if name not in policed and not registry[name]:
+            # No policy, so the tool is denied anyway; report that it is also unregistered.
+            c.warn("unregistered_tool", binding_fields[name])
     if not bindings:
         return None
     return {"bindings": bindings, "policies": mapped_policies}
+
+
+def _policy(
+    c: _Collector,
+    options: ProjectionOptions,
+    legacy: LegacyAgentFields,
+    *,
+    name: str,
+    effect: ToolEffect,
+    declared: ToolRisk,
+    requires: bool,
+    scope: str | None,
+    operations: tuple[str, ...],
+    registry: Mapping[str, ToolRegistryRef],
+    field: str,
+) -> dict[str, Any] | None:
+    """Project one legacy policy onto every operation of its tool (draft.4 §2.3, §4).
+
+    A legacy policy covered the whole tool, so it covers all of the tool's operations.
+    Each operation's effective risk is never below its registry risk (approved rule).
+    """
+    if effect is ToolEffect.DENY:
+        denied: list[dict[str, Any]] = [
+            {
+                "operation": op,
+                "registry_tool_id": registry[op].tool_id if op in registry else None,
+                "declared_risk": declared,
+                "effective_risk": declared,
+            }
+            for op in operations
+        ]
+        return {
+            "tool_name": name,
+            "effect": effect,
+            "operations": denied,
+            "data_scope": (scope,) if scope else (),
+            "review": {"origin": PolicyOrigin.LEGACY_PROJECTED},
+        }
+
+    unregistered = [op for op in operations if op not in registry]
+    if unregistered:
+        exception, expired = _matching_exception(options, legacy, name, unregistered)
+        if exception is None or len(unregistered) != len(operations):
+            # D4-Q1b: blocked by default; an expired exception never authorizes anything.
+            c.problem("migration_exception_expired" if expired else "unregistered_tool", field)
+            return None
+        c.warn("migration_exception_applied", field)
+        return {
+            "tool_name": name,
+            "effect": effect,
+            "operations": [
+                {
+                    "operation": op,
+                    "registry_tool_id": None,
+                    "declared_risk": declared,
+                    "effective_risk": max_risk(declared, MIGRATION_EXCEPTION_MIN_RISK),
+                    "requires_human_approval": requires,
+                }
+                for op in operations
+            ],
+            "data_scope": (scope,) if scope else (),
+            "review": {"origin": PolicyOrigin.MIGRATION_EXCEPTION, "migration_exception": exception}
+            | {"reviewed_by_ref": exception.approved_by_ref, "reviewed_at": exception.approved_at},
+        }
+
+    ops: list[dict[str, Any]] = []
+    raised = False
+    for op in operations:
+        entry = registry[op]
+        if entry.status is ToolRegistryStatus.REJECTED:
+            c.problem("unapproved_tool", field)
+            return None
+        if entry.status is ToolRegistryStatus.DEPRECATED:
+            if not options.grandfathered_legacy:
+                c.problem("unapproved_tool", field)
+                return None
+            c.warn("deprecated_tool", field)
+        if (
+            scope is not None
+            and entry.allowed_scopes
+            and not any(fnmatchcase(scope, pattern) for pattern in entry.allowed_scopes)
+        ):
+            c.problem("scope_not_allowed", f"{field}.scope")
+            return None
+        effective = max_risk(declared, entry.risk_level)
+        raised = raised or effective is not declared
+        ops.append(
+            {
+                "operation": op,
+                "registry_tool_id": entry.tool_id,
+                "declared_risk": declared,
+                "effective_risk": effective,
+                "requires_human_approval": requires,
+            }
+        )
+    if raised:
+        c.warn("risk_raised_to_registry_floor", f"{field}.risk")
+    return {
+        "tool_name": name,
+        "effect": effect,
+        "operations": ops,
+        "data_scope": (scope,) if scope else (),
+        "review": {"origin": PolicyOrigin.LEGACY_PROJECTED},
+    }
+
+
+def _matching_exception(
+    options: ProjectionOptions,
+    legacy: LegacyAgentFields,
+    tool_name: str,
+    operations: list[str],
+) -> tuple[MigrationException | None, bool]:
+    """``(active exception, expired-match-found)``. A migration exception applies only to
+    grandfathered legacy agents, only to this tenant/agent/tool, only to listed operations,
+    and only while it is active at ``options.as_of``."""
+    if not options.grandfathered_legacy:
+        return None, False
+    expired = False
+    for exception in options.migration_exceptions:
+        if (
+            exception.tenant_id == legacy.tenant_id
+            and exception.agent_id == legacy.agent_id
+            and exception.tool_name == tool_name
+            and set(operations) <= set(exception.operations)
+        ):
+            if exception.is_active(options.as_of):
+                return exception, False
+            expired = True
+    return None, expired
 
 
 def _guardrails(
@@ -720,6 +956,21 @@ def _limits(cfg: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _check_tool_names(data: Mapping[str, Any], c: _Collector) -> None:
+    """D4-Q5: report invalid or colliding model-visible tool names with specific codes.
+    The model validator rejects them too; this only makes the projection report precise."""
+    tools = data["capabilities"].get("tools")
+    provider = data["model"].get("provider")
+    if tools is None or provider is None:
+        return
+    try:
+        settings = ToolSettings.model_validate(tools)
+    except ValidationError:
+        return  # reported by the full definition validation
+    for code, _tool in tool_name_problems(str(provider), exposed_operations(settings)):
+        c.problem(code, "tool_policies")  # names are not echoed (they may not be safe paths)
+
+
 def _validation_problems(exc: ValidationError) -> list[Problem]:
     problems: list[Problem] = []
     for error in exc.errors():
@@ -762,7 +1013,7 @@ def project_legacy_configuration(
     memory = _memory(cfg, c)
     output = _output(cfg, c)
     rag = _knowledge_base(cfg, legacy.tenant_id, resolver, c)
-    tools = _tools(cfg, legacy, resolver, c)
+    tools = _tools(cfg, legacy, resolver, options, c)
     guardrails = _guardrails(cfg, legacy.tenant_id, resolver, c)
     hitl = _hitl(cfg, c)
     orchestration = _orchestration(cfg, role, c)
@@ -823,7 +1074,11 @@ def project_legacy_configuration(
         },
         "audit_enabled": cfg.get("audit_enabled", True),
         "observability_enabled": cfg.get("observability_enabled", True),
+        "provenance": "legacy_projection",
     }
+    _check_tool_names(data, c)
+    if c.problems:
+        raise ProjectionError(c.problems)
     try:
         definition = AgentDefinition.model_validate(data)
     except ValidationError as exc:
