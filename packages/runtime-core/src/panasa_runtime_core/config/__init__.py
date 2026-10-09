@@ -109,6 +109,7 @@ from panasa_runtime_core.config.validation import (
     to_requirements,
     validate_definition,
 )
+from panasa_runtime_core.config.verified import VerifiedDefinition
 
 __all__ = [
     "ARTIFACT_SCHEMA_VERSION",
@@ -181,6 +182,7 @@ __all__ = [
     "ToolRisk",
     "ToolSettings",
     "ValidationProblem",
+    "VerifiedDefinition",
     "definition_hash",
     "ensure_not_revoked",
     "exposed_operations",

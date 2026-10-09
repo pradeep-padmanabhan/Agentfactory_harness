@@ -90,7 +90,7 @@ async def test_in_memory_source_loads_exact_pinned_version_only() -> None:
     source = InMemoryDefinitionSource()
     source.put(v1)
     source.put(v2)
-    assert (await load_pinned_definition(source, _pin(v1))).version == 1
+    assert (await load_pinned_definition(source, _pin(v1))).definition.version == 1
     with pytest.raises(DefinitionNotFoundError):
         await load_pinned_definition(
             source, _pin(v1, version=3, definition_hash=v1.definition_hash)
@@ -100,8 +100,8 @@ async def test_in_memory_source_loads_exact_pinned_version_only() -> None:
 async def test_file_source_reads_pinned_path(tmp_path: Path) -> None:
     artifact = make_artifact(version=4)
     _write(tmp_path, artifact)
-    definition = await load_pinned_definition(FileDefinitionSource(tmp_path), _pin(artifact))
-    assert definition.version == 4
+    verified = await load_pinned_definition(FileDefinitionSource(tmp_path), _pin(artifact))
+    assert verified.definition.version == 4
 
 
 async def test_file_source_missing_version_has_no_fallback(tmp_path: Path) -> None:
@@ -158,4 +158,4 @@ async def test_active_pointer_requires_approval_reference() -> None:
     )
     source = InMemoryDefinitionSource()
     source.put(artifact)
-    assert (await load_active_definition(source, pointer)).version == artifact.version
+    assert (await load_active_definition(source, pointer)).definition.version == artifact.version

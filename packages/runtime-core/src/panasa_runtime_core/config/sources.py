@@ -12,7 +12,6 @@ from typing import Final, Protocol, runtime_checkable
 
 from pydantic import ValidationError
 
-from panasa_runtime_core.config.agent_definition import AgentDefinition
 from panasa_runtime_core.config.artifact import (
     ActiveVersionPointer,
     DefinitionArtifact,
@@ -20,6 +19,7 @@ from panasa_runtime_core.config.artifact import (
     verify_artifact,
 )
 from panasa_runtime_core.config.errors import DefinitionIntegrityError, DefinitionNotFoundError
+from panasa_runtime_core.config.verified import VerifiedDefinition, issue_verified_definition
 from panasa_runtime_core.contracts.auth import AgentIdentity
 
 MAX_ARTIFACT_BYTES: Final = 5 * 1024 * 1024
@@ -87,17 +87,18 @@ def _read_bounded(path: Path) -> bytes:
 
 async def load_pinned_definition(
     source: AgentDefinitionSource, pin: DefinitionPin
-) -> AgentDefinition:
+) -> VerifiedDefinition:
     """Load and verify exactly the pinned version. Any mismatch or absence prevents
-    start-up; there is no fallback version."""
+    start-up; there is no fallback version. The result is the only form the Harness
+    accepts (draft.4 §3, P3-F4)."""
     identity = AgentIdentity(tenant_id=pin.tenant_id, agent_id=pin.agent_id)
     artifact = await source.load(identity, pin.version)
     verify_artifact(artifact, pin)
-    return artifact.definition
+    return issue_verified_definition(artifact.definition, pin, artifact.definition_hash)
 
 
 async def load_active_definition(
     source: AgentDefinitionSource, pointer: ActiveVersionPointer
-) -> AgentDefinition:
+) -> VerifiedDefinition:
     """Config-only activation: the pointer exists only after customer approval."""
     return await load_pinned_definition(source, pointer.to_pin())
