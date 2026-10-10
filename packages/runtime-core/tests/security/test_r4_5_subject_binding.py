@@ -15,7 +15,11 @@ from panasa_runtime_core.contracts.subject import (
 )
 from panasa_runtime_core.telemetry.redaction import ALLOWED_ATTRIBUTE_KEYS, redact_attributes
 from panasa_runtime_core.testing.builders import NOW, make_ctx
-from panasa_runtime_core.testing.subject import TestSubjectKeyRing, make_binder
+from panasa_runtime_core.testing.subject import (
+    TEST_RETENTION_POLICY,
+    TestSubjectKeyRing,
+    make_binder,
+)
 
 SECRET = bytes(range(100, 132))
 
@@ -103,7 +107,7 @@ def test_malformed_binding_never_matches(stored: str) -> None:
 def test_short_or_missing_key_fails_closed() -> None:
     keys = TestSubjectKeyRing()
     keys.put(1, b"x" * (MIN_KEY_BYTES - 1))
-    binder = HmacSubjectBinder(keys)
+    binder = HmacSubjectBinder(keys, retention=TEST_RETENTION_POLICY)
     with pytest.raises(ValueError, match="unavailable or too short") as info:
         binder.bind(make_ctx(), "run-1")
     assert "x" * 8 not in str(info.value)
@@ -116,7 +120,7 @@ def test_short_or_missing_key_fails_closed() -> None:
 def test_key_material_never_exposed() -> None:
     keys = TestSubjectKeyRing()
     keys.put(1, SECRET)
-    binder = HmacSubjectBinder(keys)
+    binder = HmacSubjectBinder(keys, retention=TEST_RETENTION_POLICY)
     binding = binder.bind(make_ctx(), "run-1")
     assert binding is not None
     texts = [repr(binder), str(binder), binding]

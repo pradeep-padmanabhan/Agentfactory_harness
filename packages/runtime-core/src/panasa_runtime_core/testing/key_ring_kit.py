@@ -10,6 +10,7 @@ import pickle
 from panasa_runtime_core.contracts.subject import (
     MIN_KEY_BYTES,
     HmacSubjectBinder,
+    KeyRetentionPolicy,
     SubjectKeyRing,
 )
 from panasa_runtime_core.testing.builders import make_ctx
@@ -54,8 +55,16 @@ def check_key_ring_protects_key_material(ring: SubjectKeyRing) -> None:
         )
 
 
-def check_binder_accepts_ring(ring: SubjectKeyRing) -> None:
-    binder = HmacSubjectBinder(ring)
+def check_key_ring_retention(ring: SubjectKeyRing, policy: KeyRetentionPolicy) -> None:
+    """G4: a superseded version must stay usable for at least the policy minimum."""
+    _expect(
+        ring.retention_period() >= policy.minimum_retention,
+        "retention_period() is shorter than KeyRetentionPolicy.minimum_retention",
+    )
+
+
+def check_binder_accepts_ring(ring: SubjectKeyRing, policy: KeyRetentionPolicy) -> None:
+    binder = HmacSubjectBinder(ring, retention=policy)
     binding = binder.bind(make_ctx(), "kit-run")
     _expect(binding is not None, "a subject must produce a binding")
     _expect(binder.matches(make_ctx(), "kit-run", binding), "a fresh binding must match")
@@ -67,8 +76,9 @@ def check_binder_accepts_ring(ring: SubjectKeyRing) -> None:
         _expect(_refuses(operation, binder), f"the binder must not be {name}")
 
 
-ALL_KEY_RING_CHECKS = (
-    check_key_ring_shape,
-    check_key_ring_protects_key_material,
-    check_binder_accepts_ring,
-)
+def run_key_ring_kit(ring: SubjectKeyRing, policy: KeyRetentionPolicy) -> None:
+    """Every check, in order. Production rings must pass before the Harness uses them."""
+    check_key_ring_shape(ring)
+    check_key_ring_protects_key_material(ring)
+    check_key_ring_retention(ring, policy)
+    check_binder_accepts_ring(ring, policy)

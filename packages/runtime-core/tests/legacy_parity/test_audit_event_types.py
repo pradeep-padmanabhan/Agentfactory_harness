@@ -42,6 +42,7 @@ APPROVED_ADDITIONS = {
     "subject.delegated",  # LD-3
     "tool.migration_exception_used",  # draft.4 D4-Q1b
     "agent.activation_refused",  # draft.4 §5
+    "subject_key.revoked",  # draft.6 G4 (approved 0.4.2: revocation must be audited)
 }
 
 

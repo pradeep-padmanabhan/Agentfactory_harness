@@ -53,6 +53,9 @@ class AuditEventType(StrEnum):
     """New (draft.4, D4-Q1b): a time-limited migration exception authorized a tool operation."""
     ACTIVATION_REFUSED = "agent.activation_refused"
     """New (draft.4, §5): activation-record verification refused start-up (reason code only)."""
+    SUBJECT_KEY_REVOKED = "subject_key.revoked"
+    """New (draft.6, G4): the customer explicitly revoked a subject-binding key version.
+    Paused runs bound under it can no longer resume (fail closed)."""
 
 
 class AuditResult(StrEnum):

@@ -12,7 +12,7 @@ changed or replaced after approval.
 
 import hmac
 from enum import StrEnum
-from typing import Literal, Protocol, Self, runtime_checkable
+from typing import Final, Literal, Protocol, Self, runtime_checkable
 
 from pydantic import AwareDatetime, Field, model_validator
 
@@ -44,13 +44,17 @@ def permits_execution(status: ReviewStatus) -> bool:
     return isinstance(status, ReviewStatus) and status is ReviewStatus.APPROVED
 
 
+MAX_APPROVAL_TIMEOUT_HOURS: Final = 720
+"""Longest approval lifetime the platform permits (HITL request and definition settings)."""
+
+
 class HITLRequest(CoreModel):
     security_context: SecurityContext
     run_id: RunId
     kind: ReviewKind
     trigger_code: ReasonCode
     tool_call: ToolCall | None = None
-    timeout_hours: int = Field(default=24, ge=1, le=720)
+    timeout_hours: int = Field(default=24, ge=1, le=MAX_APPROVAL_TIMEOUT_HOURS)
 
     @model_validator(mode="after")
     def _tool_call_rules(self) -> Self:

@@ -51,6 +51,7 @@ from panasa_runtime_core.contracts.common import (
 )
 
 __all__ = ["WILDCARD_SCOPES", "ToolRisk", "is_wildcard_scope"]  # re-exported (moved to catalog)
+from panasa_runtime_core.contracts.hitl import MAX_APPROVAL_TIMEOUT_HOURS
 from panasa_runtime_core.contracts.security import DelegationMode
 from panasa_runtime_core.contracts.tools import ToolName
 
@@ -489,7 +490,7 @@ class GuardrailSettings(CoreModel):
 class HITLSettings(CoreModel):
     enabled: bool
     trigger_conditions: tuple[Condition, ...] = Field(default=(), max_length=32)
-    timeout_hours: int = Field(default=24, ge=1, le=720)
+    timeout_hours: int = Field(default=24, ge=1, le=MAX_APPROVAL_TIMEOUT_HOURS)
     reviewers: tuple[EmailLike, ...] = Field(default=(), max_length=50)
     threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     notification_ref: ProviderRef | None = None

@@ -2,6 +2,7 @@
 
 import copy
 import pickle
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -15,7 +16,7 @@ from panasa_runtime_core.testing import key_ring_kit
 from panasa_runtime_core.testing.engine_kit import Harness
 from panasa_runtime_core.testing.kits import ContractViolationError
 from panasa_runtime_core.testing.reference_engine import ReferenceEngine
-from panasa_runtime_core.testing.subject import TestSubjectKeyRing
+from panasa_runtime_core.testing.subject import TEST_RETENTION_POLICY, TestSubjectKeyRing
 
 SECRET = bytes(range(200, 232))
 OPERATIONS = [pickle.dumps, copy.copy, copy.deepcopy]
@@ -30,7 +31,7 @@ def _ring() -> TestSubjectKeyRing:
 @pytest.mark.parametrize("operation", OPERATIONS)
 def test_binder_cannot_be_serialised_or_copied(operation: Any) -> None:
     with pytest.raises(TypeError):
-        operation(HmacSubjectBinder(_ring()))
+        operation(HmacSubjectBinder(_ring(), retention=TEST_RETENTION_POLICY))
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
@@ -41,7 +42,7 @@ def test_ring_cannot_be_serialised_or_copied(operation: Any) -> None:
 
 @pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
 def test_no_pickle_protocol_exposes_key_bytes(protocol: int) -> None:
-    for target in (_ring(), HmacSubjectBinder(_ring())):
+    for target in (_ring(), HmacSubjectBinder(_ring(), retention=TEST_RETENTION_POLICY)):
         with pytest.raises(TypeError):
             pickle.dumps(target, protocol=protocol)
 
@@ -58,7 +59,7 @@ async def test_step_context_still_refuses_and_exposes_no_key() -> None:
 
 
 def test_binder_is_immutable() -> None:
-    binder = HmacSubjectBinder(_ring())
+    binder = HmacSubjectBinder(_ring(), retention=TEST_RETENTION_POLICY)
     with pytest.raises(AttributeError):
         binder._keys = TestSubjectKeyRing()  # type: ignore[misc]
 
@@ -75,16 +76,18 @@ class _PlainRing:
     def key(self, version: int) -> bytes | None:
         return self.keys.get(version)
 
+    def retention_period(self) -> timedelta:
+        return TEST_RETENTION_POLICY.minimum_retention
+
 
 def test_unprotected_ring_is_refused_by_the_binder() -> None:
     assert SECRET in pickle.dumps(_PlainRing())  # demonstrates what is being prevented
     with pytest.raises(TypeError, match="ProtectedKeyMaterial"):
-        HmacSubjectBinder(_PlainRing())
+        HmacSubjectBinder(_PlainRing(), retention=TEST_RETENTION_POLICY)
 
 
 def test_key_ring_kit_accepts_protected_ring() -> None:
-    for check in key_ring_kit.ALL_KEY_RING_CHECKS:
-        check(_ring())
+    key_ring_kit.run_key_ring_kit(_ring(), TEST_RETENTION_POLICY)
 
 
 class _LeakyRepr(ProtectedKeyMaterial):
@@ -95,6 +98,9 @@ class _LeakyRepr(ProtectedKeyMaterial):
 
     def key(self, version: int) -> bytes | None:
         return SECRET
+
+    def retention_period(self) -> timedelta:
+        return TEST_RETENTION_POLICY.minimum_retention
 
     def __repr__(self) -> str:
         return f"ring({SECRET!r})"

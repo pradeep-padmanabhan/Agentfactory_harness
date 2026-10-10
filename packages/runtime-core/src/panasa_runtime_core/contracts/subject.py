@@ -15,15 +15,42 @@ version is retained; a retired or missing version fails closed (no match).
 G2 (0.4.2): neither the binder nor the key ring can be pickled, copied or deep-copied, so
 key bytes cannot leave the process through serialisation. ``HmacSubjectBinder`` refuses a
 ring that does not declare the same protection; rings can inherit ``ProtectedKeyMaterial``.
+
+G4 (0.4.2): retention. A key version stops being CURRENT when it is superseded by a
+rotation; from then on it remains usable for ``matches`` for the ring's declared
+``retention_period()`` and then EXPIRES. ``HmacSubjectBinder`` refuses a ring whose
+retention is shorter than ``KeyRetentionPolicy.minimum_retention``:
+
+    max(max_approval_lifetime + max_resume_window, max_checkpoint_lifetime) + safety_margin
+
+so rotation never invalidates a legitimate paused run. Only an explicit customer
+revocation (``revoke_subject_key``, always audited) can end a version early. Expired,
+revoked and unknown versions fail closed.
 """
 
 import hashlib
 import hmac
 import re
-from typing import Annotated, Any, Final, NoReturn, Protocol, runtime_checkable
+import uuid
+from datetime import datetime, timedelta
+from typing import Annotated, Any, Final, NoReturn, Protocol, Self, runtime_checkable
 
-from pydantic import StringConstraints
+from pydantic import NonNegativeInt, StringConstraints, model_validator
 
+from panasa_runtime_core.contracts.audit import (
+    AuditEvent,
+    AuditEventType,
+    AuditResult,
+    AuditSink,
+)
+from panasa_runtime_core.contracts.common import (
+    AgentId,
+    CoreModel,
+    PrincipalId,
+    ReasonCode,
+    TenantId,
+)
+from panasa_runtime_core.contracts.hitl import MAX_APPROVAL_TIMEOUT_HOURS
 from panasa_runtime_core.contracts.security import SecurityContext
 
 SubjectBinding = Annotated[
@@ -77,8 +104,65 @@ class SubjectKeyRing(Protocol):
         ...
 
     def key(self, version: int) -> bytes | None:
-        """Key material for ``version``; None if unknown or retired."""
+        """Key material for ``version``; None if unknown, expired or revoked."""
         ...
+
+    def retention_period(self) -> timedelta:
+        """How long a SUPERSEDED version stays usable before it expires (G4)."""
+        ...
+
+
+@runtime_checkable
+class RevocableSubjectKeyRing(SubjectKeyRing, Protocol):
+    def revoke(self, version: int) -> None:
+        """Make ``version`` permanently unusable. Never the current version (rotate first)."""
+        ...
+
+
+MIN_SAFETY_MARGIN: Final = timedelta(hours=24)
+DEFAULT_SAFETY_MARGIN: Final = timedelta(days=7)
+
+
+class KeyRetentionPolicy(CoreModel):
+    """G4: the minimum time a superseded subject-key version must stay usable.
+
+    Defaults to the platform's longest permitted approval lifetime, so a deployment that
+    allows any permitted HITL timeout is covered. Every duration is a deployment setting.
+    """
+
+    max_approval_lifetime: timedelta = timedelta(hours=MAX_APPROVAL_TIMEOUT_HOURS)
+    """Longest HITL approval lifetime any agent in the deployment may request."""
+    max_checkpoint_lifetime: timedelta = timedelta(hours=MAX_APPROVAL_TIMEOUT_HOURS)
+    """How long a paused checkpoint is kept and may be resumed."""
+    max_resume_window: timedelta = timedelta(hours=24)
+    """Time allowed between a human decision and the resume call that consumes it."""
+    safety_margin: timedelta = DEFAULT_SAFETY_MARGIN
+    """Clock skew, retries and operational delay. At least 24 hours."""
+
+    @model_validator(mode="after")
+    def _bounds(self) -> Self:
+        if self.max_approval_lifetime <= timedelta(0):
+            raise ValueError("max_approval_lifetime must be positive")
+        if self.max_approval_lifetime > timedelta(hours=MAX_APPROVAL_TIMEOUT_HOURS):
+            raise ValueError("max_approval_lifetime exceeds the platform maximum")
+        if self.max_checkpoint_lifetime <= timedelta(0):
+            raise ValueError("max_checkpoint_lifetime must be positive")
+        if self.max_resume_window < timedelta(0):
+            raise ValueError("max_resume_window must not be negative")
+        if self.safety_margin < MIN_SAFETY_MARGIN:
+            raise ValueError("safety_margin must be at least 24 hours")
+        return self
+
+    @property
+    def minimum_retention(self) -> timedelta:
+        paused = max(
+            self.max_approval_lifetime + self.max_resume_window, self.max_checkpoint_lifetime
+        )
+        return paused + self.safety_margin
+
+    def covers_approval_timeout(self, timeout_hours: int) -> bool:
+        """An agent may only request an approval lifetime this policy covers."""
+        return timedelta(hours=timeout_hours) <= self.max_approval_lifetime
 
 
 @runtime_checkable
@@ -122,7 +206,7 @@ class HmacSubjectBinder(ProtectedKeyMaterial):
     __slots__ = ("_keys",)
     _keys: SubjectKeyRing
 
-    def __init__(self, keys: SubjectKeyRing) -> None:
+    def __init__(self, keys: SubjectKeyRing, *, retention: KeyRetentionPolicy) -> None:
         if not isinstance(keys, SubjectKeyRing):
             raise TypeError("HmacSubjectBinder requires a SubjectKeyRing")
         if not _declares_protection(keys):
@@ -130,6 +214,10 @@ class HmacSubjectBinder(ProtectedKeyMaterial):
                 "the key ring must refuse pickling and copying and redact its repr "
                 "(inherit ProtectedKeyMaterial)"
             )
+        if not isinstance(retention, KeyRetentionPolicy):
+            raise TypeError("HmacSubjectBinder requires a KeyRetentionPolicy")
+        if keys.retention_period() < retention.minimum_retention:
+            raise ValueError("key ring retention is shorter than the required minimum (G4)")
         object.__setattr__(self, "_keys", keys)
 
     def __setattr__(self, name: str, value: Any) -> NoReturn:
@@ -160,6 +248,43 @@ class HmacSubjectBinder(ProtectedKeyMaterial):
             return False  # retired/unknown version: fail closed
         expected = _mac(key, security_context, run_id, subject)
         return hmac.compare_digest(expected.encode("ascii"), parsed.group(2).encode("ascii"))
+
+
+async def revoke_subject_key(
+    ring: RevocableSubjectKeyRing,
+    version: NonNegativeInt,
+    *,
+    audit: AuditSink,
+    tenant_id: TenantId,
+    agent_id: AgentId,
+    revoked_by: PrincipalId,
+    reason_code: ReasonCode,
+    now: datetime,
+) -> None:
+    """G4: explicit customer revocation of a subject-key version, always audited.
+
+    The revocation takes effect FIRST (security never waits for the audit store); the
+    ``subject_key.revoked`` event is then written. If the audit write fails, the error
+    propagates so the operator knows the record is missing; the key stays revoked.
+    Paused runs bound under ``version`` can no longer resume.
+    """
+    if version == ring.current_version():
+        raise ValueError("rotate before revoking the current subject-key version")
+    ring.revoke(version)
+    await audit.write(
+        AuditEvent(
+            event_id=f"subject-key-revoked-{uuid.uuid4().hex}",
+            timestamp=now,
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            event_type=AuditEventType.SUBJECT_KEY_REVOKED,
+            principal_id=revoked_by,
+            action="subject_key.revoke",
+            resource=f"subject_key_version:{version}",
+            result=AuditResult.SUCCESS,
+            attributes={"key_version": version, "reason_code": reason_code},
+        )
+    )
 
 
 def bindings_equal(stored: str | None, presented: str | None) -> bool:
