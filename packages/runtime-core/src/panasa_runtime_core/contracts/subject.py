@@ -11,12 +11,16 @@ adapter (customer secret store). Keys are at least 32 bytes, fetched per operati
 stored on the binder, never logged and never part of ``repr`` or error text. A binding
 records its key version, so a run paused before a rotation still resumes while the old
 version is retained; a retired or missing version fails closed (no match).
+
+G2 (0.4.2): neither the binder nor the key ring can be pickled, copied or deep-copied, so
+key bytes cannot leave the process through serialisation. ``HmacSubjectBinder`` refuses a
+ring that does not declare the same protection; rings can inherit ``ProtectedKeyMaterial``.
 """
 
 import hashlib
 import hmac
 import re
-from typing import Annotated, Final, Protocol, runtime_checkable
+from typing import Annotated, Any, Final, NoReturn, Protocol, runtime_checkable
 
 from pydantic import StringConstraints
 
@@ -29,6 +33,39 @@ SubjectBinding = Annotated[
 MIN_KEY_BYTES: Final = 32
 _DOMAIN: Final = b"panasa.subject_binding.v1"
 _BINDING: Final = re.compile(r"^hmac-sha256:v([0-9]{1,4}):([0-9a-f]{64})$")
+
+
+class ProtectedKeyMaterial:
+    """Mixin for objects that hold or reach key material (G2): no pickling, no copying and
+    a fixed, redacted ``repr``. Production key rings must provide the same guarantees."""
+
+    __slots__ = ()
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("key material cannot be pickled")
+
+    def __reduce_ex__(self, protocol: Any) -> NoReturn:
+        raise TypeError("key material cannot be pickled")
+
+    def __copy__(self) -> NoReturn:
+        raise TypeError("key material cannot be copied")
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> NoReturn:
+        raise TypeError("key material cannot be copied")
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(<redacted>)"
+
+
+def _declares_protection(obj: object) -> bool:
+    cls = type(obj)
+    return (
+        cls.__reduce_ex__ is not object.__reduce_ex__
+        and cls.__reduce__ is not object.__reduce__
+        and callable(getattr(cls, "__copy__", None))
+        and callable(getattr(cls, "__deepcopy__", None))
+        and cls.__repr__ is not object.__repr__
+    )
 
 
 @runtime_checkable
@@ -78,13 +115,25 @@ def _usable(key: bytes | None) -> bytes | None:
     return key if key is not None and len(key) >= MIN_KEY_BYTES else None
 
 
-class HmacSubjectBinder:
-    """Reference ``SubjectBinder`` (standard library only). Holds the key RING, never keys."""
+class HmacSubjectBinder(ProtectedKeyMaterial):
+    """Reference ``SubjectBinder`` (standard library only). Holds the key RING, never keys.
+    Cannot be pickled or copied, and accepts only a ring that is protected the same way."""
 
     __slots__ = ("_keys",)
+    _keys: SubjectKeyRing
 
     def __init__(self, keys: SubjectKeyRing) -> None:
-        self._keys = keys
+        if not isinstance(keys, SubjectKeyRing):
+            raise TypeError("HmacSubjectBinder requires a SubjectKeyRing")
+        if not _declares_protection(keys):
+            raise TypeError(
+                "the key ring must refuse pickling and copying and redact its repr "
+                "(inherit ProtectedKeyMaterial)"
+            )
+        object.__setattr__(self, "_keys", keys)
+
+    def __setattr__(self, name: str, value: Any) -> NoReturn:
+        raise AttributeError("HmacSubjectBinder is immutable")
 
     def __repr__(self) -> str:
         return "HmacSubjectBinder(keys=<redacted>)"

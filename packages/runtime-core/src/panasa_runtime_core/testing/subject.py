@@ -1,23 +1,22 @@
 """In-memory ``SubjectKeyRing`` for tests (R4-5). Test-only; keys are fixed, non-secret bytes."""
 
-from panasa_runtime_core.contracts.subject import HmacSubjectBinder
+from panasa_runtime_core.contracts.subject import HmacSubjectBinder, ProtectedKeyMaterial
 
 
 def _test_key(version: int) -> bytes:
     return bytes((version * 7 + i) % 256 for i in range(32))
 
 
-class TestSubjectKeyRing:
+class TestSubjectKeyRing(ProtectedKeyMaterial):
     """Versioned key ring with explicit rotation and retirement."""
 
     __test__ = False  # not a pytest class
 
+    __slots__ = ("_current", "_keys")
+
     def __init__(self) -> None:
         self._keys: dict[int, bytes] = {1: _test_key(1)}
         self._current = 1
-
-    def __repr__(self) -> str:
-        return "TestSubjectKeyRing(<redacted>)"
 
     def current_version(self) -> int:
         return self._current
