@@ -1,5 +1,38 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.2 — contract 1.0.0-draft.6 (security hardening G1–G4)
+
+Specification: `docs/architecture/P0_CORE_042_HARDENING.md` (approved 2026-10-10).
+
+Security
+- G1: `StepContext` is the trusted execution boundary for activation. It refuses a
+  definition without activation in a PRODUCTION resolution, a signed environment that
+  differs from the registry-resolved one, an activation that does not match the
+  definition, or an expired activation (re-checked on every run/resume); the security
+  context must belong to the definition. Closes the load_pinned_definition bypass.
+- G2: `ProtectedKeyMaterial`; `HmacSubjectBinder` and key rings refuse pickle, copy and
+  deepcopy; the binder refuses unprotected rings.
+- G3: `ExecutionState.definition_hash` (required); run and resume bind version AND hash.
+- G4: `KeyRetentionPolicy` (minimum retention of superseded key versions covers approval,
+  resume and checkpoint lifetimes plus a >= 24 h margin); `SubjectKeyRing.retention_period()`;
+  `RevocableSubjectKeyRing` and audited `revoke_subject_key` (`subject_key.revoked`);
+  expired/revoked keys fail closed.
+
+Changed (contract-breaking within the draft series)
+- `ExecutionState.definition_hash` required; `DefinitionHash` moved to `contracts.common`
+  (still importable from `config.artifact`).
+- `HmacSubjectBinder(keys, *, retention)`; `SubjectKeyRing` gains `retention_period()`.
+- `StepContext` requires registry-issued `ResolvedCapabilities` and an executable definition.
+- New audit event type `subject_key.revoked`; `MAX_APPROVAL_TIMEOUT_HOURS` (720) shared by
+  `HITLRequest` and `HITLSettings`.
+
+Added
+- `testing.key_ring_kit` (`run_key_ring_kit`); engine kit `check_engine_run_identity_bound`
+  (15 checks) and a same-version/different-hash resume case; broken-engine regressions for
+  engines that skip version, hash or settings checks.
+
+Unchanged: legacy `AGENT_CONFIG_HASH`, legacy audit event and result values.
+
 ## 0.4.1 — contract 1.0.0-draft.5 (security fixes R4-1..R4-5, P4-D7)
 
 Plan: `docs/architecture/P0_CORE_041_SECURITY_PLAN.md` (approved). Closes the five

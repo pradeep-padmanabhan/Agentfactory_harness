@@ -3,7 +3,7 @@
 P0 package. See `../../docs/architecture/00_AGENT_RUNTIME_CORE.md` and
 `../../docs/architecture/P0_PHASE1_PLAN.md`.
 
-- Package version: `0.4.1` · Contract version: `1.0.0-draft.5`
+- Package version: `0.4.2` · Contract version: `1.0.0-draft.6`
 - Python 3.12 · only runtime dependency: `pydantic`
 - `panasa_runtime_core.contracts` — shared models and capability Protocols
 - `panasa_runtime_core.errors` — common error codes, exceptions, default HTTP mapping
@@ -32,4 +32,7 @@ Capability packages and the engine adapter prove conformance with
 (`engine_kit.ALL_CHECKS`).
 
 Production start-up must use `config.load_runtime_definition` (signed activation is
-mandatory in PRODUCTION) and a customer-keyed `contracts.subject.HmacSubjectBinder`.
+mandatory in PRODUCTION; `StepContext` re-enforces it at execution) and a customer-keyed
+`contracts.subject.HmacSubjectBinder` over a secret-store key ring that passes
+`panasa_runtime_core.testing.key_ring_kit` and meets the `KeyRetentionPolicy`. Integration
+requirements: `../../docs/architecture/P0_CORE_042_HARDENING.md`.
