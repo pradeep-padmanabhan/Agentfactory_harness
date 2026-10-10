@@ -288,11 +288,24 @@ Review documents approved: `P0_DRAFT4_REVIEW.md`, `P0_PHASE4_PLAN.md` rev. 2, `D
 | P4-D8 | **APPROVED (differs from the review recommendation)** | No automatic expiry of paused runs on version activation. A paused run stays bound to its original definition and execution settings until its approved expiry. Resume fails safely if required approved resources are unavailable (DT-28) |
 | P4-D9 | **APPROVED** | LangGraph only as an in-call graph executor; checkpoints persisted exclusively through Panasa's JSON-only checkpoint contracts |
 | P4-D10 | **APPROVED** | The adapter environment's resolved Pydantic version is used; all Runtime Core tests run against it |
-| R4-1 | **OPEN — mandatory before Agent Harness integration** | Pin the exact approved tool operations and permissions; new registry entries never expand existing agent permissions automatically |
-| R4-2 | **OPEN — mandatory before Agent Harness integration** | No ordinary importable path can forge `VerifiedDefinition` |
-| R4-3 | **OPEN — mandatory before Agent Harness integration** | Trusted signed activation enforced at the production runtime start-up boundary |
-| R4-4 | **OPEN — mandatory before Agent Harness integration** | Registry checks apply to Factory-created agents as well as migrated agents |
-| R4-5 | **OPEN — mandatory before Agent Harness integration** | No cross-user run correlation or disclosure |
+| R4-1 | **IMPLEMENTED in 0.4.1** (conditionally accepted 2026-10-10; hardened by 0.4.2 G1–G3) | Pin the exact approved tool operations and permissions; new registry entries never expand existing agent permissions automatically |
+| R4-2 | **IMPLEMENTED in 0.4.1** (conditionally accepted 2026-10-10; hardened by 0.4.2 G1–G3) | No ordinary importable path can forge `VerifiedDefinition` |
+| R4-3 | **IMPLEMENTED in 0.4.1** (conditionally accepted 2026-10-10; hardened by 0.4.2 G1–G3) | Trusted signed activation enforced at the production runtime start-up boundary |
+| R4-4 | **IMPLEMENTED in 0.4.1** (conditionally accepted 2026-10-10; hardened by 0.4.2 G1–G3) | Registry checks apply to Factory-created agents as well as migrated agents |
+| R4-5 | **IMPLEMENTED in 0.4.1** (conditionally accepted 2026-10-10; hardened by 0.4.2 G1–G3) | No cross-user run correlation or disclosure |
+
+### Runtime Core 0.4.2 approvals — 2026-10-10
+
+Source: 0.4.1 verification report; specification and requirements in `P0_CORE_042_HARDENING.md`.
+
+| ID | Status | Decision |
+|---|---|---|
+| G1 | **APPROVED → implemented in 0.4.2** | Unsigned or pin-only definitions never reach a PRODUCTION engine, even when the start-up loader is bypassed; enforced at the trusted execution boundary (`StepContext`) without relying only on caller-supplied environment values |
+| G2 | **APPROVED → implemented in 0.4.2** | `HmacSubjectBinder` and production key rings refuse pickling, copying and deep-copying |
+| G3 | **APPROVED → implemented in 0.4.2** | `ExecutionState.definition_hash`; resume verifies version and hash before any step |
+| G4 | **APPROVED → implemented in 0.4.2** | Key retention ≥ longest permitted approval lifetime + resume window (or checkpoint lifetime, if longer) + safety margin (≥ 24 h, default 7 days); rotation never invalidates legitimate paused runs; explicit customer revocation may, and is always audited (`subject_key.revoked`); expired/revoked keys fail closed |
+| I-1..I-10 | **CONFIRMED** | Production integration requirements (`P0_CORE_042_HARDENING.md` §3); tracked as DT-05, DT-12, DT-24, DT-26, DT-27, DT-30..DT-32 |
+| Versioning | **APPROVED** | Package `0.4.2`, contract `1.0.0-draft.6` |
 
 ---
 
