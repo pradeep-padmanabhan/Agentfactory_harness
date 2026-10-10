@@ -40,6 +40,9 @@ VersionLabel = Annotated[
     str, StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 ]
 
+DefinitionHash = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+"""Hash of a pinned Agent Definition artifact (``sha256:<64 hex>``)."""
+
 
 def _immutable(*_args: Any, **_kwargs: Any) -> NoReturn:
     raise TypeError("contract values are immutable")

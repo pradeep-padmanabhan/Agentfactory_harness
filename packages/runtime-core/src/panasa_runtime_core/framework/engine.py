@@ -14,11 +14,11 @@ Semantics (normative; the engine contract kit checks them):
   ``pending`` set and the next step to run, and returns ``INTERRUPTED`` immediately; it
   never waits for a human (P4-D5).
 - ``resume`` re-loads the checkpoint with a FRESHLY issued ``SecurityContext`` (F-5),
-  requires the same tenant, agent, definition version, execution settings and subject
-  binding (D4-Q3), requires ``review_id == pending.review_id``, and persists its claim with
-  compare-and-set BEFORE running any step, so a duplicate or concurrent resume never runs
-  a step twice (D4-Q2). The engine passes the typed ``ReviewStatus`` to the next step
-  through ``RunState.resume``; it never interprets it.
+  requires the same tenant, agent, definition version AND definition hash (G3), execution
+  settings and subject binding (D4-Q3), requires ``review_id == pending.review_id``, and
+  persists its claim with compare-and-set BEFORE running any step, so a duplicate or
+  concurrent resume never runs a step twice (D4-Q2). The engine passes the typed
+  ``ReviewStatus`` to the next step through ``RunState.resume``; it never interprets it.
 - ``StepContext`` (security context, capabilities, verified definition) is NEVER part of
   ``RunState`` and refuses serialisation. It is the trusted execution boundary for
   activation (G1): it is refused unless the definition is executable in the environment

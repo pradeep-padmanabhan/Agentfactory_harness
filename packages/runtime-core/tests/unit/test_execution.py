@@ -13,6 +13,7 @@ def _state(**overrides: object) -> ExecutionState:
         "tenant_id": "t",
         "agent_id": "a",
         "agent_version": "4",
+        "definition_hash": "sha256:" + "0" * 64,
         "session_id": "s",
         "started_at": NOW,
         "updated_at": NOW,

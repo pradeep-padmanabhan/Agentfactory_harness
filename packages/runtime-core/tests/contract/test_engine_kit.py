@@ -96,6 +96,23 @@ class _SharedBindingEngine(ReferenceEngine):
         return await super().run(spec, steps, initial, patched, settings)
 
 
+def _skipping(*checks: str) -> type[ReferenceEngine]:
+    """Broken: an engine that silently skips the named run/resume binding checks.
+
+    The definition hash covers the version, so skipping only the version check is still
+    safe (proved below); an engine that skips both is caught."""
+
+    class _Skipping(ReferenceEngine):
+        def _run_mismatches(self, *args: Any) -> list[str]:
+            return [m for m in super()._run_mismatches(*args) if m not in checks]
+
+        def _resume_mismatches(self, *args: Any) -> list[str]:
+            return [m for m in super()._resume_mismatches(*args) if m not in checks]
+
+    _Skipping.__name__ = "_Skips_" + "_".join(checks)
+    return _Skipping
+
+
 class _LeakyStateEngine(ReferenceEngine):
     """Broken: copies the principal id into the checkpointed data."""
 
@@ -122,6 +139,32 @@ class _LeakyStateEngine(ReferenceEngine):
             "must not share|another run",
         ),
         (
+            _skipping("version", "definition_hash"),
+            engine_kit.check_engine_resume_identity_bound,
+            "another definition version",
+        ),
+        (
+            _skipping("definition_hash"),
+            engine_kit.check_engine_resume_identity_bound,
+            "another definition hash",
+        ),
+        (
+            _skipping("settings"),
+            engine_kit.check_engine_resume_identity_bound,
+            "settings cannot change",
+        ),
+        (
+            _skipping("version", "definition_hash"),
+            engine_kit.check_engine_run_identity_bound,
+            "another version",
+        ),
+        (
+            _skipping("definition_hash"),
+            engine_kit.check_engine_run_identity_bound,
+            "another definition hash",
+        ),
+        (_skipping("settings"), engine_kit.check_engine_run_identity_bound, "another settings"),
+        (
             _LeakyStateEngine,
             engine_kit.check_engine_checkpoint_has_no_identity_or_secrets,
             "principal",
@@ -132,6 +175,12 @@ class _LeakyStateEngine(ReferenceEngine):
         "no-claim-concurrent",
         "no-subject-check",
         "linkable-binding",
+        "resume-skips-version-and-hash",
+        "resume-skips-definition-hash",
+        "resume-skips-settings",
+        "run-skips-version-and-hash",
+        "run-skips-definition-hash",
+        "run-skips-settings",
         "leaky-checkpoint",
     ],
 )
@@ -143,3 +192,16 @@ async def test_kit_catches_broken_engines(
 
     with pytest.raises(ContractViolationError, match=match):
         await check(make)
+
+
+@pytest.mark.parametrize(
+    "check",
+    [engine_kit.check_engine_resume_identity_bound, engine_kit.check_engine_run_identity_bound],
+)
+async def test_hash_check_alone_still_refuses_another_version(check: Check) -> None:
+    """Defence in depth: a version label change always changes the definition hash."""
+
+    def make(state: StateProvider, payloads: CheckpointPayloadStore) -> ExecutionEngine:
+        return _skipping("version")(state, payloads)
+
+    await check(make)

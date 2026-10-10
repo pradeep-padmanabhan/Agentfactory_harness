@@ -52,8 +52,9 @@ async def test_step_context_still_refuses_and_exposes_no_key() -> None:
     for operation in OPERATIONS:
         with pytest.raises(TypeError):
             operation(ctx)
-    for text in (repr(ctx), repr(ctx.subject_binder), str(ctx.subject_binder)):
-        assert ("\\x" not in text and "redacted" in text) or text == "StepContext(<runtime-only>)"
+    assert repr(ctx) == "StepContext(<runtime-only>)"
+    for text in (repr(ctx.subject_binder), str(ctx.subject_binder)):
+        assert "redacted" in text and "\\x" not in text
 
 
 def test_binder_is_immutable() -> None:

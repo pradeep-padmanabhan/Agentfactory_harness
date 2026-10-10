@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, Field, NonNegativeInt, model_validator
 from panasa_runtime_core.contracts.common import (
     AgentId,
     CoreModel,
+    DefinitionHash,
     RunId,
     SessionId,
     TenantId,
@@ -34,6 +35,10 @@ class ExecutionState(CoreModel):
     tenant_id: TenantId
     agent_id: AgentId
     agent_version: VersionLabel
+    definition_hash: DefinitionHash
+    """G3 (draft.6): the exact pinned definition this run executes. ``resume`` requires the
+    same version AND hash, so a different artifact under a reused version label never
+    continues a paused run."""
     session_id: SessionId
     settings: ExecutionSettings = Field(default_factory=ExecutionSettings)
     iteration: NonNegativeInt = 0

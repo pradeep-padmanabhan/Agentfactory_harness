@@ -54,6 +54,7 @@ def _state(**overrides: Any) -> RunState:
             tenant_id="tenant-a",
             agent_id="agent-a",
             agent_version="1",
+            definition_hash="sha256:" + "0" * 64,
             session_id="s-1",
             started_at=now,
             updated_at=now,

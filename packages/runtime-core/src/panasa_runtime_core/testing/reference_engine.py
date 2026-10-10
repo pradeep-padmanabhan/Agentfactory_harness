@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from pydantic import ValidationError
 
+from panasa_runtime_core.config.integrity import hashes_equal
 from panasa_runtime_core.contracts import (
     Checkpoint,
     CheckpointConflictError,
@@ -211,20 +212,50 @@ class ReferenceEngine:
         except Exception:
             raise AuthorizationError() from None  # no usable key: fail closed
         initial = initial.model_copy(update={"subject_binding": binding})
-        if (
-            execution.agent_version != str(ctx.definition.definition.version)
-            or execution.settings != settings
-            or initial.sequence != 0
-            or initial.pending is not None
-            or initial.resume is not None
-            or initial.current_step not in spec.steps
-        ):
+        if self._run_mismatches(spec, initial, ctx, settings):
             raise InputValidationError()
         try:
             state = await self._save(ctx, self._with_status(initial, ExecutionStatus.RUNNING), None)
         except CheckpointConflictError:
             raise CheckpointError() from None
         return await self._drive(spec, steps, ctx, state)
+
+    def _run_mismatches(
+        self, spec: GraphSpec, initial: RunState, ctx: StepContext, settings: ExecutionSettings
+    ) -> list[str]:
+        """Every run-start check, by name (all must pass before the first checkpoint)."""
+        execution = initial.execution
+        checks = {
+            "version": execution.agent_version == str(ctx.definition.definition.version),
+            "definition_hash": hashes_equal(
+                execution.definition_hash, ctx.definition.definition_hash
+            ),
+            "settings": execution.settings == settings,
+            "fresh": initial.sequence == 0 and initial.pending is None and initial.resume is None,
+            "entry": initial.current_step in spec.steps,
+        }
+        return [name for name, ok in checks.items() if not ok]
+
+    def _resume_mismatches(
+        self,
+        state: RunState,
+        checkpoint: Checkpoint,
+        run_id: RunId,
+        ctx: StepContext,
+        settings: ExecutionSettings,
+    ) -> list[str]:
+        """Every resume binding check, by name (all must pass before any claim or step)."""
+        execution = state.execution
+        checks = {
+            "sequence": state.sequence == checkpoint.sequence,
+            "run_id": execution.run_id == run_id,
+            "version": execution.agent_version == str(ctx.definition.definition.version),
+            "definition_hash": hashes_equal(
+                execution.definition_hash, ctx.definition.definition_hash
+            ),
+            "settings": execution.settings == settings,
+        }
+        return [name for name, ok in checks.items() if not ok]
 
     async def resume(
         self,
@@ -241,14 +272,9 @@ class ReferenceEngine:
             state = run_state_from_payload(await self.payloads.get(sc, checkpoint.payload_ref))
         except (LookupError, ValidationError, ValueError):
             raise CheckpointError() from None
-        execution = state.execution
-        if (
-            state.sequence != checkpoint.sequence
-            or execution.run_id != run_id
-            or execution.agent_version != str(ctx.definition.definition.version)
-            or execution.settings != settings
-        ):
+        if self._resume_mismatches(state, checkpoint, run_id, ctx, settings):
             raise CheckpointError()
+        execution = state.execution
         try:
             same_subject = ctx.subject_binder.matches(sc, run_id, state.subject_binding)
         except Exception:

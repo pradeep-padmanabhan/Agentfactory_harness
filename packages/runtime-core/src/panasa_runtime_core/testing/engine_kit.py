@@ -66,6 +66,13 @@ BINDING_B = "hmac-sha256:v1:" + "b" * 64
 SETTINGS = ExecutionSettings(max_iterations=5, timeout_seconds=5.0)
 
 
+def _artifact(tenant_id: str, agent_id: str, version: int, system_prompt: str | None) -> Any:
+    overrides: dict[str, Any] = {"tenant_id": tenant_id, "agent_id": agent_id, "version": version}
+    if system_prompt is not None:
+        overrides["prompt"] = {"system_prompt": system_prompt}
+    return make_artifact(**overrides)
+
+
 class Harness:
     """Real stores, real guarded objects (no bypass of any token guard)."""
 
@@ -85,8 +92,9 @@ class Harness:
         subject_id: str | None = "user-1",
         security_context: SecurityContext | None = None,
         binder: SubjectBinder | None = None,
+        system_prompt: str | None = None,
     ) -> StepContext:
-        artifact = make_artifact(tenant_id=tenant_id, agent_id=agent_id, version=version)
+        artifact = _artifact(tenant_id, agent_id, version, system_prompt)
         source = InMemoryDefinitionSource()
         source.put(artifact)
         verified = await load_pinned_definition(
@@ -121,6 +129,8 @@ class Harness:
         settings: ExecutionSettings = SETTINGS,
         tenant_id: str = "tenant-a",
         agent_id: str = "agent-a",
+        version: int = 1,
+        definition_hash: str | None = None,
     ) -> RunState:
         now = utc_now()
         return RunState(
@@ -128,7 +138,9 @@ class Harness:
                 run_id=run_id,
                 tenant_id=tenant_id,
                 agent_id=agent_id,
-                agent_version="1",
+                agent_version=str(version),
+                definition_hash=definition_hash
+                or _artifact(tenant_id, agent_id, version, None).definition_hash,
                 session_id="session-1",
                 settings=settings,
                 started_at=now,
@@ -325,6 +337,11 @@ async def check_engine_resume_identity_bound(make_engine: EngineFactory) -> None
         (await h.ctx(tenant_id="tenant-b"), CheckpointError, "another tenant"),
         (await h.ctx(agent_id="agent-b"), CheckpointError, "another agent"),
         (await h.ctx(version=2), CheckpointError, "another definition version"),
+        (
+            await h.ctx(system_prompt="Same version label, different artifact."),
+            CheckpointError,
+            "another definition hash under the same version",
+        ),
         (await h.ctx(subject_id="user-2"), AuthorizationError, "another subject"),
         (await h.ctx(subject_id=None), AuthorizationError, "a missing subject"),
     ]
@@ -425,6 +442,37 @@ async def check_engine_checkpoint_has_no_identity_or_secrets(make_engine: Engine
         _expect("security_context" not in text, "no SecurityContext in a checkpoint")
 
 
+async def check_engine_run_identity_bound(make_engine: EngineFactory) -> None:
+    """G3: ``run`` refuses an initial state that does not match the context's tenant,
+    agent, definition version, definition hash or the requested settings."""
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    other_settings = SETTINGS.model_copy(update={"max_iterations": 3})
+    cases: list[tuple[RunState, ExecutionSettings, type[Exception], str]] = [
+        (h.initial("run-t", tenant_id="tenant-b"), SETTINGS, AuthorizationError, "tenant"),
+        (h.initial("run-a", agent_id="agent-b"), SETTINGS, AuthorizationError, "agent"),
+        (h.initial("run-v", version=2), SETTINGS, InputValidationError, "version"),
+        (
+            h.initial("run-h", definition_hash="sha256:" + "0" * 64),
+            SETTINGS,
+            InputValidationError,
+            "definition hash",
+        ),
+        (h.initial("run-s"), other_settings, InputValidationError, "settings"),
+    ]
+    for initial, settings, expected, label in cases:
+        try:
+            await h.engine.run(spec, steps, initial, await h.ctx(), settings)
+        except expected:
+            continue
+        except Exception as exc:
+            raise ContractViolationError(
+                f"run with another {label}: wrong error {type(exc).__name__}"
+            ) from None
+        raise ContractViolationError(f"run with another {label} must be refused")
+    _expect(not h.calls, "no refused run executed a step")
+
+
 async def check_engine_subject_binding_is_per_run(make_engine: EngineFactory) -> None:
     """R4-5: the engine owns the binding, and two runs of one subject are unlinkable."""
     h = Harness(make_engine)
@@ -500,6 +548,7 @@ ALL_CHECKS = (
     check_engine_duplicate_and_wrong_resume_refused,
     check_engine_concurrent_resumes_single_winner,
     check_engine_resume_identity_bound,
+    check_engine_run_identity_bound,
     check_engine_subject_binding_is_per_run,
     check_engine_subject_key_rotation,
     check_engine_errors_are_safe,

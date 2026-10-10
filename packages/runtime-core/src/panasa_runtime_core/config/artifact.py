@@ -19,10 +19,12 @@ from panasa_runtime_core.contracts.common import (
     ReasonCode,
     TenantId,
 )
+from panasa_runtime_core.contracts.common import (
+    DefinitionHash as DefinitionHash,  # re-exported (moved to contracts.common, G3)
+)
 
 ARTIFACT_SCHEMA_VERSION: Final = "1"
 
-DefinitionHash = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 LegacyConfigHash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 FieldPath = Annotated[str, StringConstraints(pattern=r"^[a-z_][a-z0-9_.\[\]]{0,127}$")]
 

@@ -111,6 +111,7 @@ async def test_noop_recovery_aborts() -> None:
         tenant_id="t",
         agent_id="a",
         agent_version="1",
+        definition_hash="sha256:" + "0" * 64,
         session_id="s",
         started_at=NOW,
         updated_at=NOW,
