@@ -1,0 +1,118 @@
+"""Resume-refusal classification and audit preparation (C4A-3, approved as ``run.resume_refused``).
+
+Every refused resume gets ONE reason code. The audit event carries the reason, the run id
+and request id for correlation, the definition version and (when relevant) the key-version
+state and number. It never carries the subject binding, the subject id, prompts or any
+payload content.
+
+Emission needs the Core audit event type ``run.resume_refused``; that is part of the
+separately reviewed Runtime Core draft.7 change set (``proposals/CORE_DRAFT7_PROPOSAL.md``).
+Until then ``build_resume_refused_event`` takes the event type from the caller.
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from panasa_runtime_core.contracts import AuditEvent, AuditEventType, AuditResult, SecurityContext
+from panasa_runtime_core.contracts.common import CoreModel, RequestId, RunId, VersionLabel
+from panasa_runtime_core.errors import AuthorizationError, CheckpointError
+
+from agent_harness.key_ring import KeyVersionState
+
+
+class ResumeRefusalReason(StrEnum):
+    SUBJECT_MISMATCH = "subject_mismatch"
+    SUBJECT_KEY_REVOKED = "subject_key_revoked"
+    SUBJECT_KEY_EXPIRED = "subject_key_expired"
+    SUBJECT_KEY_UNKNOWN = "subject_key_unknown"
+    SUBJECT_KEY_STORE_UNAVAILABLE = "subject_key_store_unavailable"
+    CHECKPOINT_EXPIRED = "checkpoint_expired"
+    CHECKPOINT_MISMATCH = "checkpoint_mismatch"
+    DEFINITION_UNAVAILABLE = "definition_unavailable"
+    ACTIVATION_INVALID = "activation_invalid"
+    IDENTITY_MISMATCH = "identity_mismatch"
+    CAPABILITY_ENVIRONMENT_MISMATCH = "capability_environment_mismatch"
+
+
+class ResumeRefusedError(CheckpointError):
+    """A resume refused before any step ran; keeps Core's ``CHECKPOINT_ERROR`` mapping."""
+
+    def __init__(self, reason: ResumeRefusalReason) -> None:
+        self.reason = reason
+        super().__init__()
+
+
+class ResumeForbiddenError(AuthorizationError):
+    """A resume refused for identity reasons; keeps Core's ``AUTHORIZATION`` mapping."""
+
+    def __init__(self, reason: ResumeRefusalReason) -> None:
+        self.reason = reason
+        super().__init__()
+
+
+_KEY_REASONS = {
+    KeyVersionState.REVOKED: ResumeRefusalReason.SUBJECT_KEY_REVOKED,
+    KeyVersionState.EXPIRED: ResumeRefusalReason.SUBJECT_KEY_EXPIRED,
+    KeyVersionState.UNKNOWN: ResumeRefusalReason.SUBJECT_KEY_UNKNOWN,
+}
+
+
+def classify_resume_refusal(
+    error: BaseException, key_state: KeyVersionState | None
+) -> ResumeRefusalReason:
+    """Reason for a refusal raised by ``HarnessRuntime.resume_step_context`` or by the
+    engine's own ``resume`` checks. ``key_state`` is ``HarnessRuntime.binding_key_state``
+    of the checkpoint's binding."""
+    if isinstance(error, ResumeRefusedError | ResumeForbiddenError):
+        return error.reason
+    if isinstance(error, AuthorizationError):
+        # The engine refused the subject binding: revocation/expiry vs another subject.
+        return _KEY_REASONS.get(key_state, ResumeRefusalReason.SUBJECT_MISMATCH)  # type: ignore[arg-type]
+    return ResumeRefusalReason.CHECKPOINT_MISMATCH
+
+
+class ResumeRefusal(CoreModel):
+    run_id: RunId
+    reason: ResumeRefusalReason
+    definition_version: VersionLabel
+    request_id: RequestId | None = None
+    key_state: KeyVersionState | None = None
+    key_version: int | None = None
+
+    def audit_attributes(self) -> dict[str, str | int]:
+        attributes: dict[str, str | int] = {
+            "reason_code": self.reason.value,
+            "run_id": self.run_id,
+            "definition_version": self.definition_version,
+        }
+        if self.key_state is not None:
+            attributes["key_state"] = self.key_state.value
+        if self.key_version is not None:
+            attributes["key_version"] = self.key_version
+        return attributes
+
+
+def build_resume_refused_event(
+    refusal: ResumeRefusal,
+    security_context: SecurityContext,
+    *,
+    event_type: AuditEventType,
+    now: datetime,
+) -> AuditEvent:
+    """The ``run.resume_refused`` audit event. Principal is the authenticated caller
+    (service or user principal id as for every other event); the END-USER subject is never
+    included, and neither is the binding."""
+    return AuditEvent(
+        event_id=f"resume-refused-{uuid.uuid4().hex}",
+        timestamp=now,
+        tenant_id=security_context.tenant_id,
+        agent_id=security_context.agent_id,
+        event_type=event_type,
+        principal_id=security_context.principal_id,
+        action="run.resume",
+        resource=f"run:{refusal.run_id}",
+        result=AuditResult.DENIED,
+        request_id=refusal.request_id,
+        attributes=refusal.audit_attributes(),
+    )

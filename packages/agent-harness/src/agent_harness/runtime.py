@@ -41,6 +41,7 @@ from panasa_runtime_core.contracts.subject import HmacSubjectBinder
 from panasa_runtime_core.errors import (
     AuthorizationError,
     CheckpointError,
+    ConfigurationError,
     DependencyUnavailableError,
 )
 from panasa_runtime_core.framework import StepContext
@@ -54,6 +55,11 @@ from agent_harness.deployment import DeploymentConfig, load_deployment_config
 from agent_harness.errors import HarnessStartupError, SubjectKeyStoreError
 from agent_harness.key_ring import KeyVersionState, SecretStoreKeyRing, SubjectKeySecretStore
 from agent_harness.lifetimes import LifetimeGuard
+from agent_harness.resume_refusal import (
+    ResumeForbiddenError,
+    ResumeRefusalReason,
+    ResumeRefusedError,
+)
 from agent_harness.signing import AsymmetricSignatureVerifier
 
 
@@ -173,14 +179,33 @@ class HarnessRuntime:
     ) -> StepContext:
         """Context for resuming a paused run under ITS OWN definition (P4-D8, DT-28).
 
-        Refused before any step when the checkpoint lifetime has ended, when the original
-        definition's activation is no longer valid, or when the subject key is unavailable.
-        ``capabilities`` must have been resolved for ``resume_definition(...)``."""
-        self._check_capabilities(capabilities)
-        self._lifetimes.require_resumable(execution, self._deps.clock())
+        Refused before any step, with a reason (``ResumeRefusedError``/``ResumeForbiddenError``),
+        when the capabilities are for another environment, the checkpoint lifetime has
+        ended, the original definition or its activation is no longer valid, or the subject
+        key store is unavailable. The key ring is re-read from the customer secret store on
+        EVERY resume (C4A-1 fresh check), so a revocation made on any replica is effective
+        for resumes immediately. ``capabilities`` must be resolved for
+        ``resume_definition(...)``."""
+        reasons = ResumeRefusalReason
+        try:
+            self._check_capabilities(capabilities)
+        except AuthorizationError:
+            raise ResumeForbiddenError(reasons.CAPABILITY_ENVIRONMENT_MISMATCH) from None
+        try:
+            self._lifetimes.require_resumable(execution, self._deps.clock())
+        except CheckpointError:
+            raise ResumeRefusedError(reasons.CHECKPOINT_EXPIRED) from None
         definition = await self.resume_definition(execution)
-        await self._fresh_ring()
-        return StepContext(security_context, capabilities, definition, self._binder)
+        try:
+            await self._ring.refresh()
+        except SubjectKeyStoreError:
+            raise ResumeRefusedError(reasons.SUBJECT_KEY_STORE_UNAVAILABLE) from None
+        try:
+            return StepContext(security_context, capabilities, definition, self._binder)
+        except ActivationVerificationError:
+            raise ResumeRefusedError(reasons.ACTIVATION_INVALID) from None
+        except AuthorizationError:
+            raise ResumeForbiddenError(reasons.IDENTITY_MISMATCH) from None
 
     async def resume_definition(self, execution: ExecutionState) -> VerifiedDefinition:
         """The exact definition a paused run was started with, re-verified now."""
@@ -189,13 +214,13 @@ class HarnessRuntime:
             active.definition.tenant_id,
             active.definition.agent_id,
         ):
-            raise AuthorizationError()
+            raise ResumeForbiddenError(ResumeRefusalReason.IDENTITY_MISMATCH)
         if execution.agent_version == str(active.definition.version) and hashes_equal(
             execution.definition_hash, active.definition_hash
         ):
             return active
         if not execution.agent_version.isdigit():
-            raise CheckpointError()
+            raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)
         pin = DefinitionPin(
             tenant_id=execution.tenant_id,
             agent_id=execution.agent_id,
@@ -210,8 +235,18 @@ class HarnessRuntime:
                 self._deps,
             )
             self._lifetimes.check_definition(original)
-        except (HarnessStartupError, ActivationVerificationError, LookupError):
-            raise CheckpointError() from None  # fail safely: never run under another version
+        except HarnessStartupError as exc:
+            # fail safely: never run under another version
+            activation = any(r.startswith("activation:") for r in exc.reasons)
+            raise ResumeRefusedError(
+                ResumeRefusalReason.ACTIVATION_INVALID
+                if activation
+                else ResumeRefusalReason.DEFINITION_UNAVAILABLE
+            ) from None
+        except ActivationVerificationError:
+            raise ResumeRefusedError(ResumeRefusalReason.ACTIVATION_INVALID) from None
+        except (LookupError, ConfigurationError):
+            raise ResumeRefusedError(ResumeRefusalReason.DEFINITION_UNAVAILABLE) from None
         return original
 
     def binding_key_state(self, stored_binding: str | None) -> KeyVersionState | None:

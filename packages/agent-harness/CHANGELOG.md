@@ -1,5 +1,27 @@
 # Changelog — panasa-agent-harness
 
+## 0.2.0 — Phase 4A.1 execution preparation (approved 2026-10-10)
+
+Runtime Core `0.4.2` unchanged. The proposed Core draft.7 change set is a separate patch
+for review (`docs/architecture/proposals/CORE_DRAFT7.patch`).
+
+Added
+- `boundaries`: `ModelRequest` (only constructor runs the isolation filter),
+  `GuardedToolProvider` (arguments before, result content after), `guard_step`
+  (`StepResult.data`), `GuardedPayloadStore` (only a valid `RunState` with plain-JSON `data`
+  is persisted; passes the Core engine kit).
+- `loop`: framework-neutral interfaces `ModelGateway`, `ModelReply`, `ExecutionLoop`,
+  `LoopRequest`, `LoopResult` (no implementation).
+- `resume_refusal`: `ResumeRefusalReason`, `ResumeRefusedError`/`ResumeForbiddenError`
+  (subclasses of Core `CheckpointError`/`AuthorizationError`), `classify_resume_refusal`,
+  `ResumeRefusal.audit_attributes`, `build_resume_refused_event`.
+
+Changed
+- `HarnessRuntime.resume_step_context` raises typed refusals with a reason and re-reads the
+  key ring from the customer secret store on every resume (C4A-1 fresh check): a revocation
+  on any replica blocks resumes immediately.
+- ECDSA P-256 DER encoding covered by compatibility tests (C4A-4).
+
 ## 0.1.0 — Phase 4A foundation (approved 2026-10-10)
 
 Uses Runtime Core `0.4.2` (contract `1.0.0-draft.6`) without changes to it.

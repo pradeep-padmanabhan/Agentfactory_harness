@@ -54,6 +54,7 @@ class Run:
     def __init__(self) -> None:
         self.engine = ReferenceEngine(InMemoryStateProvider(), InMemoryPayloadStore())
         self.calls: dict[str, int] = {}
+        self.overrides: dict[str, ExecutionStep] = {}
         self.spec = GraphSpec(
             name="phase4a",
             entry="first",
@@ -77,6 +78,7 @@ class Run:
         return {
             "first": self._count("first", StepResult(data={}, next="after_pause", interrupt=pause)),
             "after_pause": self._count("after_pause", StepResult(data={"done": True}, next=END)),
+            **self.overrides,
         }
 
     async def start(self, runtime: HarnessRuntime, run_id: str = "run-1", **ctx: Any) -> RunState:

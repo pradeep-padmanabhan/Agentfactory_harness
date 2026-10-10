@@ -1,0 +1,191 @@
+"""Enforced isolation at every model, tool and persistence boundary (Phase 4A.1, I-8, DT-31).
+
+The execution loop (not yet implemented) may cross a trust boundary ONLY through these
+types and wrappers; each one runs ``ensure_boundary_safe`` itself, so a caller cannot
+forget it:
+
+- Model prompt: ``ModelRequest.build`` (its only constructor) checks messages, tool specs
+  and options.
+- Tool arguments: ``GuardedToolProvider.execute`` checks ``ToolCall.arguments`` before the
+  provider runs.
+- Tool result to state/model: ``GuardedToolProvider.execute`` checks ``ToolResult.content``
+  after the provider returns.
+- Step result to checkpoint: ``guard_step`` checks ``StepResult.data`` before the engine
+  sees it.
+- Checkpoint persistence: ``GuardedPayloadStore.put`` accepts only a valid ``RunState``
+  whose ``data`` is plain JSON.
+
+``SecurityContext`` is passed to in-process capability providers through their Core
+Protocol arguments (they are trusted runtime code); it is never part of any value above.
+"""
+
+import json
+from collections.abc import Mapping, Sequence
+from typing import Any, Final, NoReturn
+
+from panasa_runtime_core.contracts import (
+    SecurityContext,
+    ToolCall,
+    ToolDefinition,
+    ToolProvider,
+    ToolResult,
+)
+from panasa_runtime_core.contracts.common import RunId
+from panasa_runtime_core.framework import (
+    CheckpointPayloadStore,
+    ExecutionStep,
+    RunState,
+    StepContext,
+    StepResult,
+    run_state_from_payload,
+)
+
+from agent_harness.errors import RuntimeObjectLeakError
+from agent_harness.isolation import Boundary, JsonValue, ensure_boundary_safe
+
+_BUILD_TOKEN: Final = object()
+_ALLOWED_ROLES: Final = frozenset({"system", "user", "assistant", "tool"})
+
+
+class ModelRequest:
+    """The only value a model gateway accepts. Plain JSON by construction; immutable;
+    never pickled or copied."""
+
+    __slots__ = ("_messages", "_options", "_tools")
+    _messages: tuple[JsonValue, ...]
+    _tools: tuple[JsonValue, ...]
+    _options: JsonValue
+
+    def __init__(
+        self,
+        token: object,
+        messages: tuple[JsonValue, ...],
+        tools: tuple[JsonValue, ...],
+        options: JsonValue,
+    ) -> None:
+        if token is not _BUILD_TOKEN:
+            raise TypeError("ModelRequest is created by ModelRequest.build only")
+        object.__setattr__(self, "_messages", messages)
+        object.__setattr__(self, "_tools", tools)
+        object.__setattr__(self, "_options", options)
+
+    @classmethod
+    def build(
+        cls,
+        messages: Sequence[Mapping[str, Any]],
+        tools: Sequence[ToolDefinition] = (),
+        options: Mapping[str, Any] | None = None,
+    ) -> "ModelRequest":
+        boundary = Boundary.MODEL_PROMPT
+        safe_messages = ensure_boundary_safe(list(messages), boundary=boundary)
+        if not isinstance(safe_messages, list):
+            raise RuntimeObjectLeakError(boundary.value, "invalid_message_shape")
+        for message in safe_messages:
+            if not isinstance(message, dict) or message.get("role") not in _ALLOWED_ROLES:
+                raise RuntimeObjectLeakError(boundary.value, "invalid_message_shape")
+        specs = []
+        for tool in tools:
+            if not isinstance(tool, ToolDefinition):
+                raise RuntimeObjectLeakError(boundary.value, "invalid_tool_spec")
+            specs.append(ensure_boundary_safe(tool.model_dump(mode="json"), boundary=boundary))
+        safe_options = ensure_boundary_safe(dict(options or {}), boundary=boundary)
+        return cls(_BUILD_TOKEN, tuple(safe_messages), tuple(specs), safe_options)
+
+    @property
+    def messages(self) -> tuple[JsonValue, ...]:
+        return self._messages
+
+    @property
+    def tools(self) -> tuple[JsonValue, ...]:
+        return self._tools
+
+    @property
+    def options(self) -> JsonValue:
+        return self._options
+
+    def to_json(self) -> str:
+        """Exactly what is sent to the model gateway."""
+        return json.dumps(
+            {
+                "messages": list(self._messages),
+                "tools": list(self._tools),
+                "options": self._options,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+
+    def __setattr__(self, name: str, value: Any) -> NoReturn:
+        raise AttributeError("ModelRequest is immutable")
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("ModelRequest cannot be pickled")
+
+    def __copy__(self) -> NoReturn:
+        raise TypeError("ModelRequest cannot be copied")
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> NoReturn:
+        raise TypeError("ModelRequest cannot be copied")
+
+    def __repr__(self) -> str:
+        return f"ModelRequest(messages={len(self._messages)}, tools={len(self._tools)})"
+
+
+class GuardedToolProvider:
+    """Wraps a Core ``ToolProvider``: arguments are checked before execution and the
+    result content after, so neither direction can carry runtime objects."""
+
+    __slots__ = ("_inner",)
+
+    def __init__(self, inner: ToolProvider) -> None:
+        self._inner = inner
+
+    async def list_tools(self, security_context: SecurityContext) -> list[ToolDefinition]:
+        return await self._inner.list_tools(security_context)
+
+    async def execute(self, call: ToolCall, security_context: SecurityContext) -> ToolResult:
+        ensure_boundary_safe(call.arguments, boundary=Boundary.TOOL_ARGUMENTS)
+        result = await self._inner.execute(call, security_context)
+        if not isinstance(result, ToolResult):
+            raise RuntimeObjectLeakError(Boundary.TOOL_ARGUMENTS.value, "invalid_tool_result")
+        ensure_boundary_safe(result.content, boundary=Boundary.EXECUTION_PAYLOAD)
+        return result
+
+
+def guard_step(step: ExecutionStep) -> ExecutionStep:
+    """Wrap a step so its ``StepResult.data`` is checked before the engine checkpoints it."""
+
+    async def guarded(ctx: StepContext, state: RunState) -> StepResult:
+        result = await step(ctx, state)
+        if isinstance(result, StepResult):
+            ensure_boundary_safe(result.data, boundary=Boundary.EXECUTION_PAYLOAD)
+        return result
+
+    return guarded
+
+
+class GuardedPayloadStore:
+    """Wraps a ``CheckpointPayloadStore``: only a valid ``RunState`` whose ``data`` is plain
+    JSON is ever persisted. ``subject_binding`` is the one engine-owned field allowed to
+    hold a binding; nothing in ``data`` may."""
+
+    __slots__ = ("_inner",)
+
+    def __init__(self, inner: CheckpointPayloadStore) -> None:
+        self._inner = inner
+
+    async def put(
+        self, security_context: SecurityContext, run_id: RunId, sequence: int, payload: bytes
+    ) -> str:
+        try:
+            state = run_state_from_payload(payload)
+        except ValueError:
+            raise RuntimeObjectLeakError(
+                Boundary.EXECUTION_PAYLOAD.value, "not_a_run_state"
+            ) from None
+        ensure_boundary_safe(state.data, boundary=Boundary.EXECUTION_PAYLOAD)
+        return await self._inner.put(security_context, run_id, sequence, payload)
+
+    async def get(self, security_context: SecurityContext, payload_ref: str) -> bytes:
+        return await self._inner.get(security_context, payload_ref)

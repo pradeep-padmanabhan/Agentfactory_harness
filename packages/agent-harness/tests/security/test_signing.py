@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from panasa_runtime_core.config import (
     ActivationVerificationError,
@@ -198,3 +198,45 @@ def test_harness_source_never_handles_private_keys() -> None:
             if isinstance(node, ast.alias) and node.name in banned_names:
                 offenders.append(f"{path.name}:{node.name}")
     assert offenders == []
+
+
+# --- C4A-4: ECDSA P-256 signatures are DER-encoded (KMS/HSM/OpenSSL compatible) -------------
+
+
+def _ec_parts() -> tuple[bytes, int, int]:
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+    payload = b"canonical activation payload"
+    der = SIGNER.ec.sign(payload, ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der)
+    return der, r, s
+
+
+async def test_ecdsa_der_from_any_signer_verifies() -> None:
+    """A signer that returns (r, s) integers (e.g. an HSM API) is compatible once encoded
+    as DER, exactly as AWS KMS and OpenSSL return it."""
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    payload = b"canonical activation payload"
+    der, r, s = _ec_parts()
+    verifier = SIGNER.verifier()
+    assert await verifier.verify(EC_KEY_ID, EC, payload, der)
+    assert await verifier.verify(EC_KEY_ID, EC, payload, encode_dss_signature(r, s))
+
+
+async def test_ecdsa_raw_and_malformed_encodings_refused() -> None:
+    payload = b"canonical activation payload"
+    der, r, s = _ec_parts()
+    raw = r.to_bytes(32, "big") + s.to_bytes(32, "big")  # IEEE P1363 / JOSE form
+    verifier = SIGNER.verifier()
+    for bad in (raw, der + b"\x00", der[:-1], b"", b"\x30\x00"):
+        assert await verifier.verify(EC_KEY_ID, EC, payload, bad) is False
+
+
+async def test_ed25519_signatures_are_raw_64_bytes() -> None:
+    payload = b"canonical activation payload"
+    signature = SIGNER.ed.sign(payload)
+    verifier = SIGNER.verifier()
+    assert len(signature) == 64
+    assert await verifier.verify(ED_KEY_ID, ED, payload, signature)
+    assert await verifier.verify(ED_KEY_ID, ED, payload, signature + b"\x00") is False
