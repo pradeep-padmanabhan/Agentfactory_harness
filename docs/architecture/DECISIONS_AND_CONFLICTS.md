@@ -307,6 +307,19 @@ Source: 0.4.1 verification report; specification and requirements in `P0_CORE_04
 | I-1..I-10 | **CONFIRMED** | Production integration requirements (`P0_CORE_042_HARDENING.md` §3); tracked as DT-05, DT-12, DT-24, DT-26, DT-27, DT-30..DT-32 |
 | Versioning | **APPROVED** | Package `0.4.2`, contract `1.0.0-draft.6` |
 
+### Runtime Core 0.4.2 acceptance and Phase 4A approval — 2026-10-10
+
+Runtime Core `0.4.2` (contract `1.0.0-draft.6`) **ACCEPTED**. Phase 4A (Agent Harness foundation and security integration only) **APPROVED**. This is not a production deployment approval.
+
+| ID | Status | Decision |
+|---|---|---|
+| A42-1 | **APPROVED** | New audit event type `subject_key.revoked` |
+| A42-2 | **APPROVED** | Explicit customer revocation is distinct from normal rotation and expiry: only revocation emits `subject_key.revoked`; rotation and expiry emit no revocation event. The Harness key ring reports the state of each version (`current`, `retained`, `expired`, `revoked`, `unknown`) |
+| A42-3 | **APPROVED** | A revocation stays effective if audit delivery fails: the revocation is recorded durably in the customer secret store first; a failed audit write goes to a durable retry outbox with an operational alert; if the outbox also fails, an operational alert is raised and the error is reported |
+| A42-4 | **APPROVED** | DT-24 moves from BLOCKED to OPEN: customer signature verification is approved architecturally but not yet implemented end to end |
+| P4-D2 | **UNCHANGED — CONDITIONAL** | Remains conditional until the MPL-2.0 legal review is complete. No LangGraph dependency in Runtime Core or the Harness foundation |
+| P4A-D1 | **APPROVED** | PyCA `cryptography==50.0.0` as a runtime dependency of the Agent Harness only (never Runtime Core), for customer-anchored Ed25519 / ECDSA P-256 verification. Licence Apache-2.0 OR BSD-3-Clause; transitive `cffi` (MIT-0), `pycparser` (BSD-3-Clause). Evidence: `evidence/phase4a/` |
+
 ---
 
 ## Evaluation framework — 2026-10-09
