@@ -1,0 +1,295 @@
+"""Harness start-up and the trusted runtime handle (DT-26; I-3, I-6, I-9).
+
+``start_harness`` fails closed on any problem:
+
+1. Deployment configuration comes only from the deployment environment (no defaulting to
+   DEVELOPMENT/TEST; ``agent_harness.deployment``).
+2. PRODUCTION requires the customer-anchored ``AsymmetricSignatureVerifier`` and an
+   activation-record source; the definition is loaded only through Core
+   ``load_runtime_definition`` (signed activation verified; refusals audited by Core).
+3. The definition's approval lifetime must be covered by the key-retention policy.
+4. Subject keys come from the customer secret store through ``SecretStoreKeyRing``; the
+   Core ``HmacSubjectBinder`` refuses a ring whose retention is too short.
+
+``HarnessRuntime`` builds ``StepContext``s only against capabilities resolved for the
+deployment environment, and loads a paused run's ORIGINAL definition for resume
+(P4-D8): a paused run never continues under another version, and fails safely when its
+own activation or checkpoint lifetime has ended.
+
+No execution loop here (Phase 4A scope).
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, NoReturn
+
+from panasa_runtime_core.config import (
+    ActivationRecordSource,
+    ActivationVerificationError,
+    AgentDefinitionSource,
+    DefinitionPin,
+    RuntimeConfig,
+    VerifiedDefinition,
+    load_runtime_definition,
+    to_requirements,
+)
+from panasa_runtime_core.config.integrity import hashes_equal
+from panasa_runtime_core.contracts import AuditSink, ExecutionState, SecurityContext
+from panasa_runtime_core.contracts.common import utc_now
+from panasa_runtime_core.contracts.subject import HmacSubjectBinder
+from panasa_runtime_core.errors import (
+    AuthorizationError,
+    CheckpointError,
+    DependencyUnavailableError,
+)
+from panasa_runtime_core.framework import StepContext
+from panasa_runtime_core.registry import (
+    CapabilityRegistry,
+    ResolvedCapabilities,
+    RuntimeEnvironment,
+)
+
+from agent_harness.deployment import DeploymentConfig, load_deployment_config
+from agent_harness.errors import HarnessStartupError, SubjectKeyStoreError
+from agent_harness.key_ring import KeyVersionState, SecretStoreKeyRing, SubjectKeySecretStore
+from agent_harness.lifetimes import LifetimeGuard
+from agent_harness.signing import AsymmetricSignatureVerifier
+
+
+@dataclass(frozen=True, slots=True)
+class HarnessDependencies:
+    """Customer adapters injected by the runtime image's composition root."""
+
+    definition_source: AgentDefinitionSource
+    activation_source: ActivationRecordSource | None
+    verifier: AsymmetricSignatureVerifier | None
+    key_store: SubjectKeySecretStore
+    audit: AuditSink
+    clock: Callable[[], datetime] = utc_now
+
+
+class HarnessRuntime:
+    """Trusted, process-local runtime handle. Immutable; never serialised or copied."""
+
+    __slots__ = ("_binder", "_config", "_definition", "_deps", "_lifetimes", "_ring")
+    _config: DeploymentConfig
+    _definition: VerifiedDefinition
+    _deps: HarnessDependencies
+    _ring: SecretStoreKeyRing
+    _binder: HmacSubjectBinder
+    _lifetimes: LifetimeGuard
+
+    def __init__(
+        self,
+        token: object,
+        *,
+        config: DeploymentConfig,
+        definition: VerifiedDefinition,
+        deps: HarnessDependencies,
+        ring: SecretStoreKeyRing,
+        binder: HmacSubjectBinder,
+        lifetimes: LifetimeGuard,
+    ) -> None:
+        if token is not _CREATE_TOKEN:
+            raise TypeError("HarnessRuntime is created by start_harness only")
+        for name, value in (
+            ("_config", config),
+            ("_definition", definition),
+            ("_deps", deps),
+            ("_ring", ring),
+            ("_binder", binder),
+            ("_lifetimes", lifetimes),
+        ):
+            object.__setattr__(self, name, value)
+
+    def __setattr__(self, name: str, value: Any) -> NoReturn:
+        raise AttributeError("HarnessRuntime is immutable")
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("HarnessRuntime cannot be pickled")
+
+    def __copy__(self) -> NoReturn:
+        raise TypeError("HarnessRuntime cannot be copied")
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> NoReturn:
+        raise TypeError("HarnessRuntime cannot be copied")
+
+    def __repr__(self) -> str:
+        return f"HarnessRuntime(environment={self.environment.value})"
+
+    # --- read-only views ----------------------------------------------------------------
+
+    @property
+    def environment(self) -> RuntimeEnvironment:
+        return self._config.environment
+
+    @property
+    def definition(self) -> VerifiedDefinition:
+        return self._definition
+
+    @property
+    def lifetimes(self) -> LifetimeGuard:
+        return self._lifetimes
+
+    # --- capability resolution ----------------------------------------------------------
+
+    def resolve_capabilities(
+        self, registry: CapabilityRegistry, definition: VerifiedDefinition | None = None
+    ) -> ResolvedCapabilities:
+        """Resolve for the DEPLOYMENT environment only. HIGH/DESTRUCTIVE tools make HITL and
+        State REQUIRED (Core ``to_requirements``); production resolution fails closed if
+        either provider is missing (I-10)."""
+        target = definition or self._definition
+        return registry.resolve(to_requirements(target.definition), self.environment)
+
+    # --- step contexts ------------------------------------------------------------------
+
+    async def _fresh_ring(self) -> None:
+        try:
+            await self._ring.ensure_fresh()
+        except SubjectKeyStoreError:
+            raise DependencyUnavailableError() from None
+
+    def _check_capabilities(self, capabilities: ResolvedCapabilities) -> None:
+        if not isinstance(capabilities, ResolvedCapabilities):
+            raise TypeError("capabilities must come from the CapabilityRegistry")
+        if capabilities.report.environment is not self.environment:
+            raise AuthorizationError()  # never trust a resolution for another environment
+
+    async def step_context(
+        self, security_context: SecurityContext, capabilities: ResolvedCapabilities
+    ) -> StepContext:
+        """Context for a NEW run of the active definition."""
+        self._check_capabilities(capabilities)
+        await self._fresh_ring()
+        return StepContext(security_context, capabilities, self._definition, self._binder)
+
+    async def resume_step_context(
+        self,
+        security_context: SecurityContext,
+        capabilities: ResolvedCapabilities,
+        execution: ExecutionState,
+    ) -> StepContext:
+        """Context for resuming a paused run under ITS OWN definition (P4-D8, DT-28).
+
+        Refused before any step when the checkpoint lifetime has ended, when the original
+        definition's activation is no longer valid, or when the subject key is unavailable.
+        ``capabilities`` must have been resolved for ``resume_definition(...)``."""
+        self._check_capabilities(capabilities)
+        self._lifetimes.require_resumable(execution, self._deps.clock())
+        definition = await self.resume_definition(execution)
+        await self._fresh_ring()
+        return StepContext(security_context, capabilities, definition, self._binder)
+
+    async def resume_definition(self, execution: ExecutionState) -> VerifiedDefinition:
+        """The exact definition a paused run was started with, re-verified now."""
+        active = self._definition
+        if (execution.tenant_id, execution.agent_id) != (
+            active.definition.tenant_id,
+            active.definition.agent_id,
+        ):
+            raise AuthorizationError()
+        if execution.agent_version == str(active.definition.version) and hashes_equal(
+            execution.definition_hash, active.definition_hash
+        ):
+            return active
+        if not execution.agent_version.isdigit():
+            raise CheckpointError()
+        pin = DefinitionPin(
+            tenant_id=execution.tenant_id,
+            agent_id=execution.agent_id,
+            version=int(execution.agent_version),
+            definition_hash=execution.definition_hash,
+        )
+        try:
+            original = await _load_definition(
+                self._config.model_copy(
+                    update={"runtime": RuntimeConfig(pin=pin, environment=self.environment)}
+                ),
+                self._deps,
+            )
+            self._lifetimes.check_definition(original)
+        except (HarnessStartupError, ActivationVerificationError, LookupError):
+            raise CheckpointError() from None  # fail safely: never run under another version
+        return original
+
+    def binding_key_state(self, stored_binding: str | None) -> KeyVersionState | None:
+        """Why a resume binding may fail: distinguishes REVOKED (customer action) from
+        EXPIRED (normal end of retention) and UNKNOWN. For audit reason codes only."""
+        if stored_binding is None:
+            return None
+        parts = stored_binding.split(":")
+        if len(parts) != 3 or not parts[1].startswith("v") or not parts[1][1:].isdigit():
+            return KeyVersionState.UNKNOWN
+        return self._ring.version_state(int(parts[1][1:]))
+
+
+_CREATE_TOKEN = object()
+
+
+async def _load_definition(
+    config: DeploymentConfig, deps: HarnessDependencies
+) -> VerifiedDefinition:
+    production = config.environment is RuntimeEnvironment.PRODUCTION
+    verifier = deps.verifier
+    if verifier is not None and not isinstance(verifier, AsymmetricSignatureVerifier):
+        raise HarnessStartupError(["verifier_not_customer_anchored"])
+    if production and (verifier is None or deps.activation_source is None):
+        # Core refuses and audits this too; the Harness states the reason explicitly.
+        try:
+            await load_runtime_definition(
+                config.runtime,
+                source=deps.definition_source,
+                activation_source=deps.activation_source,
+                verifier=verifier,
+                audit=deps.audit,
+                now=deps.clock(),
+            )
+        except ActivationVerificationError as exc:
+            raise HarnessStartupError([f"activation:{r}" for r in exc.reasons]) from None
+        raise HarnessStartupError(["activation:required"])  # unreachable by Core contract
+    try:
+        return await load_runtime_definition(
+            config.runtime,
+            source=deps.definition_source,
+            activation_source=deps.activation_source if verifier is not None else None,
+            verifier=verifier,
+            audit=deps.audit,
+            now=deps.clock(),
+            allow_pin_only_outside_production=config.allow_pin_only and not production,
+        )
+    except ActivationVerificationError as exc:
+        raise HarnessStartupError([f"activation:{r}" for r in exc.reasons]) from None
+    except LookupError:
+        raise HarnessStartupError(["definition_unavailable"]) from None
+
+
+async def start_harness(env: Mapping[str, str], deps: HarnessDependencies) -> HarnessRuntime:
+    """Start the Harness foundation or raise ``HarnessStartupError`` (fail closed)."""
+    if not isinstance(deps, HarnessDependencies):
+        raise TypeError("start_harness requires HarnessDependencies")
+    config = load_deployment_config(env)
+    definition = await _load_definition(config, deps)
+    lifetimes = LifetimeGuard(config.retention)
+    lifetimes.check_definition(definition)
+    ring = SecretStoreKeyRing(
+        deps.key_store, retention=config.retention.minimum_retention, clock=deps.clock
+    )
+    try:
+        await ring.refresh()
+    except SubjectKeyStoreError as exc:
+        raise HarnessStartupError([f"subject_key_store:{exc.reason}"]) from None
+    try:
+        binder = HmacSubjectBinder(ring, retention=config.retention)
+    except (TypeError, ValueError):
+        raise HarnessStartupError(["subject_key_ring_rejected"]) from None
+    return HarnessRuntime(
+        _CREATE_TOKEN,
+        config=config,
+        definition=definition,
+        deps=deps,
+        ring=ring,
+        binder=binder,
+        lifetimes=lifetimes,
+    )
