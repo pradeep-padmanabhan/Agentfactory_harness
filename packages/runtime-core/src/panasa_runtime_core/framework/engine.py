@@ -20,7 +20,10 @@ Semantics (normative; the engine contract kit checks them):
   a step twice (D4-Q2). The engine passes the typed ``ReviewStatus`` to the next step
   through ``RunState.resume``; it never interprets it.
 - ``StepContext`` (security context, capabilities, verified definition) is NEVER part of
-  ``RunState`` and refuses serialisation. ``RunState.data`` is JSON only and size-capped.
+  ``RunState`` and refuses serialisation. It is the trusted execution boundary for
+  activation (G1): it is refused unless the definition is executable in the environment
+  the Capability Registry resolved (signed activation mandatory in PRODUCTION).
+  ``RunState.data`` is JSON only and size-capped.
 - Step errors: a ``PanasaRuntimeError`` keeps its code; anything else becomes
   ``INTERNAL_ERROR`` with no exception text. Timeouts (per ``run``/``resume`` call,
   excluding paused time) fail with ``TIMEOUT``; checkpoint failures with
@@ -35,13 +38,23 @@ from typing import Annotated, Any, Final, Literal, NoReturn, Protocol, Self, run
 
 from pydantic import Field, NonNegativeInt, StringConstraints, model_validator
 
+from panasa_runtime_core.config.errors import ActivationVerificationError
+from panasa_runtime_core.config.integrity import hashes_equal
 from panasa_runtime_core.config.verified import VerifiedDefinition
-from panasa_runtime_core.contracts.common import CoreModel, FrozenJsonObject, Identifier, RunId
+from panasa_runtime_core.contracts.common import (
+    CoreModel,
+    FrozenJsonObject,
+    Identifier,
+    RunId,
+    utc_now,
+)
 from panasa_runtime_core.contracts.execution import ExecutionSettings, ExecutionState
 from panasa_runtime_core.contracts.hitl import ReviewKind, ReviewStatus
 from panasa_runtime_core.contracts.responses import ErrorInfo
 from panasa_runtime_core.contracts.security import SecurityContext
 from panasa_runtime_core.contracts.subject import SubjectBinder, SubjectBinding
+from panasa_runtime_core.errors import AuthorizationError
+from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from panasa_runtime_core.registry.resolution import ResolvedCapabilities
 
 StepName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
@@ -201,8 +214,16 @@ class StepContext:
     ) -> None:
         if not isinstance(definition, VerifiedDefinition):
             raise TypeError("StepContext requires a VerifiedDefinition")
+        if not isinstance(capabilities, ResolvedCapabilities):
+            raise TypeError("StepContext requires ResolvedCapabilities")
         if not isinstance(subject_binder, SubjectBinder):
             raise TypeError("StepContext requires a SubjectBinder")
+        d = definition.definition
+        if (security_context.tenant_id, security_context.agent_id) != (d.tenant_id, d.agent_id):
+            raise AuthorizationError()
+        reasons = _execution_refusals(definition, capabilities.report.environment)
+        if reasons:
+            raise ActivationVerificationError(reasons)
         object.__setattr__(self, "_security_context", security_context)
         object.__setattr__(self, "_capabilities", capabilities)
         object.__setattr__(self, "_definition", definition)
@@ -241,6 +262,36 @@ class StepContext:
 
     def __repr__(self) -> str:
         return "StepContext(<runtime-only>)"
+
+
+def _execution_refusals(
+    definition: VerifiedDefinition, environment: RuntimeEnvironment
+) -> list[str]:
+    """G1: may this definition execute in ``environment``?
+
+    ``environment`` comes from the registry-issued ``ResolvedCapabilities`` (the same
+    resolution that enforces production-grade providers), never from a ``StepContext``
+    argument, and is cross-checked against the customer-SIGNED activation record whenever
+    one exists. Re-evaluated on every ``run``/``resume`` call, so an activation that
+    expired while a run was paused stops it from resuming.
+    """
+    activation = definition.activation
+    if activation is None:
+        return ["activation_required"] if environment is RuntimeEnvironment.PRODUCTION else []
+    record = activation.record
+    d = definition.definition
+    reasons: list[str] = []
+    if record.environment is not environment:
+        reasons.append("environment_mismatch")
+    if (record.tenant_id, record.agent_id, record.version) != (
+        d.tenant_id,
+        d.agent_id,
+        d.version,
+    ) or not hashes_equal(record.definition_hash, definition.definition_hash):
+        reasons.append("activation_definition_mismatch")
+    if record.not_after is not None and utc_now() >= record.not_after:
+        reasons.append("activation_expired")
+    return reasons
 
 
 @runtime_checkable
