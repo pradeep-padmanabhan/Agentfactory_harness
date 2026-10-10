@@ -1,0 +1,225 @@
+--- a/packages/runtime-core/pyproject.toml
++++ b/packages/runtime-core/pyproject.toml
+@@ -4,7 +4,7 @@
+ 
+ [project]
+ name = "panasa-agent-runtime-core"
+-version = "0.4.2"
++version = "0.4.3"
+ description = "Panasa Agent Runtime Core: framework-neutral contracts, error model and capability interfaces."
+ readme = "README.md"
+ requires-python = ">=3.12,<3.13"
+--- a/packages/runtime-core/src/panasa_runtime_core/__init__.py
++++ b/packages/runtime-core/src/panasa_runtime_core/__init__.py
+@@ -5,9 +5,9 @@
+ ``docs/architecture/00_AGENT_RUNTIME_CORE.md``.
+ """
+ 
+-__version__ = "0.4.2"
++__version__ = "0.4.3"
+ 
+-CONTRACT_VERSION = "1.0.0-draft.6"
++CONTRACT_VERSION = "1.0.0-draft.7"
+ """Version of the shared Panasa runtime contracts.
+ 
+ Frozen as ``1.0.0`` only at "Freeze Core Contract v1". Removing or renaming a
+--- a/packages/runtime-core/src/panasa_runtime_core/config/activation.py
++++ b/packages/runtime-core/src/panasa_runtime_core/config/activation.py
+@@ -49,6 +49,10 @@
+ 
+ 
+ class SignatureAlgorithm(StrEnum):
++    """Signature encodings (C4A-4, draft.7): ``ED25519`` is the raw 64-byte RFC 8032
++    signature; ``ECDSA_P256_SHA256`` is the DER-encoded ``ECDSA-Sig-Value`` (as returned by
++    AWS KMS, HSMs and OpenSSL). Raw ``r || s`` (IEEE P1363/JOSE) is not accepted."""
++
+     ECDSA_P256_SHA256 = "ECDSA_P256_SHA256"
+     ED25519 = "ED25519"
+ 
+--- a/packages/runtime-core/src/panasa_runtime_core/contracts/audit.py
++++ b/packages/runtime-core/src/panasa_runtime_core/contracts/audit.py
+@@ -53,6 +53,9 @@
+     """New (draft.4, D4-Q1b): a time-limited migration exception authorized a tool operation."""
+     ACTIVATION_REFUSED = "agent.activation_refused"
+     """New (draft.4, §5): activation-record verification refused start-up (reason code only)."""
++    RUN_RESUME_REFUSED = "run.resume_refused"
++    """New (draft.7, C4A-3): a paused run was not resumed. Attributes: reason code, run id,
++    definition version, key-version state/number. Never the subject or its binding."""
+     SUBJECT_KEY_REVOKED = "subject_key.revoked"
+     """New (draft.6, G4): the customer explicitly revoked a subject-binding key version.
+     Paused runs bound under it can no longer resume (fail closed)."""
+--- a/packages/runtime-core/src/panasa_runtime_core/contracts/state.py
++++ b/packages/runtime-core/src/panasa_runtime_core/contracts/state.py
+@@ -5,7 +5,14 @@
+ 
+ from pydantic import AwareDatetime, NonNegativeInt, PositiveInt, StringConstraints
+ 
+-from panasa_runtime_core.contracts.common import AgentId, CoreModel, RunId, TenantId, VersionLabel
++from panasa_runtime_core.contracts.common import (
++    AgentId,
++    CoreModel,
++    DefinitionHash,
++    RunId,
++    TenantId,
++    VersionLabel,
++)
+ from panasa_runtime_core.contracts.security import SecurityContext
+ from panasa_runtime_core.errors import CheckpointError
+ 
+@@ -15,6 +22,9 @@
+     tenant_id: TenantId
+     agent_id: AgentId
+     agent_version: VersionLabel
++    definition_hash: DefinitionHash
++    """draft.7 (C4A-2): the exact pinned definition of the run, so a resume can select
++    the original definition from checkpoint METADATA, before reading the payload."""
+     schema_version: PositiveInt
+     created_at: AwareDatetime
+     payload_ref: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+--- a/packages/runtime-core/src/panasa_runtime_core/framework/engine.py
++++ b/packages/runtime-core/src/panasa_runtime_core/framework/engine.py
+@@ -14,7 +14,8 @@
+   ``pending`` set and the next step to run, and returns ``INTERRUPTED`` immediately; it
+   never waits for a human (P4-D5).
+ - ``resume`` re-loads the checkpoint with a FRESHLY issued ``SecurityContext`` (F-5),
+-  requires the same tenant, agent, definition version AND definition hash (G3), execution
++  requires the same tenant, agent, definition version AND definition hash (G3; the
++  checkpoint metadata hash must equal the payload's, draft.7), execution
+   settings and subject binding (D4-Q3), requires ``review_id == pending.review_id``, and
+   persists its claim with compare-and-set BEFORE running any step, so a duplicate or
+   concurrent resume never runs a step twice (D4-Q2). The engine passes the typed
+--- a/packages/runtime-core/src/panasa_runtime_core/testing/kits.py
++++ b/packages/runtime-core/src/panasa_runtime_core/testing/kits.py
+@@ -179,6 +179,7 @@
+         tenant_id=owner.tenant_id,
+         agent_id=owner.agent_id,
+         agent_version="1",
++        definition_hash="sha256:" + "0" * 64,
+         schema_version=1,
+         created_at=utc_now(),
+         payload_ref="checkpoints/run-state-kit/1",
+@@ -206,6 +207,7 @@
+             tenant_id=owner.tenant_id,
+             agent_id=owner.agent_id,
+             agent_version="1",
++            definition_hash="sha256:" + "0" * 64,
+             schema_version=1,
+             created_at=utc_now(),
+             payload_ref=f"checkpoints/run-cas-kit/{sequence}",
+--- a/packages/runtime-core/src/panasa_runtime_core/testing/reference_engine.py
++++ b/packages/runtime-core/src/panasa_runtime_core/testing/reference_engine.py
+@@ -95,6 +95,7 @@
+                 tenant_id=state.execution.tenant_id,
+                 agent_id=state.execution.agent_id,
+                 agent_version=state.execution.agent_version,
++                definition_hash=state.execution.definition_hash,
+                 schema_version=CHECKPOINT_SCHEMA_VERSION,
+                 created_at=utc_now(),
+                 payload_ref=ref,
+@@ -249,6 +250,7 @@
+         checks = {
+             "sequence": state.sequence == checkpoint.sequence,
+             "run_id": execution.run_id == run_id,
++            "checkpoint_hash": hashes_equal(checkpoint.definition_hash, execution.definition_hash),
+             "version": execution.agent_version == str(ctx.definition.definition.version),
+             "definition_hash": hashes_equal(
+                 execution.definition_hash, ctx.definition.definition_hash
+--- a/packages/runtime-core/tests/legacy_parity/test_audit_event_types.py
++++ b/packages/runtime-core/tests/legacy_parity/test_audit_event_types.py
+@@ -42,6 +42,7 @@
+     "subject.delegated",  # LD-3
+     "tool.migration_exception_used",  # draft.4 D4-Q1b
+     "agent.activation_refused",  # draft.4 §5
++    "run.resume_refused",  # draft.7 C4A-3 (approved 2026-10-10)
+     "subject_key.revoked",  # draft.6 G4 (approved 0.4.2: revocation must be audited)
+ }
+ 
+--- a/packages/runtime-core/tests/security/test_draft7_checkpoint_hash.py
++++ b/packages/runtime-core/tests/security/test_draft7_checkpoint_hash.py
+@@ -0,0 +1,54 @@
++"""draft.7 (C4A-2): checkpoint metadata carries the definition hash; resume refuses a
++checkpoint whose metadata hash differs from its payload."""
++
++import pytest
++from pydantic import ValidationError
++
++from panasa_runtime_core.contracts import AuditEventType, Checkpoint, ReviewStatus, utc_now
++from panasa_runtime_core.errors import CheckpointError
++from panasa_runtime_core.framework import ResumeInput
++from panasa_runtime_core.testing.engine_kit import SETTINGS, Harness, _pause_graph
++from panasa_runtime_core.testing.reference_engine import ReferenceEngine
++
++
++def test_checkpoint_requires_definition_hash() -> None:
++    data = {
++        "run_id": "r",
++        "tenant_id": "t",
++        "agent_id": "a",
++        "agent_version": "1",
++        "schema_version": 1,
++        "created_at": utc_now(),
++        "payload_ref": "p",
++        "sequence": 0,
++    }
++    with pytest.raises(ValidationError):
++        Checkpoint.model_validate(data)
++    assert Checkpoint.model_validate({**data, "definition_hash": "sha256:" + "a" * 64})
++
++
++async def test_metadata_hash_is_written_and_checked() -> None:
++    h = Harness(lambda s, p: ReferenceEngine(s, p))
++    spec, steps = _pause_graph(h)
++    ctx = await h.ctx()
++    await h.engine.run(spec, steps, h.initial("run-d7"), ctx, SETTINGS)
++    stored = await h.state_provider.load("run-d7", ctx.security_context)
++    assert stored.definition_hash == ctx.definition.definition_hash
++    tampered = stored.model_copy(
++        update={"definition_hash": "sha256:" + "f" * 64, "sequence": stored.sequence + 1}
++    )
++    await h.state_provider.save(tampered, stored.sequence)
++    with pytest.raises(CheckpointError):
++        await h.engine.resume(
++            spec,
++            steps,
++            "run-d7",
++            ResumeInput(review_id="review-1", status=ReviewStatus.APPROVED),
++            await h.ctx(),
++            SETTINGS,
++        )
++    assert "after_pause" not in h.calls
++
++
++def test_resume_refused_event_type() -> None:
++    assert AuditEventType.RUN_RESUME_REFUSED.value == "run.resume_refused"
+--- a/packages/runtime-core/tests/unit/test_misc_contracts.py
++++ b/packages/runtime-core/tests/unit/test_misc_contracts.py
+@@ -24,8 +24,8 @@
+ 
+ 
+ def test_package_versions() -> None:
+-    assert panasa_runtime_core.__version__ == "0.4.2"
+-    assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.6"
++    assert panasa_runtime_core.__version__ == "0.4.3"
++    assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.7"
+ 
+ 
+ def test_checkpoint_holds_payload_by_reference() -> None:
+@@ -34,6 +34,7 @@
+         tenant_id="t",
+         agent_id="a",
+         agent_version="4",
++        definition_hash="sha256:" + "0" * 64,
+         schema_version=1,
+         created_at=NOW,
+         payload_ref="checkpoints/r/1",
+--- a/packages/runtime-core/uv.lock
++++ b/packages/runtime-core/uv.lock
+@@ -138,7 +138,7 @@
+ 
+ [[package]]
+ name = "panasa-agent-runtime-core"
+-version = "0.4.2"
++version = "0.4.3"
+ source = { editable = "." }
+ dependencies = [
+     { name = "pydantic" },

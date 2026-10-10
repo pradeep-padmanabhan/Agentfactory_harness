@@ -320,6 +320,18 @@ Runtime Core `0.4.2` (contract `1.0.0-draft.6`) **ACCEPTED**. Phase 4A (Agent Ha
 | P4-D2 | **UNCHANGED — CONDITIONAL** | Remains conditional until the MPL-2.0 legal review is complete. No LangGraph dependency in Runtime Core or the Harness foundation |
 | P4A-D1 | **APPROVED** | PyCA `cryptography==50.0.0` as a runtime dependency of the Agent Harness only (never Runtime Core), for customer-anchored Ed25519 / ECDSA P-256 verification. Licence Apache-2.0 OR BSD-3-Clause; transitive `cffi` (MIT-0), `pycparser` (BSD-3-Clause). Evidence: `evidence/phase4a/` |
 
+### Phase 4A acceptance and Phase 4A.1 approval — 2026-10-10
+
+Phase 4A **ACCEPTED**. Phase 4A.1 (framework-neutral execution preparation) **APPROVED**; no complete execution loop, no Runtime Core public contract change without separate approval.
+
+| ID | Status | Decision |
+|---|---|---|
+| C4A-1 | **APPROVED (keep synchronous key ring)** | Cross-replica revocation risk documented; Phase 4A.1 adds a fresh key-ring read on every resume (RP-1, `P0_PHASE4A1_EXECUTION_PREP.md` §4) |
+| C4A-2 | **APPROVED subject to separate review** | `Checkpoint.definition_hash` — proposed in `proposals/CORE_DRAFT7_PROPOSAL.md` (not applied) |
+| C4A-3 | **APPROVED** | `run.resume_refused` as a safe audit event (reason codes and correlation; no subject binding or sensitive identity). Harness preparation done; Core event type in draft.7 proposal |
+| C4A-4 | **APPROVED** | ECDSA P-256 signatures are DER-encoded; compatibility tests added; contract wording in draft.7 proposal |
+| C4A-5 | **DEFERRED** | Injectable clock support |
+
 ---
 
 ## Evaluation framework — 2026-10-09
