@@ -5,11 +5,10 @@ from datetime import timedelta
 import pytest
 from panasa_runtime_core.contracts.subject import KeyRetentionPolicy
 from panasa_runtime_core.registry import RuntimeEnvironment
-from panasa_runtime_core.testing.builders import make_artifact
 
 from agent_harness.deployment import load_deployment_config
 from agent_harness.errors import HarnessStartupError
-from tests.helpers import DEV, PROD, TEST, environment
+from tests.helpers import DEV, PROD, TEST, environment, make_artifact
 
 ARTIFACT = make_artifact()
 

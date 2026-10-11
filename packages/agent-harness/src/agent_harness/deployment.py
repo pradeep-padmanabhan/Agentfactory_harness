@@ -26,6 +26,10 @@ ENV_MAX_APPROVAL_HOURS: Final = "SUBJECT_KEY_MAX_APPROVAL_HOURS"
 ENV_MAX_CHECKPOINT_HOURS: Final = "SUBJECT_KEY_MAX_CHECKPOINT_HOURS"
 ENV_RESUME_WINDOW_HOURS: Final = "SUBJECT_KEY_RESUME_WINDOW_HOURS"
 ENV_SAFETY_MARGIN_HOURS: Final = "SUBJECT_KEY_SAFETY_MARGIN_HOURS"
+ENV_MODEL_CALL_RESERVATION_USD: Final = "QUOTA_MODEL_CALL_RESERVATION_USD"
+"""Amount held against the monthly budget before each model call (draft.8 C8-5)."""
+DEFAULT_MODEL_CALL_RESERVATION_USD: Final = 0.10
+MAX_MODEL_CALL_RESERVATION_USD: Final = 1000.0
 
 _RETENTION_VARIABLES: Final = {
     ENV_MAX_APPROVAL_HOURS: "max_approval_lifetime",
@@ -41,6 +45,7 @@ class DeploymentConfig(CoreModel):
     runtime: RuntimeConfig
     retention: KeyRetentionPolicy
     allow_pin_only: bool
+    model_call_reservation_usd: float = DEFAULT_MODEL_CALL_RESERVATION_USD
 
     @property
     def environment(self) -> RuntimeEnvironment:
@@ -91,12 +96,27 @@ def _retention(env: Mapping[str, str], problems: list[str]) -> KeyRetentionPolic
         return None
 
 
+def _reservation(env: Mapping[str, str], problems: list[str]) -> float:
+    raw = env.get(ENV_MODEL_CALL_RESERVATION_USD)
+    if raw is None:
+        return DEFAULT_MODEL_CALL_RESERVATION_USD
+    try:
+        value = float(raw)
+    except ValueError:
+        value = -1.0
+    if not 0 < value <= MAX_MODEL_CALL_RESERVATION_USD:
+        problems.append(f"invalid:{ENV_MODEL_CALL_RESERVATION_USD}")
+        return DEFAULT_MODEL_CALL_RESERVATION_USD
+    return value
+
+
 def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
     """Parse the deployment environment. Raises ``HarnessStartupError`` on any problem."""
     problems: list[str] = []
     environment = _environment(env, problems)
     allow_pin_only = _allow_pin_only(env, environment, problems)
     retention = _retention(env, problems)
+    reservation = _reservation(env, problems)
     runtime: RuntimeConfig | None = None
     try:
         runtime = RuntimeConfig.from_env(env)
@@ -104,4 +124,9 @@ def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
         problems.extend(f"{code}:{name}" for code, name in exc.problems)
     if problems or runtime is None or retention is None or environment is None:
         raise HarnessStartupError(sorted(set(problems)))
-    return DeploymentConfig(runtime=runtime, retention=retention, allow_pin_only=allow_pin_only)
+    return DeploymentConfig(
+        runtime=runtime,
+        retention=retention,
+        allow_pin_only=allow_pin_only,
+        model_call_reservation_usd=reservation,
+    )

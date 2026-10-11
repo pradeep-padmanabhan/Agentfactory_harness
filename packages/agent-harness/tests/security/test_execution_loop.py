@@ -43,10 +43,10 @@ async def _paused(**kw: Any) -> tuple[Any, str]:
 # --- basic behaviour -------------------------------------------------------------------------
 
 
-async def test_is_an_execution_loop_with_a_bounded_two_step_graph() -> None:
+async def test_is_an_execution_loop_with_a_bounded_graph() -> None:
     d = await deployment("hi")
     assert isinstance(d.loop, ExecutionLoop)
-    assert GRAPH.steps == ("model", "tools")
+    assert GRAPH.steps == ("prepare", "model", "tools")
 
 
 async def test_end_turn_completes_and_audits() -> None:

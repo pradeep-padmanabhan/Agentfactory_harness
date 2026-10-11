@@ -33,14 +33,14 @@ from panasa_runtime_core.registry import (
     CapabilityResolutionError,
     RuntimeEnvironment,
 )
-from panasa_runtime_core.testing.builders import make_artifact, make_ctx, policy, tool_binding
+from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
 from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
 from panasa_runtime_core.testing.reference_fakes import InMemoryStateProvider
 
 from agent_harness.key_ring import KeyVersionState
 from agent_harness.revocation import GuaranteedAuditSink, revoke_subject_key_version
 from agent_harness.runtime import HarnessRuntime, start_harness
-from tests.helpers import Clock, RecordingAudit, World, environment, registry
+from tests.helpers import Clock, RecordingAudit, World, environment, make_artifact, registry
 
 SETTINGS = ExecutionSettings(max_iterations=5, timeout_seconds=5.0)
 APPROVED = ResumeInput(review_id="review-1", status=ReviewStatus.APPROVED)

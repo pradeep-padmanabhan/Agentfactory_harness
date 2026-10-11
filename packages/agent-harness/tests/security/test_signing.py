@@ -18,12 +18,12 @@ from panasa_runtime_core.config import (
     verify_activation,
 )
 from panasa_runtime_core.registry import RuntimeEnvironment
-from panasa_runtime_core.testing.builders import NOW, make_artifact
+from panasa_runtime_core.testing.builders import NOW
 
 import agent_harness
 from agent_harness.errors import TrustAnchorError
 from agent_harness.signing import AsymmetricSignatureVerifier, TrustAnchor, load_trust_anchors
-from tests.helpers import EC_KEY_ID, ED_KEY_ID, Signer, record_for
+from tests.helpers import EC_KEY_ID, ED_KEY_ID, Signer, make_artifact, record_for
 
 ED, EC = SignatureAlgorithm.ED25519, SignatureAlgorithm.ECDSA_P256_SHA256
 ARTIFACT = make_artifact()

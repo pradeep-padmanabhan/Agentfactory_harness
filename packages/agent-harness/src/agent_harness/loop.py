@@ -30,7 +30,7 @@ from panasa_runtime_core.contracts.common import (
     RunId,
     SessionId,
 )
-from pydantic import Field, NonNegativeInt, StringConstraints
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, StringConstraints
 
 from agent_harness.boundaries import ModelRequest
 
@@ -42,6 +42,8 @@ class ModelReply(CoreModel):
     tool_calls: tuple[ToolCall, ...] = Field(default=(), max_length=64)
     input_tokens: NonNegativeInt = 0
     output_tokens: NonNegativeInt = 0
+    cost_usd: NonNegativeFloat | None = None
+    """Priced by the model gateway; ``None`` = unknown (never recorded as zero)."""
     finish_reason: ReasonCode = "stop"
 
 

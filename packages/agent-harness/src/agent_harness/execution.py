@@ -36,10 +36,12 @@ from panasa_runtime_core.contracts import (
     AuditResult,
     AuditSink,
     Checkpoint,
+    ContentTrust,
     ExecutionSettings,
     ExecutionState,
     HITLProvider,
     HITLRequest,
+    QuotaOutcome,
     ReviewKind,
     ReviewStatus,
     SecurityContext,
@@ -48,15 +50,19 @@ from panasa_runtime_core.contracts import (
     ToolDefinition,
     ToolOutcome,
     ToolResult,
+    UsageRecord,
     approved_call_matches,
 )
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
 from panasa_runtime_core.errors import (
     AuthorizationError,
+    BudgetExceededError,
     CheckpointError,
+    DependencyUnavailableError,
     InternalError,
     ModelError,
     PanasaRuntimeError,
+    RateLimitError,
     ToolError,
 )
 from panasa_runtime_core.framework import (
@@ -84,6 +90,13 @@ from agent_harness.boundaries import (
     ModelRequest,
     guard_step,
 )
+from agent_harness.controls import (
+    REFUSAL_TEXT,
+    RunControls,
+    context_messages,
+    limits_of,
+    tool_result_text,
+)
 from agent_harness.errors import RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
 from agent_harness.loop import LoopRequest, LoopResult, LoopStatus, ModelGateway
@@ -100,10 +113,11 @@ from agent_harness.runtime import HarnessRuntime
 EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
 
 GRAPH: Final = GraphSpec(
-    name="panasa.harness.loop.v1",
-    entry="model",
-    steps=("model", "tools"),
+    name="panasa.harness.loop.v2",
+    entry="prepare",
+    steps=("prepare", "model", "tools"),
     transitions=(
+        Transition(from_step="prepare", to=("model", END)),
         Transition(from_step="model", to=("tools", END)),
         Transition(from_step="tools", to=("model", "tools")),
     ),
@@ -151,6 +165,7 @@ class HarnessExecutionLoop:
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
             raise TypeError("HarnessExecutionLoop requires a HarnessRuntime")
+        self._reservation_usd = runtime.model_call_reservation_usd
         self._runtime = runtime
         self._registry = registry
         self._engine_factory = engine_factory
@@ -166,6 +181,7 @@ class HarnessExecutionLoop:
         ctx = await runtime.step_context(security_context, capabilities)
         definition = ctx.definition
         message = ensure_boundary_safe(request.message, boundary=Boundary.MODEL_PROMPT)
+        await self._entry_checks(capabilities, security_context, definition, request.run_id)
         # Execution timestamps use Core's clock, as the engine does for every later save;
         # the injectable deployment clock is for policy decisions only (C4A-5 deferred).
         now = utc_now()
@@ -182,8 +198,12 @@ class HarnessExecutionLoop:
                 updated_at=now,
             ),
             subject_binding=None,
-            current_step="model",
-            data={"messages": [{"role": "user", "content": message}], "pending": []},
+            current_step="prepare",
+            data={
+                "messages": [{"role": "user", "content": message}],
+                "context": [],
+                "pending": [],
+            },
         )
         engine = self._engine(capabilities)
         steps = self._steps(capabilities)
@@ -217,6 +237,9 @@ class HarnessExecutionLoop:
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)
             if not ctx.subject_binder.matches(security_context, run_id, stored_binding):
                 raise AuthorizationError()  # classified below by key-version state
+            # Legacy parity: a resume is metered like /chat (rate limit and budget), before
+            # the single-use claim so a refused resume never consumes it.
+            await self._entry_checks(capabilities, security_context, definition, run_id)
             hitl = capabilities.hitl
             try:
                 decision = await hitl.get_decision(review_id, security_context)
@@ -255,13 +278,150 @@ class HarnessExecutionLoop:
         hitl = capabilities.hitl if capabilities.is_bound(CapabilityName.HITL) else None
         audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
 
+        async def prepare_step(ctx: StepContext, state: RunState) -> StepResult:
+            return await self._prepare_step(ctx, state, self._controls(capabilities, ctx, state))
+
         async def model_step(ctx: StepContext, state: RunState) -> StepResult:
-            return await self._model_step(ctx, state)
+            return await self._model_step(ctx, state, self._controls(capabilities, ctx, state))
 
         async def tools_step(ctx: StepContext, state: RunState) -> StepResult:
-            return await self._tools_step(ctx, state, tools, hitl, audit)
+            return await self._tools_step(
+                ctx, state, tools, hitl, audit, self._controls(capabilities, ctx, state)
+            )
 
-        return {"model": guard_step(model_step), "tools": guard_step(tools_step)}
+        return {
+            "prepare": guard_step(prepare_step),
+            "model": guard_step(model_step),
+            "tools": guard_step(tools_step),
+        }
+
+    def _controls(
+        self, capabilities: ResolvedCapabilities, ctx: StepContext, state: RunState
+    ) -> RunControls:
+        sc = ctx.security_context
+        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+
+        async def write(
+            event_type: AuditEventType,
+            action: str,
+            result: AuditResult,
+            attributes: dict[str, str | int],
+        ) -> None:
+            await self._write(
+                audit,
+                self._event(
+                    sc, event_type, action, f"run:{state.execution.run_id}", result, attributes
+                ),
+            )
+
+        return RunControls(
+            capabilities,
+            sc,
+            ctx.definition,
+            state.execution.run_id,
+            state.execution.session_id,
+            write,
+            self._reservation_usd,
+        )
+
+    async def _entry_checks(
+        self,
+        capabilities: ResolvedCapabilities,
+        sc: SecurityContext,
+        definition: VerifiedDefinition,
+        run_id: str,
+    ) -> None:
+        """Before any capability or model work: guardrail exception (audited) and the
+        rate-limit / budget gate (legacy /chat and /approvals parity)."""
+        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+        exception = self._runtime.guardrail_exception_in_use(definition)  # may refuse
+        if exception is not None:
+            await self._write(
+                audit,
+                self._event(
+                    sc,
+                    AuditEventType.GUARDRAIL_EXCEPTION_USED,
+                    "agent.run",
+                    f"run:{run_id}",
+                    AuditResult.ALLOWED,
+                    {"run_id": run_id, "exception_id": exception.exception_id},
+                ),
+            )
+        if not capabilities.is_bound(CapabilityName.QUOTA):
+            return
+        try:
+            decision = await capabilities.quota.check(sc, limits_of(definition))
+        except Exception:
+            raise DependencyUnavailableError() from None
+        if decision.outcome is QuotaOutcome.RATE_LIMITED:
+            await self._write(
+                audit,
+                self._event(
+                    sc,
+                    AuditEventType.RATE_LIMIT_EXCEEDED,
+                    "agent.run",
+                    f"run:{run_id}",
+                    AuditResult.DENIED,
+                    {"run_id": run_id, "reason_code": decision.reason_code or "rate_limited"},
+                ),
+            )
+            raise RateLimitError()
+        if decision.outcome is QuotaOutcome.BUDGET_EXCEEDED:
+            await self._write(
+                audit,
+                self._event(
+                    sc,
+                    AuditEventType.BUDGET_EXCEEDED,
+                    "agent.run",
+                    f"run:{run_id}",
+                    AuditResult.DENIED,
+                    {"run_id": run_id, "reason_code": decision.reason_code or "budget_exceeded"},
+                ),
+            )
+            raise BudgetExceededError()
+        if decision.failed_open:
+            self._metric(capabilities, "quota.rate_limit.failed_open", 1.0, None)
+
+    async def _prepare_step(
+        self, ctx: StepContext, state: RunState, controls: RunControls
+    ) -> StepResult:
+        """Input guardrail → memory → RAG → context guardrail → advisory plan."""
+        data: dict[str, Any] = dict(state.data)
+        messages = _messages(data)
+        user = messages[-1] if messages else None
+        if not isinstance(user, Mapping) or not isinstance(user.get("content"), str):
+            raise InternalError()
+        guarded = await controls.guard_input(user["content"])
+        if guarded.blocked:
+            data["final"] = REFUSAL_TEXT
+            data["blocked"] = "input"
+            return StepResult(data=data, next=END)  # no model, tool, memory or RAG call
+        message = guarded.text
+        messages[-1] = {"role": "user", "content": message}
+        segments = [*await controls.recall(message), *await controls.retrieve(message)]
+        kept = []
+        for segment in segments:
+            checked = await controls.guard_context(
+                segment.content, segment.trust, segment.source_ref
+            )
+            if not checked.blocked:
+                kept.append(segment.model_copy(update={"content": checked.text}))
+        exposed = tuple(
+            name
+            for name, op in self._exposed(ctx.definition).items()
+            if op.is_executable_at(self._runtime.now())
+        )
+        plan = await controls.plan(message, exposed)
+        if plan is not None:
+            checked = await controls.guard_context(
+                plan, ContentTrust.UNTRUSTED_RETRIEVED, "planning"
+            )
+            plan = None if checked.blocked else checked.text
+        data["messages"] = messages
+        data["context"] = context_messages(
+            ctx.definition.definition.prompt.system_prompt, kept, plan
+        )
+        return StepResult(data=data, next="model")
 
     @staticmethod
     def _exposed(definition: VerifiedDefinition) -> dict[str, ExposedOperation]:
@@ -270,7 +430,9 @@ class HarnessExecutionLoop:
             for op in exposed_operations(definition.definition.capabilities.tools)
         }
 
-    async def _model_step(self, ctx: StepContext, state: RunState) -> StepResult:
+    async def _model_step(
+        self, ctx: StepContext, state: RunState, controls: RunControls
+    ) -> StepResult:
         definition = ctx.definition
         now = self._runtime.now()
         tools = definition.definition.capabilities.tools
@@ -284,25 +446,50 @@ class HarnessExecutionLoop:
             for name, op in self._exposed(definition).items()
             if op.is_executable_at(now)
         ]
+        context = state.data.get("context", [])
         messages = [
             {"role": "system", "content": definition.definition.prompt.system_prompt},
+            *(context if isinstance(context, list | tuple) else []),
             *_messages(state.data),
         ]
         request = ModelRequest.build(messages, tools=specs)
+        reservation = await controls.reserve()  # fails closed before any model call
         try:
             reply = await self._model.complete(request)
         except PanasaRuntimeError:
+            await controls.release(reservation)
             raise
         except Exception:
+            await controls.release(reservation)
             raise ModelError() from None
+        await controls.reconcile(
+            reservation,
+            UsageRecord(
+                input_tokens=reply.input_tokens,
+                output_tokens=reply.output_tokens,
+                cost_usd=reply.cost_usd,
+            ),
+        )
         data = dict(state.data)
         assistant: dict[str, Any] = {"role": "assistant", "content": reply.text or ""}
         if reply.tool_calls:
             assistant["tool_calls"] = [_call_json(c) for c in reply.tool_calls]
         data["messages"] = [*_messages(state.data), assistant]
         if not reply.tool_calls:
-            data["final"] = reply.text or ""
+            guarded = await controls.guard_output(reply.text or "")
             data["pending"] = []
+            if guarded.blocked:
+                data["final"] = REFUSAL_TEXT  # legacy parity; nothing remembered
+                data["blocked"] = "output"
+                return StepResult(data=data, next=END)
+            data["final"] = guarded.text
+            user_turns = [
+                m
+                for m in _messages(state.data)
+                if isinstance(m, Mapping) and m.get("role") == "user"
+            ]
+            first_user = user_turns[0].get("content", "") if user_turns else ""
+            await controls.remember(str(first_user), guarded.text)  # after approval only
             return StepResult(data=data, next=END)
         data["pending"] = [_call_json(c) for c in reply.tool_calls]
         return StepResult(data=data, next="tools")
@@ -314,6 +501,7 @@ class HarnessExecutionLoop:
         tools: GuardedToolProvider | None,
         hitl: HITLProvider | None,
         audit: AuditSink | None,
+        controls: RunControls,
     ) -> StepResult:
         sc = ctx.security_context
         exposed = self._exposed(ctx.definition)
@@ -396,14 +584,26 @@ class HarnessExecutionLoop:
                 data.pop("awaiting", None)
             else:
                 result = await self._execute(tools, call, sc, audit)
+            content: Any = (
+                result.content
+                if result.outcome is ToolOutcome.SUCCESS
+                else result.reason_code or result.outcome.value
+            )
+            if result.outcome is ToolOutcome.SUCCESS:
+                # Every tool result is untrusted model input: context guardrail first (R65).
+                checked = await controls.guard_context(
+                    tool_result_text(result.content), ContentTrust.UNTRUSTED_TOOL, call.tool_name
+                )
+                if checked.blocked:
+                    content = "blocked_by_guardrail"
+                elif checked.text != tool_result_text(result.content):
+                    content = checked.text
             messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": result.call_id,
                     "outcome": result.outcome.value,
-                    "content": result.content
-                    if result.outcome is ToolOutcome.SUCCESS
-                    else result.reason_code or result.outcome.value,
+                    "content": content,
                 }
             )
             pending = pending[1:]
@@ -588,12 +788,14 @@ class HarnessExecutionLoop:
             yield span
 
     def _metric(
-        self, capabilities: ResolvedCapabilities, name: str, value: float, result: LoopResult
+        self, capabilities: ResolvedCapabilities, name: str, value: float, result: LoopResult | None
     ) -> None:
         if not capabilities.is_bound(CapabilityName.TELEMETRY):
             return
         attributes, _ = redact_attributes(
-            {
+            {}
+            if result is None
+            else {
                 "run_id": result.run_id,
                 "status": result.status.value,
                 "error_code": result.error_code,

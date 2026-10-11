@@ -19,6 +19,8 @@ own activation or checkpoint lifetime has ended.
 The execution loop itself is ``agent_harness.execution``.
 """
 
+import contextlib
+import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -34,8 +36,17 @@ from panasa_runtime_core.config import (
     load_runtime_definition,
     to_requirements,
 )
+from panasa_runtime_core.config.agent_definition import GuardrailException
 from panasa_runtime_core.config.integrity import hashes_equal
-from panasa_runtime_core.contracts import AuditSink, Checkpoint, ExecutionState, SecurityContext
+from panasa_runtime_core.contracts import (
+    AuditEvent,
+    AuditEventType,
+    AuditResult,
+    AuditSink,
+    Checkpoint,
+    ExecutionState,
+    SecurityContext,
+)
 from panasa_runtime_core.contracts.common import utc_now
 from panasa_runtime_core.contracts.subject import HmacSubjectBinder
 from panasa_runtime_core.errors import (
@@ -43,12 +54,14 @@ from panasa_runtime_core.errors import (
     CheckpointError,
     ConfigurationError,
     DependencyUnavailableError,
+    PolicyBlockedError,
 )
 from panasa_runtime_core.framework import StepContext
 from panasa_runtime_core.registry import (
     CapabilityName,
     CapabilityRegistry,
     CapabilityRequirement,
+    CapabilityRequirements,
     RequirementLevel,
     ResolvedCapabilities,
     RuntimeEnvironment,
@@ -148,29 +161,57 @@ class HarnessRuntime:
 
     # --- capability resolution ----------------------------------------------------------
 
+    @property
+    def model_call_reservation_usd(self) -> float:
+        return self._config.model_call_reservation_usd
+
+    def _requirements(
+        self, definition: VerifiedDefinition, *extra: CapabilityName
+    ) -> CapabilityRequirements:
+        """Core ``to_requirements`` plus deployment rules: in PRODUCTION the Quota/cost
+        provider is always REQUIRED (D43-2), so cost is always accounted."""
+        base = to_requirements(definition.definition)
+        required = set(extra)
+        if self.environment is RuntimeEnvironment.PRODUCTION:
+            required.add(CapabilityName.QUOTA)
+        if not required:
+            return base
+        return base.model_copy(
+            update={
+                "requirements": {
+                    **dict(base.requirements),
+                    **{c: CapabilityRequirement(level=RequirementLevel.REQUIRED) for c in required},
+                }
+            }
+        )
+
     def resolve_capabilities(
         self, registry: CapabilityRegistry, definition: VerifiedDefinition | None = None
     ) -> ResolvedCapabilities:
         """Resolve for the DEPLOYMENT environment only. HIGH/DESTRUCTIVE tools make HITL and
         State REQUIRED (Core ``to_requirements``); production resolution fails closed if
-        either provider is missing (I-10)."""
+        either provider is missing (I-10); production always requires Quota (D43-2)."""
         target = definition or self._definition
-        return registry.resolve(to_requirements(target.definition), self.environment)
+        return registry.resolve(self._requirements(target), self.environment)
 
     def resolve_resume_capabilities(self, registry: CapabilityRegistry) -> ResolvedCapabilities:
         """Capabilities for LOCATING a paused run: the active definition's requirements with
         State REQUIRED, so a paused run of an older version can always be read even when
         the active version does not use State itself (P4-D8)."""
-        base = to_requirements(self._definition.definition)
-        requirements = base.model_copy(
-            update={
-                "requirements": {
-                    **dict(base.requirements),
-                    CapabilityName.STATE: CapabilityRequirement(level=RequirementLevel.REQUIRED),
-                }
-            }
+        return registry.resolve(
+            self._requirements(self._definition, CapabilityName.STATE), self.environment
         )
-        return registry.resolve(requirements, self.environment)
+
+    # --- guardrail posture (D43-1, C8-7) ------------------------------------------------
+
+    def guardrail_exception_in_use(
+        self, definition: VerifiedDefinition
+    ) -> GuardrailException | None:
+        """The legacy guardrail exception a PRODUCTION run relies on, or None when a policy
+        is configured (or outside production). Raises ``PolicyBlockedError`` when a
+        production definition has no policy and no ACTIVE exception (expired exceptions
+        block every new run and resume)."""
+        return _guardrail_posture(definition, self.environment, self.now())
 
     # --- step contexts ------------------------------------------------------------------
 
@@ -264,6 +305,7 @@ class HarnessRuntime:
                 self._deps,
             )
             self._lifetimes.check_definition(original)
+            _guardrail_posture(original, self.environment, self.now(), startup=True)
         except HarnessStartupError as exc:
             # fail safely: never run under another version
             activation = any(r.startswith("activation:") for r in exc.reasons)
@@ -290,6 +332,27 @@ class HarnessRuntime:
 
 
 _CREATE_TOKEN = object()
+
+
+async def _audit_exception(
+    deps: HarnessDependencies, definition: VerifiedDefinition, exception_id: str
+) -> None:
+    d = definition.definition
+    with contextlib.suppress(Exception):
+        await deps.audit.write(
+            AuditEvent(
+                event_id=f"guardrail-exception-{uuid.uuid4().hex}",
+                timestamp=deps.clock(),
+                tenant_id=d.tenant_id,
+                agent_id=d.agent_id,
+                event_type=AuditEventType.GUARDRAIL_EXCEPTION_USED,
+                principal_id="agent-runtime",
+                action="runtime.start",
+                resource=f"definition:{d.version}",
+                result=AuditResult.ALLOWED,
+                attributes={"exception_id": exception_id},
+            )
+        )
 
 
 async def _load_definition(
@@ -329,6 +392,34 @@ async def _load_definition(
         raise HarnessStartupError(["definition_unavailable"]) from None
 
 
+def _guardrail_posture(
+    definition: VerifiedDefinition,
+    environment: RuntimeEnvironment,
+    now: datetime,
+    *,
+    startup: bool = False,
+) -> GuardrailException | None:
+    """D43-1 / C8-7: PRODUCTION needs a guardrail policy; only a legacy-projected definition
+    may run without one, under an approved, unexpired customer exception."""
+    if environment is not RuntimeEnvironment.PRODUCTION:
+        return None
+    guardrails = definition.definition.capabilities.guardrails
+    if guardrails is not None and guardrails.policy is not None:
+        return None
+    exception = guardrails.legacy_exception if guardrails is not None else None
+    if exception is not None and exception.is_active(now):
+        return exception
+    if startup:
+        raise HarnessStartupError(
+            [
+                "guardrail_exception_expired"
+                if exception is not None
+                else "guardrail_policy_required"
+            ]
+        )
+    raise PolicyBlockedError()
+
+
 async def start_harness(env: Mapping[str, str], deps: HarnessDependencies) -> HarnessRuntime:
     """Start the Harness foundation or raise ``HarnessStartupError`` (fail closed)."""
     if not isinstance(deps, HarnessDependencies):
@@ -337,6 +428,9 @@ async def start_harness(env: Mapping[str, str], deps: HarnessDependencies) -> Ha
     definition = await _load_definition(config, deps)
     lifetimes = LifetimeGuard(config.retention)
     lifetimes.check_definition(definition)
+    exception = _guardrail_posture(definition, config.environment, deps.clock(), startup=True)
+    if exception is not None:
+        await _audit_exception(deps, definition, exception.exception_id)
     ring = SecretStoreKeyRing(
         deps.key_store, retention=config.retention.minimum_retention, clock=deps.clock
     )

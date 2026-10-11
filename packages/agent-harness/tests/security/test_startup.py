@@ -8,11 +8,11 @@ from panasa_runtime_core.config import SignatureAlgorithm
 from panasa_runtime_core.contracts import AuditEventType
 from panasa_runtime_core.registry import RuntimeEnvironment
 from panasa_runtime_core.testing.activation import TestSignatureVerifier
-from panasa_runtime_core.testing.builders import NOW, make_artifact
+from panasa_runtime_core.testing.builders import NOW
 
 from agent_harness.errors import HarnessStartupError
 from agent_harness.runtime import HarnessDependencies, start_harness
-from tests.helpers import DEV, EC_KEY_ID, TEST, World, environment
+from tests.helpers import DEV, EC_KEY_ID, TEST, World, environment, make_artifact
 
 
 def _world(**kw: Any) -> World:

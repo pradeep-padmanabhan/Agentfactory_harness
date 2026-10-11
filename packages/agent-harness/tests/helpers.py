@@ -24,7 +24,8 @@ from panasa_runtime_core.registry import (
     CapabilityRegistry,
     ProviderDescriptor,
 )
-from panasa_runtime_core.testing.builders import NOW, make_artifact
+from panasa_runtime_core.testing.builders import GUARDRAIL_REF, NOW
+from panasa_runtime_core.testing.builders import make_artifact as core_make_artifact
 from panasa_runtime_core.testing.reference_fakes import (
     DictToolProvider,
     InMemoryHITLProvider,
@@ -45,6 +46,15 @@ from panasa_runtime_core.testing.reference_fakes import (
 from agent_harness.key_ring import StoredSubjectKey
 from agent_harness.runtime import HarnessDependencies
 from agent_harness.signing import AsymmetricSignatureVerifier, TrustAnchor
+
+
+def make_artifact(**overrides: Any) -> DefinitionArtifact:
+    """Core builder, but production-ready by default: a guardrail policy is set unless the
+    test passes its own ``guardrails`` settings (D43-1 requires one in production)."""
+    capabilities = dict(overrides.pop("capabilities", {}) or {})
+    capabilities.setdefault("guardrails", {"policy": GUARDRAIL_REF.model_dump()})
+    return core_make_artifact(capabilities=capabilities, **overrides)
+
 
 ED_KEY_ID = "customer-ed25519-1"
 EC_KEY_ID = "customer-p256-1"

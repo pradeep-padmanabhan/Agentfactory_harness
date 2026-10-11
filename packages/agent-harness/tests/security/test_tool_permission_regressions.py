@@ -8,10 +8,11 @@ from typing import Any
 import pytest
 from panasa_runtime_core.contracts import ReviewStatus, utc_now
 from panasa_runtime_core.errors import CheckpointError
-from panasa_runtime_core.testing.builders import make_artifact, make_ctx, policy, tool_binding
+from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
 
 from agent_harness.loop import LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
+from tests.helpers import make_artifact
 from tests.loop_fixtures import ScriptedTools, deployment, tool_call
 
 USER = {"subject_id": "user-1"}

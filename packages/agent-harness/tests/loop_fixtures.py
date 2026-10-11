@@ -15,7 +15,7 @@ from panasa_runtime_core.contracts import (
     utc_now,
 )
 from panasa_runtime_core.registry import CapabilityName
-from panasa_runtime_core.testing.builders import make_artifact, policy, tool_binding
+from panasa_runtime_core.testing.builders import policy, tool_binding
 from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
 from panasa_runtime_core.testing.reference_fakes import (
     InMemoryHITLProvider,
@@ -26,7 +26,7 @@ from agent_harness.boundaries import ModelRequest
 from agent_harness.execution import HarnessExecutionLoop
 from agent_harness.loop import LoopRequest, ModelReply
 from agent_harness.runtime import HarnessRuntime, start_harness
-from tests.helpers import Clock, World, environment, registry
+from tests.helpers import Clock, World, environment, make_artifact, registry
 
 SETTINGS = ExecutionSettings(max_iterations=6, timeout_seconds=5.0)
 ARTIFACT = make_artifact(
