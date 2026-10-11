@@ -35,6 +35,7 @@ from panasa_runtime_core.config import (
     VerifiedDefinition,
     load_runtime_definition,
     to_requirements,
+    verify_activation,
 )
 from panasa_runtime_core.config.agent_definition import GuardrailException
 from panasa_runtime_core.config.integrity import hashes_equal
@@ -47,6 +48,7 @@ from panasa_runtime_core.contracts import (
     ExecutionState,
     SecurityContext,
 )
+from panasa_runtime_core.contracts.auth import AgentIdentity
 from panasa_runtime_core.contracts.common import utc_now
 from panasa_runtime_core.contracts.subject import HmacSubjectBinder
 from panasa_runtime_core.errors import (
@@ -68,7 +70,11 @@ from panasa_runtime_core.registry import (
 )
 
 from agent_harness.deployment import DeploymentConfig, load_deployment_config
-from agent_harness.errors import HarnessStartupError, SubjectKeyStoreError
+from agent_harness.errors import (
+    ActivationRefusedError,
+    HarnessStartupError,
+    SubjectKeyStoreError,
+)
 from agent_harness.invalidation import KeyInvalidationListener
 from agent_harness.key_ring import KeyVersionState, SecretStoreKeyRing, SubjectKeySecretStore
 from agent_harness.lifetimes import LifetimeGuard
@@ -201,6 +207,67 @@ class HarnessRuntime:
             self._requirements(self._definition, CapabilityName.STATE), self.environment
         )
 
+    # --- authoritative activation status (A43-1) -----------------------------------------
+
+    async def verify_activation_now(self, definition: VerifiedDefinition) -> None:
+        """Read and verify the customer-signed activation record for ``definition`` NOW.
+
+        Used before every new run, every resume and every sensitive (approval-gated) tool
+        action. A revoked activation is one the customer's activation source no longer
+        returns (or returns expired / for another hash). Any failure — including an
+        unreachable source — refuses with ``ActivationRefusedError`` and is audited.
+        Pin-only definitions exist only outside production and have nothing to verify.
+        """
+        d = definition.definition
+        if definition.activation is None:
+            if self.environment is RuntimeEnvironment.PRODUCTION:
+                await self._refuse_activation(definition, ["activation_required"])
+            return
+        source, verifier = self._deps.activation_source, self._deps.verifier
+        if source is None or verifier is None:
+            await self._refuse_activation(definition, ["activation_source_unavailable"])
+            return
+        try:
+            signed = await source.load(
+                AgentIdentity(tenant_id=d.tenant_id, agent_id=d.agent_id), d.version
+            )
+        except Exception:
+            await self._refuse_activation(definition, ["activation_record_missing"])
+            return
+        pin = DefinitionPin(
+            tenant_id=d.tenant_id,
+            agent_id=d.agent_id,
+            version=d.version,
+            definition_hash=definition.definition_hash,
+        )
+        try:
+            await verify_activation(
+                signed, verifier, RuntimeConfig(pin=pin, environment=self.environment), self.now()
+            )
+        except ActivationVerificationError as exc:
+            await self._refuse_activation(definition, list(exc.reasons))
+        except Exception:
+            await self._refuse_activation(definition, ["activation_status_unknown"])
+
+    async def _refuse_activation(self, definition: VerifiedDefinition, reasons: list[str]) -> None:
+        d = definition.definition
+        with contextlib.suppress(Exception):
+            await self._deps.audit.write(
+                AuditEvent(
+                    event_id=f"activation-refused-{uuid.uuid4().hex}",
+                    timestamp=self.now(),
+                    tenant_id=d.tenant_id,
+                    agent_id=d.agent_id,
+                    event_type=AuditEventType.ACTIVATION_REFUSED,
+                    principal_id="agent-runtime",
+                    action="agent.run",
+                    resource=f"definition:{d.version}",
+                    result=AuditResult.DENIED,
+                    attributes={"reason_codes": ",".join(sorted(reasons))[:256]},
+                )
+            )
+        raise ActivationRefusedError(reasons)
+
     # --- guardrail posture (D43-1, C8-7) ------------------------------------------------
 
     def guardrail_exception_in_use(
@@ -234,8 +301,11 @@ class HarnessRuntime:
     async def step_context(
         self, security_context: SecurityContext, capabilities: ResolvedCapabilities
     ) -> StepContext:
-        """Context for a NEW run of the active definition."""
+        """Context for a NEW run of the active definition. The activation is re-verified
+        against the customer's activation source first (A43-1): revoked, expired, invalid
+        or unknown status refuses the run."""
         self._check_capabilities(capabilities)
+        await self.verify_activation_now(self._definition)
         await self._fresh_ring()
         return StepContext(security_context, capabilities, self._definition, self._binder)
 
@@ -287,6 +357,10 @@ class HarnessRuntime:
         if execution.agent_version == str(active.definition.version) and hashes_equal(
             execution.definition_hash, active.definition_hash
         ):
+            try:
+                await self.verify_activation_now(active)  # A43-1: status read now
+            except ActivationRefusedError:
+                raise ResumeRefusedError(ResumeRefusalReason.ACTIVATION_INVALID) from None
             return active
         if not execution.agent_version.isdigit():
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)

@@ -188,6 +188,25 @@ class ScriptedPlanner:
         )
 
 
+class RecordingRecovery:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.entries: list[Any] = []
+        self.fail = fail
+
+    async def record(self, entry: Any) -> None:
+        if self.fail:
+            raise OSError("recovery store down")
+        self.entries.append(entry)
+
+
+class RecordingAlerts:
+    def __init__(self) -> None:
+        self.alerts: list[tuple[str, dict[str, Any]]] = []
+
+    async def raise_alert(self, code: str, attributes: dict[str, Any]) -> None:
+        self.alerts.append((code, attributes))
+
+
 class Deployment:
     """One customer deployment with the loop composed over deterministic doubles."""
 
@@ -209,6 +228,8 @@ class Deployment:
         self.memory = InMemoryMemoryProvider()
         self.rag = InMemoryRAGProvider()
         self.planner = planner or ScriptedPlanner()
+        self.recovery = RecordingRecovery()
+        self.alerts = RecordingAlerts()
         self.without = without
         self.env = dict(env or {})
         self.world = World(artifact, clock=Clock(utc_now()))
@@ -253,6 +274,8 @@ class Deployment:
             payload_store=self.payloads,
             model=self.model,
             settings=self.settings,
+            reconciliation_recovery=self.recovery,
+            alerts=self.alerts,
         )
 
     def request(self, message: str = "hello", run_id: str = "run-1") -> LoopRequest:

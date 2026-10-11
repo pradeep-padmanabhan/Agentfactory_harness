@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-from panasa_runtime_core.errors import ConfigurationError
+from panasa_runtime_core.errors import ConfigurationError, PolicyBlockedError
 
 
 class HarnessStartupError(ConfigurationError):
@@ -37,3 +37,12 @@ class RuntimeObjectLeakError(TypeError):
         self.boundary = boundary
         self.reason = reason
         super().__init__(f"Refused at {boundary} boundary: {reason}")
+
+
+class ActivationRefusedError(PolicyBlockedError):
+    """A43-1: the authoritative activation status of a definition is revoked, expired,
+    invalid or unknown right now. Fail closed. ``reasons`` are codes only."""
+
+    def __init__(self, reasons: Iterable[str]) -> None:
+        self.reasons: tuple[str, ...] = tuple(reasons)
+        super().__init__()

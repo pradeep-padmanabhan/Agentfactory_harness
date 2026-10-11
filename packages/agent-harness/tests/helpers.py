@@ -222,6 +222,7 @@ def environment(
     }
     if runtime_environment is not None:
         env["RUNTIME_ENVIRONMENT"] = runtime_environment
+    env["QUOTA_MODEL_CALL_RESERVATION_USD"] = "0.10"  # explicit, as production requires
     env.update(extra)
     return env
 

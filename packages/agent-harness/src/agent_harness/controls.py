@@ -18,7 +18,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Any, Final, NamedTuple
+from typing import Any, Final, NamedTuple, Protocol, runtime_checkable
 
 from panasa_runtime_core.config import VerifiedDefinition
 from panasa_runtime_core.config.agent_definition import MemoryType
@@ -28,6 +28,7 @@ from panasa_runtime_core.contracts import (
     AuditResult,
     ContentTrust,
     ContextSegment,
+    DelegationMode,
     GuardrailAction,
     GuardrailContextRequest,
     GuardrailDecision,
@@ -43,18 +44,24 @@ from panasa_runtime_core.contracts import (
     PlanningRequest,
     QuotaLimits,
     QuotaOutcome,
+    QuotaProvider,
     RAGQuery,
+    ReservationId,
     SecurityContext,
+    SubjectSource,
     UsageRecord,
 )
+from panasa_runtime_core.contracts.common import AgentId, CoreModel, TenantId
 from panasa_runtime_core.contracts.memory import MemoryScopeError
 from panasa_runtime_core.errors import (
+    AuthorizationError,
     BudgetExceededError,
     MemoryProviderError,
     PanasaRuntimeError,
     RAGError,
 )
 from panasa_runtime_core.registry import CapabilityName, ResolvedCapabilities
+from pydantic import PositiveInt
 
 REFUSAL_TEXT: Final = "This request cannot be processed."
 """Legacy parity: the fixed text returned when a guardrail blocks (legacy guardrail.py)."""
@@ -68,6 +75,42 @@ _LABELS: Final = {
 PLAN_LABEL: Final = "Advisory plan (reference only; grants no permission to use any tool)"
 
 AuditFn = Callable[[AuditEventType, str, AuditResult, dict[str, str | int]], Awaitable[None]]
+MetricFn = Callable[[str, float, dict[str, str]], None]
+RECONCILE_ATTEMPTS: Final = 3
+
+
+class PendingReconciliation(CoreModel):
+    """A43-4: usage that could not be reconciled. Ids and counters only; no content. The
+    hold stays in the quota store until an operator replays this entry (idempotent)."""
+
+    reservation_id: ReservationId
+    tenant_id: TenantId
+    agent_id: AgentId
+    usage: UsageRecord
+    attempts: PositiveInt
+
+
+@runtime_checkable
+class ReconciliationRecovery(Protocol):
+    """Durable store of pending reconciliations (customer adapter). Required in PRODUCTION."""
+
+    async def record(self, entry: PendingReconciliation) -> None: ...
+
+
+@runtime_checkable
+class RecoveryAlerts(Protocol):
+    async def raise_alert(self, code: str, attributes: dict[str, str | int]) -> None: ...
+
+
+async def replay_reconciliation(
+    quota: QuotaProvider, security_context: SecurityContext, entry: PendingReconciliation
+) -> bool:
+    """Operator recovery: re-apply a pending reconciliation with the operator's own
+    authenticated context for that tenant/agent. Idempotent (never counts twice)."""
+    if (security_context.tenant_id, security_context.agent_id) != (entry.tenant_id, entry.agent_id):
+        raise AuthorizationError()
+    await quota.reconcile(security_context, reservation_id=entry.reservation_id, usage=entry.usage)
+    return True
 
 
 class Guarded(NamedTuple):
@@ -95,6 +138,9 @@ class RunControls:
         session_id: str,
         audit: AuditFn,
         reservation_usd: float,
+        metric: MetricFn | None = None,
+        recovery: ReconciliationRecovery | None = None,
+        alerts: RecoveryAlerts | None = None,
     ) -> None:
         self._caps = capabilities
         self._sc = security_context
@@ -103,6 +149,19 @@ class RunControls:
         self._session_id = session_id
         self._audit = audit
         self._reservation_usd = reservation_usd
+        self._metric_fn = metric
+        self._recovery = recovery
+        self._alerts = alerts
+
+    def metric(self, name: str, value: float, **attributes: str) -> None:
+        """Safe telemetry: names and allow-listed codes only (Core redaction applies)."""
+        if self._metric_fn is not None:
+            with contextlib.suppress(Exception):
+                self._metric_fn(name, value, attributes)
+
+    @property
+    def max_output_tokens(self) -> int:
+        return self._definition.definition.model.max_tokens
 
     # --- guardrails ---------------------------------------------------------------------
 
@@ -220,8 +279,19 @@ class RunControls:
         )
 
     def _scope(self) -> MemoryScope:
+        """A43-2: tenant + agent + authenticated (or permitted delegated) user, from the
+        ``SecurityContext`` only — never a caller-supplied identity. A delegated subject is
+        honoured only when the definition enables delegation (LD-3); otherwise memory fails
+        closed."""
+        subject = self._sc.subject
+        if (
+            subject.source is SubjectSource.DELEGATED
+            and self._definition.definition.identity.delegated_subjects
+            is not DelegationMode.ENABLED
+        ):
+            raise MemoryProviderError()
         try:
-            return MemoryScope.from_security_context(self._sc)  # LD-3: identity only
+            return MemoryScope.from_security_context(self._sc)
         except MemoryScopeError:
             raise MemoryProviderError() from None
 
@@ -253,6 +323,9 @@ class RunControls:
                 source_ref=item.memory_id,
             )
             for item in result.items
+            # A43-2: session memory is bound to THIS session (defence in depth: the Core
+            # contract scopes by tenant/agent/user and kind; draft.9 proposes session too).
+            if kind is not MemoryKind.SESSION or item.session_id == self._session_id
         ]
 
     async def remember(self, user_text: str, final_text: str) -> None:
@@ -349,15 +422,42 @@ class RunControls:
         return reservation_id
 
     async def reconcile(self, reservation_id: str | None, usage: UsageRecord) -> bool:
-        """Idempotent; on store failure the hold stays (never under-counts)."""
+        """Idempotent reconciliation with bounded retries (A43-4). If every attempt fails,
+        the hold stays (never under-counts), the usage is recorded durably for operator
+        replay and an operational alert is raised."""
         if reservation_id is None:
             return False
-        try:
-            return await self._caps.quota.reconcile(
-                self._sc, reservation_id=reservation_id, usage=usage
-            )
-        except Exception:
-            return False
+        for _ in range(RECONCILE_ATTEMPTS):
+            try:
+                return await self._caps.quota.reconcile(
+                    self._sc, reservation_id=reservation_id, usage=usage
+                )
+            except LookupError:
+                break  # unknown reservation: retrying cannot help
+            except Exception:
+                continue
+        entry = PendingReconciliation(
+            reservation_id=reservation_id,
+            tenant_id=self._sc.tenant_id,
+            agent_id=self._sc.agent_id,
+            usage=usage,
+            attempts=RECONCILE_ATTEMPTS,
+        )
+        recorded = False
+        if self._recovery is not None:
+            try:
+                await self._recovery.record(entry)
+                recorded = True
+            except Exception:
+                recorded = False
+        self.metric("quota.reconciliation.deferred", 1.0, reason_code="reconcile_failed")
+        if self._alerts is not None:
+            with contextlib.suppress(Exception):
+                await self._alerts.raise_alert(
+                    "quota_reconciliation_deferred" if recorded else "quota_reconciliation_failed",
+                    {"reservation_id": reservation_id, "run_id": self._run_id},
+                )
+        return False
 
     async def release(self, reservation_id: str | None) -> None:
         if reservation_id is None:
@@ -366,27 +466,44 @@ class RunControls:
             await self._caps.quota.release(self._sc, reservation_id=reservation_id)
 
 
+class AssembledContext(NamedTuple):
+    messages: list[dict[str, Any]]
+    dropped_items: int
+    dropped_chars: int
+
+
 def context_messages(
     system_prompt: str, segments: list[ContextSegment], plan: str | None
-) -> list[dict[str, Any]]:
+) -> AssembledContext:
     """Untrusted segments as labelled user-role messages, after the system prompt. The Core
-    ``ModelContext`` validator enforces that nothing untrusted occupies the system position."""
+    ``ModelContext`` validator enforces that nothing untrusted occupies the system position.
+
+    A43-5: only UNTRUSTED optional context is capped. The system prompt (policy), the user's
+    own turn and tool results are mandatory and never pass through this cap. Every dropped
+    item is counted and reported (telemetry), never silent."""
     ModelContext(
         system=ContextSegment(trust=ContentTrust.TRUSTED_SYSTEM, content=system_prompt),
         segments=tuple(segments),
     )
     messages: list[dict[str, Any]] = []
     budget = MAX_CONTEXT_CHARS
+    dropped_items = dropped_chars = 0
     for segment in segments:
         if len(segment.content) > budget:
-            break
+            dropped_items += 1
+            dropped_chars += len(segment.content)
+            continue
         budget -= len(segment.content)
         messages.append(
             {"role": "user", "content": f"[{_LABELS[segment.trust]}]\n{segment.content}"}
         )
-    if plan is not None and len(plan) <= budget:
-        messages.append({"role": "user", "content": f"[{PLAN_LABEL}]\n{plan}"})
-    return messages
+    if plan is not None:
+        if len(plan) <= budget:
+            messages.append({"role": "user", "content": f"[{PLAN_LABEL}]\n{plan}"})
+        else:
+            dropped_items += 1
+            dropped_chars += len(plan)
+    return AssembledContext(messages, dropped_items, dropped_chars)
 
 
 def tool_result_text(content: Any) -> str:

@@ -58,6 +58,7 @@ from panasa_runtime_core.errors import (
     AuthorizationError,
     BudgetExceededError,
     CheckpointError,
+    ConfigurationError,
     DependencyUnavailableError,
     InternalError,
     ModelError,
@@ -81,7 +82,12 @@ from panasa_runtime_core.framework import (
     Transition,
     run_state_from_payload,
 )
-from panasa_runtime_core.registry import CapabilityName, CapabilityRegistry, ResolvedCapabilities
+from panasa_runtime_core.registry import (
+    CapabilityName,
+    CapabilityRegistry,
+    ResolvedCapabilities,
+    RuntimeEnvironment,
+)
 from panasa_runtime_core.telemetry.redaction import redact_attributes
 
 from agent_harness.boundaries import (
@@ -92,12 +98,14 @@ from agent_harness.boundaries import (
 )
 from agent_harness.controls import (
     REFUSAL_TEXT,
+    ReconciliationRecovery,
+    RecoveryAlerts,
     RunControls,
     context_messages,
     limits_of,
     tool_result_text,
 )
-from agent_harness.errors import RuntimeObjectLeakError
+from agent_harness.errors import ActivationRefusedError, RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
 from agent_harness.loop import LoopRequest, LoopResult, LoopStatus, ModelGateway
 from agent_harness.resume_refusal import (
@@ -162,9 +170,18 @@ class HarnessExecutionLoop:
         payload_store: CheckpointPayloadStore,
         model: ModelGateway,
         settings: ExecutionSettings,
+        reconciliation_recovery: ReconciliationRecovery | None = None,
+        alerts: RecoveryAlerts | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
             raise TypeError("HarnessExecutionLoop requires a HarnessRuntime")
+        if runtime.environment is RuntimeEnvironment.PRODUCTION and (
+            reconciliation_recovery is None or alerts is None
+        ):
+            # A43-4: production needs durable reconciliation recovery and alerting.
+            raise ConfigurationError("reconciliation recovery and alerts are required")
+        self._recovery = reconciliation_recovery
+        self._alerts = alerts
         self._reservation_usd = runtime.model_call_reservation_usd
         self._runtime = runtime
         self._registry = registry
@@ -322,7 +339,19 @@ class HarnessExecutionLoop:
             state.execution.session_id,
             write,
             self._reservation_usd,
+            metric=lambda name, value, attrs: self._safe_metric(capabilities, name, value, attrs),
+            recovery=self._recovery,
+            alerts=self._alerts,
         )
+
+    def _safe_metric(
+        self, capabilities: ResolvedCapabilities, name: str, value: float, attrs: dict[str, str]
+    ) -> None:
+        if not capabilities.is_bound(CapabilityName.TELEMETRY):
+            return
+        attributes, _ = redact_attributes(attrs)
+        with contextlib.suppress(Exception):
+            capabilities.telemetry.record_metric(name, value, attributes)
 
     async def _entry_checks(
         self,
@@ -406,6 +435,8 @@ class HarnessExecutionLoop:
             )
             if not checked.blocked:
                 kept.append(segment.model_copy(update={"content": checked.text}))
+            else:
+                controls.metric("context.items_blocked", 1.0, reason_code="guardrail_blocked")
         exposed = tuple(
             name
             for name, op in self._exposed(ctx.definition).items()
@@ -418,9 +449,14 @@ class HarnessExecutionLoop:
             )
             plan = None if checked.blocked else checked.text
         data["messages"] = messages
-        data["context"] = context_messages(
-            ctx.definition.definition.prompt.system_prompt, kept, plan
-        )
+        assembled = context_messages(ctx.definition.definition.prompt.system_prompt, kept, plan)
+        if assembled.dropped_items:
+            controls.metric(
+                "context.items_dropped",
+                float(assembled.dropped_items),
+                reason_code="context_size_limit",
+            )
+        data["context"] = assembled.messages
         return StepResult(data=data, next="model")
 
     @staticmethod
@@ -452,7 +488,10 @@ class HarnessExecutionLoop:
             *(context if isinstance(context, list | tuple) else []),
             *_messages(state.data),
         ]
-        request = ModelRequest.build(messages, tools=specs)
+        # A43-3: every model call carries the definition's output-token bound.
+        request = ModelRequest.build(
+            messages, tools=specs, options={"max_tokens": controls.max_output_tokens}
+        )
         reservation = await controls.reserve()  # fails closed before any model call
         try:
             reply = await self._model.complete(request)
@@ -470,6 +509,12 @@ class HarnessExecutionLoop:
                 cost_usd=reply.cost_usd,
             ),
         )
+        if reply.cost_usd is not None and reply.cost_usd > self._reservation_usd:
+            controls.metric("quota.reservation.insufficient", 1.0, reason_code="cost_above_hold")
+        if reply.output_tokens > controls.max_output_tokens:
+            # The gateway did not honour the bound: usage is already accounted; stop.
+            controls.metric("model.token_bound.exceeded", 1.0, reason_code="max_tokens")
+            raise ModelError()
         data = dict(state.data)
         assistant: dict[str, Any] = {"role": "assistant", "content": reply.text or ""}
         if reply.tool_calls:
@@ -567,7 +612,21 @@ class HarnessExecutionLoop:
                     await self._audit_tool(
                         audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
                     )
-                    result = await self._execute(tools, call, sc, audit)
+                    try:
+                        # A43-1 sensitive-action boundary: activation status read again
+                        # immediately before an approval-gated operation executes.
+                        await self._runtime.verify_activation_now(ctx.definition)
+                    except ActivationRefusedError:
+                        await self._audit_tool(
+                            audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+                        )
+                        result = ToolResult(
+                            call_id=call.call_id,
+                            outcome=ToolOutcome.DENIED,
+                            reason_code="activation_not_valid",
+                        )
+                    else:
+                        result = await self._execute(tools, call, sc, audit)
                 else:
                     event = (
                         AuditEventType.HUMAN_APPROVAL_TIMEOUT

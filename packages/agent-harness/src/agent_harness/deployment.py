@@ -27,7 +27,10 @@ ENV_MAX_CHECKPOINT_HOURS: Final = "SUBJECT_KEY_MAX_CHECKPOINT_HOURS"
 ENV_RESUME_WINDOW_HOURS: Final = "SUBJECT_KEY_RESUME_WINDOW_HOURS"
 ENV_SAFETY_MARGIN_HOURS: Final = "SUBJECT_KEY_SAFETY_MARGIN_HOURS"
 ENV_MODEL_CALL_RESERVATION_USD: Final = "QUOTA_MODEL_CALL_RESERVATION_USD"
-"""Amount held against the monthly budget before each model call (draft.8 C8-5)."""
+"""Amount held against the monthly budget before each model call (draft.8 C8-5). It is a
+HOLD, not a maximum call cost: the customer sets it to at least the worst-case cost of one
+call at the definition's ``max_tokens``. Required in PRODUCTION (A43-3); the default below
+is a temporary development setting only."""
 DEFAULT_MODEL_CALL_RESERVATION_USD: Final = 0.10
 MAX_MODEL_CALL_RESERVATION_USD: Final = 1000.0
 
@@ -96,9 +99,13 @@ def _retention(env: Mapping[str, str], problems: list[str]) -> KeyRetentionPolic
         return None
 
 
-def _reservation(env: Mapping[str, str], problems: list[str]) -> float:
+def _reservation(
+    env: Mapping[str, str], environment: RuntimeEnvironment | None, problems: list[str]
+) -> float:
     raw = env.get(ENV_MODEL_CALL_RESERVATION_USD)
     if raw is None:
+        if environment is RuntimeEnvironment.PRODUCTION:
+            problems.append(f"missing:{ENV_MODEL_CALL_RESERVATION_USD}")
         return DEFAULT_MODEL_CALL_RESERVATION_USD
     try:
         value = float(raw)
@@ -116,7 +123,7 @@ def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
     environment = _environment(env, problems)
     allow_pin_only = _allow_pin_only(env, environment, problems)
     retention = _retention(env, problems)
-    reservation = _reservation(env, problems)
+    reservation = _reservation(env, environment, problems)
     runtime: RuntimeConfig | None = None
     try:
         runtime = RuntimeConfig.from_env(env)
