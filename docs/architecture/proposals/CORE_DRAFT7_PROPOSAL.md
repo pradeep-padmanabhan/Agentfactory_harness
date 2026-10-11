@@ -1,6 +1,6 @@
 # Runtime Core draft.7 — proposed contract changes (FOR SEPARATE REVIEW)
 
-> Status: **PROPOSED — not applied.** Runtime Core on every branch remains `0.4.2` / `1.0.0-draft.6`.
+> Status: **APPROVED and APPLIED 2026-10-11** (commit `bd41914` on `p0/phase4a2-execution-loop`): `Checkpoint.definition_hash` required; missing or mismatched hash refused on resume. Runtime Core `0.4.3` / `1.0.0-draft.7`.
 > Source decisions (2026-10-10): C4A-2 (approved subject to a separately reviewed, versioned change), C4A-3 (`run.resume_refused` approved as a safe audit event), C4A-4 (DER standardised).
 > Patch: `CORE_DRAFT7.patch` (`git apply --check` passes on `p0/phase4a1-execution-prep`). Verified in an isolated copy of `packages/runtime-core`: ruff check/format clean, mypy strict clean, **1211 passed** (1208 existing + 3 new).
 

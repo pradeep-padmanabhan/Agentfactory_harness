@@ -332,6 +332,20 @@ Phase 4A **ACCEPTED**. Phase 4A.1 (framework-neutral execution preparation) **AP
 | C4A-4 | **APPROVED** | ECDSA P-256 signatures are DER-encoded; compatibility tests added; contract wording in draft.7 proposal |
 | C4A-5 | **DEFERRED** | Injectable clock support |
 
+### Phase 4A.1 acceptance and Phase 4A.2 approval — 2026-10-11
+
+Phase 4A.1 **ACCEPTED**. Runtime Core draft.7 and the framework-neutral execution loop **APPROVED**. Details and evidence: `P0_PHASE4A2_EXECUTION_LOOP.md`.
+
+| ID | Status | Decision |
+|---|---|---|
+| D7-Q1..Q3 | **APPROVED → applied** | draft.7 change set; `Checkpoint.definition_hash` mandatory; package `0.4.3`, contract `1.0.0-draft.7` |
+| RP-5 | **APPROVED → implemented** | Provider-neutral cache invalidation; no key material in messages; fresh check on every resume |
+| P4A2-D1 | **NEW — for review** | Every NEW run reads the secret store's `generation` (no key material) before binding, so missed invalidation messages can never leave a stale or revoked key selected. Cost: one metadata read per new run |
+| P4A2-D2 | **NEW — for review** | `ExecutionLoop.resume(run_id, review_id, security_context)`: the decision is read from the HITL provider, never accepted from the caller (replaces the 4A.1 interface draft that took a `ResumeInput`) |
+| P4A2-D3 | **NEW — for review** | Resume checks review id and subject binding BEFORE the single-use HITL claim, so a refused caller cannot consume a legitimate user's resume |
+| P4A2-D4 | **NEW — for review** | A runtime-object leak attempt in a tool result fails the run (never downgraded to a tool error) |
+| P4A2-D5 | **NEW — for review** | Engine contract kit extended to 16 checks (`check_engine_checkpoint_metadata_hash_bound`); the LangGraph adapter must pass all 16 |
+
 ---
 
 ## Evaluation framework — 2026-10-09
