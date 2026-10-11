@@ -19,7 +19,7 @@ from panasa_runtime_core.contracts import (
     PrincipalType,
     SecurityContext,
 )
-from panasa_runtime_core.testing.builders import NOW, make_ctx
+from panasa_runtime_core.testing.builders import GUARDRAIL_REF, NOW, make_ctx
 
 CTX = make_ctx(tenant_id="tenant-a", agent_id="agent-a", subject_id="user-1")
 SCOPE = MemoryScope.from_security_context(CTX)
@@ -64,13 +64,20 @@ def test_pickle_rejected_and_copies_are_identical() -> None:
 
 
 def test_nested_context_cannot_be_smuggled_as_dict() -> None:
-    payload = {"security_context": {**CTX.model_dump(), "tenant_id": "tenant-victim"}, "text": "x"}
+    payload = {
+        "security_context": {**CTX.model_dump(), "tenant_id": "tenant-victim"},
+        "text": "x",
+        "policy": GUARDRAIL_REF.model_dump(),
+        "run_id": "run-1",
+    }
     with pytest.raises(ValidationError):
         GuardrailRequest.model_validate(payload)
 
 
 def test_issued_context_passes_through_nested_models_unchanged() -> None:
-    request = GuardrailRequest(security_context=CTX, text="hello")
+    request = GuardrailRequest(
+        security_context=CTX, policy=GUARDRAIL_REF, run_id="run-1", text="hello"
+    )
     assert request.security_context is CTX
     assert request.model_copy(update={"text": "other"}).security_context is CTX
 

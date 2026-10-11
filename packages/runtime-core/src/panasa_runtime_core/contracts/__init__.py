@@ -31,6 +31,7 @@ from panasa_runtime_core.contracts.execution import (
 )
 from panasa_runtime_core.contracts.guardrails import (
     GuardrailAction,
+    GuardrailContextRequest,
     GuardrailDecision,
     GuardrailProvider,
     GuardrailRequest,
@@ -66,10 +67,13 @@ from panasa_runtime_core.contracts.planning import (
     PlanStep,
 )
 from panasa_runtime_core.contracts.quota import (
+    BudgetReservation,
     QuotaDecision,
     QuotaLimits,
     QuotaOutcome,
     QuotaProvider,
+    ReservationId,
+    UsageRecord,
 )
 from panasa_runtime_core.contracts.rag import RAGProvider, RAGQuery, RetrievalResult, RetrievedChunk
 from panasa_runtime_core.contracts.recovery import (
@@ -78,6 +82,7 @@ from panasa_runtime_core.contracts.recovery import (
     RecoveryDecision,
     RecoveryProvider,
 )
+from panasa_runtime_core.contracts.references import GuardrailRef, KnowledgeBaseRef
 from panasa_runtime_core.contracts.requests import AgentRequest
 from panasa_runtime_core.contracts.responses import (
     AgentResponse,
@@ -124,6 +129,7 @@ __all__ = [
     "AuditResult",
     "AuditSink",
     "Authenticator",
+    "BudgetReservation",
     "Checkpoint",
     "CheckpointConflictError",
     "ContentTrust",
@@ -146,13 +152,16 @@ __all__ = [
     "FrozenDict",
     "FrozenList",
     "GuardrailAction",
+    "GuardrailContextRequest",
     "GuardrailDecision",
     "GuardrailProvider",
+    "GuardrailRef",
     "GuardrailRequest",
     "GuardrailResponse",
     "GuardrailStage",
     "HITLProvider",
     "HITLRequest",
+    "KnowledgeBaseRef",
     "MemoryItem",
     "MemoryKind",
     "MemoryProvider",
@@ -178,6 +187,7 @@ __all__ = [
     "RecoveryAction",
     "RecoveryDecision",
     "RecoveryProvider",
+    "ReservationId",
     "ResumeOutcome",
     "ResumeResult",
     "RetrievalResult",
@@ -200,6 +210,7 @@ __all__ = [
     "ToolProvider",
     "ToolResult",
     "Usage",
+    "UsageRecord",
     "approved_call_matches",
     "bindings_equal",
     "permits_execution",

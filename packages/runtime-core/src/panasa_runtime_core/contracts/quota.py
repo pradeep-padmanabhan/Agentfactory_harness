@@ -3,14 +3,20 @@
 Rate-limit checks (rpm/rpd) may fail OPEN when their backing store is
 unavailable. The monthly budget, like every other security control, fails
 CLOSED and can never report ``failed_open``.
+
+draft.8 (C8-5): cost accounting by RESERVATION. Before a model call the runtime reserves an
+amount against the monthly budget (atomic across concurrent runs and replicas); after the
+call it reconciles the reservation with the actual usage (tokens and cost). Reserve and
+reconcile are idempotent per ``reservation_id``, so retries and resumes never double count;
+a failed call releases its hold. ``record_cost`` remains for compatibility.
 """
 
 from enum import StrEnum
 from typing import Final, Protocol, Self, runtime_checkable
 
-from pydantic import PositiveFloat, PositiveInt, model_validator
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt, model_validator
 
-from panasa_runtime_core.contracts.common import CoreModel, ReasonCode
+from panasa_runtime_core.contracts.common import CoreModel, Identifier, ReasonCode
 from panasa_runtime_core.contracts.security import SecurityContext
 
 RATE_LIMIT_UNAVAILABLE: Final = "rate_limit_unavailable"
@@ -47,6 +53,35 @@ class QuotaDecision(CoreModel):
         return self
 
 
+ReservationId = Identifier
+
+
+class UsageRecord(CoreModel):
+    """Actual usage of one model call. ``cost_usd=None``: the provider could not price it
+    (recorded as unknown, never as zero)."""
+
+    input_tokens: NonNegativeInt = 0
+    output_tokens: NonNegativeInt = 0
+    cost_usd: NonNegativeFloat | None = None
+
+
+class BudgetReservation(CoreModel):
+    reservation_id: ReservationId
+    outcome: QuotaOutcome
+    reason_code: ReasonCode | None = None
+    reserved_usd: NonNegativeFloat = 0.0
+
+    @model_validator(mode="after")
+    def _check_rules(self) -> Self:
+        if self.outcome is QuotaOutcome.RATE_LIMITED:
+            raise ValueError("a budget reservation is ALLOWED or BUDGET_EXCEEDED")
+        if (self.outcome is QuotaOutcome.BUDGET_EXCEEDED) != (self.reason_code is not None):
+            raise ValueError("reason_code is required for, and only for, BUDGET_EXCEEDED")
+        if self.outcome is QuotaOutcome.BUDGET_EXCEEDED and self.reserved_usd:
+            raise ValueError("a refused reservation holds nothing")
+        return self
+
+
 @runtime_checkable
 class QuotaProvider(Protocol):
     async def check(self, security_context: SecurityContext, limits: QuotaLimits) -> QuotaDecision:
@@ -55,5 +90,37 @@ class QuotaProvider(Protocol):
         ...
 
     async def record_cost(self, security_context: SecurityContext, cost_usd: float | None) -> None:
-        """``None`` means the provider could not report cost; a no-op, never an error."""
+        """``None`` means the provider could not report cost; a no-op, never an error.
+        Superseded by ``reserve``/``reconcile`` (draft.8); kept for compatibility."""
+        ...
+
+    async def reserve(
+        self,
+        security_context: SecurityContext,
+        limits: QuotaLimits,
+        *,
+        reservation_id: ReservationId,
+        amount_usd: NonNegativeFloat,
+    ) -> BudgetReservation:
+        """Hold ``amount_usd`` against the monthly budget of the caller's tenant + agent.
+        ATOMIC across concurrent callers: allowed only if spent + held + amount <= budget.
+        Idempotent: the same ``reservation_id`` returns the original decision and holds
+        nothing more. Store errors raise or return BUDGET_EXCEEDED; never fail open."""
+        ...
+
+    async def reconcile(
+        self,
+        security_context: SecurityContext,
+        *,
+        reservation_id: ReservationId,
+        usage: UsageRecord,
+    ) -> bool:
+        """Replace the hold with the actual usage. Idempotent: True the first time, False
+        for any repeat (nothing counted twice). Unknown reservation → ``LookupError``."""
+        ...
+
+    async def release(
+        self, security_context: SecurityContext, *, reservation_id: ReservationId
+    ) -> None:
+        """Drop an unreconciled hold (the call failed). Idempotent; no-op once reconciled."""
         ...

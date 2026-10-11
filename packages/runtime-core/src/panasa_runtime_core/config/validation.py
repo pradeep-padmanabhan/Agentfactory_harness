@@ -51,7 +51,7 @@ def to_requirements(definition: AgentDefinition) -> CapabilityRequirements:
         CapabilityName.CONTEXT: REQ,
         CapabilityName.AUTHENTICATION: REQ,
         CapabilityName.TELEMETRY: OPT,
-        CapabilityName.PLANNING: OPT,
+        CapabilityName.PLANNING: REQ if caps.planning.enabled else DIS,
         CapabilityName.RECOVERY: OPT,
         CapabilityName.EVALUATION: OPT,
         CapabilityName.MEMORY: REQ if memory_on else DIS,
@@ -121,7 +121,17 @@ def validate_definition(
     if environment is RuntimeEnvironment.PRODUCTION and (
         caps.guardrails is None or caps.guardrails.policy is None
     ):
-        add("no_guardrail_policy_in_production", "capabilities.guardrails", Severity.WARNING)
+        # draft.8 (C8-7, D43-1): a production agent needs a guardrail policy. Only a legacy
+        # agent may run without one, under an approved, unexpired customer exception.
+        guardrail_exception = (
+            caps.guardrails.legacy_exception if caps.guardrails is not None else None
+        )
+        if guardrail_exception is not None and (
+            as_of is None or guardrail_exception.is_active(as_of)
+        ):
+            add("guardrail_exception_in_use", "capabilities.guardrails", Severity.WARNING)
+        else:
+            add("no_guardrail_policy_in_production", "capabilities.guardrails", Severity.ERROR)
 
     if definition.limits.daily_budget_tokens is not None:
         add("declared_not_enforced", "limits.daily_budget_tokens", Severity.WARNING)

@@ -10,6 +10,7 @@ from datetime import timedelta
 from panasa_runtime_core.contracts import (
     AgentIdentity,
     AuditEvent,
+    BudgetReservation,
     Checkpoint,
     CheckpointConflictError,
     ContentTrust,
@@ -22,6 +23,7 @@ from panasa_runtime_core.contracts import (
     ExecutionState,
     FailureContext,
     GuardrailAction,
+    GuardrailContextRequest,
     GuardrailDecision,
     GuardrailRequest,
     GuardrailResponse,
@@ -42,6 +44,7 @@ from panasa_runtime_core.contracts import (
     RecoveryAction,
     RecoveryDecision,
     RetrievalResult,
+    RetrievedChunk,
     ReviewDecision,
     ReviewStatus,
     SecurityContext,
@@ -49,6 +52,7 @@ from panasa_runtime_core.contracts import (
     ToolDefinition,
     ToolOutcome,
     ToolResult,
+    UsageRecord,
     utc_now,
 )
 
@@ -191,11 +195,34 @@ class DictToolProvider:
 
 
 class InMemoryQuotaProvider:
+    """Budget accounting per (tenant, agent) with atomic reservations (draft.8, C8-5).
+
+    A lock makes reserve check-and-hold atomic; reservations and reconciliations are
+    idempotent per reservation id. Tokens and unknown-cost calls are tracked separately."""
+
     def __init__(self, spent_usd: float = 0.0) -> None:
-        self._spent = spent_usd
+        self._initial_spent = spent_usd
+        self._spent: dict[tuple[str, str], float] = {}
+        self._held: dict[tuple[str, str], dict[str, float]] = {}
+        self._decisions: dict[tuple[str, str, str], BudgetReservation] = {}
+        self._reconciled: set[tuple[str, str, str]] = set()
+        self.tokens: dict[tuple[str, str], tuple[int, int]] = {}
+        self.unpriced_calls: dict[tuple[str, str], int] = {}
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _scope(security_context: SecurityContext) -> tuple[str, str]:
+        return (security_context.tenant_id, security_context.agent_id)
+
+    def spent(self, security_context: SecurityContext) -> float:
+        return self._spent.get(self._scope(security_context), self._initial_spent)
+
+    def held(self, security_context: SecurityContext) -> float:
+        return sum(self._held.get(self._scope(security_context), {}).values())
 
     async def check(self, security_context: SecurityContext, limits: QuotaLimits) -> QuotaDecision:
-        if limits.monthly_budget_usd is not None and self._spent >= limits.monthly_budget_usd:
+        budget = limits.monthly_budget_usd
+        if budget is not None and self.spent(security_context) >= budget:
             return QuotaDecision(
                 outcome=QuotaOutcome.BUDGET_EXCEEDED, reason_code="monthly_budget_exceeded"
             )
@@ -203,7 +230,66 @@ class InMemoryQuotaProvider:
 
     async def record_cost(self, security_context: SecurityContext, cost_usd: float | None) -> None:
         if cost_usd is not None:
-            self._spent += cost_usd
+            scope = self._scope(security_context)
+            self._spent[scope] = self.spent(security_context) + cost_usd
+
+    async def reserve(
+        self,
+        security_context: SecurityContext,
+        limits: QuotaLimits,
+        *,
+        reservation_id: str,
+        amount_usd: float,
+    ) -> BudgetReservation:
+        scope = self._scope(security_context)
+        async with self._lock:
+            known = self._decisions.get((*scope, reservation_id))
+            if known is not None:
+                return known  # idempotent
+            await asyncio.sleep(0)  # widen the race window; the lock must still hold
+            budget = limits.monthly_budget_usd
+            committed = self.spent(security_context) + self.held(security_context)
+            if budget is not None and committed + amount_usd > budget:
+                decision = BudgetReservation(
+                    reservation_id=reservation_id,
+                    outcome=QuotaOutcome.BUDGET_EXCEEDED,
+                    reason_code="monthly_budget_exceeded",
+                )
+            else:
+                self._held.setdefault(scope, {})[reservation_id] = amount_usd
+                decision = BudgetReservation(
+                    reservation_id=reservation_id,
+                    outcome=QuotaOutcome.ALLOWED,
+                    reserved_usd=amount_usd,
+                )
+            self._decisions[(*scope, reservation_id)] = decision
+            return decision
+
+    async def reconcile(
+        self, security_context: SecurityContext, *, reservation_id: str, usage: UsageRecord
+    ) -> bool:
+        scope = self._scope(security_context)
+        key = (*scope, reservation_id)
+        async with self._lock:
+            if key not in self._decisions:
+                raise LookupError("unknown reservation")
+            if key in self._reconciled:
+                return False  # idempotent: never counted twice
+            self._reconciled.add(key)
+            self._held.get(scope, {}).pop(reservation_id, None)
+            if usage.cost_usd is None:
+                self.unpriced_calls[scope] = self.unpriced_calls.get(scope, 0) + 1
+            else:
+                self._spent[scope] = self.spent(security_context) + usage.cost_usd
+            tokens_in, tokens_out = self.tokens.get(scope, (0, 0))
+            self.tokens[scope] = (tokens_in + usage.input_tokens, tokens_out + usage.output_tokens)
+            return True
+
+    async def release(self, security_context: SecurityContext, *, reservation_id: str) -> None:
+        scope = self._scope(security_context)
+        async with self._lock:
+            if (*scope, reservation_id) not in self._reconciled:
+                self._held.get(scope, {}).pop(reservation_id, None)
 
 
 # --- Minimal stubs used only for Protocol shape checks ------------------------------
@@ -232,6 +318,26 @@ class StubGuardrailProvider:
 
     async def check_output(self, response: GuardrailResponse) -> GuardrailDecision:
         return GuardrailDecision(stage=GuardrailStage.OUTPUT, action=GuardrailAction.ALLOW)
+
+    async def check_context(self, request: GuardrailContextRequest) -> GuardrailDecision:
+        return GuardrailDecision(stage=GuardrailStage.CONTEXT, action=GuardrailAction.ALLOW)
+
+
+class InMemoryRAGProvider:
+    """Chunks stored per (tenant, agent, kb_id). A query returns only chunks of exactly the
+    caller's tenant and agent AND the requested knowledge base (draft.8, C8-4)."""
+
+    def __init__(self) -> None:
+        self._corpus: dict[tuple[str, str, str], list[RetrievedChunk]] = {}
+        self.queries: list[RAGQuery] = []
+
+    def add(self, tenant_id: str, agent_id: str, kb_id: str, *chunks: RetrievedChunk) -> None:
+        self._corpus.setdefault((tenant_id, agent_id, kb_id), []).extend(chunks)
+
+    async def retrieve(self, query: RAGQuery, security_context: SecurityContext) -> RetrievalResult:
+        self.queries.append(query)
+        key = (security_context.tenant_id, security_context.agent_id, query.knowledge_base.kb_id)
+        return RetrievalResult(chunks=tuple(self._corpus.get(key, [])[: query.top_k]))
 
 
 class StubRAGProvider:

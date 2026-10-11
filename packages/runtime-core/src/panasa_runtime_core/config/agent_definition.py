@@ -482,9 +482,51 @@ class GuardrailFlags(CoreModel):
         )
 
 
+GUARDRAIL_EXCEPTION_MAX_DAYS: Final = 90
+
+
+class GuardrailException(CoreModel):
+    """draft.8 (C8-7): customer-approved, time-limited permission for a LEGACY agent to run
+    in production without a guardrail policy. Never for Factory-created agents; its use is
+    audited (``guardrail.exception_used``); expired → the agent cannot run."""
+
+    exception_id: Identifier
+    tenant_id: TenantId
+    agent_id: AgentId
+    approved_by_ref: Identifier
+    approved_at: AwareDatetime
+    expires_at: AwareDatetime
+    reason_code: ReasonCode
+
+    @model_validator(mode="after")
+    def _bounded(self) -> Self:
+        if self.expires_at <= self.approved_at:
+            raise ValueError("expires_at must be after approved_at")
+        if self.expires_at - self.approved_at > timedelta(days=GUARDRAIL_EXCEPTION_MAX_DAYS):
+            raise ValueError("a guardrail exception lasts at most 90 days")
+        return self
+
+    def is_active(self, at: datetime) -> bool:
+        return self.approved_at <= at < self.expires_at
+
+
 class GuardrailSettings(CoreModel):
     policy: GuardrailRef | None = None
     flags: GuardrailFlags = Field(default_factory=GuardrailFlags)
+    legacy_exception: GuardrailException | None = None
+    """draft.8 (C8-7): only without a policy, only on legacy-projected definitions."""
+
+    @model_validator(mode="after")
+    def _exception_only_without_policy(self) -> Self:
+        if self.legacy_exception is not None and self.policy is not None:
+            raise ValueError("a guardrail exception is only valid without a policy")
+        return self
+
+
+class PlanningSettings(CoreModel):
+    """draft.8 (C8-6): planning is advisory and DISABLED unless enabled here."""
+
+    enabled: bool = False
 
 
 class HITLSettings(CoreModel):
@@ -550,6 +592,7 @@ class CapabilitySettings(CoreModel):
     guardrails: GuardrailSettings | None = None
     hitl: HITLSettings | None = None
     orchestration: OrchestrationSettings | None = None
+    planning: PlanningSettings = Field(default_factory=PlanningSettings)
     builtin_skills: tuple[SkillRef, ...] = ()
     catalog_skills: tuple[SkillRef, ...] = ()
     mcp_servers: tuple[MCPServerRef, ...] = ()
@@ -616,6 +659,18 @@ class AgentDefinition(CoreModel):
     provenance: Literal["legacy_projection", "factory"]
     """draft.4: ``legacy_projection`` only from ``project_legacy_configuration``. Legacy-only
     policy origins are valid only on legacy-projected definitions."""
+
+    @model_validator(mode="after")
+    def _guardrail_exception(self) -> Self:
+        guardrails = self.capabilities.guardrails
+        exception = guardrails.legacy_exception if guardrails is not None else None
+        if exception is None:
+            return self
+        if self.provenance != "legacy_projection":
+            raise ValueError("guardrail exceptions are for legacy-projected definitions only")
+        if (exception.tenant_id, exception.agent_id) != (self.tenant_id, self.agent_id):
+            raise ValueError("guardrail exception is for another tenant or agent")
+        return self
 
     @model_validator(mode="after")
     def _tool_policies(self) -> Self:

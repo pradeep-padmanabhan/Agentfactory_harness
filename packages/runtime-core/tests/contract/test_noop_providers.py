@@ -37,7 +37,7 @@ from panasa_runtime_core.registry import (
 )
 from panasa_runtime_core.telemetry import BasicTelemetryProvider
 from panasa_runtime_core.testing import kits
-from panasa_runtime_core.testing.builders import NOW, make_call, make_ctx
+from panasa_runtime_core.testing.builders import KB_REF, NOW, make_call, make_ctx
 
 PROVIDERS: list[tuple[object, CapabilityName]] = [
     (NoOpMemoryProvider(), CapabilityName.MEMORY),
@@ -138,7 +138,9 @@ async def test_noop_memory_planning_rag_are_empty(ctx: SecurityContext) -> None:
         )
     )
     assert plan.steps == ()
-    assert (await NoOpRAGProvider().retrieve(RAGQuery(query="q"), ctx)).chunks == ()
+    assert (
+        await NoOpRAGProvider().retrieve(RAGQuery(knowledge_base=KB_REF, query="q"), ctx)
+    ).chunks == ()
 
 
 async def test_in_memory_state_refuses_other_tenants_and_agents() -> None:

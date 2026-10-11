@@ -43,6 +43,8 @@ APPROVED_ADDITIONS = {
     "tool.migration_exception_used",  # draft.4 D4-Q1b
     "agent.activation_refused",  # draft.4 §5
     "run.resume_refused",  # draft.7 C4A-3 (approved 2026-10-10)
+    "guardrail.context_blocked",  # draft.8 C8-3 (approved 2026-10-12)
+    "guardrail.exception_used",  # draft.8 C8-7 (approved 2026-10-12, Task 3)
     "subject_key.revoked",  # draft.6 G4 (approved 0.4.2: revocation must be audited)
 }
 

@@ -53,6 +53,11 @@ class AuditEventType(StrEnum):
     """New (draft.4, D4-Q1b): a time-limited migration exception authorized a tool operation."""
     ACTIVATION_REFUSED = "agent.activation_refused"
     """New (draft.4, §5): activation-record verification refused start-up (reason code only)."""
+    GUARDRAIL_CONTEXT_BLOCKED = "guardrail.context_blocked"
+    """New (draft.8, C8-3): memory, retrieved or tool-result content blocked before the model."""
+    GUARDRAIL_EXCEPTION_USED = "guardrail.exception_used"
+    """New (draft.8, C8-7): a legacy agent ran without a guardrail policy under an approved,
+    unexpired customer exception."""
     RUN_RESUME_REFUSED = "run.resume_refused"
     """New (draft.7, C4A-3): a paused run was not resumed. Attributes: reason code, run id,
     definition version, key-version state/number. Never the subject or its binding."""

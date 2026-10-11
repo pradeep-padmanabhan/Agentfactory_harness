@@ -27,7 +27,7 @@ from panasa_runtime_core.contracts import (
     ToolResult,
     tool_call_digest,
 )
-from panasa_runtime_core.testing.builders import NOW
+from panasa_runtime_core.testing.builders import KB_REF, NOW
 
 EVENT = AuditEvent(
     event_id="e",
@@ -96,7 +96,7 @@ def test_nested_values_are_frozen_types() -> None:
                 run_id="r", session_id="s", status=RunStatus.COMPLETED, structured_output=[1]
             ).structured_output
         ),
-        lambda: RAGQuery(query="q").filters,
+        lambda: RAGQuery(knowledge_base=KB_REF, query="q").filters,
         lambda: EvaluationResult(passed=True).scores,
     ],
     ids=[

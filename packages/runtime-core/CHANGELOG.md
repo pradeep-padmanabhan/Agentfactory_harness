@@ -1,5 +1,38 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.4 — contract 1.0.0-draft.8 (approved 2026-10-12)
+
+Specification: `docs/architecture/P0_PHASE4A3_INTEGRATION_PLAN.md` §5 (C8-1..C8-6) and the
+Phase 4A.3 approval (C8-7, Task 3).
+
+Changed (contract-breaking within the draft series)
+- C8-1: `GuardrailRequest` / `GuardrailResponse` require `policy: GuardrailRef` and `run_id`.
+- C8-2: `GuardrailStage.CONTEXT`, `GuardrailContextRequest` (untrusted history, retrieved
+  or tool content only) and `GuardrailProvider.check_context` (fails closed).
+- C8-4: `RAGQuery.knowledge_base: KnowledgeBaseRef` (required); `RetrievalResult` bounded to
+  `MAX_RETRIEVAL_CHARS` (200 000) in total.
+- C8-5: `QuotaProvider.reserve` / `reconcile` / `release`; `BudgetReservation`,
+  `UsageRecord`, `ReservationId`. Reservations are atomic and idempotent per id; reconcile
+  is idempotent; unknown cost is never recorded as zero. `record_cost` kept.
+- C8-6: `PlanningSettings(enabled=False)` on `CapabilitySettings`; PLANNING is REQUIRED when
+  enabled and DISABLED otherwise (was OPTIONAL).
+- C8-7: `GuardrailException` / `GuardrailSettings.legacy_exception` (legacy-projected
+  definitions only, no policy, same tenant/agent, at most 90 days). `validate_definition`
+  in PRODUCTION: no guardrail policy is an ERROR unless an active legacy exception exists
+  (WARNING `guardrail_exception_in_use`).
+- `GuardrailRef`, `KnowledgeBaseRef`, `ProviderRef` moved to `contracts.references`
+  (re-exported unchanged from `config.catalog` and `config`).
+- Definition hashes of new artifacts change (new `planning` field); legacy
+  `AGENT_CONFIG_HASH` is unchanged.
+
+Added
+- Audit types `guardrail.context_blocked` (C8-3) and `guardrail.exception_used` (C8-7).
+- Kits: `check_guardrail_fails_closed`, `check_rag_scoped_to_tenant_agent_and_kb`,
+  `check_budget_reservations_atomic`, `check_reservation_and_reconcile_idempotent`,
+  `check_release_frees_the_hold`; `InMemoryRAGProvider`; atomic `InMemoryQuotaProvider`.
+
+Unchanged: G1-G4 guarantees, draft.7 checkpoint hash binding, engine kit (16 checks).
+
 ## 0.4.3 — contract 1.0.0-draft.7 (approved 2026-10-11)
 
 Specification: `docs/architecture/proposals/CORE_DRAFT7_PROPOSAL.md` (C4A-2, C4A-3, C4A-4).

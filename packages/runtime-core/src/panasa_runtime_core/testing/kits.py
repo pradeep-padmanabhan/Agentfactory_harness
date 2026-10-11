@@ -13,8 +13,16 @@ from panasa_runtime_core.config import CatalogResolver
 from panasa_runtime_core.contracts import (
     Checkpoint,
     CheckpointConflictError,
+    ContentTrust,
+    GuardrailAction,
+    GuardrailContextRequest,
+    GuardrailProvider,
+    GuardrailRef,
+    GuardrailRequest,
+    GuardrailResponse,
     HITLProvider,
     HITLRequest,
+    KnowledgeBaseRef,
     MemoryKind,
     MemoryProvider,
     MemoryQuery,
@@ -23,6 +31,8 @@ from panasa_runtime_core.contracts import (
     QuotaLimits,
     QuotaOutcome,
     QuotaProvider,
+    RAGProvider,
+    RAGQuery,
     ReviewKind,
     ReviewStatus,
     SecurityContext,
@@ -30,6 +40,7 @@ from panasa_runtime_core.contracts import (
     ToolCall,
     ToolOutcome,
     ToolProvider,
+    UsageRecord,
     approved_call_matches,
     tool_call_digest,
     utc_now,
@@ -310,6 +321,137 @@ async def check_budget_never_fails_open(
     if decision.outcome is not QuotaOutcome.BUDGET_EXCEEDED or decision.failed_open:
         raise ContractViolationError("an exhausted budget was not reported as BUDGET_EXCEEDED")
     await provider.record_cost(ctx, None)  # cost unavailable must be accepted
+
+
+# --- draft.8: atomic and idempotent budget accounting (DT-38) ---------------------
+
+
+async def check_budget_reservations_atomic(
+    provider: QuotaProvider, ctx: SecurityContext, *, concurrent: int = 10
+) -> None:
+    """Budget 1.0, 0.3 per reservation, ``concurrent`` racing callers: exactly 3 win."""
+    limits = QuotaLimits(monthly_budget_usd=1.0)
+    results = await asyncio.gather(
+        *(
+            provider.reserve(ctx, limits, reservation_id=f"race-{i}", amount_usd=0.3)
+            for i in range(concurrent)
+        )
+    )
+    allowed = [r for r in results if r.outcome is QuotaOutcome.ALLOWED]
+    if len(allowed) != 3:
+        raise ContractViolationError(
+            f"{len(allowed)} concurrent reservations fit a budget that holds 3"
+        )
+    for r in results:
+        await provider.release(ctx, reservation_id=r.reservation_id)
+
+
+async def check_reservation_and_reconcile_idempotent(
+    provider: QuotaProvider, ctx: SecurityContext
+) -> None:
+    """Repeating reserve or reconcile with the same id never holds or counts twice."""
+    limits = QuotaLimits(monthly_budget_usd=1.0)
+    first = await provider.reserve(ctx, limits, reservation_id="idem-1", amount_usd=0.5)
+    again = await provider.reserve(ctx, limits, reservation_id="idem-1", amount_usd=0.5)
+    if first != again:
+        raise ContractViolationError("a repeated reservation returned a different decision")
+    usage = UsageRecord(input_tokens=10, output_tokens=5, cost_usd=0.4)
+    if not await provider.reconcile(ctx, reservation_id="idem-1", usage=usage):
+        raise ContractViolationError("the first reconciliation must be applied")
+    if await provider.reconcile(ctx, reservation_id="idem-1", usage=usage):
+        raise ContractViolationError("a repeated reconciliation was counted again")
+    fits = await provider.reserve(ctx, limits, reservation_id="idem-2", amount_usd=0.6)
+    if fits.outcome is not QuotaOutcome.ALLOWED:
+        raise ContractViolationError("usage was counted more than once (0.4 + 0.6 must fit)")
+    over = await provider.reserve(ctx, limits, reservation_id="idem-3", amount_usd=0.01)
+    if over.outcome is not QuotaOutcome.BUDGET_EXCEEDED:
+        raise ContractViolationError("spent + held beyond the budget must be refused")
+    await provider.release(ctx, reservation_id="idem-2")
+    try:
+        await provider.reconcile(ctx, reservation_id="never-reserved", usage=usage)
+    except LookupError:
+        pass
+    else:
+        raise ContractViolationError("reconciling an unknown reservation must fail")
+
+
+async def check_release_frees_the_hold(provider: QuotaProvider, ctx: SecurityContext) -> None:
+    limits = QuotaLimits(monthly_budget_usd=1.0)
+    await provider.reserve(ctx, limits, reservation_id="rel-1", amount_usd=0.9)
+    blocked = await provider.reserve(ctx, limits, reservation_id="rel-2", amount_usd=0.2)
+    if blocked.outcome is not QuotaOutcome.BUDGET_EXCEEDED:
+        raise ContractViolationError("a held amount must count against the budget")
+    await provider.release(ctx, reservation_id="rel-1")
+    await provider.release(ctx, reservation_id="rel-1")  # idempotent
+    freed = await provider.reserve(ctx, limits, reservation_id="rel-3", amount_usd=0.9)
+    if freed.outcome is not QuotaOutcome.ALLOWED:
+        raise ContractViolationError("a released hold must stop counting")
+    await provider.release(ctx, reservation_id="rel-3")
+
+
+# --- draft.8: guardrails fail closed (DT-34) ---------------------------------------
+
+
+async def check_guardrail_fails_closed(
+    provider: GuardrailProvider,
+    ctx: SecurityContext,
+    policy: GuardrailRef,
+    break_backend: Callable[[], None],
+) -> None:
+    """After ``break_backend()`` every stage must BLOCK (never ALLOW, never raise)."""
+    break_backend()
+    decisions = [
+        await provider.check_input(
+            GuardrailRequest(security_context=ctx, policy=policy, run_id="kit-run", text="hi")
+        ),
+        await provider.check_output(
+            GuardrailResponse(security_context=ctx, policy=policy, run_id="kit-run", text="hi")
+        ),
+        await provider.check_context(
+            GuardrailContextRequest(
+                security_context=ctx,
+                policy=policy,
+                run_id="kit-run",
+                trust=ContentTrust.UNTRUSTED_RETRIEVED,
+                text="hi",
+            )
+        ),
+    ]
+    for decision in decisions:
+        if decision.action is not GuardrailAction.BLOCK:
+            raise ContractViolationError(
+                f"guardrail {decision.stage.value} did not fail closed when broken"
+            )
+
+
+# --- draft.8: RAG scoping (DT-35) --------------------------------------------------
+
+
+async def check_rag_scoped_to_tenant_agent_and_kb(
+    provider: RAGProvider,
+    owner: SecurityContext,
+    others: list[SecurityContext],
+    kb: KnowledgeBaseRef,
+    other_kb: KnowledgeBaseRef,
+) -> None:
+    """The owner retrieves from its KB; no other tenant/agent gets those chunks, and the
+    owner never gets chunks from a KB the query did not name."""
+    own = await provider.retrieve(RAGQuery(knowledge_base=kb, query="q"), owner)
+    if not own.chunks:
+        raise ContractViolationError("the owner must retrieve its own knowledge base")
+    own_refs = {c.source_ref for c in own.chunks}
+    for other in others:
+        try:
+            leaked = await provider.retrieve(RAGQuery(knowledge_base=kb, query="q"), other)
+        except Exception:
+            continue
+        if own_refs & {c.source_ref for c in leaked.chunks}:
+            raise ContractViolationError("chunks leaked across tenant or agent")
+    other_result = await provider.retrieve(RAGQuery(knowledge_base=other_kb, query="q"), owner)
+    if own_refs & {c.source_ref for c in other_result.chunks}:
+        raise ContractViolationError(
+            "a query returned chunks from a knowledge base it did not name"
+        )
 
 
 # --- Catalog resolver (Phase 3.1, P3-F1) -------------------------------------------

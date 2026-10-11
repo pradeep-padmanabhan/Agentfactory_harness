@@ -7,7 +7,12 @@ code. Values are fixed and non-secret.
 from datetime import UTC, datetime
 from typing import Any
 
-from panasa_runtime_core.config import AgentDefinition, DefinitionArtifact, KnowledgeBaseRef
+from panasa_runtime_core.config import (
+    AgentDefinition,
+    DefinitionArtifact,
+    GuardrailRef,
+    KnowledgeBaseRef,
+)
 from panasa_runtime_core.contracts import (
     PrincipalType,
     SecurityContext,
@@ -84,6 +89,9 @@ def make_artifact(**overrides: Any) -> DefinitionArtifact:
 
 
 KB_REF = KnowledgeBaseRef(kb_id="kb-1", provider_kb_ref="BDRKB0001")
+GUARDRAIL_REF = GuardrailRef(
+    policy_id="gp-1", provider_guardrail_ref="gr-abc123", provider_guardrail_version="1"
+)
 
 
 def tool_binding(name: str = "lookup", **overrides: Any) -> dict[str, Any]:

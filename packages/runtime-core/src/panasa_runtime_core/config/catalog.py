@@ -13,11 +13,15 @@ from typing import Annotated, Final, Protocol, runtime_checkable
 from pydantic import AfterValidator, Field, StringConstraints
 
 from panasa_runtime_core.contracts.common import CoreModel, FrozenJsonObject, Identifier
-
-ProviderRef = Annotated[
-    str, StringConstraints(min_length=1, max_length=512, pattern=r"^[A-Za-z0-9][\x21-\x7e]*$")
-]
-"""Opaque provider reference (ARN, id, resource name). Printable ASCII, no spaces."""
+from panasa_runtime_core.contracts.references import (  # moved in draft.8; re-exported
+    GuardrailRef as GuardrailRef,
+)
+from panasa_runtime_core.contracts.references import (
+    KnowledgeBaseRef as KnowledgeBaseRef,
+)
+from panasa_runtime_core.contracts.references import (
+    ProviderRef as ProviderRef,
+)
 
 
 class ExecutorType(StrEnum):
@@ -94,18 +98,6 @@ class ToolRegistryRef(CoreModel):
     risk_level: ToolRisk
     allowed_scopes: tuple[Annotated[str, StringConstraints(min_length=1, max_length=256)], ...] = ()
     """Scope patterns (``fnmatch`` style, e.g. ``project:*``) a policy may use."""
-
-
-class KnowledgeBaseRef(CoreModel):
-    kb_id: Identifier
-    provider_kb_ref: ProviderRef
-    """e.g. the Bedrock knowledge-base id the legacy runtime resolved at startup."""
-
-
-class GuardrailRef(CoreModel):
-    policy_id: Identifier
-    provider_guardrail_ref: ProviderRef
-    provider_guardrail_version: Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
 class ConnectorSpec(CoreModel):

@@ -8,6 +8,7 @@ from panasa_runtime_core.contracts import (
     GuardrailStage,
     SecurityContext,
 )
+from panasa_runtime_core.testing.builders import GUARDRAIL_REF
 
 
 def test_transform_requires_text() -> None:
@@ -43,4 +44,9 @@ def test_allow_without_reason() -> None:
 
 
 def test_request_carries_security_context(ctx: SecurityContext) -> None:
-    assert GuardrailRequest(security_context=ctx, text="hello").security_context == ctx
+    assert (
+        GuardrailRequest(
+            security_context=ctx, policy=GUARDRAIL_REF, run_id="run-1", text="hello"
+        ).security_context
+        == ctx
+    )

@@ -42,9 +42,19 @@ def _levels(definition: AgentDefinition) -> dict[CapabilityName, RequirementLeve
 def test_minimal_definition_derivation() -> None:
     levels = _levels(make_definition(audit_enabled=False))
     assert levels[C.CONTEXT] is REQ and levels[C.AUTHENTICATION] is REQ
-    for c in (C.TELEMETRY, C.PLANNING, C.RECOVERY, C.EVALUATION):
+    for c in (C.TELEMETRY, C.RECOVERY, C.EVALUATION):
         assert levels[c] is OPT
-    for c in (C.MEMORY, C.RAG, C.TOOLS, C.GUARDRAILS, C.QUOTA, C.AUDIT, C.HITL, C.STATE):
+    for c in (
+        C.MEMORY,
+        C.RAG,
+        C.TOOLS,
+        C.GUARDRAILS,
+        C.QUOTA,
+        C.AUDIT,
+        C.HITL,
+        C.STATE,
+        C.PLANNING,
+    ):
         assert levels[c] is DIS
 
 
