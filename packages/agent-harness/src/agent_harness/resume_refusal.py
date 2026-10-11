@@ -33,6 +33,7 @@ class ResumeRefusalReason(StrEnum):
     IDENTITY_MISMATCH = "identity_mismatch"
     CAPABILITY_ENVIRONMENT_MISMATCH = "capability_environment_mismatch"
     REVIEW_PENDING = "review_pending"
+    REVIEW_NOT_FOUND = "review_not_found"
     ALREADY_RESUMED = "already_resumed"
     CHECKPOINT_NOT_FOUND = "checkpoint_not_found"
 

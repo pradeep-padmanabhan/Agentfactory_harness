@@ -50,7 +50,7 @@ from panasa_runtime_core.contracts import (
     ToolResult,
     approved_call_matches,
 )
-from panasa_runtime_core.contracts.common import ReviewId, RunId
+from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
 from panasa_runtime_core.errors import (
     AuthorizationError,
     CheckpointError,
@@ -166,7 +166,9 @@ class HarnessExecutionLoop:
         ctx = await runtime.step_context(security_context, capabilities)
         definition = ctx.definition
         message = ensure_boundary_safe(request.message, boundary=Boundary.MODEL_PROMPT)
-        now = runtime.now()
+        # Execution timestamps use Core's clock, as the engine does for every later save;
+        # the injectable deployment clock is for policy decisions only (C4A-5 deferred).
+        now = utc_now()
         initial = RunState(
             execution=ExecutionState(
                 run_id=request.run_id,
@@ -193,7 +195,7 @@ class HarnessExecutionLoop:
         self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
     ) -> LoopResult:
         runtime = self._runtime
-        active = runtime.resolve_capabilities(self._registry)
+        active = runtime.resolve_resume_capabilities(self._registry)
         checkpoint: Checkpoint | None = None
         stored_binding: str | None = None
         try:
@@ -216,7 +218,10 @@ class HarnessExecutionLoop:
             if not ctx.subject_binder.matches(security_context, run_id, stored_binding):
                 raise AuthorizationError()  # classified below by key-version state
             hitl = capabilities.hitl
-            decision = await hitl.get_decision(review_id, security_context)
+            try:
+                decision = await hitl.get_decision(review_id, security_context)
+            except LookupError:
+                raise ResumeRefusedError(ResumeRefusalReason.REVIEW_NOT_FOUND) from None
             if decision.status is ReviewStatus.PENDING:
                 raise ResumeRefusedError(ResumeRefusalReason.REVIEW_PENDING)
             if not await hitl.claim_resume(review_id, security_context):

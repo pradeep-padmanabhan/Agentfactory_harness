@@ -46,7 +46,10 @@ from panasa_runtime_core.errors import (
 )
 from panasa_runtime_core.framework import StepContext
 from panasa_runtime_core.registry import (
+    CapabilityName,
     CapabilityRegistry,
+    CapabilityRequirement,
+    RequirementLevel,
     ResolvedCapabilities,
     RuntimeEnvironment,
 )
@@ -153,6 +156,21 @@ class HarnessRuntime:
         either provider is missing (I-10)."""
         target = definition or self._definition
         return registry.resolve(to_requirements(target.definition), self.environment)
+
+    def resolve_resume_capabilities(self, registry: CapabilityRegistry) -> ResolvedCapabilities:
+        """Capabilities for LOCATING a paused run: the active definition's requirements with
+        State REQUIRED, so a paused run of an older version can always be read even when
+        the active version does not use State itself (P4-D8)."""
+        base = to_requirements(self._definition.definition)
+        requirements = base.model_copy(
+            update={
+                "requirements": {
+                    **dict(base.requirements),
+                    CapabilityName.STATE: CapabilityRequirement(level=RequirementLevel.REQUIRED),
+                }
+            }
+        )
+        return registry.resolve(requirements, self.environment)
 
     # --- step contexts ------------------------------------------------------------------
 
