@@ -24,8 +24,8 @@ from panasa_runtime_core.testing.builders import NOW
 
 
 def test_package_versions() -> None:
-    assert panasa_runtime_core.__version__ == "0.4.2"
-    assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.6"
+    assert panasa_runtime_core.__version__ == "0.4.3"
+    assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.7"
 
 
 def test_checkpoint_holds_payload_by_reference() -> None:
@@ -34,6 +34,7 @@ def test_checkpoint_holds_payload_by_reference() -> None:
         tenant_id="t",
         agent_id="a",
         agent_version="4",
+        definition_hash="sha256:" + "0" * 64,
         schema_version=1,
         created_at=NOW,
         payload_ref="checkpoints/r/1",

@@ -49,6 +49,10 @@ class ActivationRecord(CoreModel):
 
 
 class SignatureAlgorithm(StrEnum):
+    """Signature encodings (C4A-4, draft.7): ``ED25519`` is the raw 64-byte RFC 8032
+    signature; ``ECDSA_P256_SHA256`` is the DER-encoded ``ECDSA-Sig-Value`` (as returned by
+    AWS KMS, HSMs and OpenSSL). Raw ``r || s`` (IEEE P1363/JOSE) is not accepted."""
+
     ECDSA_P256_SHA256 = "ECDSA_P256_SHA256"
     ED25519 = "ED25519"
 

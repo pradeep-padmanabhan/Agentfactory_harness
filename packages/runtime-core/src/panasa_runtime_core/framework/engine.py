@@ -14,7 +14,8 @@ Semantics (normative; the engine contract kit checks them):
   ``pending`` set and the next step to run, and returns ``INTERRUPTED`` immediately; it
   never waits for a human (P4-D5).
 - ``resume`` re-loads the checkpoint with a FRESHLY issued ``SecurityContext`` (F-5),
-  requires the same tenant, agent, definition version AND definition hash (G3), execution
+  requires the same tenant, agent, definition version AND definition hash (G3; the
+  checkpoint metadata hash must equal the payload's, draft.7), execution
   settings and subject binding (D4-Q3), requires ``review_id == pending.review_id``, and
   persists its claim with compare-and-set BEFORE running any step, so a duplicate or
   concurrent resume never runs a step twice (D4-Q2). The engine passes the typed

@@ -328,6 +328,29 @@ async def check_engine_concurrent_resumes_single_winner(make_engine: EngineFacto
     _expect(h.calls.get("after_pause") == 1, "the step after a pause runs exactly once")
 
 
+async def check_engine_checkpoint_metadata_hash_bound(make_engine: EngineFactory) -> None:
+    """draft.7 (C4A-2): resume refuses a checkpoint whose METADATA definition hash differs
+    from the payload's, before any claim or step."""
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    ctx = await h.ctx()
+    await h.engine.run(spec, steps, h.initial("run-meta"), ctx, SETTINGS)
+    stored = await h.state_provider.load("run-meta", ctx.security_context)
+    _expect(
+        stored.definition_hash == ctx.definition.definition_hash,
+        "checkpoint metadata must carry the run's definition hash",
+    )
+    h.state_provider.tamper(stored.model_copy(update={"definition_hash": "sha256:" + "f" * 64}))
+    approved = ResumeInput(review_id="review-1", status=ReviewStatus.APPROVED)
+    try:
+        await h.engine.resume(spec, steps, "run-meta", approved, await h.ctx(), SETTINGS)
+    except CheckpointError:
+        pass
+    else:
+        raise ContractViolationError("a checkpoint with a mismatched metadata hash must be refused")
+    _expect("after_pause" not in h.calls, "no step runs after a metadata hash mismatch")
+
+
 async def check_engine_resume_identity_bound(make_engine: EngineFactory) -> None:
     h = Harness(make_engine)
     spec, steps = _pause_graph(h)
@@ -548,6 +571,7 @@ ALL_CHECKS = (
     check_engine_duplicate_and_wrong_resume_refused,
     check_engine_concurrent_resumes_single_winner,
     check_engine_resume_identity_bound,
+    check_engine_checkpoint_metadata_hash_bound,
     check_engine_run_identity_bound,
     check_engine_subject_binding_is_per_run,
     check_engine_subject_key_rotation,

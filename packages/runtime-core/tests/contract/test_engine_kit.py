@@ -165,6 +165,11 @@ class _LeakyStateEngine(ReferenceEngine):
         ),
         (_skipping("settings"), engine_kit.check_engine_run_identity_bound, "another settings"),
         (
+            _skipping("checkpoint_hash"),
+            engine_kit.check_engine_checkpoint_metadata_hash_bound,
+            "mismatched metadata hash",
+        ),
+        (
             _LeakyStateEngine,
             engine_kit.check_engine_checkpoint_has_no_identity_or_secrets,
             "principal",
@@ -181,6 +186,7 @@ class _LeakyStateEngine(ReferenceEngine):
         "run-skips-version-and-hash",
         "run-skips-definition-hash",
         "run-skips-settings",
+        "resume-skips-checkpoint-hash",
         "leaky-checkpoint",
     ],
 )

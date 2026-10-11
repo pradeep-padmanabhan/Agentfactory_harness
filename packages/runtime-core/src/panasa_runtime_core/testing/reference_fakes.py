@@ -146,6 +146,11 @@ class InMemoryStateProvider:
             raise LookupError("unknown checkpoint")
         return checkpoint
 
+    def tamper(self, checkpoint: Checkpoint) -> None:
+        """Test hook: overwrite stored metadata WITHOUT compare-and-set, simulating storage
+        tampering or a buggy writer (draft.7 metadata-hash checks)."""
+        self._checkpoints[checkpoint.run_id] = checkpoint
+
 
 class InMemoryMemoryProvider:
     def __init__(self) -> None:

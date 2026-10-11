@@ -95,6 +95,7 @@ class ReferenceEngine:
                 tenant_id=state.execution.tenant_id,
                 agent_id=state.execution.agent_id,
                 agent_version=state.execution.agent_version,
+                definition_hash=state.execution.definition_hash,
                 schema_version=CHECKPOINT_SCHEMA_VERSION,
                 created_at=utc_now(),
                 payload_ref=ref,
@@ -249,6 +250,7 @@ class ReferenceEngine:
         checks = {
             "sequence": state.sequence == checkpoint.sequence,
             "run_id": execution.run_id == run_id,
+            "checkpoint_hash": hashes_equal(checkpoint.definition_hash, execution.definition_hash),
             "version": execution.agent_version == str(ctx.definition.definition.version),
             "definition_hash": hashes_equal(
                 execution.definition_hash, ctx.definition.definition_hash

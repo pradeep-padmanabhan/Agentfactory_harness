@@ -1,5 +1,24 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.3 — contract 1.0.0-draft.7 (approved 2026-10-11)
+
+Specification: `docs/architecture/proposals/CORE_DRAFT7_PROPOSAL.md` (C4A-2, C4A-3, C4A-4).
+
+Changed (contract-breaking within the draft series)
+- `Checkpoint.definition_hash` (required). Engines refuse a resume, before any claim or
+  step, when the metadata hash is missing (metadata does not validate) or differs from the
+  payload's `ExecutionState.definition_hash`.
+
+Added
+- `AuditEventType.RUN_RESUME_REFUSED = "run.resume_refused"` (reason code and correlation
+  attributes only; never the subject or its binding).
+- `SignatureAlgorithm` documents encodings: Ed25519 raw 64 bytes; ECDSA P-256 DER
+  `ECDSA-Sig-Value` (raw `r || s` not accepted).
+- Engine kit `check_engine_checkpoint_metadata_hash_bound` (16 checks);
+  `InMemoryStateProvider.tamper` test hook.
+
+Unchanged: every draft.6 guarantee (G1-G4), legacy `AGENT_CONFIG_HASH`, legacy audit values.
+
 ## 0.4.2 — contract 1.0.0-draft.6 (security hardening G1–G4)
 
 Specification: `docs/architecture/P0_CORE_042_HARDENING.md` (approved 2026-10-10).

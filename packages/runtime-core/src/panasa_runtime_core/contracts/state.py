@@ -5,7 +5,14 @@ from typing import Annotated, Protocol, runtime_checkable
 
 from pydantic import AwareDatetime, NonNegativeInt, PositiveInt, StringConstraints
 
-from panasa_runtime_core.contracts.common import AgentId, CoreModel, RunId, TenantId, VersionLabel
+from panasa_runtime_core.contracts.common import (
+    AgentId,
+    CoreModel,
+    DefinitionHash,
+    RunId,
+    TenantId,
+    VersionLabel,
+)
 from panasa_runtime_core.contracts.security import SecurityContext
 from panasa_runtime_core.errors import CheckpointError
 
@@ -15,6 +22,9 @@ class Checkpoint(CoreModel):
     tenant_id: TenantId
     agent_id: AgentId
     agent_version: VersionLabel
+    definition_hash: DefinitionHash
+    """draft.7 (C4A-2): the exact pinned definition of the run, so a resume can select
+    the original definition from checkpoint METADATA, before reading the payload."""
     schema_version: PositiveInt
     created_at: AwareDatetime
     payload_ref: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
