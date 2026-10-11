@@ -7,7 +7,16 @@ from typing import Any
 
 from panasa_runtime_core.contracts import (
     AuditEvent,
+    ExecutionPlan,
     ExecutionSettings,
+    GuardrailAction,
+    GuardrailContextRequest,
+    GuardrailDecision,
+    GuardrailRequest,
+    GuardrailResponse,
+    GuardrailStage,
+    PlanningRequest,
+    PlanStep,
     ToolCall,
     ToolDefinition,
     ToolOutcome,
@@ -19,6 +28,9 @@ from panasa_runtime_core.testing.builders import policy, tool_binding
 from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
 from panasa_runtime_core.testing.reference_fakes import (
     InMemoryHITLProvider,
+    InMemoryMemoryProvider,
+    InMemoryQuotaProvider,
+    InMemoryRAGProvider,
     InMemoryStateProvider,
 )
 
@@ -120,6 +132,62 @@ class RecordingTelemetry:
         self.metrics.append((name, value, dict(attributes)))
 
 
+class ScriptedGuardrail:
+    """Guardrail double. ``rules`` maps (stage, substring) -> action ("block", "transform:<text>",
+    "raise"); default ALLOW. Records every request for inspection."""
+
+    def __init__(self, rules: dict[tuple[str, str], str] | None = None) -> None:
+        self.rules = dict(rules or {})
+        self.requests: list[Any] = []
+
+    def _decide(self, stage: GuardrailStage, text: str) -> GuardrailDecision:
+        for (rule_stage, needle), action in self.rules.items():
+            if rule_stage == stage.value and needle in text:
+                if action == "raise":
+                    raise RuntimeError("guardrail backend down")
+                if action == "block":
+                    return GuardrailDecision(
+                        stage=stage, action=GuardrailAction.BLOCK, reason_code="policy_violation"
+                    )
+                if action.startswith("transform:"):
+                    return GuardrailDecision(
+                        stage=stage,
+                        action=GuardrailAction.TRANSFORM,
+                        transformed_text=action[len("transform:") :],
+                    )
+        return GuardrailDecision(stage=stage, action=GuardrailAction.ALLOW)
+
+    async def check_input(self, request: GuardrailRequest) -> GuardrailDecision:
+        self.requests.append(request)
+        return self._decide(GuardrailStage.INPUT, request.text)
+
+    async def check_output(self, response: GuardrailResponse) -> GuardrailDecision:
+        self.requests.append(response)
+        return self._decide(GuardrailStage.OUTPUT, response.text)
+
+    async def check_context(self, request: GuardrailContextRequest) -> GuardrailDecision:
+        self.requests.append(request)
+        return self._decide(GuardrailStage.CONTEXT, request.text)
+
+
+class ScriptedPlanner:
+    def __init__(self, *steps: tuple[str, str | None], fail: bool = False) -> None:
+        self.steps = steps
+        self.fail = fail
+        self.requests: list[PlanningRequest] = []
+
+    async def plan(self, request: PlanningRequest) -> ExecutionPlan:
+        self.requests.append(request)
+        if self.fail:
+            raise RuntimeError("planner down")
+        return ExecutionPlan(
+            steps=tuple(
+                PlanStep(step_id=f"s{i}", description=d, tool_name=t)
+                for i, (d, t) in enumerate(self.steps, 1)
+            )
+        )
+
+
 class Deployment:
     """One customer deployment with the loop composed over deterministic doubles."""
 
@@ -131,7 +199,18 @@ class Deployment:
         hitl: Any = None,
         artifact: Any = ARTIFACT,
         settings: ExecutionSettings = SETTINGS,
+        guardrails: ScriptedGuardrail | None = None,
+        planner: ScriptedPlanner | None = None,
+        without: tuple[CapabilityName, ...] = (),
+        env: dict[str, str] | None = None,
     ) -> None:
+        self.guardrails = guardrails or ScriptedGuardrail()
+        self.quota = InMemoryQuotaProvider()
+        self.memory = InMemoryMemoryProvider()
+        self.rag = InMemoryRAGProvider()
+        self.planner = planner or ScriptedPlanner()
+        self.without = without
+        self.env = dict(env or {})
         self.world = World(artifact, clock=Clock(utc_now()))
         self.world.activate(artifact, approved_at=utc_now() - timedelta(hours=1))
         self.artifact = artifact
@@ -147,7 +226,9 @@ class Deployment:
         self.loop: HarnessExecutionLoop | None = None
 
     async def start_runtime(self) -> "Deployment":
-        self.runtime = await start_harness(environment(self.artifact), self.world.deps())
+        self.runtime = await start_harness(
+            environment(self.artifact, **self.env), self.world.deps()
+        )
         self.loop = self.make_loop(self.runtime)
         return self
 
@@ -158,11 +239,16 @@ class Deployment:
             CapabilityName.STATE: self.state,
             CapabilityName.AUDIT: self.audit,
             CapabilityName.TELEMETRY: self.telemetry,
+            CapabilityName.GUARDRAILS: self.guardrails,
+            CapabilityName.QUOTA: self.quota,
+            CapabilityName.MEMORY: self.memory,
+            CapabilityName.RAG: self.rag,
+            CapabilityName.PLANNING: self.planner,
         }
         engine_factory: Callable[..., Any] = lambda s, p: ReferenceEngine(s, p)  # noqa: E731
         return HarnessExecutionLoop(
             runtime=runtime,
-            registry=registry(providers=providers),
+            registry=registry(providers=providers, without=self.without),
             engine_factory=engine_factory,
             payload_store=self.payloads,
             model=self.model,

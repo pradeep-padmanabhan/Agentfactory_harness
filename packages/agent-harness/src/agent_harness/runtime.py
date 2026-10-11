@@ -168,14 +168,13 @@ class HarnessRuntime:
     def _requirements(
         self, definition: VerifiedDefinition, *extra: CapabilityName
     ) -> CapabilityRequirements:
-        """Core ``to_requirements`` plus deployment rules: in PRODUCTION the Quota/cost
-        provider is always REQUIRED (D43-2), so cost is always accounted."""
+        """Core ``to_requirements`` plus execution rules: State is always REQUIRED (every
+        engine step is checkpointed through it, even for agents without tools), and in
+        PRODUCTION the Quota/cost provider is always REQUIRED (D43-2)."""
         base = to_requirements(definition.definition)
-        required = set(extra)
+        required = {CapabilityName.STATE, *extra}
         if self.environment is RuntimeEnvironment.PRODUCTION:
             required.add(CapabilityName.QUOTA)
-        if not required:
-            return base
         return base.model_copy(
             update={
                 "requirements": {
