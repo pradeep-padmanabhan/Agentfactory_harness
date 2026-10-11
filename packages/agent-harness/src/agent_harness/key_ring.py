@@ -13,6 +13,14 @@ Version lifecycle (Task 1, item 2 — revocation is distinct from rotation and e
 - ``REVOKED``   — explicitly revoked by the customer (audited); ends a version early.
 - ``UNKNOWN``   — not in the store, or the snapshot is stale.
 
+Authoritative status (RP-5): the store exposes a monotonic ``generation`` that changes on
+every rotation and revocation (no key material). Before every NEW run the ring compares it
+with its snapshot (``ensure_authoritative``) and reloads on any difference, so a missed or
+delayed invalidation message can never leave a superseded or revoked version selected for
+new bindings. Every RESUME reloads the snapshot outright. Invalidation messages
+(``agent_harness.invalidation``) only drop the cache early; they never grant trust. If the
+generation cannot be read, no key is served (fail closed).
+
 Key bytes live only in this object's private slots; it cannot be pickled, copied or shown.
 """
 
@@ -74,7 +82,12 @@ class SubjectKeySecretStore(Protocol):
 
     ``load`` returns every version still held, with supersede/revoke timestamps.
     ``revoke`` durably records an explicit customer revocation.
+    ``generation`` is a strongly consistent, monotonic counter that changes on every
+    rotation or revocation (e.g. the secret's version/revision id); it carries no key
+    material and is cheap to read.
     """
+
+    async def generation(self) -> int: ...
 
     async def load(self) -> Sequence[StoredSubjectKey]: ...
 
@@ -86,6 +99,7 @@ class _Snapshot:
     keys: dict[int, StoredSubjectKey]
     current: int
     fetched_at: datetime
+    generation: int
 
 
 class SecretStoreKeyRing(ProtectedKeyMaterial):
@@ -126,6 +140,7 @@ class SecretStoreKeyRing(ProtectedKeyMaterial):
     async def refresh(self) -> None:
         """Load a new snapshot. On any store or validation failure the ring serves nothing."""
         object.__setattr__(self, "_snapshot", None)
+        generation = await self._read_generation()
         try:
             stored = list(await self._store.load())
         except Exception:
@@ -147,12 +162,47 @@ class SecretStoreKeyRing(ProtectedKeyMaterial):
         if len(candidates) != 1:
             raise SubjectKeyStoreError("exactly_one_current_version_required")
         object.__setattr__(
-            self, "_snapshot", _Snapshot(keys=keys, current=candidates[0], fetched_at=self._clock())
+            self,
+            "_snapshot",
+            _Snapshot(
+                keys=keys, current=candidates[0], fetched_at=self._clock(), generation=generation
+            ),
         )
+
+    async def _read_generation(self) -> int:
+        try:
+            generation = await self._store.generation()
+        except Exception:
+            raise SubjectKeyStoreError("store_unavailable") from None
+        if type(generation) is not int or generation < 0:
+            raise SubjectKeyStoreError("invalid_generation")
+        return generation
 
     async def ensure_fresh(self) -> None:
         if self._fresh_snapshot() is None:
             await self.refresh()
+
+    async def ensure_authoritative(self) -> None:
+        """Before a NEW run: confirm the snapshot matches the store's current generation,
+        reloading on any difference. Store unreachable → the ring serves nothing."""
+        try:
+            generation = await self._read_generation()
+        except SubjectKeyStoreError:
+            object.__setattr__(self, "_snapshot", None)
+            raise
+        snapshot = self._fresh_snapshot()
+        if snapshot is None or snapshot.generation != generation:
+            await self.refresh()
+
+    def invalidate(self) -> None:
+        """Drop the snapshot (an invalidation message arrived). The next use reloads from
+        the authoritative store; until then no key is served."""
+        object.__setattr__(self, "_snapshot", None)
+
+    @property
+    def snapshot_generation(self) -> int | None:
+        snapshot = self._snapshot
+        return None if snapshot is None else snapshot.generation
 
     def _fresh_snapshot(self) -> _Snapshot | None:
         snapshot = self._snapshot

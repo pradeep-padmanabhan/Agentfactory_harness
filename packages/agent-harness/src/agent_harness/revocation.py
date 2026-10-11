@@ -8,16 +8,19 @@ Order of operations:
    ``subject_key.revoked`` through ``GuaranteedAuditSink``.
 3. If the primary audit sink fails, the event goes to a durable retry outbox. If the outbox
    also fails, an operational alert is raised. In every case the revocation stays in force.
+4. Other replicas are told through ``KeyInvalidationPublisher`` (optional, best effort).
 
 Normal rotation and expiry are NOT revocations and emit no ``subject_key.revoked`` event.
 """
 
+import uuid
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from panasa_runtime_core.contracts import AuditEvent, AuditSink
 from panasa_runtime_core.contracts.subject import revoke_subject_key
 
+from agent_harness.invalidation import KeyInvalidationPublisher, announce_key_change
 from agent_harness.key_ring import SecretStoreKeyRing, SubjectKeySecretStore
 
 
@@ -85,8 +88,13 @@ async def revoke_subject_key_version(
     revoked_by: str,
     reason_code: str,
     now: datetime,
+    publisher: KeyInvalidationPublisher | None = None,
+    alerts: OperationalAlerts | None = None,
 ) -> None:
-    """Explicit customer revocation: durable first, then effective locally, then audited."""
+    """Explicit customer revocation: durable first, then effective locally, then audited,
+    then announced to other replicas (RP-5; best effort — replicas also converge through
+    the authoritative generation check)."""
+    await ring.ensure_authoritative()  # never decide "is it current?" from a stale cache
     if version == ring.current_version():
         raise ValueError("rotate before revoking the current subject-key version")
     await store.revoke(version, now)
@@ -99,4 +107,13 @@ async def revoke_subject_key_version(
         revoked_by=revoked_by,
         reason_code=reason_code,
         now=now,
+    )
+    await announce_key_change(
+        store,
+        publisher,
+        kind="revoked",
+        key_version=version,
+        event_id=f"key-revoked-{uuid.uuid4().hex}",
+        now=now,
+        alerts=alerts,
     )

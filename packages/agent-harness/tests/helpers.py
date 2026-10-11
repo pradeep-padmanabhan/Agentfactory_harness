@@ -158,13 +158,21 @@ class InMemorySecretStore:
         }
         self.fail_load = False
         self.fail_revoke = False
+        self.fail_generation = False
         self.revocations: list[int] = []
+        self._generation = 1
+
+    async def generation(self) -> int:
+        if self.fail_generation:
+            raise OSError("secret store unavailable")
+        return self._generation
 
     def rotate(self) -> int:
         current = max(v for v, d in self.versions.items() if d["superseded_at"] is None)
         self.versions[current]["superseded_at"] = self.clock()
         new = max(self.versions) + 1
         self.versions[new] = {"material": key_bytes(new), "superseded_at": None, "revoked_at": None}
+        self._generation += 1
         return new
 
     async def load(self) -> Sequence[StoredSubjectKey]:
@@ -182,6 +190,7 @@ class InMemorySecretStore:
             raise OSError("secret store unavailable")
         self.versions[version]["revoked_at"] = at
         self.revocations.append(version)
+        self._generation += 1
 
 
 class Clock:

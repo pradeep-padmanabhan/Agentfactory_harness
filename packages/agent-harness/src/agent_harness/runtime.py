@@ -53,6 +53,7 @@ from panasa_runtime_core.registry import (
 
 from agent_harness.deployment import DeploymentConfig, load_deployment_config
 from agent_harness.errors import HarnessStartupError, SubjectKeyStoreError
+from agent_harness.invalidation import KeyInvalidationListener
 from agent_harness.key_ring import KeyVersionState, SecretStoreKeyRing, SubjectKeySecretStore
 from agent_harness.lifetimes import LifetimeGuard
 from agent_harness.resume_refusal import (
@@ -152,10 +153,15 @@ class HarnessRuntime:
     # --- step contexts ------------------------------------------------------------------
 
     async def _fresh_ring(self) -> None:
+        """New runs: authoritative generation check (RP-5); fail closed if unavailable."""
         try:
-            await self._ring.ensure_fresh()
+            await self._ring.ensure_authoritative()
         except SubjectKeyStoreError:
             raise DependencyUnavailableError() from None
+
+    def key_invalidation_listener(self) -> "KeyInvalidationListener":
+        """Feed customer invalidation messages (rotation/revocation) to this replica."""
+        return KeyInvalidationListener(self._ring)
 
     def _check_capabilities(self, capabilities: ResolvedCapabilities) -> None:
         if not isinstance(capabilities, ResolvedCapabilities):
