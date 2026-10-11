@@ -9,7 +9,7 @@ deployment's ``KeyRetentionPolicy`` does not cover, and treats a checkpoint olde
 from datetime import datetime
 
 from panasa_runtime_core.config import VerifiedDefinition
-from panasa_runtime_core.contracts import ExecutionState
+from panasa_runtime_core.contracts import Checkpoint, ExecutionState
 from panasa_runtime_core.contracts.subject import KeyRetentionPolicy
 from panasa_runtime_core.errors import CheckpointError, PolicyBlockedError
 
@@ -43,7 +43,10 @@ class LifetimeGuard:
     def checkpoint_expires_at(self, paused_at: datetime) -> datetime:
         return paused_at + self._policy.max_checkpoint_lifetime
 
-    def require_resumable(self, execution: ExecutionState, now: datetime) -> None:
-        """A checkpoint past its lifetime never resumes (fail closed, no step runs)."""
-        if now >= self.checkpoint_expires_at(execution.updated_at):
+    def require_resumable(self, paused: ExecutionState | Checkpoint, now: datetime) -> None:
+        """A checkpoint past its lifetime never resumes (fail closed, no step runs). The
+        pause time is the checkpoint's ``created_at`` (draft.7 metadata) or the payload's
+        ``ExecutionState.updated_at``."""
+        paused_at = paused.created_at if isinstance(paused, Checkpoint) else paused.updated_at
+        if now >= self.checkpoint_expires_at(paused_at):
             raise CheckpointError()

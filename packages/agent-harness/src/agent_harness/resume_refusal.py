@@ -5,9 +5,8 @@ and request id for correlation, the definition version and (when relevant) the k
 state and number. It never carries the subject binding, the subject id, prompts or any
 payload content.
 
-Emission needs the Core audit event type ``run.resume_refused``; that is part of the
-separately reviewed Runtime Core draft.7 change set (``proposals/CORE_DRAFT7_PROPOSAL.md``).
-Until then ``build_resume_refused_event`` takes the event type from the caller.
+Emitted as ``AuditEventType.RUN_RESUME_REFUSED`` (Runtime Core draft.7) by
+``agent_harness.execution``.
 """
 
 import uuid
@@ -33,6 +32,9 @@ class ResumeRefusalReason(StrEnum):
     ACTIVATION_INVALID = "activation_invalid"
     IDENTITY_MISMATCH = "identity_mismatch"
     CAPABILITY_ENVIRONMENT_MISMATCH = "capability_environment_mismatch"
+    REVIEW_PENDING = "review_pending"
+    ALREADY_RESUMED = "already_resumed"
+    CHECKPOINT_NOT_FOUND = "checkpoint_not_found"
 
 
 class ResumeRefusedError(CheckpointError):
@@ -97,8 +99,8 @@ def build_resume_refused_event(
     refusal: ResumeRefusal,
     security_context: SecurityContext,
     *,
-    event_type: AuditEventType,
     now: datetime,
+    event_type: AuditEventType = AuditEventType.RUN_RESUME_REFUSED,
 ) -> AuditEvent:
     """The ``run.resume_refused`` audit event. Principal is the authenticated caller
     (service or user principal id as for every other event); the END-USER subject is never

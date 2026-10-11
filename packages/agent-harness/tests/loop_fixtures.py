@@ -1,0 +1,177 @@
+"""Deterministic doubles and a composed loop for the execution-loop tests."""
+
+import asyncio
+from collections.abc import Callable, Mapping
+from datetime import timedelta
+from typing import Any
+
+from panasa_runtime_core.contracts import (
+    AuditEvent,
+    ExecutionSettings,
+    ToolCall,
+    ToolDefinition,
+    ToolOutcome,
+    ToolResult,
+    utc_now,
+)
+from panasa_runtime_core.registry import CapabilityName
+from panasa_runtime_core.testing.builders import make_artifact, policy, tool_binding
+from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
+from panasa_runtime_core.testing.reference_fakes import (
+    InMemoryHITLProvider,
+    InMemoryStateProvider,
+)
+
+from agent_harness.boundaries import ModelRequest
+from agent_harness.execution import HarnessExecutionLoop
+from agent_harness.loop import LoopRequest, ModelReply
+from agent_harness.runtime import HarnessRuntime, start_harness
+from tests.helpers import Clock, World, environment, registry
+
+SETTINGS = ExecutionSettings(max_iterations=6, timeout_seconds=5.0)
+ARTIFACT = make_artifact(
+    capabilities={
+        "tools": {
+            "bindings": [
+                tool_binding("lookup", description="Look something up"),
+                tool_binding("wire_transfer", description="Move money"),
+                tool_binding("purge", description="Forbidden"),
+            ],
+            "policies": [
+                policy("lookup", "LOW"),
+                policy("wire_transfer", "HIGH"),
+                policy("purge", "LOW", effect="deny"),
+            ],
+        },
+        "hitl": {"enabled": True, "timeout_hours": 24},
+    }
+)
+
+
+def tool_call(name: str = "lookup", call_id: str = "call-1", **arguments: Any) -> ToolCall:
+    return ToolCall(call_id=call_id, tool_name=name, arguments=arguments or {"q": "x"})
+
+
+class ScriptedModel:
+    """Replies in order; a callable entry is called with the request; an exception entry is
+    raised. Records every request exactly as sent."""
+
+    def __init__(self, *replies: Any) -> None:
+        self.replies = list(replies)
+        self.requests: list[str] = []
+
+    async def complete(self, request: ModelRequest) -> ModelReply:
+        self.requests.append(request.to_json())
+        if not self.replies:
+            return ModelReply(text="done")
+        reply = self.replies.pop(0)
+        if isinstance(reply, BaseException):
+            raise reply
+        if callable(reply):
+            reply = reply(request)
+        return reply if isinstance(reply, ModelReply) else ModelReply(text=str(reply))
+
+
+class ScriptedTools:
+    """Tool provider double: records calls; ``behaviour`` maps a tool name to content, an
+    exception, or a callable returning a ToolResult."""
+
+    def __init__(self, behaviour: Mapping[str, Any] | None = None) -> None:
+        self.behaviour = dict(behaviour or {})
+        self.calls: list[ToolCall] = []
+
+    async def list_tools(self, security_context: Any) -> list[ToolDefinition]:
+        return [ToolDefinition(name=n) for n in ("lookup", "wire_transfer", "purge")]
+
+    async def execute(self, call: ToolCall, security_context: Any) -> ToolResult:
+        self.calls.append(call)
+        await asyncio.sleep(0)
+        action = self.behaviour.get(call.tool_name, {"ok": True})
+        if isinstance(action, BaseException):
+            raise action
+        if callable(action):
+            return action(call)  # type: ignore[no-any-return]
+        return ToolResult(call_id=call.call_id, outcome=ToolOutcome.SUCCESS, content=action)
+
+
+class RecordingAuditSink:
+    def __init__(self) -> None:
+        self.events: list[AuditEvent] = []
+
+    async def write(self, event: AuditEvent) -> None:
+        self.events.append(event)
+
+    def types(self) -> list[str]:
+        return [e.event_type.value for e in self.events]
+
+
+class RecordingTelemetry:
+    def __init__(self) -> None:
+        self.spans: list[tuple[str, dict[str, Any]]] = []
+        self.metrics: list[tuple[str, float, dict[str, Any]]] = []
+
+    def start_span(self, name: str, attributes: Mapping[str, Any]) -> Any:
+        from contextlib import nullcontext
+
+        self.spans.append((name, dict(attributes)))
+        return nullcontext()
+
+    def record_metric(self, name: str, value: float, attributes: Mapping[str, Any]) -> None:
+        self.metrics.append((name, value, dict(attributes)))
+
+
+class Deployment:
+    """One customer deployment with the loop composed over deterministic doubles."""
+
+    def __init__(
+        self,
+        model: ScriptedModel,
+        *,
+        tools: ScriptedTools | None = None,
+        hitl: Any = None,
+        artifact: Any = ARTIFACT,
+        settings: ExecutionSettings = SETTINGS,
+    ) -> None:
+        self.world = World(artifact, clock=Clock(utc_now()))
+        self.world.activate(artifact, approved_at=utc_now() - timedelta(hours=1))
+        self.artifact = artifact
+        self.model = model
+        self.tools = tools or ScriptedTools()
+        self.hitl = hitl or InMemoryHITLProvider()
+        self.state = InMemoryStateProvider()
+        self.payloads = InMemoryPayloadStore()
+        self.audit = RecordingAuditSink()
+        self.telemetry = RecordingTelemetry()
+        self.settings = settings
+        self.runtime: HarnessRuntime | None = None
+        self.loop: HarnessExecutionLoop | None = None
+
+    async def start_runtime(self) -> "Deployment":
+        self.runtime = await start_harness(environment(self.artifact), self.world.deps())
+        self.loop = self.make_loop(self.runtime)
+        return self
+
+    def make_loop(self, runtime: HarnessRuntime) -> HarnessExecutionLoop:
+        providers: dict[CapabilityName, object] = {
+            CapabilityName.TOOLS: self.tools,
+            CapabilityName.HITL: self.hitl,
+            CapabilityName.STATE: self.state,
+            CapabilityName.AUDIT: self.audit,
+            CapabilityName.TELEMETRY: self.telemetry,
+        }
+        engine_factory: Callable[..., Any] = lambda s, p: ReferenceEngine(s, p)  # noqa: E731
+        return HarnessExecutionLoop(
+            runtime=runtime,
+            registry=registry(providers=providers),
+            engine_factory=engine_factory,
+            payload_store=self.payloads,
+            model=self.model,
+            settings=self.settings,
+        )
+
+    def request(self, message: str = "hello", run_id: str = "run-1") -> LoopRequest:
+        return LoopRequest(run_id=run_id, session_id="session-1", message=message)
+
+
+async def deployment(*replies: Any, **kw: Any) -> Deployment:
+    return await Deployment(ScriptedModel(*replies), **kw).start_runtime()

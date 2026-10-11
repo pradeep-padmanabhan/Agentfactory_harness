@@ -1,0 +1,601 @@
+"""Framework-neutral execution loop (Phase 4A.2).
+
+A two-step graph (``model`` ⇄ ``tools``) on any Core ``ExecutionEngine``:
+
+- ``model``: builds a ``ModelRequest`` (isolation filter) from the system prompt, the
+  conversation and the tools the definition EXPOSES (default-deny, per operation); calls the
+  ``ModelGateway``. No tool calls → end turn. Tool calls → ``tools``.
+- ``tools``: each call is authorised against the definition at execution time. Unexposed or
+  inactive operations are denied (``tool.denied``). Operations needing approval (HIGH /
+  DESTRUCTIVE / flagged) pause for HITL; after resume they run only when the HITL decision is
+  APPROVED **and** ``approved_call_matches`` the exact call (LD-2, F-6). Everything else runs
+  through ``GuardedToolProvider``.
+
+Every step is wrapped by ``guard_step``; checkpoints go through ``GuardedPayloadStore``.
+Iterations are bounded by ``ExecutionSettings`` (enforced by the engine). Errors become
+safe codes (Core error model); no content reaches audit or telemetry.
+
+Resume: the decision is read from the HITL provider, never trusted from the caller. Before
+the review is claimed (single use), the run's checkpoint is loaded, its ORIGINAL definition
+is re-verified (draft.7 metadata hash), the subject binding is checked and the review id
+must match the paused review — so a refused caller can never burn a legitimate user's
+resume. The engine's compare-and-set claim is the second guard against duplicate or
+concurrent resumes. Every refusal is classified and audited as ``run.resume_refused``.
+"""
+
+import contextlib
+import uuid
+from collections.abc import Callable, Mapping
+from typing import Any, Final
+
+from panasa_runtime_core.config import VerifiedDefinition, exposed_operations
+from panasa_runtime_core.config.agent_definition import ExposedOperation
+from panasa_runtime_core.contracts import (
+    AuditEvent,
+    AuditEventType,
+    AuditResult,
+    AuditSink,
+    Checkpoint,
+    ExecutionSettings,
+    ExecutionState,
+    HITLProvider,
+    HITLRequest,
+    ReviewKind,
+    ReviewStatus,
+    SecurityContext,
+    StateProvider,
+    ToolCall,
+    ToolDefinition,
+    ToolOutcome,
+    ToolResult,
+    approved_call_matches,
+)
+from panasa_runtime_core.contracts.common import ReviewId, RunId
+from panasa_runtime_core.errors import (
+    AuthorizationError,
+    CheckpointError,
+    InternalError,
+    ModelError,
+    PanasaRuntimeError,
+    ToolError,
+)
+from panasa_runtime_core.framework import (
+    END,
+    CheckpointPayloadStore,
+    EngineOutcome,
+    EngineStatus,
+    ExecutionEngine,
+    ExecutionStep,
+    GraphSpec,
+    InterruptRequest,
+    ResumeInput,
+    RunState,
+    StepContext,
+    StepResult,
+    Transition,
+    run_state_from_payload,
+)
+from panasa_runtime_core.registry import CapabilityName, CapabilityRegistry, ResolvedCapabilities
+from panasa_runtime_core.telemetry.redaction import redact_attributes
+
+from agent_harness.boundaries import (
+    GuardedPayloadStore,
+    GuardedToolProvider,
+    ModelRequest,
+    guard_step,
+)
+from agent_harness.errors import RuntimeObjectLeakError
+from agent_harness.isolation import Boundary, ensure_boundary_safe
+from agent_harness.loop import LoopRequest, LoopResult, LoopStatus, ModelGateway
+from agent_harness.resume_refusal import (
+    ResumeForbiddenError,
+    ResumeRefusal,
+    ResumeRefusalReason,
+    ResumeRefusedError,
+    build_resume_refused_event,
+    classify_resume_refusal,
+)
+from agent_harness.runtime import HarnessRuntime
+
+EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
+
+GRAPH: Final = GraphSpec(
+    name="panasa.harness.loop.v1",
+    entry="model",
+    steps=("model", "tools"),
+    transitions=(
+        Transition(from_step="model", to=("tools", END)),
+        Transition(from_step="tools", to=("model", "tools")),
+    ),
+)
+DEFAULT_APPROVAL_TIMEOUT_HOURS: Final = 24
+_PRINCIPAL_RUNTIME: Final = "agent-runtime"
+
+
+def _call_json(call: ToolCall) -> dict[str, Any]:
+    return {"call_id": call.call_id, "tool_name": call.tool_name, "arguments": dict(call.arguments)}
+
+
+def _messages(data: Mapping[str, Any]) -> list[Any]:
+    messages = data.get("messages", [])
+    if not isinstance(messages, list | tuple):
+        raise InternalError()
+    return list(messages)
+
+
+def _pending(data: Mapping[str, Any]) -> list[ToolCall]:
+    pending = data.get("pending", [])
+    if not isinstance(pending, list | tuple) or not all(isinstance(c, Mapping) for c in pending):
+        raise InternalError()
+    return [_call_from(c) for c in pending]
+
+
+def _call_from(data: Mapping[str, Any]) -> ToolCall:
+    return ToolCall.model_validate(
+        {"call_id": data["call_id"], "tool_name": data["tool_name"], "arguments": data["arguments"]}
+    )
+
+
+class HarnessExecutionLoop:
+    """``agent_harness.loop.ExecutionLoop`` implementation (framework-neutral)."""
+
+    def __init__(
+        self,
+        *,
+        runtime: HarnessRuntime,
+        registry: CapabilityRegistry,
+        engine_factory: EngineFactory,
+        payload_store: CheckpointPayloadStore,
+        model: ModelGateway,
+        settings: ExecutionSettings,
+    ) -> None:
+        if not isinstance(runtime, HarnessRuntime):
+            raise TypeError("HarnessExecutionLoop requires a HarnessRuntime")
+        self._runtime = runtime
+        self._registry = registry
+        self._engine_factory = engine_factory
+        self._payloads = GuardedPayloadStore(payload_store)
+        self._model = model
+        self._settings = settings
+
+    # --- public API ---------------------------------------------------------------------
+
+    async def start(self, request: LoopRequest, security_context: SecurityContext) -> LoopResult:
+        runtime = self._runtime
+        capabilities = runtime.resolve_capabilities(self._registry)
+        ctx = await runtime.step_context(security_context, capabilities)
+        definition = ctx.definition
+        message = ensure_boundary_safe(request.message, boundary=Boundary.MODEL_PROMPT)
+        now = runtime.now()
+        initial = RunState(
+            execution=ExecutionState(
+                run_id=request.run_id,
+                tenant_id=definition.definition.tenant_id,
+                agent_id=definition.definition.agent_id,
+                agent_version=str(definition.definition.version),
+                definition_hash=definition.definition_hash,
+                session_id=request.session_id,
+                settings=self._settings,
+                started_at=now,
+                updated_at=now,
+            ),
+            subject_binding=None,
+            current_step="model",
+            data={"messages": [{"role": "user", "content": message}], "pending": []},
+        )
+        engine = self._engine(capabilities)
+        steps = self._steps(capabilities)
+        with self._span(capabilities, "agent.run", request.run_id, definition):
+            outcome = await engine.run(GRAPH, steps, initial, ctx, self._settings)
+        return await self._finish(capabilities, outcome, security_context, definition)
+
+    async def resume(
+        self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
+    ) -> LoopResult:
+        runtime = self._runtime
+        active = runtime.resolve_capabilities(self._registry)
+        checkpoint: Checkpoint | None = None
+        stored_binding: str | None = None
+        try:
+            try:
+                checkpoint = await active.state.load(run_id, security_context)
+            except (LookupError, ValueError):
+                raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
+            definition = await runtime.resume_definition(checkpoint)
+            capabilities = runtime.resolve_capabilities(self._registry, definition)
+            ctx = await runtime.resume_step_context(security_context, capabilities, checkpoint)
+            try:
+                state = run_state_from_payload(
+                    await self._payloads.get(security_context, checkpoint.payload_ref)
+                )
+            except (LookupError, ValueError):
+                raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH) from None
+            stored_binding = state.subject_binding
+            if state.pending is None or state.pending.review_id != review_id:
+                raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)
+            if not ctx.subject_binder.matches(security_context, run_id, stored_binding):
+                raise AuthorizationError()  # classified below by key-version state
+            hitl = capabilities.hitl
+            decision = await hitl.get_decision(review_id, security_context)
+            if decision.status is ReviewStatus.PENDING:
+                raise ResumeRefusedError(ResumeRefusalReason.REVIEW_PENDING)
+            if not await hitl.claim_resume(review_id, security_context):
+                raise ResumeRefusedError(ResumeRefusalReason.ALREADY_RESUMED)
+            engine = self._engine(capabilities)
+            with self._span(capabilities, "agent.run", run_id, definition):
+                outcome = await engine.resume(
+                    GRAPH,
+                    self._steps(capabilities),
+                    run_id,
+                    ResumeInput(review_id=review_id, status=decision.status),
+                    ctx,
+                    self._settings,
+                )
+        except (CheckpointError, AuthorizationError) as error:
+            await self._refused(active, security_context, run_id, checkpoint, stored_binding, error)
+            raise
+        return await self._finish(capabilities, outcome, security_context, definition)
+
+    # --- graph steps --------------------------------------------------------------------
+
+    def _engine(self, capabilities: ResolvedCapabilities) -> ExecutionEngine:
+        return self._engine_factory(capabilities.state, self._payloads)
+
+    def _steps(self, capabilities: ResolvedCapabilities) -> Mapping[str, ExecutionStep]:
+        tools = (
+            GuardedToolProvider(capabilities.tools)
+            if capabilities.is_bound(CapabilityName.TOOLS)
+            else None
+        )
+        hitl = capabilities.hitl if capabilities.is_bound(CapabilityName.HITL) else None
+        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+
+        async def model_step(ctx: StepContext, state: RunState) -> StepResult:
+            return await self._model_step(ctx, state)
+
+        async def tools_step(ctx: StepContext, state: RunState) -> StepResult:
+            return await self._tools_step(ctx, state, tools, hitl, audit)
+
+        return {"model": guard_step(model_step), "tools": guard_step(tools_step)}
+
+    @staticmethod
+    def _exposed(definition: VerifiedDefinition) -> dict[str, ExposedOperation]:
+        return {
+            op.model_visible_name: op
+            for op in exposed_operations(definition.definition.capabilities.tools)
+        }
+
+    async def _model_step(self, ctx: StepContext, state: RunState) -> StepResult:
+        definition = ctx.definition
+        now = self._runtime.now()
+        tools = definition.definition.capabilities.tools
+        bindings = {b.tool_name: b for b in tools.bindings} if tools is not None else {}
+        specs = [
+            ToolDefinition(
+                name=name,
+                description=bindings[op.tool_name].description,
+                input_schema=bindings[op.tool_name].input_schema,
+            )
+            for name, op in self._exposed(definition).items()
+            if op.is_executable_at(now)
+        ]
+        messages = [
+            {"role": "system", "content": definition.definition.prompt.system_prompt},
+            *_messages(state.data),
+        ]
+        request = ModelRequest.build(messages, tools=specs)
+        try:
+            reply = await self._model.complete(request)
+        except PanasaRuntimeError:
+            raise
+        except Exception:
+            raise ModelError() from None
+        data = dict(state.data)
+        assistant: dict[str, Any] = {"role": "assistant", "content": reply.text or ""}
+        if reply.tool_calls:
+            assistant["tool_calls"] = [_call_json(c) for c in reply.tool_calls]
+        data["messages"] = [*_messages(state.data), assistant]
+        if not reply.tool_calls:
+            data["final"] = reply.text or ""
+            data["pending"] = []
+            return StepResult(data=data, next=END)
+        data["pending"] = [_call_json(c) for c in reply.tool_calls]
+        return StepResult(data=data, next="tools")
+
+    async def _tools_step(
+        self,
+        ctx: StepContext,
+        state: RunState,
+        tools: GuardedToolProvider | None,
+        hitl: HITLProvider | None,
+        audit: AuditSink | None,
+    ) -> StepResult:
+        sc = ctx.security_context
+        exposed = self._exposed(ctx.definition)
+        now = self._runtime.now()
+        data = dict(state.data)
+        messages = _messages(data)
+        pending = _pending(data)
+        awaiting = data.get("awaiting")
+        while pending:
+            call = pending[0]
+            op = exposed.get(call.tool_name)
+            if op is None or not op.is_executable_at(now) or tools is None:
+                result = ToolResult(
+                    call_id=call.call_id,
+                    outcome=ToolOutcome.DENIED,
+                    reason_code="tool_not_permitted",
+                )
+                await self._audit_tool(
+                    audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+                )
+            elif op.needs_approval:
+                if hitl is None:
+                    raise ToolError()  # Core resolution makes HITL REQUIRED; never bypass
+                resumed_here = (
+                    state.resume is not None
+                    and isinstance(awaiting, Mapping)
+                    and awaiting.get("review_id") == state.resume.review_id
+                    and awaiting.get("call_id") == call.call_id
+                )
+                if not resumed_here:
+                    review = await hitl.request_review(
+                        HITLRequest(
+                            security_context=sc,
+                            run_id=state.execution.run_id,
+                            kind=ReviewKind.TOOL_APPROVAL,
+                            trigger_code="tool_requires_approval",
+                            tool_call=call,
+                            timeout_hours=self._approval_hours(ctx.definition),
+                        )
+                    )
+                    await self._audit_tool(
+                        audit,
+                        sc,
+                        AuditEventType.HUMAN_APPROVAL_REQUESTED,
+                        call,
+                        AuditResult.PENDING,
+                    )
+                    data["messages"] = messages
+                    data["pending"] = [_call_json(c) for c in pending]
+                    data["awaiting"] = {"review_id": review.review_id, "call_id": call.call_id}
+                    return StepResult(
+                        data=data,
+                        next="tools",
+                        interrupt=InterruptRequest(
+                            kind=ReviewKind.TOOL_APPROVAL, review_id=review.review_id
+                        ),
+                    )
+                resume = state.resume
+                if resume is None:
+                    raise InternalError()
+                decision = await hitl.get_decision(resume.review_id, sc)
+                if resume.status is ReviewStatus.APPROVED and approved_call_matches(decision, call):
+                    await self._audit_tool(
+                        audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
+                    )
+                    result = await self._execute(tools, call, sc, audit)
+                else:
+                    event = (
+                        AuditEventType.HUMAN_APPROVAL_TIMEOUT
+                        if decision.status is ReviewStatus.TIMED_OUT
+                        else AuditEventType.HUMAN_APPROVAL_REJECTED
+                    )
+                    await self._audit_tool(audit, sc, event, call, AuditResult.DENIED)
+                    result = ToolResult(
+                        call_id=call.call_id,
+                        outcome=ToolOutcome.DENIED,
+                        reason_code="approval_denied",
+                    )
+                awaiting = None
+                data.pop("awaiting", None)
+            else:
+                result = await self._execute(tools, call, sc, audit)
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": result.call_id,
+                    "outcome": result.outcome.value,
+                    "content": result.content
+                    if result.outcome is ToolOutcome.SUCCESS
+                    else result.reason_code or result.outcome.value,
+                }
+            )
+            pending = pending[1:]
+        data["messages"] = messages
+        data["pending"] = []
+        data.pop("awaiting", None)
+        return StepResult(data=data, next="model")
+
+    async def _execute(
+        self,
+        tools: GuardedToolProvider,
+        call: ToolCall,
+        sc: SecurityContext,
+        audit: AuditSink | None,
+    ) -> ToolResult:
+        try:
+            result = await tools.execute(call, sc)
+        except (PanasaRuntimeError, RuntimeObjectLeakError):
+            raise  # a leak attempt fails the run; it is never downgraded to a tool error
+        except Exception:
+            await self._audit_tool(audit, sc, AuditEventType.TOOL_FAILED, call, AuditResult.ERROR)
+            return ToolResult(
+                call_id=call.call_id, outcome=ToolOutcome.ERROR, reason_code="tool_failed"
+            )
+        if result.call_id != call.call_id:
+            raise ToolError()  # provider must echo the call id (LD-1)
+        event = (
+            AuditEventType.TOOL_INVOKED
+            if result.outcome is ToolOutcome.SUCCESS
+            else AuditEventType.TOOL_FAILED
+        )
+        outcome = (
+            AuditResult.SUCCESS if result.outcome is ToolOutcome.SUCCESS else AuditResult.ERROR
+        )
+        await self._audit_tool(audit, sc, event, call, outcome)
+        return result
+
+    def _approval_hours(self, definition: VerifiedDefinition) -> int:
+        hitl = definition.definition.capabilities.hitl
+        requested = hitl.timeout_hours if hitl is not None else DEFAULT_APPROVAL_TIMEOUT_HOURS
+        return self._runtime.lifetimes.approval_timeout_hours(requested)
+
+    # --- audit and telemetry (codes and ids only) ---------------------------------------
+
+    @staticmethod
+    async def _write(audit: AuditSink | None, event: AuditEvent) -> None:
+        if audit is None:
+            return
+        with contextlib.suppress(Exception):  # AuditSink must not raise; never break a run
+            await audit.write(event)
+
+    def _event(
+        self,
+        sc: SecurityContext,
+        event_type: AuditEventType,
+        action: str,
+        resource: str,
+        result: AuditResult,
+        attributes: dict[str, str | int],
+    ) -> AuditEvent:
+        return AuditEvent(
+            event_id=f"{event_type.value.replace('.', '-')}-{uuid.uuid4().hex}",
+            timestamp=self._runtime.now(),
+            tenant_id=sc.tenant_id,
+            agent_id=sc.agent_id,
+            event_type=event_type,
+            principal_id=sc.principal_id,
+            action=action,
+            resource=resource,
+            result=result,
+            attributes=attributes,
+        )
+
+    async def _audit_tool(
+        self,
+        audit: AuditSink | None,
+        sc: SecurityContext,
+        event_type: AuditEventType,
+        call: ToolCall,
+        result: AuditResult,
+    ) -> None:
+        await self._write(
+            audit,
+            self._event(
+                sc,
+                event_type,
+                "tool.execute",
+                f"tool:{call.tool_name}",
+                result,
+                {"tool_name": call.tool_name, "call_id": call.call_id},
+            ),
+        )
+
+    async def _finish(
+        self,
+        capabilities: ResolvedCapabilities,
+        outcome: EngineOutcome,
+        sc: SecurityContext,
+        definition: VerifiedDefinition,
+    ) -> LoopResult:
+        state = outcome.state
+        run_id = state.execution.run_id
+        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+        if outcome.status is EngineStatus.COMPLETED:
+            result = LoopResult(
+                run_id=run_id, status=LoopStatus.COMPLETED, response=state.data.get("final")
+            )
+        elif outcome.status is EngineStatus.INTERRUPTED and outcome.interrupt is not None:
+            result = LoopResult(
+                run_id=run_id,
+                status=LoopStatus.PENDING_REVIEW,
+                review_id=outcome.interrupt.review_id,
+            )
+        elif outcome.status is EngineStatus.CANCELLED:
+            result = LoopResult(run_id=run_id, status=LoopStatus.CANCELLED)
+        else:
+            code = (
+                outcome.error.code.value.lower() if outcome.error is not None else "internal_error"
+            )
+            result = LoopResult(run_id=run_id, status=LoopStatus.FAILED, error_code=code)
+        await self._write(
+            audit,
+            self._event(
+                sc,
+                AuditEventType.AGENT_INVOKED,
+                "agent.run",
+                f"run:{run_id}",
+                AuditResult.ERROR if result.status is LoopStatus.FAILED else AuditResult.SUCCESS,
+                {
+                    "run_id": run_id,
+                    "status": result.status.value,
+                    "iteration": state.execution.iteration,
+                    "definition_version": str(definition.definition.version),
+                },
+            ),
+        )
+        self._metric(capabilities, "agent.run.iterations", float(state.execution.iteration), result)
+        return result
+
+    async def _refused(
+        self,
+        capabilities: ResolvedCapabilities,
+        sc: SecurityContext,
+        run_id: RunId,
+        checkpoint: Checkpoint | None,
+        stored_binding: str | None,
+        error: BaseException,
+    ) -> None:
+        key_state = self._runtime.binding_key_state(stored_binding)
+        reason = classify_resume_refusal(error, key_state)
+        if isinstance(error, ResumeRefusedError | ResumeForbiddenError):
+            key_state = key_state if reason.value.startswith("subject_key") else None
+        key_version: int | None = None
+        if key_state is not None and stored_binding is not None:
+            with contextlib.suppress(ValueError, IndexError):
+                key_version = int(stored_binding.split(":")[1][1:])
+        refusal = ResumeRefusal(
+            run_id=run_id,
+            reason=reason,
+            definition_version=checkpoint.agent_version if checkpoint is not None else "unknown",
+            key_state=key_state,
+            key_version=key_version,
+        )
+        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+        await self._write(audit, build_resume_refused_event(refusal, sc, now=self._runtime.now()))
+
+    @contextlib.contextmanager
+    def _span(
+        self,
+        capabilities: ResolvedCapabilities,
+        name: str,
+        run_id: str,
+        definition: VerifiedDefinition,
+    ) -> Any:
+        if not capabilities.is_bound(CapabilityName.TELEMETRY):
+            yield None
+            return
+        attributes, _ = redact_attributes(
+            {"run_id": run_id, "agent_version": str(definition.definition.version)}
+        )
+        with capabilities.telemetry.start_span(name, attributes) as span:
+            yield span
+
+    def _metric(
+        self, capabilities: ResolvedCapabilities, name: str, value: float, result: LoopResult
+    ) -> None:
+        if not capabilities.is_bound(CapabilityName.TELEMETRY):
+            return
+        attributes, _ = redact_attributes(
+            {
+                "run_id": result.run_id,
+                "status": result.status.value,
+                "error_code": result.error_code,
+            }
+        )
+        with contextlib.suppress(Exception):
+            capabilities.telemetry.record_metric(name, value, attributes)
+
+
+__all__ = ["GRAPH", "EngineFactory", "HarnessExecutionLoop"]

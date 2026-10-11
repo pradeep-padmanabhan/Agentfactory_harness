@@ -1,4 +1,5 @@
-"""Framework-neutral execution-loop interfaces (Phase 4A.1 design; NOT an implementation).
+"""Framework-neutral execution-loop interfaces (Phase 4A.1 design). The implementation is
+``agent_harness.execution.HarnessExecutionLoop`` (Phase 4A.2).
 
 The loop will be a ``GraphSpec`` executed by a Core ``ExecutionEngine`` (reference engine
 in tests, the LangGraph adapter later, P4-D9). This module fixes the seams so that every
@@ -29,7 +30,6 @@ from panasa_runtime_core.contracts.common import (
     RunId,
     SessionId,
 )
-from panasa_runtime_core.framework import ResumeInput
 from pydantic import Field, NonNegativeInt, StringConstraints
 
 from agent_harness.boundaries import ModelRequest
@@ -76,15 +76,16 @@ class LoopResult(CoreModel):
 
 @runtime_checkable
 class ExecutionLoop(Protocol):
-    """Implemented in a later, separately approved phase."""
+    """Implemented by ``agent_harness.execution.HarnessExecutionLoop``."""
 
     async def start(self, request: LoopRequest, security_context: SecurityContext) -> LoopResult:
         """Run a new request under the active verified definition."""
         ...
 
     async def resume(
-        self, run_id: RunId, decision: ResumeInput, security_context: SecurityContext
+        self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
     ) -> LoopResult:
         """Resume a paused run under its ORIGINAL definition with a freshly authenticated
-        context; refusals are classified (``resume_refusal``) and audited."""
+        context. The decision is read from the HITL provider (never taken from the caller)
+        and claimed once; refusals are classified (``resume_refusal``) and audited."""
         ...

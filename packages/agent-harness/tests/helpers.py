@@ -271,9 +271,15 @@ FACTORIES: Mapping[CapabilityName, Callable[[], object]] = {
 }
 
 
-def registry(*, without: tuple[CapabilityName, ...] = ()) -> CapabilityRegistry:
-    """Production-ready test providers for every capability except ``without``."""
+def registry(
+    *,
+    without: tuple[CapabilityName, ...] = (),
+    providers: Mapping[CapabilityName, object] | None = None,
+) -> CapabilityRegistry:
+    """Production-ready test providers for every capability except ``without``;
+    ``providers`` supplies specific instances."""
     reg = CapabilityRegistry()
+    chosen = dict(providers or {})
     for capability, factory in FACTORIES.items():
         if capability in without:
             continue
@@ -285,6 +291,6 @@ def registry(*, without: tuple[CapabilityName, ...] = ()) -> CapabilityRegistry:
                 contract_version=CONTRACT_VERSION,
                 production_ready=True,
             ),
-            factory(),
+            chosen[capability] if capability in chosen else factory(),
         )
     return reg

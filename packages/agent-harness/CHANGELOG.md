@@ -1,5 +1,28 @@
 # Changelog — panasa-agent-harness
 
+## 0.3.0 — Phase 4A.2 execution loop (approved 2026-10-11)
+
+Runtime Core `0.4.3` / contract `1.0.0-draft.7`.
+
+Added
+- `invalidation` (RP-5): `KeyInvalidation` (no key material), publisher/listener contracts,
+  dedupe and already-reflected handling; `SubjectKeySecretStore.generation()` and
+  `SecretStoreKeyRing.ensure_authoritative()` before every new run.
+- `execution.HarnessExecutionLoop`: model ⇄ tools graph on any Core `ExecutionEngine`;
+  default-deny per-operation tool authorisation; HITL for HIGH/DESTRUCTIVE/flagged
+  operations with `approved_call_matches`; guarded model/tool/step/checkpoint boundaries;
+  bounded iterations; safe error codes; resume under the original definition with
+  pre-claim identity checks and State compare-and-set; `run.resume_refused`, tool and run
+  audit events; redacted telemetry.
+
+Changed
+- `ExecutionLoop.resume(run_id, review_id, security_context)`: the decision is read from the
+  HITL provider, never accepted from the caller.
+- `HarnessRuntime.resume_definition` / `resume_step_context` accept draft.7 `Checkpoint`
+  metadata; `HarnessRuntime.now()`; `LifetimeGuard.require_resumable` accepts a checkpoint.
+- `revoke_subject_key_version` checks authoritative state before refusing to revoke the
+  current version, and can publish an invalidation.
+
 ## 0.2.0 — Phase 4A.1 execution preparation (approved 2026-10-10)
 
 Runtime Core `0.4.2` unchanged. The proposed Core draft.7 change set is a separate patch

@@ -16,7 +16,7 @@ deployment environment, and loads a paused run's ORIGINAL definition for resume
 (P4-D8): a paused run never continues under another version, and fails safely when its
 own activation or checkpoint lifetime has ended.
 
-No execution loop here (Phase 4A scope).
+The execution loop itself is ``agent_harness.execution``.
 """
 
 from collections.abc import Callable, Mapping
@@ -35,7 +35,7 @@ from panasa_runtime_core.config import (
     to_requirements,
 )
 from panasa_runtime_core.config.integrity import hashes_equal
-from panasa_runtime_core.contracts import AuditSink, ExecutionState, SecurityContext
+from panasa_runtime_core.contracts import AuditSink, Checkpoint, ExecutionState, SecurityContext
 from panasa_runtime_core.contracts.common import utc_now
 from panasa_runtime_core.contracts.subject import HmacSubjectBinder
 from panasa_runtime_core.errors import (
@@ -139,6 +139,10 @@ class HarnessRuntime:
     def lifetimes(self) -> LifetimeGuard:
         return self._lifetimes
 
+    def now(self) -> datetime:
+        """The deployment clock (injected through ``HarnessDependencies``)."""
+        return self._deps.clock()
+
     # --- capability resolution ----------------------------------------------------------
 
     def resolve_capabilities(
@@ -181,7 +185,7 @@ class HarnessRuntime:
         self,
         security_context: SecurityContext,
         capabilities: ResolvedCapabilities,
-        execution: ExecutionState,
+        execution: ExecutionState | Checkpoint,
     ) -> StepContext:
         """Context for resuming a paused run under ITS OWN definition (P4-D8, DT-28).
 
@@ -213,8 +217,9 @@ class HarnessRuntime:
         except AuthorizationError:
             raise ResumeForbiddenError(reasons.IDENTITY_MISMATCH) from None
 
-    async def resume_definition(self, execution: ExecutionState) -> VerifiedDefinition:
-        """The exact definition a paused run was started with, re-verified now."""
+    async def resume_definition(self, execution: ExecutionState | Checkpoint) -> VerifiedDefinition:
+        """The exact definition a paused run was started with (from checkpoint metadata,
+        draft.7, or the payload's execution state), re-verified now."""
         active = self._definition
         if (execution.tenant_id, execution.agent_id) != (
             active.definition.tenant_id,
