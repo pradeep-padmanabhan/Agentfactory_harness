@@ -1,5 +1,25 @@
 # Changelog — panasa-agent-harness
 
+## 0.4.0 — Phase 4A.3 capability integration (approved 2026-10-12)
+
+Runtime Core `0.4.4` / contract `1.0.0-draft.8`.
+
+Added
+- `controls.RunControls`: guardrails at input, untrusted-context (memory, retrieved,
+  tool results, plan) and output; legacy refusal text; budget reservation before every
+  model call, release on failure, idempotent reconciliation with tokens and cost; memory
+  recall/save scoped by `SecurityContext`; RAG with the definition's knowledge base;
+  advisory planning; bounded untrusted context (`MAX_CONTEXT_CHARS`).
+- Loop graph v2 (`prepare -> model <-> tools`); entry gate (rate limit / budget) on start
+  and resume; guardrail-exception audit per run.
+- `HarnessRuntime`: State and (in production) Quota always required; production guardrail
+  posture (policy required; legacy exception only when active, audited);
+  `model_call_reservation_usd` (`QUOTA_MODEL_CALL_RESERVATION_USD`).
+- `ModelReply.cost_usd`.
+
+Fixed
+- Agents without tools could not run (State was disabled while the engine checkpoints).
+
 ## 0.3.0 — Phase 4A.2 execution loop (approved 2026-10-11)
 
 Runtime Core `0.4.3` / contract `1.0.0-draft.7`.

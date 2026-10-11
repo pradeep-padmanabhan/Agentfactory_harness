@@ -350,6 +350,10 @@ Phase 4A.1 **ACCEPTED**. Runtime Core draft.7 and the framework-neutral executio
 
 Phase 4A.2 **ACCEPTED**; P4A2-D1..D5 **APPROVED**. The Harness-side tool authorisation stays, using Runtime Core's approved policy contracts; regression tests for missing, expired, mismatched and revoked tool permissions and approvals added (commit `e1c8c89`, which also fixed three defects they exposed). Phase 4A.3 capability integration **PLANNED, not implemented**: `P0_PHASE4A3_INTEGRATION_PLAN.md`; open decisions D43-1..D43-9 and proposed Core draft.8 changes C8-1..C8-6 await approval.
 
+### Phase 4A.3 approval and implementation — 2026-10-12
+
+Phase 4A.3 plan and D43-1..D43-9 **APPROVED** with conditions; Runtime Core draft.8 (C8-1..C8-6, plus C8-7 for legacy guardrail exceptions required by the approval's security requirements) **APPLIED** (`0.4.4` / `1.0.0-draft.8`); capability integration **IMPLEMENTED** (Agent Harness `0.4.0`). Evidence and new open decisions A43-1..A43-7: `P0_PHASE4A3_CAPABILITIES.md`.
+
 ---
 
 ## Evaluation framework — 2026-10-09

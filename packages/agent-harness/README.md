@@ -2,10 +2,10 @@
 
 See `01_AGENT_HARNESS.md` and the shared architecture documents.
 
-- Package version: `0.3.0` (Phase 4A.2 execution loop) · Runtime Core `0.4.3` (contract `1.0.0-draft.7`)
+- Package version: `0.4.0` (Phase 4A.3 capabilities) · Runtime Core `0.4.4` (contract `1.0.0-draft.8`)
 - Python 3.12 · runtime dependencies: `panasa-agent-runtime-core`, `cryptography` (PyCA, approved 2026-10-10)
 - Framework-neutral: no LangGraph, LiteLLM or cloud SDK (enforced by `tests/security/test_import_boundary.py`)
-- Specifications: `../../docs/architecture/P0_PHASE4A_HARNESS_FOUNDATION.md`, `P0_PHASE4A1_EXECUTION_PREP.md`, `P0_PHASE4A2_EXECUTION_LOOP.md`
+- Specifications: `../../docs/architecture/P0_PHASE4A_HARNESS_FOUNDATION.md`, `P0_PHASE4A1_EXECUTION_PREP.md`, `P0_PHASE4A2_EXECUTION_LOOP.md`, `P0_PHASE4A3_CAPABILITIES.md`
 
 | Module | Purpose |
 |---|---|
@@ -18,6 +18,7 @@ See `01_AGENT_HARNESS.md` and the shared architecture documents.
 | `agent_harness.boundaries` | Enforced isolation at the model (`ModelRequest.build`), tool (`GuardedToolProvider`), step (`guard_step`) and persistence (`GuardedPayloadStore`) boundaries |
 | `agent_harness.loop` | Framework-neutral execution-loop interfaces (`ModelGateway`, `ExecutionLoop`) |
 | `agent_harness.execution` | `HarnessExecutionLoop`: model ⇄ tools graph on any Core engine; default-deny tools, HITL, safe errors, audited resume |
+| `agent_harness.controls` | Guardrails (input / context / output), quota reservations and reconciliation, memory, RAG, advisory planning for one run |
 | `agent_harness.invalidation` | Provider-neutral subject-key cache invalidation across replicas (RP-5) |
 | `agent_harness.resume_refusal` | Resume-refusal reasons, classification and the `run.resume_refused` audit event builder |
 | `agent_harness.runtime` | `start_harness` (fail-closed start-up, DT-26) and `HarnessRuntime` (step contexts, resume under the original definition) |
