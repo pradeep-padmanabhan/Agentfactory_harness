@@ -1,5 +1,19 @@
 # Changelog — panasa-agent-harness
 
+## 0.4.1 — Phase 4A.3 decisions A43-1..A43-5, A43-7 (2026-10-12)
+
+Runtime Core `0.4.4` unchanged.
+
+Added
+- `HarnessRuntime.verify_activation_now` (A43-1) before every new run, resume and
+  approval-gated tool action; `ActivationRefusedError`.
+- Memory delegation rule and session binding (A43-2).
+- `max_tokens` on every model request; token-bound and over-hold telemetry; production
+  requires `QUOTA_MODEL_CALL_RESERVATION_USD` (A43-3).
+- Reconciliation retries, `PendingReconciliation`, `ReconciliationRecovery`,
+  `replay_reconciliation`; production loop requires recovery and alerts (A43-4).
+- Context-cap and context-block telemetry (A43-5); exception-use audit on every resume (A43-7).
+
 ## 0.4.0 — Phase 4A.3 capability integration (approved 2026-10-12)
 
 Runtime Core `0.4.4` / contract `1.0.0-draft.8`.

@@ -360,6 +360,20 @@ Phase 4A.3 plan and D43-1..D43-9 **APPROVED** with conditions; Runtime Core draf
 
 The specification improvements were approved 2026-10-09 (documentation only): `11_EVALUATION_ENGINE.md` §15, `12_OBSERVABILITY.md` §15, `10_HITL.md` §14, `08_GUARDRAIL_POLICY_ENGINE.md` §15, `CLAUDE_COMMON.md` §12.8. They are separate from draft.4 and Phase 4. Nothing is implemented, and no Core contract changes.
 
+### Phase 4A.3 architecture decisions — 2026-10-12
+
+| ID | Status | Decision |
+|---|---|---|
+| A43-1 | **APPROVED → implemented** | Authoritative activation status verified on every new run and resume (and before approval-gated tool actions); unknown or revoked status fails closed |
+| A43-2 | **APPROVED → implemented** | Memory scope = tenant + agent + authenticated user + session; delegated identity only under the definition's delegation rule; caller-supplied identity never trusted |
+| A43-3 | **CONDITIONALLY APPROVED → implemented** | The $0.10 per-call reservation default is development-only and not a maximum call cost; production requires an explicit reservation; model calls carry the token bound |
+| A43-4 | **APPROVED → implemented** | Reconciliation failure keeps the hold; durable idempotent retry; operational recovery and alerting |
+| A43-5 | **APPROVED → implemented** | Safe telemetry for dropped and blocked context; mandatory policy and security context never discarded |
+| A43-6 | **APPROVED → draft.9 PROPOSED** | Plan trust classification and bounded Memory/RAG/tool-history context inputs (`proposals/CORE_DRAFT9_PROPOSAL.md`); Core unchanged |
+| A43-7 | **APPROVED → implemented** | Every guardrail-exception use audited with allow-listed fields only |
+
+Status and evidence: `P0_PHASE4A3_DECISIONS.md`.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
