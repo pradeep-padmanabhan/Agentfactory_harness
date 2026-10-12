@@ -382,6 +382,10 @@ A43-1..A43-5 and A43-7 **ACCEPTED** subject to integration verification. D9-1..D
 
 Runtime Core `0.4.5` / `1.0.0-draft.9` and Agent Harness `0.5.0` **ACCEPTED**. **C9-4 APPROVED:** Runtime Core owns trusted context assembly; the Context capability may prepare, rank and compact untrusted context items but cannot replace the system prompt or construct trusted model messages (contract change X10-1 proposed). Additional requirements: production quota providers return explicit reconciliation outcomes; legacy boolean reconciliation is not silently accepted in production; a typed UNKNOWN activation status is documented (X10-2). Plan: `P0_PHASE4A4_PROVIDER_PLAN.md`; Core proposal: `proposals/CORE_DRAFT10_PROPOSAL.md`; conflicts PC-1 (image-signature enforcement wording in F11) and PC-2 (rate-limit/budget split) recorded there.
 
+### Phase 4A.4-a — Core draft.10 — 2026-10-12
+
+X10-1..X10-5 **APPROVED and IMPLEMENTED** (Runtime Core `0.4.6` / `1.0.0-draft.10`, Agent Harness `0.5.1`). PC-1 **RESOLVED** (ECR/ECS do not enforce signatures; enforcement by pipeline verification, digest-pinned task definitions, IAM restriction and a scheduled detective verifier; CLAUDE.md F11 kept as intent). PC-2 **RESOLVED** (Redis for rate limits, fail open; DynamoDB authoritative for monetary budgets, fail closed). Approval expiry/clock skew, activation revocation race boundaries, orphaned checkpoint clean-up and key rotation/retention specified. Open: RV-1, CS-1, OR-1, KR-1. Evidence: `P0_PHASE4A4A_RESOLUTIONS.md`.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |

@@ -1,6 +1,6 @@
 # Runtime Core draft.10 — proposed contract changes (FOR SEPARATE REVIEW, not applied)
 
-> Status: **PROPOSED.** Runtime Core remains `0.4.5` / `1.0.0-draft.9`. No Core file changed.
+> Status: **APPROVED and IMPLEMENTED 2026-10-12** as Runtime Core `0.4.6` / `1.0.0-draft.10` (`../P0_PHASE4A4A_RESOLUTIONS.md`). Text below is the original proposal.
 > Source: Phase 4A.4 planning (`../P0_PHASE4A4_PROVIDER_PLAN.md` §6) and decision C9-4 (approved 2026-10-12: Core owns trusted context assembly; the Context capability is advisory).
 > Proposed versioning: package `0.4.6`, contract `1.0.0-draft.10`.
 

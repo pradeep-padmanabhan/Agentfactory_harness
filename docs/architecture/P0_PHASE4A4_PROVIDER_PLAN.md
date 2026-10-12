@@ -3,6 +3,7 @@
 > Status: **PLAN — for architecture review. Nothing implemented.**
 > Baseline: Runtime Core `0.4.5` / `1.0.0-draft.9` and Agent Harness `0.5.0` (accepted 2026-10-12). Branch `p0/phase4a4-provider-plan` from `4678ef6`.
 > Supersedes the outline `P0_PRODUCTION_PROVIDER_PLANS.md` (reviewed in §1).
+> **Update 2026-10-12 (Phase 4A.4-a):** draft.10 implemented; PC-1, PC-2, approval expiry and clock skew, revocation race boundaries, orphan cleanup and key rotation/retention are resolved in `P0_PHASE4A4A_RESOLUTIONS.md`, which takes precedence over §4.2–§4.6 and §11 here.
 > Out of scope: LangGraph and its adapter (P4-D2 conditional on MPL-2.0 legal approval), Factory integration, Phase 5 Model Gateway, any change to the old project.
 
 ## 0. Summary of choices
@@ -100,7 +101,7 @@ Any other cloud qualifies if it meets the "backend must provide" column and pass
 - **Request.** `PutItem` (`attribute_not_exists`) with `expires_at = requested_at + min(definition timeout, retention policy)` (DT-32). SNS notification carries `review_id`, tenant/agent ids only.
 - **Decide (reviewer API, customer side).** Conditional update `status = PENDING AND expires_at > :now` → `APPROVED`/`REJECTED`; self-approval prohibited by default (P4A4-D7). Decision writes never come from the agent runtime role.
 - **Read.** `ConsistentRead`; `PENDING` with `expires_at <= now` is returned as `TIMED_OUT` (evaluated on read, contract text). Unknown → `LookupError`; other tenant/agent → refused.
-- **Claim.** Conditional update `attribute_not_exists(claimed_at) AND ((status = APPROVED AND expires_at > :now) OR status = REJECTED OR (status = PENDING AND expires_at <= :now))` → exactly one winner; later calls `False`. An expired pending review is claimable only to resume as `TIMED_OUT` (the tool is denied); an approval past `expires_at` is never claimable (I-5).
+- **Claim.** Conditional update `attribute_not_exists(claimed_at) AND ((status = APPROVED AND expires_at > :now) OR status = REJECTED OR (status = PENDING AND expires_at <= :now))` → exactly one winner; later calls `False`. An expired pending review or unclaimed approval reads `TIMED_OUT` and is claimable only to resume as `TIMED_OUT` (the tool is denied); it is never claimed as an approval (I-5; details and skew budget in `P0_PHASE4A4A_RESOLUTIONS.md` §4).
 - **Clock.** `:now` from the runtime's clock with a skew budget; decision tie-breaks evaluated in the condition, so two replicas with skewed clocks cannot both win (P4A4-D8 on server time).
 - **Kits / tests.** HITL kits (single-use, concurrent, unknown, cross-tenant, tool-call binding) on the real table (DT-05); new kit `check_hitl_expired_approval_never_claimable`; DT-03/DT-04 end to end.
 
@@ -214,5 +215,5 @@ Harness changes (not Core contracts), implemented with the providers: production
 
 | ID | Conflict | Recommendation |
 |---|---|---|
-| PC-1 | CLAUDE.md F11 says the ECR policy enforces signatures before pull; ECR/ECS have no such native control | Treat F11 text as intent; enforce as in §4.2; correct the wording in a docs-only change after approval |
-| PC-2 | CLAUDE.md §32.2/R70 place rate counters in Redis; draft.8/9 `QuotaProvider` combines rate limits and budget in one provider | Keep one Core provider; the AWS adapter composes Redis (rate) and DynamoDB (budget) internally |
+| PC-1 | CLAUDE.md F11 says the ECR policy enforces signatures before pull; ECR/ECS have no such native control | **RESOLVED** — `P0_PHASE4A4A_RESOLUTIONS.md` §2 |
+| PC-2 | CLAUDE.md §32.2/R70 place rate counters in Redis; draft.8/9 `QuotaProvider` combines rate limits and budget in one provider | **RESOLVED** — Redis for rate limits, DynamoDB authoritative for money (`P0_PHASE4A4A_RESOLUTIONS.md` §3) |
