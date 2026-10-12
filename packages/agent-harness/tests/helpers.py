@@ -11,10 +11,13 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from panasa_runtime_core import CONTRACT_VERSION
 from panasa_runtime_core.config import (
     ActivationRecord,
+    ActivationState,
+    ActivationStatus,
     DefinitionArtifact,
     InMemoryDefinitionSource,
     SignatureAlgorithm,
     SignedActivationRecord,
+    activation_digest,
     canonical_activation_payload,
 )
 from panasa_runtime_core.contracts import AuditEvent
@@ -143,6 +146,55 @@ class Activations:
         return self.records[version]
 
 
+class RecordStatus:
+    """Strongly consistent activation status (D9-6) derived from the customer's signed
+    records: present -> ACTIVE for exactly that record; removed -> REVOKED; never seen ->
+    UNKNOWN. ``states`` overrides a version's state, ``stale`` answers with another record,
+    ``fail`` makes the store unreachable."""
+
+    def __init__(self, activations: Activations, clock: Callable[[], datetime]) -> None:
+        self.activations = activations
+        self.clock = clock
+        self.states: dict[int, ActivationState] = {}
+        self.stale: dict[int, ActivationRecord] = {}
+        self.known: dict[int, ActivationRecord] = {}
+        self.fail = False
+        self.reads = 0
+
+    async def status(self, identity: AgentIdentity, version: int) -> ActivationStatus:
+        self.reads += 1
+        if self.fail:
+            raise ConnectionError("status store unreachable")
+        signed = self.activations.records.get(version)
+        state = self.states.get(version, ActivationState.ACTIVE)
+        if signed is not None:
+            self.known[version] = signed.record
+        elif version in self.known:
+            state = ActivationState.REVOKED  # the customer removed (revoked) the record
+        record = self.stale.get(version) or self.known.get(version)
+        if record is None:
+            return ActivationStatus(
+                tenant_id=identity.tenant_id,
+                agent_id=identity.agent_id,
+                version=version,
+                definition_hash="sha256:" + "0" * 64,
+                environment=PROD,
+                activation_digest="0" * 64,
+                state=ActivationState.UNKNOWN,
+                checked_at=self.clock(),
+            )
+        return ActivationStatus(
+            tenant_id=record.tenant_id,
+            agent_id=record.agent_id,
+            version=record.version,
+            definition_hash=record.definition_hash,
+            environment=record.environment,
+            activation_digest=activation_digest(record),
+            state=state,
+            checked_at=self.clock(),
+        )
+
+
 class RecordingAudit:
     def __init__(self, *, fail: bool = False) -> None:
         self.events: list[AuditEvent] = []
@@ -238,6 +290,7 @@ class World:
             self.source.put(artifact)
         self.signer = Signer()
         self.activations = Activations()
+        self.status = RecordStatus(self.activations, self.clock)
         self.store = InMemorySecretStore(self.clock)
         self.audit = RecordingAudit()
 
@@ -259,6 +312,7 @@ class World:
             "key_store": self.store,
             "audit": self.audit,
             "clock": self.clock,
+            "activation_status": self.status,
         }
         values.update(overrides)
         return HarnessDependencies(**values)

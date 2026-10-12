@@ -14,6 +14,7 @@ from typing import Final
 from panasa_runtime_core.config import RuntimeConfig, RuntimeConfigError
 from panasa_runtime_core.config.runtime_config import ENV_ENVIRONMENT
 from panasa_runtime_core.contracts.common import CoreModel
+from panasa_runtime_core.contracts.context import DEFAULT_MAX_CONTEXT_CHARS
 from panasa_runtime_core.contracts.subject import KeyRetentionPolicy
 from panasa_runtime_core.registry import RuntimeEnvironment
 from pydantic import ValidationError
@@ -32,6 +33,11 @@ HOLD, not a maximum call cost: the customer sets it to at least the worst-case c
 call at the definition's ``max_tokens``. Required in PRODUCTION (A43-3); the default below
 is a temporary development setting only."""
 DEFAULT_MODEL_CALL_RESERVATION_USD: Final = 0.10
+ENV_MODEL_CONTEXT_MAX_CHARS: Final = "MODEL_CONTEXT_MAX_CHARS"
+"""Total model-context limit (characters) for one model call (draft.9). Optional; default
+Core ``DEFAULT_MAX_CONTEXT_CHARS``. Set it below the model's context window."""
+MIN_MODEL_CONTEXT_CHARS: Final = 1_000
+MAX_MODEL_CONTEXT_CHARS: Final = 10_000_000
 MAX_MODEL_CALL_RESERVATION_USD: Final = 1000.0
 
 _RETENTION_VARIABLES: Final = {
@@ -49,6 +55,7 @@ class DeploymentConfig(CoreModel):
     retention: KeyRetentionPolicy
     allow_pin_only: bool
     model_call_reservation_usd: float = DEFAULT_MODEL_CALL_RESERVATION_USD
+    model_context_max_chars: int = DEFAULT_MAX_CONTEXT_CHARS
 
     @property
     def environment(self) -> RuntimeEnvironment:
@@ -117,6 +124,16 @@ def _reservation(
     return value
 
 
+def _context_limit(env: Mapping[str, str], problems: list[str]) -> int:
+    raw = env.get(ENV_MODEL_CONTEXT_MAX_CHARS)
+    if raw is None:
+        return DEFAULT_MAX_CONTEXT_CHARS
+    if not raw.isdigit() or not MIN_MODEL_CONTEXT_CHARS <= int(raw) <= MAX_MODEL_CONTEXT_CHARS:
+        problems.append(f"invalid:{ENV_MODEL_CONTEXT_MAX_CHARS}")
+        return DEFAULT_MAX_CONTEXT_CHARS
+    return int(raw)
+
+
 def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
     """Parse the deployment environment. Raises ``HarnessStartupError`` on any problem."""
     problems: list[str] = []
@@ -124,6 +141,7 @@ def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
     allow_pin_only = _allow_pin_only(env, environment, problems)
     retention = _retention(env, problems)
     reservation = _reservation(env, environment, problems)
+    context_limit = _context_limit(env, problems)
     runtime: RuntimeConfig | None = None
     try:
         runtime = RuntimeConfig.from_env(env)
@@ -136,4 +154,5 @@ def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
         retention=retention,
         allow_pin_only=allow_pin_only,
         model_call_reservation_usd=reservation,
+        model_context_max_chars=context_limit,
     )

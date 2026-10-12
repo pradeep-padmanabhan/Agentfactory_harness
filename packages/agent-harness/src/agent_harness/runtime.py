@@ -28,11 +28,13 @@ from typing import Any, NoReturn
 
 from panasa_runtime_core.config import (
     ActivationRecordSource,
+    ActivationStatusProvider,
     ActivationVerificationError,
     AgentDefinitionSource,
     DefinitionPin,
     RuntimeConfig,
     VerifiedDefinition,
+    check_activation_status,
     load_runtime_definition,
     to_requirements,
     verify_activation,
@@ -96,6 +98,9 @@ class HarnessDependencies:
     key_store: SubjectKeySecretStore
     audit: AuditSink
     clock: Callable[[], datetime] = utc_now
+    activation_status: ActivationStatusProvider | None = None
+    """draft.9 (D9-6): strongly consistent customer activation status. REQUIRED in
+    PRODUCTION; outside production the signed record is re-read instead when absent."""
 
 
 class HarnessRuntime:
@@ -171,6 +176,10 @@ class HarnessRuntime:
     def model_call_reservation_usd(self) -> float:
         return self._config.model_call_reservation_usd
 
+    @property
+    def model_context_max_chars(self) -> int:
+        return self._config.model_context_max_chars
+
     def _requirements(
         self, definition: VerifiedDefinition, *extra: CapabilityName
     ) -> CapabilityRequirements:
@@ -210,18 +219,34 @@ class HarnessRuntime:
     # --- authoritative activation status (A43-1) -----------------------------------------
 
     async def verify_activation_now(self, definition: VerifiedDefinition) -> None:
-        """Read and verify the customer-signed activation record for ``definition`` NOW.
+        """Check the authoritative activation status for ``definition`` NOW.
 
         Used before every new run, every resume and every sensitive (approval-gated) tool
-        action. A revoked activation is one the customer's activation source no longer
-        returns (or returns expired / for another hash). Any failure — including an
-        unreachable source — refuses with ``ActivationRefusedError`` and is audited.
-        Pin-only definitions exist only outside production and have nothing to verify.
+        action. draft.9 (D9-6): the customer ``ActivationStatusProvider`` is asked about the
+        EXACT verified activation (tenant, agent, version, definition hash, environment and
+        record digest); REVOKED, UNKNOWN, unreachable, a status for another activation or
+        an expired record all refuse with ``ActivationRefusedError`` (audited). PRODUCTION
+        requires the status provider. Outside production, without one, the signed record is
+        re-read and re-verified (draft.8 behaviour). Pin-only definitions exist only outside
+        production and have nothing to verify.
         """
         d = definition.definition
-        if definition.activation is None:
+        activation = definition.activation
+        if activation is None:
             if self.environment is RuntimeEnvironment.PRODUCTION:
                 await self._refuse_activation(definition, ["activation_required"])
+            return
+        status = self._deps.activation_status
+        if status is not None:
+            try:
+                await check_activation_status(status, activation, self.now())
+            except ActivationVerificationError as exc:
+                await self._refuse_activation(definition, list(exc.reasons))
+            except Exception:
+                await self._refuse_activation(definition, ["activation_status_unavailable"])
+            return
+        if self.environment is RuntimeEnvironment.PRODUCTION:
+            await self._refuse_activation(definition, ["activation_status_unavailable"])
             return
         source, verifier = self._deps.activation_source, self._deps.verifier
         if source is None or verifier is None:
@@ -498,7 +523,16 @@ async def start_harness(env: Mapping[str, str], deps: HarnessDependencies) -> Ha
     if not isinstance(deps, HarnessDependencies):
         raise TypeError("start_harness requires HarnessDependencies")
     config = load_deployment_config(env)
+    if config.environment is RuntimeEnvironment.PRODUCTION and deps.activation_status is None:
+        raise HarnessStartupError(["activation_status_required"])  # D9-6
     definition = await _load_definition(config, deps)
+    if deps.activation_status is not None and definition.activation is not None:
+        try:
+            await check_activation_status(
+                deps.activation_status, definition.activation, deps.clock()
+            )
+        except ActivationVerificationError as exc:
+            raise HarnessStartupError([f"activation:{r}" for r in exc.reasons]) from None
     lifetimes = LifetimeGuard(config.retention)
     lifetimes.check_definition(definition)
     exception = _guardrail_posture(definition, config.environment, deps.clock(), startup=True)

@@ -52,6 +52,7 @@ from panasa_runtime_core.contracts import (
     ToolResult,
     UsageRecord,
     approved_call_matches,
+    assemble_model_context,
 )
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
 from panasa_runtime_core.errors import (
@@ -97,13 +98,17 @@ from agent_harness.boundaries import (
     guard_step,
 )
 from agent_harness.controls import (
+    MAX_CONTEXT_CHARS,
     REFUSAL_TEXT,
     ReconciliationRecovery,
     RecoveryAlerts,
     RunControls,
-    context_messages,
     limits_of,
+    render_context,
+    segments_from_data,
+    segments_to_data,
     tool_result_text,
+    tool_turns_of,
 )
 from agent_harness.errors import ActivationRefusedError, RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
@@ -150,6 +155,15 @@ def _pending(data: Mapping[str, Any]) -> list[ToolCall]:
     if not isinstance(pending, list | tuple) or not all(isinstance(c, Mapping) for c in pending):
         raise InternalError()
     return [_call_from(c) for c in pending]
+
+
+def _first_user(messages: list[Any]) -> str:
+    for message in messages:
+        if isinstance(message, Mapping) and message.get("role") == "user":
+            content = message.get("content")
+            if isinstance(content, str):
+                return content
+    raise InternalError()
 
 
 def _call_from(data: Mapping[str, Any]) -> ToolCall:
@@ -218,7 +232,7 @@ class HarnessExecutionLoop:
             current_step="prepare",
             data={
                 "messages": [{"role": "user", "content": message}],
-                "context": [],
+                "context_segments": [],
                 "pending": [],
             },
         )
@@ -444,19 +458,24 @@ class HarnessExecutionLoop:
         )
         plan = await controls.plan(message, exposed)
         if plan is not None:
-            checked = await controls.guard_context(
-                plan, ContentTrust.UNTRUSTED_RETRIEVED, "planning"
-            )
-            plan = None if checked.blocked else checked.text
+            # D9-1: planner output stays UNTRUSTED_PLAN through the guardrail and the context.
+            checked = await controls.guard_context(plan.content, plan.trust, plan.source_ref)
+            if checked.blocked:
+                controls.metric("context.items_blocked", 1.0, reason_code="guardrail_blocked")
+            else:
+                kept.append(plan.model_copy(update={"content": checked.text}))
         data["messages"] = messages
-        assembled = context_messages(ctx.definition.definition.prompt.system_prompt, kept, plan)
-        if assembled.dropped_items:
-            controls.metric(
-                "context.items_dropped",
-                float(assembled.dropped_items),
-                reason_code="context_size_limit",
-            )
-        data["context"] = assembled.messages
+        # Mandatory content (system prompt, user turn) is never dropped: if it alone exceeds
+        # the total limit, ContextOverflowError fails the run safely (no compaction).
+        assembled = assemble_model_context(
+            system_prompt=ctx.definition.definition.prompt.system_prompt,
+            user_message=message,
+            optional=kept,
+            max_untrusted_chars=MAX_CONTEXT_CHARS,
+            max_context_chars=self._runtime.model_context_max_chars,
+        )
+        controls.report_dropped(assembled.dropped)
+        data["context_segments"] = segments_to_data(assembled.segments)
         return StepResult(data=data, next="model")
 
     @staticmethod
@@ -482,12 +501,28 @@ class HarnessExecutionLoop:
             for name, op in self._exposed(definition).items()
             if op.is_executable_at(now)
         ]
-        context = state.data.get("context", [])
-        messages = [
-            {"role": "system", "content": definition.definition.prompt.system_prompt},
-            *(context if isinstance(context, list | tuple) else []),
-            *_messages(state.data),
-        ]
+        conversation = _messages(state.data)
+        data = dict(state.data)
+        system_prompt = definition.definition.prompt.system_prompt
+        if "context_segments" in state.data:
+            # D9-3: tool calls and results must pair up before anything reaches the model.
+            turns = tool_turns_of(conversation)
+            assembled = assemble_model_context(
+                system_prompt=system_prompt,
+                user_message=_first_user(conversation),
+                optional=segments_from_data(state.data["context_segments"]),
+                tool_history=turns,
+                max_untrusted_chars=MAX_CONTEXT_CHARS,
+                max_context_chars=self._runtime.model_context_max_chars,
+            )
+            if assembled.dropped:  # the history grew: drop (and report) once, keep dropped
+                controls.report_dropped(assembled.dropped)
+                data["context_segments"] = segments_to_data(assembled.segments)
+            context: list[Any] = render_context(assembled)
+        else:  # checkpoint written before draft.9 (rendered context, already capped)
+            legacy = state.data.get("context", [])
+            context = list(legacy) if isinstance(legacy, list | tuple) else []
+        messages = [{"role": "system", "content": system_prompt}, *context, *conversation]
         # A43-3: every model call carries the definition's output-token bound.
         request = ModelRequest.build(
             messages, tools=specs, options={"max_tokens": controls.max_output_tokens}
@@ -511,11 +546,14 @@ class HarnessExecutionLoop:
         )
         if reply.cost_usd is not None and reply.cost_usd > self._reservation_usd:
             controls.metric("quota.reservation.insufficient", 1.0, reason_code="cost_above_hold")
+        if len({c.call_id for c in reply.tool_calls}) != len(reply.tool_calls):
+            # D9-3: duplicate call ids cannot be paired with results; usage is accounted.
+            controls.metric("model.tool_calls.malformed", 1.0, reason_code="duplicate_call_id")
+            raise ModelError()
         if reply.output_tokens > controls.max_output_tokens:
             # The gateway did not honour the bound: usage is already accounted; stop.
             controls.metric("model.token_bound.exceeded", 1.0, reason_code="max_tokens")
             raise ModelError()
-        data = dict(state.data)
         assistant: dict[str, Any] = {"role": "assistant", "content": reply.text or ""}
         if reply.tool_calls:
             assistant["tool_calls"] = [_call_json(c) for c in reply.tool_calls]

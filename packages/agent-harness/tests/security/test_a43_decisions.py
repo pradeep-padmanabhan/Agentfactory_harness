@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from panasa_runtime_core.config import ActivationState
 from panasa_runtime_core.contracts import (
     PrincipalType,
     QuotaLimits,
@@ -66,6 +67,22 @@ class CountingActivations:
         return await self.inner.load(identity, version)
 
 
+class CountingStatus:
+    """Activation status that answers ``allowed`` reads, then reports REVOKED."""
+
+    def __init__(self, inner: Any, allowed: int) -> None:
+        self.inner = inner
+        self.allowed = allowed
+        self.reads = 0
+
+    async def status(self, identity: Any, version: int) -> Any:
+        self.reads += 1
+        status = await self.inner.status(identity, version)
+        if self.reads > self.allowed:
+            return status.model_copy(update={"state": ActivationState.REVOKED})
+        return status
+
+
 # --- A43-1 authoritative activation status ------------------------------------------------
 
 
@@ -74,11 +91,9 @@ async def test_revoked_activation_refuses_new_runs_immediately() -> None:
     d.world.activations.records.clear()  # the customer revokes the activation
     with pytest.raises(ActivationRefusedError) as info:
         await d.loop.start(d.request(), make_ctx())
-    assert info.value.reasons == ("activation_record_missing",)
+    assert info.value.reasons == ("activation_revoked",)
     assert d.model.requests == []
-    assert _refusals(d, "agent.activation_refused")[-1] == {
-        "reason_codes": "activation_record_missing"
-    }
+    assert _refusals(d, "agent.activation_refused")[-1] == {"reason_codes": "activation_revoked"}
 
 
 async def test_expired_activation_refuses_new_runs() -> None:
@@ -86,24 +101,23 @@ async def test_expired_activation_refuses_new_runs() -> None:
     d = await deployment("x", artifact=artifact)
     d.world.activate(
         artifact,
-        approved_at=utc_now() - timedelta(hours=2),
-        not_after=utc_now() + timedelta(minutes=1),
+        approved_at=d.world.clock.now - timedelta(hours=2),
+        not_after=d.world.clock.now + timedelta(minutes=1),
     )
+    loop = d.make_loop(await start_harness(environment(d.artifact), d.world.deps()))
     d.world.clock.now += timedelta(minutes=2)
     with pytest.raises(ActivationRefusedError) as info:
-        await d.loop.start(d.request(), make_ctx())
+        await loop.start(d.request(), make_ctx())
     assert "expired" in info.value.reasons
 
 
 async def test_unreachable_activation_source_fails_closed() -> None:
     d = await deployment("x", artifact=_artifact())
 
-    async def broken(identity: Any, version: int) -> Any:
-        raise OSError("activation store down")
-
-    d.world.activations.load = broken  # type: ignore[method-assign]
-    with pytest.raises(ActivationRefusedError):
+    d.world.status.fail = True  # the customer status store is unreachable
+    with pytest.raises(ActivationRefusedError) as info:
         await d.loop.start(d.request(), make_ctx())
+    assert info.value.reasons == ("activation_status_unavailable",)
 
 
 async def test_every_replica_sees_a_revocation_on_its_next_run() -> None:
@@ -131,12 +145,12 @@ async def test_sensitive_tool_action_rechecks_activation_just_before_execution()
     d = await deployment(HIGH, "done", artifact=_artifact())
     paused = await d.loop.start(d.request(), make_ctx(**JWT))  # load 1
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
-    source = CountingActivations(d.world.activations, allowed=1)
-    runtime = await start_harness(environment(d.artifact), d.world.deps(activation_source=source))
-    source.loads = 0
-    # The resume reads the activation twice (definition selection + resume context) and
+    status = CountingStatus(d.world.status, allowed=10)
+    runtime = await start_harness(environment(d.artifact), d.world.deps(activation_status=status))
+    status.reads = 0
+    # The resume reads the status twice (definition selection + resume context) and
     # passes; the read immediately before the approved tool executes finds it revoked.
-    source.allowed = 2
+    status.allowed = 2
     loop = d.make_loop(runtime)
     result = await loop.resume("run-1", paused.review_id, make_ctx(**JWT))
     assert result.status is LoopStatus.COMPLETED

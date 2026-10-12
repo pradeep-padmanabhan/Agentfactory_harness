@@ -1,5 +1,36 @@
 # Changelog — panasa-agent-harness
 
+## 0.5.0 — Core draft.9 integration (2026-10-12)
+
+Runtime Core `0.4.5` / contract `1.0.0-draft.9`.
+
+Added
+- Activation status (D9-6): `HarnessDependencies.activation_status`
+  (`ActivationStatusProvider`), REQUIRED in production (`activation_status_required`);
+  checked at start-up and by `verify_activation_now` against the exact verified activation
+  (record digest). REVOKED, UNKNOWN, unreachable, mismatched or expired → refused and
+  audited. Outside production without a provider, the signed record is re-verified.
+- Total model-context limit `MODEL_CONTEXT_MAX_CHARS` (optional; default Core
+  `DEFAULT_MAX_CONTEXT_CHARS`); `HarnessRuntime.model_context_max_chars`.
+- `controls`: `segments_to_data` / `segments_from_data` (trust kept in checkpoints; only
+  memory, retrieved and plan content accepted), `render_context`, `tool_turns_of`
+  (validated `ToolTurn`s), `RunControls.report_dropped`.
+
+Changed
+- Context assembly uses Core `assemble_model_context` on every model call: mandatory
+  content (system prompt, user turn, tool turns) is never dropped; overflow fails the run
+  (`execution_limit_exceeded`) before the model call; optional context dropped as the
+  history grows is reported once and stays dropped.
+- Plans are `UNTRUSTED_PLAN` (D9-1) through the context guardrail and the context; they
+  never authorise a tool.
+- The tool history is validated before every model call (D9-3); a model reply with
+  duplicate call ids fails the run after its usage is accounted.
+- `RunControls.reconcile` returns `ReconcileOutcome | None`; overruns are reported
+  (`quota.reconciliation.overrun`) and counted in full by the provider (D9-7). A provider
+  returning a draft.8 `bool` is treated as not reconciled (recovery + alert).
+- Checkpoint data key `context` → `context_segments`; checkpoints written before this
+  version resume with their already-rendered context.
+
 ## 0.4.1 — Phase 4A.3 decisions A43-1..A43-5, A43-7 (2026-10-12)
 
 Runtime Core `0.4.4` unchanged.
