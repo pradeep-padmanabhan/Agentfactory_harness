@@ -12,7 +12,7 @@ requires-python = ">=3.12,<3.13"
 # asymmetric signature verification (approved 2026-10-10). No LangGraph, LiteLLM or cloud
 # SDKs here (enforced by tests/security/test_import_boundary.py).
 dependencies = [
-    "panasa-agent-runtime-core==0.4.4",
+    "panasa-agent-runtime-core==0.4.5",
     "cryptography==50.0.0",
 ]
 

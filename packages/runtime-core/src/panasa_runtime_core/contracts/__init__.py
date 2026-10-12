@@ -13,11 +13,20 @@ from panasa_runtime_core.contracts.audit import (
 from panasa_runtime_core.contracts.auth import AgentIdentity, Authenticator, Credentials
 from panasa_runtime_core.contracts.common import CoreModel, FrozenDict, FrozenList, utc_now
 from panasa_runtime_core.contracts.context import (
+    DEFAULT_MAX_CONTEXT_CHARS,
+    DEFAULT_MAX_UNTRUSTED_CHARS,
+    OPTIONAL_TRUST,
     ContentTrust,
+    ContextOverflowError,
     ContextProvider,
     ContextRequest,
     ContextSegment,
+    DroppedContext,
     ModelContext,
+    ToolTurn,
+    assemble_model_context,
+    optional_segments,
+    plan_text,
 )
 from panasa_runtime_core.contracts.evaluation import (
     EvaluationProvider,
@@ -72,8 +81,10 @@ from panasa_runtime_core.contracts.quota import (
     QuotaLimits,
     QuotaOutcome,
     QuotaProvider,
+    ReconcileOutcome,
     ReservationId,
     UsageRecord,
+    reconcile_outcome,
 )
 from panasa_runtime_core.contracts.rag import RAGProvider, RAGQuery, RetrievalResult, RetrievedChunk
 from panasa_runtime_core.contracts.recovery import (
@@ -121,6 +132,9 @@ from panasa_runtime_core.contracts.tools import (
 )
 
 __all__ = [
+    "DEFAULT_MAX_CONTEXT_CHARS",
+    "DEFAULT_MAX_UNTRUSTED_CHARS",
+    "OPTIONAL_TRUST",
     "AgentIdentity",
     "AgentRequest",
     "AgentResponse",
@@ -133,6 +147,7 @@ __all__ = [
     "Checkpoint",
     "CheckpointConflictError",
     "ContentTrust",
+    "ContextOverflowError",
     "ContextProvider",
     "ContextRequest",
     "ContextSegment",
@@ -140,6 +155,7 @@ __all__ = [
     "CorrelationContext",
     "Credentials",
     "DelegationMode",
+    "DroppedContext",
     "ErrorInfo",
     "EvaluationProvider",
     "EvaluationRequest",
@@ -184,6 +200,7 @@ __all__ = [
     "QuotaProvider",
     "RAGProvider",
     "RAGQuery",
+    "ReconcileOutcome",
     "RecoveryAction",
     "RecoveryDecision",
     "RecoveryProvider",
@@ -209,11 +226,16 @@ __all__ = [
     "ToolPairingError",
     "ToolProvider",
     "ToolResult",
+    "ToolTurn",
     "Usage",
     "UsageRecord",
     "approved_call_matches",
+    "assemble_model_context",
     "bindings_equal",
+    "optional_segments",
     "permits_execution",
+    "plan_text",
+    "reconcile_outcome",
     "tool_call_digest",
     "utc_now",
     "validate_tool_result_pairing",

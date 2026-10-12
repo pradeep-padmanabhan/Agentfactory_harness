@@ -12,6 +12,7 @@ selector, never a reason to trust a key.
 
 import base64
 import binascii
+import hashlib
 import json
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -196,3 +197,80 @@ async def verify_activation(
     if reasons:
         raise ActivationVerificationError(reasons)
     return VerifiedActivation(_ISSUE_TOKEN, record)
+
+
+# --- draft.9 (D9-6): authoritative activation status ------------------------------------
+
+
+def activation_digest(record: ActivationRecord) -> str:
+    """SHA-256 (hex) of the canonical record: the EXACT activation identity a status is about
+    (tenant, agent, version, definition hash, environment, approval and key id)."""
+    return hashlib.sha256(canonical_activation_payload(record)).hexdigest()
+
+
+class ActivationState(StrEnum):
+    ACTIVE = "active"
+    REVOKED = "revoked"
+    UNKNOWN = "unknown"
+
+
+class ActivationStatus(CoreModel):
+    tenant_id: TenantId
+    agent_id: AgentId
+    version: PositiveInt
+    definition_hash: DefinitionHash
+    environment: RuntimeEnvironment
+    activation_digest: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    state: ActivationState
+    checked_at: AwareDatetime
+
+
+@runtime_checkable
+class ActivationStatusProvider(Protocol):
+    """Customer-side, STRONGLY CONSISTENT status of activations (D9-6).
+
+    A read reflects every revocation committed before it, on every replica. Status reads are
+    cheap and used before every new run, resume and approval-gated action; the signed record
+    (``ActivationRecordSource``) is still verified at start-up. A provider that cannot answer
+    raises or returns ``UNKNOWN``; both refuse."""
+
+    async def status(self, identity: AgentIdentity, version: int) -> ActivationStatus: ...
+
+
+async def check_activation_status(
+    provider: ActivationStatusProvider | None,
+    activation: VerifiedActivation,
+    now: datetime,
+) -> ActivationStatus:
+    """Fail-closed status check against the exact verified activation.
+
+    Raises ``ActivationVerificationError`` (reason codes only) when the provider is missing,
+    unreachable, answers UNKNOWN or REVOKED, answers for a different activation, or the
+    verified record has expired."""
+    if provider is None:
+        raise ActivationVerificationError(["activation_status_unavailable"])
+    record = activation.record
+    try:
+        status = await provider.status(
+            AgentIdentity(tenant_id=record.tenant_id, agent_id=record.agent_id), record.version
+        )
+    except Exception:
+        raise ActivationVerificationError(["activation_status_unavailable"]) from None
+    reasons: list[str] = []
+    if (
+        (status.tenant_id, status.agent_id, status.version)
+        != (record.tenant_id, record.agent_id, record.version)
+        or not hashes_equal(status.definition_hash, record.definition_hash)
+        or status.environment is not record.environment
+        or not hashes_equal(status.activation_digest, activation_digest(record))
+    ):
+        reasons.append("activation_status_mismatch")
+    if status.state is ActivationState.REVOKED:
+        reasons.append("activation_revoked")
+    elif status.state is not ActivationState.ACTIVE:
+        reasons.append("activation_status_unknown")
+    if record.not_after is not None and record.not_after <= now:
+        reasons.append("expired")
+    if reasons:
+        raise ActivationVerificationError(reasons)
+    return status

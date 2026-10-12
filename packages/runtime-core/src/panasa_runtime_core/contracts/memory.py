@@ -113,7 +113,11 @@ class MemoryResult(CoreModel):
 @runtime_checkable
 class MemoryProvider(Protocol):
     async def search(self, query: MemoryQuery) -> MemoryResult:
-        """Return only items stored under exactly ``query.scope`` and ``query.kind``."""
+        """Return only items stored under exactly ``query.scope`` and ``query.kind``.
+
+        draft.9 (D9-5): for ``MemoryKind.SESSION`` only items written with
+        ``query.session_id`` are returned (``check_memory_session_isolation``).
+        PERSISTENT memory spans the sessions of the same scope."""
         ...
 
     async def save(self, item: MemoryWrite) -> None: ...

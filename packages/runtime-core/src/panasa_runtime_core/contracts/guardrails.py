@@ -54,6 +54,7 @@ _CONTEXT_TRUST = frozenset(
         ContentTrust.UNTRUSTED_HISTORY,
         ContentTrust.UNTRUSTED_RETRIEVED,
         ContentTrust.UNTRUSTED_TOOL,
+        ContentTrust.UNTRUSTED_PLAN,
     }
 )
 
@@ -72,7 +73,7 @@ class GuardrailContextRequest(CoreModel):
     @model_validator(mode="after")
     def _untrusted_context_only(self) -> Self:
         if self.trust not in _CONTEXT_TRUST:
-            raise ValueError("context checks are for memory, retrieved or tool content only")
+            raise ValueError("context checks are for memory, retrieved, tool or plan content only")
         return self
 
 

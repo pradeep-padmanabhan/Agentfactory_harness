@@ -34,7 +34,7 @@ def test_untrusted_segments_accepted() -> None:
         if t is not ContentTrust.TRUSTED_SYSTEM
     )
     ctx = ModelContext(system=SYSTEM, segments=segments, estimated_tokens=10)
-    assert len(ctx.segments) == 4
+    assert len(ctx.segments) == 5  # draft.9 adds UNTRUSTED_PLAN
 
 
 def test_context_request_requires_positive_budget(ctx: SecurityContext) -> None:

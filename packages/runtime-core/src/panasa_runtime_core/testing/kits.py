@@ -9,8 +9,9 @@ catch violations.
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from panasa_runtime_core.config import CatalogResolver
+from panasa_runtime_core.config import ActivationState, ActivationStatusProvider, CatalogResolver
 from panasa_runtime_core.contracts import (
+    AgentIdentity,
     Checkpoint,
     CheckpointConflictError,
     ContentTrust,
@@ -288,6 +289,31 @@ async def check_memory_isolation(
         raise ContractViolationError("memory leaked across memory kind")
 
 
+async def check_memory_session_isolation(provider: MemoryProvider, ctx: SecurityContext) -> None:
+    """draft.9 (D9-5): SESSION memory is returned only for the session it was written in;
+    PERSISTENT memory of the same scope spans sessions."""
+    scope = MemoryScope.from_security_context(ctx)
+    for kind, content in ((MemoryKind.SESSION, "session-a-fact"), (MemoryKind.PERSISTENT, "kept")):
+        await provider.save(
+            MemoryWrite(scope=scope, session_id="sess-a", kind=kind, content=content)
+        )
+
+    async def contents(session_id: str, kind: MemoryKind) -> set[str]:
+        result = await provider.search(
+            MemoryQuery(
+                scope=MemoryScope.from_security_context(ctx), session_id=session_id, kind=kind
+            )
+        )
+        return {item.content for item in result.items}
+
+    if "session-a-fact" not in await contents("sess-a", MemoryKind.SESSION):
+        raise ContractViolationError("session memory is not returned to its own session")
+    if "session-a-fact" in await contents("sess-b", MemoryKind.SESSION):
+        raise ContractViolationError("session memory leaked across sessions")
+    if "kept" not in await contents("sess-b", MemoryKind.PERSISTENT):
+        raise ContractViolationError("persistent memory must span sessions of the same scope")
+
+
 # --- Tools (LD-1, R64) --------------------------------------------------------------
 
 
@@ -387,6 +413,46 @@ async def check_release_frees_the_hold(provider: QuotaProvider, ctx: SecurityCon
     if freed.outcome is not QuotaOutcome.ALLOWED:
         raise ContractViolationError("a released hold must stop counting")
     await provider.release(ctx, reservation_id="rel-3")
+
+
+async def check_reconcile_counts_overrun_in_full(
+    provider: QuotaProvider, ctx: SecurityContext
+) -> None:
+    """draft.9 (D9-7): actual cost above the hold is counted in full and reported once."""
+    limits = QuotaLimits(monthly_budget_usd=1.0)
+    await provider.reserve(ctx, limits, reservation_id="over-1", amount_usd=0.1)
+    usage = UsageRecord(input_tokens=1, output_tokens=1, cost_usd=0.5)
+    first = await provider.reconcile(ctx, reservation_id="over-1", usage=usage)
+    if not first.applied or first.counted_usd != 0.5 or abs(first.overrun_usd - 0.4) > 1e-9:
+        raise ContractViolationError("the overrun must be counted in full and reported")
+    again = await provider.reconcile(ctx, reservation_id="over-1", usage=usage)
+    if again.applied or again.overrun_usd != first.overrun_usd:
+        raise ContractViolationError("a repeated reconciliation must report, not recount")
+    fits = await provider.reserve(ctx, limits, reservation_id="over-2", amount_usd=0.5)
+    over = await provider.reserve(ctx, limits, reservation_id="over-3", amount_usd=0.01)
+    if fits.outcome is not QuotaOutcome.ALLOWED or over.outcome is not QuotaOutcome.BUDGET_EXCEEDED:
+        raise ContractViolationError("spend must be 0.5 (the full actual cost), not the 0.1 hold")
+    await provider.release(ctx, reservation_id="over-2")
+
+
+async def check_activation_status_reflects_revocation(
+    provider: ActivationStatusProvider,
+    identity: AgentIdentity,
+    version: int,
+    revoke: Callable[[], Awaitable[None]],
+) -> None:
+    """draft.9 (D9-6): status is ACTIVE before and REVOKED on the very next read after a
+    committed revocation (strong consistency)."""
+    before = await provider.status(identity, version)
+    if before.state is not ActivationState.ACTIVE:
+        raise ContractViolationError("an active activation must report ACTIVE")
+    await revoke()
+    after = await provider.status(identity, version)
+    if after.state is not ActivationState.REVOKED:
+        raise ContractViolationError("a committed revocation must be visible on the next read")
+    unknown = await provider.status(identity, version + 1000)
+    if unknown.state is ActivationState.ACTIVE:
+        raise ContractViolationError("an unknown activation must never report ACTIVE")
 
 
 # --- draft.8: guardrails fail closed (DT-34) ---------------------------------------

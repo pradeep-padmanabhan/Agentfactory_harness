@@ -1,5 +1,40 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.5 — contract 1.0.0-draft.9 (approved 2026-10-12)
+
+Specification: `docs/architecture/proposals/CORE_DRAFT9_PROPOSAL.md` (D9-1..D9-7), approved
+in the Phase 4A.3 review (2026-10-12) together with a total model-context limit.
+
+Changed (contract-breaking within the draft series)
+- D9-2: `ContextRequest` carries bounded `memory` (≤ 200), `retrieved` (≤ 50),
+  `tool_history` (≤ 64 `ToolTurn`), `plan`, `max_untrusted_chars` and `max_context_chars`.
+- D9-3/D9-4: `ModelContext.tool_turns` and `ModelContext.dropped` (`DroppedContext`; only
+  optional trust classes — memory, retrieved, plan — may be reported dropped).
+- D9-7: `QuotaProvider.reconcile` returns `ReconcileOutcome` (`applied`, `reserved_usd`,
+  `counted_usd`, `overrun_usd`); the full actual cost is counted even above the hold; a
+  repeat returns the original amounts with `applied=False`. Truthiness equals `applied`, so
+  draft.8 callers using the result as `bool` keep working.
+
+Added
+- D9-1: `ContentTrust.UNTRUSTED_PLAN`; `GuardrailContextRequest` accepts it.
+- `ToolTurn` (call/result pairing validated by call id), `ContextOverflowError`
+  (subclass of `ExecutionLimitExceededError`), `assemble_model_context` (mandatory content
+  never dropped; overflow fails safely; no compaction), `optional_segments`, `plan_text`,
+  `OPTIONAL_TRUST`, `DEFAULT_MAX_UNTRUSTED_CHARS`, `DEFAULT_MAX_CONTEXT_CHARS`.
+- D9-5: `MemoryProvider.search` semantics — SESSION memory only for `query.session_id`;
+  `InMemoryMemoryProvider` follows it; kit `check_memory_session_isolation`.
+- D9-6: `ActivationStatusProvider` (strongly consistent), `ActivationStatus`,
+  `ActivationState` (ACTIVE / REVOKED / UNKNOWN), `activation_digest`,
+  `check_activation_status` (fails closed: missing or unreachable provider, UNKNOWN,
+  REVOKED, status for a different activation, expired record);
+  `testing.activation.InMemoryActivationStatusProvider`; kit
+  `check_activation_status_reflects_revocation`.
+- D9-7: `reconcile_outcome`; kit `check_reconcile_counts_overrun_in_full`;
+  `InMemoryQuotaProvider.overrun_usd`.
+
+Unchanged: activation signing, checkpoint binding (draft.7), guardrail, RAG and reservation
+semantics (draft.8); legacy `AGENT_CONFIG_HASH`; definition hashes.
+
 ## 0.4.4 — contract 1.0.0-draft.8 (approved 2026-10-12)
 
 Specification: `docs/architecture/P0_PHASE4A3_INTEGRATION_PLAN.md` §5 (C8-1..C8-6) and the

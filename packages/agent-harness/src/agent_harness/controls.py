@@ -429,9 +429,10 @@ class RunControls:
             return False
         for _ in range(RECONCILE_ATTEMPTS):
             try:
-                return await self._caps.quota.reconcile(
+                outcome = await self._caps.quota.reconcile(
                     self._sc, reservation_id=reservation_id, usage=usage
                 )
+                return bool(outcome)  # draft.9 ReconcileOutcome; truthiness == applied
             except LookupError:
                 break  # unknown reservation: retrying cannot help
             except Exception:

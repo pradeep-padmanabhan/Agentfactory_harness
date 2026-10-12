@@ -30,6 +30,7 @@ from panasa_runtime_core.contracts import (
     GuardrailStage,
     HITLRequest,
     MemoryItem,
+    MemoryKind,
     MemoryQuery,
     MemoryResult,
     MemoryScope,
@@ -41,6 +42,7 @@ from panasa_runtime_core.contracts import (
     QuotaLimits,
     QuotaOutcome,
     RAGQuery,
+    ReconcileOutcome,
     RecoveryAction,
     RecoveryDecision,
     RetrievalResult,
@@ -53,6 +55,7 @@ from panasa_runtime_core.contracts import (
     ToolOutcome,
     ToolResult,
     UsageRecord,
+    reconcile_outcome,
     utc_now,
 )
 
@@ -163,6 +166,8 @@ class InMemoryMemoryProvider:
 
     async def search(self, query: MemoryQuery) -> MemoryResult:
         items = self._items.get((query.scope, query.kind.value), [])
+        if query.kind is MemoryKind.SESSION:  # draft.9 (D9-5)
+            items = [i for i in items if i.session_id == query.session_id]
         return MemoryResult(items=tuple(items[-query.limit :]))
 
     async def save(self, item: MemoryWrite) -> None:
@@ -205,7 +210,8 @@ class InMemoryQuotaProvider:
         self._spent: dict[tuple[str, str], float] = {}
         self._held: dict[tuple[str, str], dict[str, float]] = {}
         self._decisions: dict[tuple[str, str, str], BudgetReservation] = {}
-        self._reconciled: set[tuple[str, str, str]] = set()
+        self._reconciled: dict[tuple[str, str, str], ReconcileOutcome] = {}
+        self.overrun_usd: dict[tuple[str, str], float] = {}
         self.tokens: dict[tuple[str, str], tuple[int, int]] = {}
         self.unpriced_calls: dict[tuple[str, str], int] = {}
         self._lock = asyncio.Lock()
@@ -267,23 +273,27 @@ class InMemoryQuotaProvider:
 
     async def reconcile(
         self, security_context: SecurityContext, *, reservation_id: str, usage: UsageRecord
-    ) -> bool:
+    ) -> ReconcileOutcome:
         scope = self._scope(security_context)
         key = (*scope, reservation_id)
         async with self._lock:
             if key not in self._decisions:
                 raise LookupError("unknown reservation")
-            if key in self._reconciled:
-                return False  # idempotent: never counted twice
-            self._reconciled.add(key)
+            known = self._reconciled.get(key)
+            if known is not None:  # idempotent: never counted twice
+                return known.model_copy(update={"applied": False})
+            reserved = self._decisions[key].reserved_usd
+            outcome = reconcile_outcome(reserved, usage, applied=True)
+            self._reconciled[key] = outcome
             self._held.get(scope, {}).pop(reservation_id, None)
+            self.overrun_usd[scope] = self.overrun_usd.get(scope, 0.0) + outcome.overrun_usd
             if usage.cost_usd is None:
                 self.unpriced_calls[scope] = self.unpriced_calls.get(scope, 0) + 1
             else:
                 self._spent[scope] = self.spent(security_context) + usage.cost_usd
             tokens_in, tokens_out = self.tokens.get(scope, (0, 0))
             self.tokens[scope] = (tokens_in + usage.input_tokens, tokens_out + usage.output_tokens)
-            return True
+            return outcome
 
     async def release(self, security_context: SecurityContext, *, reservation_id: str) -> None:
         scope = self._scope(security_context)

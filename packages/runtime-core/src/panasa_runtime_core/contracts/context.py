@@ -2,18 +2,41 @@
 
 Only TRUSTED_SYSTEM content may occupy the system position. User input,
 retrieved documents, tool output and history are always untrusted segments.
+
+draft.9 (D9-1..D9-4, total limit):
+- ``UNTRUSTED_PLAN`` classifies planner output (advisory, never authority).
+- ``ContextRequest`` carries bounded Memory, RAG, tool-history and plan inputs.
+- ``ToolTurn`` carries structured assistant tool calls with their results; call/result
+  association is validated (one result per call, by call id).
+- ``ModelContext`` reports ``dropped`` optional context. Mandatory content — the system
+  prompt, the user turn and tool turns — is never dropped: if it alone exceeds the total
+  model-context limit, assembly fails safely (``ContextOverflowError``); no compaction is
+  approved in this draft.
 """
 
+import json
+from collections.abc import Sequence
 from enum import StrEnum
-from typing import Annotated, Protocol, Self, runtime_checkable
+from typing import Annotated, Final, Protocol, Self, runtime_checkable
 
-from pydantic import NonNegativeInt, PositiveInt, StringConstraints, model_validator
+from pydantic import Field, NonNegativeInt, PositiveInt, StringConstraints, model_validator
 
-from panasa_runtime_core.contracts.common import CoreModel
+from panasa_runtime_core.contracts.common import CoreModel, ReasonCode
+from panasa_runtime_core.contracts.memory import MemoryItem
+from panasa_runtime_core.contracts.planning import ExecutionPlan
+from panasa_runtime_core.contracts.rag import MAX_TOP_K, RetrievedChunk
 from panasa_runtime_core.contracts.requests import AgentRequest
 from panasa_runtime_core.contracts.security import SecurityContext
+from panasa_runtime_core.contracts.tools import ToolCall, ToolResult, validate_tool_result_pairing
+from panasa_runtime_core.errors import ExecutionLimitExceededError
 
 SourceRef = Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+
+DEFAULT_MAX_UNTRUSTED_CHARS: Final = 96_000
+DEFAULT_MAX_CONTEXT_CHARS: Final = 400_000
+MAX_TOOL_TURNS: Final = 64
+MAX_MEMORY_ITEMS: Final = 200
+SIZE_LIMIT_REASON: Final = "context_size_limit"
 
 
 class ContentTrust(StrEnum):
@@ -22,6 +45,14 @@ class ContentTrust(StrEnum):
     UNTRUSTED_RETRIEVED = "untrusted_retrieved"
     UNTRUSTED_TOOL = "untrusted_tool"
     UNTRUSTED_HISTORY = "untrusted_history"
+    UNTRUSTED_PLAN = "untrusted_plan"
+    """draft.9 (D9-1): planner output. Advisory text only; never grants permissions."""
+
+
+OPTIONAL_TRUST: Final = frozenset(
+    {ContentTrust.UNTRUSTED_HISTORY, ContentTrust.UNTRUSTED_RETRIEVED, ContentTrust.UNTRUSTED_PLAN}
+)
+"""Context that may be dropped (and reported) when limits are reached."""
 
 
 class ContextSegment(CoreModel):
@@ -30,16 +61,59 @@ class ContextSegment(CoreModel):
     source_ref: SourceRef | None = None
 
 
+class ToolTurn(CoreModel):
+    """One assistant turn that called tools, with exactly one result per call (LD-1)."""
+
+    assistant_text: Annotated[str, StringConstraints(max_length=200_000)] = ""
+    calls: tuple[ToolCall, ...] = Field(min_length=1, max_length=64)
+    results: tuple[ToolResult, ...] = Field(max_length=64)
+
+    @model_validator(mode="after")
+    def _paired(self) -> Self:
+        validate_tool_result_pairing(self.calls, self.results)  # ToolPairingError: ValueError
+        return self
+
+    def size(self) -> int:
+        return (
+            len(self.assistant_text)
+            + sum(len(json.dumps(c.model_dump(mode="json"), sort_keys=True)) for c in self.calls)
+            + sum(len(json.dumps(r.model_dump(mode="json"), sort_keys=True)) for r in self.results)
+        )
+
+
+class DroppedContext(CoreModel):
+    """Optional context left out of the model context, reported (never silent)."""
+
+    trust: ContentTrust
+    items: PositiveInt
+    chars: NonNegativeInt
+    reason_code: ReasonCode
+
+    @model_validator(mode="after")
+    def _optional_only(self) -> Self:
+        if self.trust not in OPTIONAL_TRUST:
+            raise ValueError("mandatory context (system, user turn, tool turns) is never dropped")
+        return self
+
+
 class ContextRequest(CoreModel):
     security_context: SecurityContext
     request: AgentRequest
     system_prompt_ref: SourceRef
     max_context_tokens: PositiveInt
+    memory: tuple[MemoryItem, ...] = Field(default=(), max_length=MAX_MEMORY_ITEMS)
+    retrieved: tuple[RetrievedChunk, ...] = Field(default=(), max_length=MAX_TOP_K)
+    tool_history: tuple[ToolTurn, ...] = Field(default=(), max_length=MAX_TOOL_TURNS)
+    plan: ExecutionPlan | None = None
+    max_untrusted_chars: PositiveInt = DEFAULT_MAX_UNTRUSTED_CHARS
+    max_context_chars: PositiveInt = DEFAULT_MAX_CONTEXT_CHARS
 
 
 class ModelContext(CoreModel):
     system: ContextSegment
     segments: tuple[ContextSegment, ...] = ()
+    tool_turns: tuple[ToolTurn, ...] = Field(default=(), max_length=MAX_TOOL_TURNS)
+    dropped: tuple[DroppedContext, ...] = ()
     estimated_tokens: NonNegativeInt = 0
 
     @model_validator(mode="after")
@@ -49,6 +123,89 @@ class ModelContext(CoreModel):
         if any(seg.trust is ContentTrust.TRUSTED_SYSTEM for seg in self.segments):
             raise ValueError("TRUSTED_SYSTEM content is only allowed in the system position")
         return self
+
+
+class ContextOverflowError(ExecutionLimitExceededError):
+    """draft.9: mandatory context exceeds the total model-context limit. Safe failure: no
+    mandatory content is ever dropped or compacted (no compaction is approved)."""
+
+
+def plan_text(plan: ExecutionPlan) -> str:
+    """Advisory rendering of a plan (descriptions only; tool names are not repeated)."""
+    return "\n".join(f"{i}. {step.description}" for i, step in enumerate(plan.steps, 1))
+
+
+def optional_segments(
+    memory: Sequence[MemoryItem] = (),
+    retrieved: Sequence[RetrievedChunk] = (),
+    plan: ExecutionPlan | None = None,
+) -> list[ContextSegment]:
+    """Memory, retrieved and plan inputs as trust-classified segments (in that order)."""
+    segments = [
+        ContextSegment(
+            trust=ContentTrust.UNTRUSTED_HISTORY, content=m.content, source_ref=m.memory_id
+        )
+        for m in memory
+    ]
+    segments += [
+        ContextSegment(
+            trust=ContentTrust.UNTRUSTED_RETRIEVED, content=c.content, source_ref=c.source_ref
+        )
+        for c in retrieved
+    ]
+    if plan is not None and plan.steps:
+        segments.append(
+            ContextSegment(
+                trust=ContentTrust.UNTRUSTED_PLAN, content=plan_text(plan), source_ref="planning"
+            )
+        )
+    return segments
+
+
+def assemble_model_context(
+    *,
+    system_prompt: str,
+    user_message: str,
+    optional: Sequence[ContextSegment] = (),
+    tool_history: Sequence[ToolTurn] = (),
+    max_untrusted_chars: int = DEFAULT_MAX_UNTRUSTED_CHARS,
+    max_context_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
+) -> ModelContext:
+    """Reference assembly honouring the draft.9 rules.
+
+    Mandatory: system prompt, user turn, every tool turn. If they alone exceed
+    ``max_context_chars`` → ``ContextOverflowError``. Optional segments (memory, retrieved,
+    plan; trust labels kept) are added in order while they fit both
+    ``max_untrusted_chars`` and the remaining total budget; the rest is reported in
+    ``dropped`` by trust class."""
+    for segment in optional:
+        if segment.trust not in OPTIONAL_TRUST:
+            raise ValueError("only memory, retrieved and plan content is optional context")
+    turns = tuple(tool_history)
+    mandatory = len(system_prompt) + len(user_message) + sum(t.size() for t in turns)
+    if mandatory > max_context_chars:
+        raise ContextOverflowError()
+    budget = min(max_untrusted_chars, max_context_chars - mandatory)
+    kept: list[ContextSegment] = []
+    dropped: dict[ContentTrust, list[int]] = {}
+    for segment in optional:
+        size = len(segment.content)
+        if size <= budget:
+            kept.append(segment)
+            budget -= size
+        else:
+            counts = dropped.setdefault(segment.trust, [0, 0])
+            counts[0] += 1
+            counts[1] += size
+    return ModelContext(
+        system=ContextSegment(trust=ContentTrust.TRUSTED_SYSTEM, content=system_prompt),
+        segments=(*kept, ContextSegment(trust=ContentTrust.UNTRUSTED_USER, content=user_message)),
+        tool_turns=turns,
+        dropped=tuple(
+            DroppedContext(trust=t, items=n, chars=c, reason_code=SIZE_LIMIT_REASON)
+            for t, (n, c) in dropped.items()
+        ),
+    )
 
 
 @runtime_checkable

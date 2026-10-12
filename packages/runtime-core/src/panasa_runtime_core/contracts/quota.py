@@ -82,6 +82,47 @@ class BudgetReservation(CoreModel):
         return self
 
 
+class ReconcileOutcome(CoreModel):
+    """draft.9 (D9-7): result of a reconciliation.
+
+    ``applied`` is True the first time and False for every repeat; a repeat returns the
+    original ``counted_usd``/``overrun_usd`` and counts nothing again. ``counted_usd`` is the
+    actual cost charged in full (never capped at the hold; ``None`` = unpriced) and
+    ``overrun_usd`` the part above the reservation. Truthiness equals ``applied`` (draft.8
+    callers that treated the result as ``bool`` keep working)."""
+
+    applied: bool
+    reserved_usd: NonNegativeFloat = 0.0
+    counted_usd: NonNegativeFloat | None = None
+    overrun_usd: NonNegativeFloat = 0.0
+
+    @model_validator(mode="after")
+    def _check_rules(self) -> Self:
+        if self.counted_usd is None and self.overrun_usd:
+            raise ValueError("an unpriced call has no measurable overrun")
+        if self.counted_usd is not None:
+            expected = max(0.0, self.counted_usd - self.reserved_usd)
+            if abs(self.overrun_usd - expected) > 1e-9:
+                raise ValueError("overrun_usd must equal counted_usd - reserved_usd (>= 0)")
+        return self
+
+    def __bool__(self) -> bool:
+        return self.applied
+
+
+def reconcile_outcome(
+    reserved_usd: float, usage: UsageRecord, *, applied: bool
+) -> ReconcileOutcome:
+    """Build the outcome for ``usage`` against a hold of ``reserved_usd``."""
+    cost = usage.cost_usd
+    return ReconcileOutcome(
+        applied=applied,
+        reserved_usd=reserved_usd,
+        counted_usd=cost,
+        overrun_usd=0.0 if cost is None else max(0.0, cost - reserved_usd),
+    )
+
+
 @runtime_checkable
 class QuotaProvider(Protocol):
     async def check(self, security_context: SecurityContext, limits: QuotaLimits) -> QuotaDecision:
@@ -114,9 +155,11 @@ class QuotaProvider(Protocol):
         *,
         reservation_id: ReservationId,
         usage: UsageRecord,
-    ) -> bool:
-        """Replace the hold with the actual usage. Idempotent: True the first time, False
-        for any repeat (nothing counted twice). Unknown reservation → ``LookupError``."""
+    ) -> ReconcileOutcome:
+        """Replace the hold with the actual usage, counting the FULL actual cost even above
+        the hold (draft.9, D9-7: the overrun is reported in ``overrun_usd``). Idempotent:
+        ``applied`` is True the first time; a repeat returns the original amounts with
+        ``applied=False`` and counts nothing. Unknown reservation → ``LookupError``."""
         ...
 
     async def release(
