@@ -15,8 +15,11 @@ from panasa_runtime_core.config import (
     ActivationStatus,
     DefinitionArtifact,
     InMemoryDefinitionSource,
+    KnownActivationStatus,
     SignatureAlgorithm,
     SignedActivationRecord,
+    UnknownActivationStatus,
+    UnknownReason,
     activation_digest,
     canonical_activation_payload,
 )
@@ -172,18 +175,15 @@ class RecordStatus:
         elif version in self.known:
             state = ActivationState.REVOKED  # the customer removed (revoked) the record
         record = self.stale.get(version) or self.known.get(version)
-        if record is None:
-            return ActivationStatus(
+        if record is None or state is ActivationState.UNKNOWN:
+            return UnknownActivationStatus(
                 tenant_id=identity.tenant_id,
                 agent_id=identity.agent_id,
                 version=version,
-                definition_hash="sha256:" + "0" * 64,
-                environment=PROD,
-                activation_digest="0" * 64,
-                state=ActivationState.UNKNOWN,
+                reason=UnknownReason.NOT_FOUND,
                 checked_at=self.clock(),
             )
-        return ActivationStatus(
+        return KnownActivationStatus(
             tenant_id=record.tenant_id,
             agent_id=record.agent_id,
             version=record.version,
@@ -359,3 +359,17 @@ def registry(
             chosen[capability] if capability in chosen else factory(),
         )
     return reg
+
+
+def operator_ctx(*scopes: str, tenant_id: str = "tenant-a", agent_id: str = "agent-a") -> Any:
+    """A customer operator context (draft.10, X10-5) for one tenant/agent."""
+    from panasa_runtime_core.contracts import PrincipalType, SecurityContext
+
+    return SecurityContext.issue(
+        tenant_id=tenant_id,
+        agent_id=agent_id,
+        principal_id="operator-1",
+        principal_type=PrincipalType.OPERATOR,
+        authenticated_at=NOW,
+        scopes=scopes or ("quota:reconcile",),
+    )

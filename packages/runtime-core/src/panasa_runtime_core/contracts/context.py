@@ -12,6 +12,9 @@ draft.9 (D9-1..D9-4, total limit):
   prompt, the user turn and tool turns — is never dropped: if it alone exceeds the total
   model-context limit, assembly fails safely (``ContextOverflowError``); no compaction is
   approved in this draft.
+
+draft.10 (X10-1, C9-4): the Context capability is ADVISORY (``prepare_context`` returns
+``PreparedContext``); only ``assemble_model_context`` builds the trusted model context.
 """
 
 import json
@@ -208,6 +211,86 @@ def assemble_model_context(
     )
 
 
+MAX_PREPARED_ITEMS: Final = 256
+
+
+class PreparedItem(CoreModel):
+    """draft.10 (X10-1): one optional, untrusted context item proposed by a Context
+    provider. Compaction may merge items of ONE trust class only; every source is cited."""
+
+    trust: ContentTrust
+    content: Annotated[str, StringConstraints(min_length=1, max_length=200_000)]
+    source_refs: tuple[SourceRef, ...] = Field(min_length=1, max_length=256)
+    rank: NonNegativeInt = 0
+
+    @model_validator(mode="after")
+    def _optional_only(self) -> Self:
+        if self.trust not in OPTIONAL_TRUST:
+            raise ValueError("a Context provider proposes memory, retrieved or plan items only")
+        if len(set(self.source_refs)) != len(self.source_refs):
+            raise ValueError("source_refs must be unique")
+        return self
+
+
+class PreparedContext(CoreModel):
+    items: tuple[PreparedItem, ...] = Field(default=(), max_length=MAX_PREPARED_ITEMS)
+    dropped: tuple[DroppedContext, ...] = ()
+
+
+class ContextPreparationError(ValueError):
+    """A prepared context violates the advisory contract. Carries no content."""
+
+
+def request_sources(request: ContextRequest) -> dict[ContentTrust, frozenset[str]]:
+    """The sources a provider may cite, by trust class, for ``request``."""
+    plan = request.plan
+    return {
+        ContentTrust.UNTRUSTED_HISTORY: frozenset(m.memory_id for m in request.memory),
+        ContentTrust.UNTRUSTED_RETRIEVED: frozenset(c.source_ref for c in request.retrieved),
+        ContentTrust.UNTRUSTED_PLAN: frozenset(
+            {"planning"} if plan is not None and plan.steps else set()
+        ),
+    }
+
+
+def validate_prepared_context(request: ContextRequest, prepared: PreparedContext) -> None:
+    """X10-1 enforcement used by Core before assembly and by the contract kit.
+
+    Every item cites only sources of its own trust class that were in the request (no
+    invented content, no cross-class merging, no relabelling), and the total stays within
+    ``request.max_untrusted_chars``."""
+    if not isinstance(prepared, PreparedContext):
+        raise ContextPreparationError("not_a_prepared_context")
+    allowed = request_sources(request)
+    total = 0
+    for item in prepared.items:
+        if not set(item.source_refs) <= allowed[item.trust]:
+            raise ContextPreparationError("source_outside_trust_class")
+        total += len(item.content)
+    if total > request.max_untrusted_chars:
+        raise ContextPreparationError("untrusted_size_exceeded")
+
+
+def prepared_segments(prepared: PreparedContext) -> list[ContextSegment]:
+    """Prepared items as optional segments, best rank first; Core then assembles them."""
+    ordered = sorted(enumerate(prepared.items), key=lambda pair: (pair[1].rank, pair[0]))
+    return [
+        ContextSegment(
+            trust=item.trust,
+            content=item.content,
+            source_ref=item.source_refs[0]
+            if len(item.source_refs) == 1
+            else f"{item.source_refs[0]}+{len(item.source_refs) - 1}",
+        )
+        for _, item in ordered
+    ]
+
+
 @runtime_checkable
 class ContextProvider(Protocol):
-    async def build_context(self, request: ContextRequest) -> ModelContext: ...
+    """draft.10 (X10-1, C9-4): ADVISORY. Prepares, ranks and compacts the request's
+    untrusted optional items. It never sees or returns the system prompt, the user turn or
+    tool turns as trusted content and never builds a ``ModelContext``: Core
+    ``assemble_model_context`` is the only constructor of trusted model context."""
+
+    async def prepare_context(self, request: ContextRequest) -> PreparedContext: ...

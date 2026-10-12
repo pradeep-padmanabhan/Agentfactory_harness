@@ -5,9 +5,9 @@ the Agent Harness and capability packages. See
 ``docs/architecture/00_AGENT_RUNTIME_CORE.md``.
 """
 
-__version__ = "0.4.5"
+__version__ = "0.4.6"
 
-CONTRACT_VERSION = "1.0.0-draft.9"
+CONTRACT_VERSION = "1.0.0-draft.10"
 """Version of the shared Panasa runtime contracts.
 
 Frozen as ``1.0.0`` only at "Freeze Core Contract v1". Removing or renaming a

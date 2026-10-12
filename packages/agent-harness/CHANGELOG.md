@@ -1,5 +1,19 @@
 # Changelog — panasa-agent-harness
 
+## 0.5.1 — Core draft.10 compatibility (2026-10-12)
+
+Runtime Core `0.4.6` / contract `1.0.0-draft.10`.
+
+Changed
+- `replay_reconciliation` requires an OPERATOR context with `quota:reconcile` for exactly the
+  entry's tenant/agent (X10-5); agent principals are refused.
+- Operator contexts are refused at `start`/`resume` entry, before any provider read, and by Core `StepContext`.
+- Test fixtures return `KnownActivationStatus` / `UnknownActivationStatus` (X10-2).
+
+Not yet (Phase 4A.4-b): production refusal of untyped reconciliation replies and emission of
+the new `quota.*` / `subject_key.rotated` audit events; the Harness still does not call the
+Context capability (Core assembly only).
+
 ## 0.5.0 — Core draft.9 integration (2026-10-12)
 
 Runtime Core `0.4.5` / contract `1.0.0-draft.9`.

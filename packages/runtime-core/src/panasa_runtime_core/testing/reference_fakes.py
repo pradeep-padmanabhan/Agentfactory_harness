@@ -3,9 +3,9 @@ implementable and that the contract kits accept correct behaviour."""
 
 import asyncio
 import itertools
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from panasa_runtime_core.contracts import (
     AgentIdentity,
@@ -15,8 +15,8 @@ from panasa_runtime_core.contracts import (
     CheckpointConflictError,
     ContentTrust,
     ContextRequest,
-    ContextSegment,
     Credentials,
+    DroppedContext,
     EvaluationRequest,
     EvaluationResult,
     ExecutionPlan,
@@ -35,9 +35,10 @@ from panasa_runtime_core.contracts import (
     MemoryResult,
     MemoryScope,
     MemoryWrite,
-    ModelContext,
     PendingReview,
     PlanningRequest,
+    PreparedContext,
+    PreparedItem,
     QuotaDecision,
     QuotaLimits,
     QuotaOutcome,
@@ -55,6 +56,7 @@ from panasa_runtime_core.contracts import (
     ToolOutcome,
     ToolResult,
     UsageRecord,
+    optional_segments,
     reconcile_outcome,
     utc_now,
 )
@@ -64,19 +66,22 @@ class InMemoryHITLProvider:
     """Reviews are owned by (tenant, agent). The tool-call digest is stored at request
     time and returned unchanged on every decision (F-6)."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], datetime] = utc_now) -> None:
         self._decisions: dict[str, ReviewDecision] = {}
         self._owners: dict[str, tuple[str, str]] = {}
-        self._claimed: set[str] = set()
+        self._expires: dict[str, datetime] = {}
+        self._claimed: dict[str, ReviewDecision] = {}
         self._lock = asyncio.Lock()
         self._ids = itertools.count(1)
+        self._clock = clock
 
     async def request_review(self, request: HITLRequest) -> PendingReview:
         review_id = f"TAPR-{next(self._ids):04d}"
-        now = utc_now()
+        now = self._clock()
         digest = request.tool_call_digest()
         ctx = request.security_context
         self._owners[review_id] = (ctx.tenant_id, ctx.agent_id)
+        self._expires[review_id] = now + timedelta(hours=request.timeout_hours)
         self._decisions[review_id] = ReviewDecision(
             review_id=review_id,
             kind=request.kind,
@@ -87,15 +92,33 @@ class InMemoryHITLProvider:
             review_id=review_id,
             kind=request.kind,
             requested_at=now,
-            expires_at=now + timedelta(hours=request.timeout_hours),
+            expires_at=self._expires[review_id],
             tool_call_digest=digest,
         )
 
     async def decide(self, review_id: str, status: ReviewStatus) -> None:
         """Test hook standing in for the human decision API."""
         self._decisions[review_id] = self._decisions[review_id].model_copy(
-            update={"status": status, "decided_at": utc_now()}
+            update={"status": status, "decided_at": self._clock()}
         )
+
+    def _effective(self, review_id: str) -> ReviewDecision:
+        """Expiry evaluated on read (I-5): past ``expires_at`` a pending review and an
+        unclaimed approval both read TIMED_OUT. A claimed review keeps the decision it was
+        claimed with."""
+        claimed = self._claimed.get(review_id)
+        if claimed is not None:
+            return claimed
+        decision = self._decisions[review_id]
+        expires = self._expires[review_id]
+        if (
+            decision.status in (ReviewStatus.PENDING, ReviewStatus.APPROVED)
+            and self._clock() >= expires
+        ):
+            return decision.model_copy(
+                update={"status": ReviewStatus.TIMED_OUT, "decided_at": expires}
+            )
+        return decision
 
     def _owned(self, review_id: str, security_context: SecurityContext) -> bool:
         owner = self._owners.get(review_id)
@@ -106,17 +129,17 @@ class InMemoryHITLProvider:
     ) -> ReviewDecision:
         if not self._owned(review_id, security_context):
             raise LookupError("unknown review")  # same error as unknown: no existence oracle
-        return self._decisions[review_id]
+        return self._effective(review_id)
 
     async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
         async with self._lock:
             if not self._owned(review_id, security_context):
                 return False
-            decision = self._decisions[review_id]
+            decision = self._effective(review_id)
             if decision.status is ReviewStatus.PENDING or review_id in self._claimed:
                 return False
             await asyncio.sleep(0)  # widen the race window; the lock must still hold
-            self._claimed.add(review_id)
+            self._claimed[review_id] = decision
             return True
 
 
@@ -313,11 +336,33 @@ class StubAuthenticator:
 
 
 class StubContextProvider:
-    async def build_context(self, request: ContextRequest) -> ModelContext:
-        return ModelContext(
-            system=ContextSegment(trust=ContentTrust.TRUSTED_SYSTEM, content="system"),
-            segments=(
-                ContextSegment(trust=ContentTrust.UNTRUSTED_USER, content=request.request.message),
+    """Advisory reference provider (draft.10, X10-1): proposes the request's optional items
+    in order, without compaction, within ``max_untrusted_chars``; reports the rest."""
+
+    async def prepare_context(self, request: ContextRequest) -> PreparedContext:
+        budget = request.max_untrusted_chars
+        items: list[PreparedItem] = []
+        dropped: dict[ContentTrust, list[int]] = {}
+        for rank, segment in enumerate(
+            optional_segments(request.memory, request.retrieved, request.plan)
+        ):
+            ref = segment.source_ref or "unknown"
+            if len(segment.content) <= budget and segment.content:
+                budget -= len(segment.content)
+                items.append(
+                    PreparedItem(
+                        trust=segment.trust, content=segment.content, source_refs=(ref,), rank=rank
+                    )
+                )
+            else:
+                counts = dropped.setdefault(segment.trust, [0, 0])
+                counts[0] += 1
+                counts[1] += len(segment.content)
+        return PreparedContext(
+            items=tuple(items),
+            dropped=tuple(
+                DroppedContext(trust=t, items=n, chars=c, reason_code="context_size_limit")
+                for t, (n, c) in dropped.items()
             ),
         )
 

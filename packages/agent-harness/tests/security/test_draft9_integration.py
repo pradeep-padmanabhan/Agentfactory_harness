@@ -38,7 +38,7 @@ from agent_harness.errors import ActivationRefusedError, HarnessStartupError
 from agent_harness.loop import LoopRequest, LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from agent_harness.runtime import start_harness
-from tests.helpers import DEV, environment, make_artifact, record_for
+from tests.helpers import DEV, environment, make_artifact, operator_ctx, record_for
 from tests.loop_fixtures import (
     ScriptedGuardrail,
     ScriptedModel,
@@ -404,8 +404,8 @@ async def test_duplicate_reconciliation_and_replay_never_recount() -> None:
         usage=UsageRecord(input_tokens=4, cost_usd=0.3),
         attempts=3,
     )
-    await replay_reconciliation(d.quota, make_ctx(), entry)  # an operator replays anyway
-    await replay_reconciliation(d.quota, make_ctx(), entry)
+    await replay_reconciliation(d.quota, operator_ctx(), entry)  # an operator replays anyway
+    await replay_reconciliation(d.quota, operator_ctx(), entry)
     assert d.quota.spent(make_ctx()) == pytest.approx(0.3)
     assert d.quota.overrun_usd[("tenant-a", "agent-a")] == pytest.approx(0.2)
     assert d.quota.tokens[("tenant-a", "agent-a")] == (4, 0)

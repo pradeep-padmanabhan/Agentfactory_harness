@@ -6,14 +6,18 @@ approved, verified definition and never reads Factory registry tables.
 
 from panasa_runtime_core.config.activation import (
     ACTIVATION_RECORD_SCHEMA_VERSION,
+    ACTIVATION_STATUS_ADAPTER,
     ActivationRecord,
     ActivationRecordSource,
     ActivationState,
     ActivationStatus,
     ActivationStatusProvider,
+    KnownActivationStatus,
     SignatureAlgorithm,
     SignatureVerifier,
     SignedActivationRecord,
+    UnknownActivationStatus,
+    UnknownReason,
     VerifiedActivation,
     activation_digest,
     canonical_activation_payload,
@@ -136,6 +140,7 @@ from panasa_runtime_core.config.verified import VerifiedDefinition
 
 __all__ = [
     "ACTIVATION_RECORD_SCHEMA_VERSION",
+    "ACTIVATION_STATUS_ADAPTER",
     "ARTIFACT_SCHEMA_VERSION",
     "BUILTIN_SKILLS",
     "DEFINITION_SCHEMA_VERSION",
@@ -173,6 +178,7 @@ __all__ = [
     "IdentitySettings",
     "InMemoryDefinitionSource",
     "KnowledgeBaseRef",
+    "KnownActivationStatus",
     "LegacyAgentFields",
     "LimitSettings",
     "MCPServerRef",
@@ -215,6 +221,8 @@ __all__ = [
     "ToolRegistryStatus",
     "ToolRisk",
     "ToolSettings",
+    "UnknownActivationStatus",
+    "UnknownReason",
     "ValidationProblem",
     "VerifiedActivation",
     "VerifiedDefinition",

@@ -16,9 +16,16 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Annotated, Any, Final, Literal, NoReturn, Protocol, runtime_checkable
+from typing import Annotated, Any, Final, Literal, NoReturn, Protocol, Self, runtime_checkable
 
-from pydantic import AwareDatetime, PositiveInt, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    Field,
+    PositiveInt,
+    StringConstraints,
+    TypeAdapter,
+    model_validator,
+)
 
 from panasa_runtime_core.config.artifact import DefinitionHash, DefinitionPin
 from panasa_runtime_core.config.errors import ActivationVerificationError
@@ -214,7 +221,10 @@ class ActivationState(StrEnum):
     UNKNOWN = "unknown"
 
 
-class ActivationStatus(CoreModel):
+class KnownActivationStatus(CoreModel):
+    """The status of one EXACT activation (identity + record digest): ACTIVE or REVOKED."""
+
+    kind: Literal["known"] = "known"
     tenant_id: TenantId
     agent_id: AgentId
     version: PositiveInt
@@ -224,6 +234,34 @@ class ActivationStatus(CoreModel):
     state: ActivationState
     checked_at: AwareDatetime
 
+    @model_validator(mode="after")
+    def _known_state(self) -> Self:
+        if self.state is ActivationState.UNKNOWN:
+            raise ValueError("an unknown activation is reported as UnknownActivationStatus")
+        return self
+
+
+class UnknownReason(StrEnum):
+    NOT_FOUND = "not_found"
+
+
+class UnknownActivationStatus(CoreModel):
+    """draft.10 (X10-2): the store answered and holds no activation for the identity.
+    Distinct from a provider error (which raises) and never mistaken for ACTIVE."""
+
+    kind: Literal["unknown"] = "unknown"
+    tenant_id: TenantId
+    agent_id: AgentId
+    version: PositiveInt
+    reason: UnknownReason
+    checked_at: AwareDatetime
+
+
+ActivationStatus = Annotated[
+    KnownActivationStatus | UnknownActivationStatus, Field(discriminator="kind")
+]
+ACTIVATION_STATUS_ADAPTER: Final[TypeAdapter[ActivationStatus]] = TypeAdapter(ActivationStatus)
+
 
 @runtime_checkable
 class ActivationStatusProvider(Protocol):
@@ -232,7 +270,8 @@ class ActivationStatusProvider(Protocol):
     A read reflects every revocation committed before it, on every replica. Status reads are
     cheap and used before every new run, resume and approval-gated action; the signed record
     (``ActivationRecordSource``) is still verified at start-up. A provider that cannot answer
-    raises or returns ``UNKNOWN``; both refuse."""
+    RAISES (unavailable); a store that answers but holds no activation for the identity
+    returns ``UnknownActivationStatus`` (draft.10, X10-2). Both refuse."""
 
     async def status(self, identity: AgentIdentity, version: int) -> ActivationStatus: ...
 
@@ -241,7 +280,7 @@ async def check_activation_status(
     provider: ActivationStatusProvider | None,
     activation: VerifiedActivation,
     now: datetime,
-) -> ActivationStatus:
+) -> KnownActivationStatus:
     """Fail-closed status check against the exact verified activation.
 
     Raises ``ActivationVerificationError`` (reason codes only) when the provider is missing,
@@ -257,6 +296,16 @@ async def check_activation_status(
     except Exception:
         raise ActivationVerificationError(["activation_status_unavailable"]) from None
     reasons: list[str] = []
+    if isinstance(status, UnknownActivationStatus):
+        if (status.tenant_id, status.agent_id, status.version) != (
+            record.tenant_id,
+            record.agent_id,
+            record.version,
+        ):
+            reasons.append("activation_status_mismatch")
+        raise ActivationVerificationError([*reasons, "activation_status_unknown"])
+    if not isinstance(status, KnownActivationStatus):
+        raise ActivationVerificationError(["activation_status_unavailable"])
     if (
         (status.tenant_id, status.agent_id, status.version)
         != (record.tenant_id, record.agent_id, record.version)
@@ -267,8 +316,6 @@ async def check_activation_status(
         reasons.append("activation_status_mismatch")
     if status.state is ActivationState.REVOKED:
         reasons.append("activation_revoked")
-    elif status.state is not ActivationState.ACTIVE:
-        reasons.append("activation_status_unknown")
     if record.not_after is not None and record.not_after <= now:
         reasons.append("expired")
     if reasons:

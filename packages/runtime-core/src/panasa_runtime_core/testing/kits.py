@@ -9,12 +9,23 @@ catch violations.
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from panasa_runtime_core.config import ActivationState, ActivationStatusProvider, CatalogResolver
+from panasa_runtime_core.config import (
+    ActivationState,
+    ActivationStatusProvider,
+    CatalogResolver,
+    KnownActivationStatus,
+    UnknownActivationStatus,
+)
 from panasa_runtime_core.contracts import (
     AgentIdentity,
+    AgentRequest,
     Checkpoint,
     CheckpointConflictError,
     ContentTrust,
+    ContextPreparationError,
+    ContextProvider,
+    ContextRequest,
+    ExecutionPlan,
     GuardrailAction,
     GuardrailContextRequest,
     GuardrailProvider,
@@ -24,16 +35,20 @@ from panasa_runtime_core.contracts import (
     HITLProvider,
     HITLRequest,
     KnowledgeBaseRef,
+    MemoryItem,
     MemoryKind,
     MemoryProvider,
     MemoryQuery,
     MemoryScope,
     MemoryWrite,
+    PlanStep,
     QuotaLimits,
     QuotaOutcome,
     QuotaProvider,
     RAGProvider,
     RAGQuery,
+    ReconcileOutcome,
+    RetrievedChunk,
     ReviewKind,
     ReviewStatus,
     SecurityContext,
@@ -43,8 +58,10 @@ from panasa_runtime_core.contracts import (
     ToolProvider,
     UsageRecord,
     approved_call_matches,
+    permits_execution,
     tool_call_digest,
     utc_now,
+    validate_prepared_context,
 )
 from panasa_runtime_core.registry.conformance import conformance_problems
 
@@ -444,15 +461,15 @@ async def check_activation_status_reflects_revocation(
     """draft.9 (D9-6): status is ACTIVE before and REVOKED on the very next read after a
     committed revocation (strong consistency)."""
     before = await provider.status(identity, version)
-    if before.state is not ActivationState.ACTIVE:
+    if not isinstance(before, KnownActivationStatus) or before.state is not ActivationState.ACTIVE:
         raise ContractViolationError("an active activation must report ACTIVE")
     await revoke()
     after = await provider.status(identity, version)
-    if after.state is not ActivationState.REVOKED:
+    if not isinstance(after, KnownActivationStatus) or after.state is not ActivationState.REVOKED:
         raise ContractViolationError("a committed revocation must be visible on the next read")
     unknown = await provider.status(identity, version + 1000)
-    if unknown.state is ActivationState.ACTIVE:
-        raise ContractViolationError("an unknown activation must never report ACTIVE")
+    if not isinstance(unknown, UnknownActivationStatus):
+        raise ContractViolationError("an unknown activation must be reported as UNKNOWN")
 
 
 # --- draft.8: guardrails fail closed (DT-34) ---------------------------------------
@@ -579,3 +596,147 @@ def check_catalog_registry_echo(
         )
     if len({r.operation for r in operations}) != len(operations):
         raise ContractViolationError("a connector must not register the same operation twice")
+
+
+# --- draft.10 (X10-3) ---------------------------------------------------------------------
+
+
+async def check_reconcile_returns_outcome(provider: QuotaProvider, ctx: SecurityContext) -> None:
+    """Production quota providers answer reconcile with a typed ``ReconcileOutcome`` — the
+    first time and on every repeat. A legacy ``bool`` (or anything else) is a violation."""
+    await provider.reserve(
+        ctx, QuotaLimits(monthly_budget_usd=10.0), reservation_id="typed-1", amount_usd=0.1
+    )
+    usage = UsageRecord(input_tokens=1, cost_usd=0.05)
+    for attempt in ("first", "repeat"):
+        outcome = await provider.reconcile(ctx, reservation_id="typed-1", usage=usage)
+        if type(outcome) is not ReconcileOutcome:
+            raise ContractViolationError(f"{attempt} reconcile returned an untyped reply")
+        if outcome.applied is not (attempt == "first"):
+            raise ContractViolationError(f"{attempt} reconcile reported the wrong 'applied'")
+
+
+async def check_hitl_expired_approval_never_claimable(
+    provider: HITLProvider,
+    ctx: SecurityContext,
+    decide: DecideFn,
+    expire: Callable[[], Awaitable[None]],
+) -> None:
+    """An approval (or pending review) past ``expires_at`` never permits execution: it reads
+    TIMED_OUT, and a resume claim — if granted — carries the TIMED_OUT decision.
+
+    ``expire`` is a test hook that moves the provider's clock past every open review."""
+    call = ToolCall(call_id="exp-call", tool_name="wire_transfer", arguments={"amount": 1})
+    approved = await provider.request_review(
+        HITLRequest(
+            security_context=ctx,
+            run_id="run-exp",
+            kind=ReviewKind.TOOL_APPROVAL,
+            trigger_code="tool_requires_approval",
+            tool_call=call,
+            timeout_hours=1,
+        )
+    )
+    pending = await provider.request_review(
+        HITLRequest(
+            security_context=ctx,
+            run_id="run-exp-2",
+            kind=ReviewKind.TOOL_APPROVAL,
+            trigger_code="tool_requires_approval",
+            tool_call=call,
+            timeout_hours=1,
+        )
+    )
+    await decide(approved.review_id, ReviewStatus.APPROVED)
+    await expire()
+    for review_id in (approved.review_id, pending.review_id):
+        decision = await provider.get_decision(review_id, ctx)
+        if permits_execution(decision.status) or decision.status is not ReviewStatus.TIMED_OUT:
+            raise ContractViolationError("an expired review must read TIMED_OUT")
+        if await provider.claim_resume(review_id, ctx):
+            after = await provider.get_decision(review_id, ctx)
+            if permits_execution(after.status):
+                raise ContractViolationError("an expired approval was claimed as an approval")
+
+
+async def check_state_concurrent_create_single_winner(
+    provider: StateProvider, owner: SecurityContext
+) -> None:
+    """Concurrent creates of the same run (``expected_sequence=None``): exactly one wins."""
+    checkpoint = Checkpoint(
+        run_id="run-create-race",
+        tenant_id=owner.tenant_id,
+        agent_id=owner.agent_id,
+        agent_version="1",
+        definition_hash="sha256:" + "0" * 64,
+        schema_version=1,
+        created_at=utc_now(),
+        payload_ref="checkpoints/run-create-race/0",
+        sequence=0,
+    )
+    results = await asyncio.gather(
+        *(provider.save(checkpoint, None) for _ in range(8)), return_exceptions=True
+    )
+    winners = [r for r in results if r is None]
+    if len(winners) != 1 or not all(
+        isinstance(r, CheckpointConflictError) for r in results if r is not None
+    ):
+        raise ContractViolationError("concurrent creates must produce exactly one winner")
+
+
+async def check_activation_status_unknown_is_typed(
+    provider: ActivationStatusProvider, identity: AgentIdentity, unknown_version: int
+) -> None:
+    """X10-2: an identity the store does not hold is answered with a typed
+    ``UnknownActivationStatus`` for exactly that identity — not a placeholder, not ACTIVE,
+    not an error."""
+    status = await provider.status(identity, unknown_version)
+    if not isinstance(status, UnknownActivationStatus):
+        raise ContractViolationError("an unknown activation must be UnknownActivationStatus")
+    if (status.tenant_id, status.agent_id, status.version) != (
+        identity.tenant_id,
+        identity.agent_id,
+        unknown_version,
+    ):
+        raise ContractViolationError("an UNKNOWN status must name the requested identity")
+
+
+async def check_context_provider_is_advisory(
+    provider: ContextProvider, ctx: SecurityContext
+) -> None:
+    """X10-1: a Context provider returns only optional untrusted items citing sources of
+    their own trust class from the request, within ``max_untrusted_chars``."""
+    now = utc_now()
+    memory = tuple(
+        MemoryItem(
+            memory_id=f"mem-{i}",
+            kind=MemoryKind.SESSION,
+            session_id="s-1",
+            content=f"fact {i}",
+            created_at=now,
+        )
+        for i in range(3)
+    )
+    retrieved = (
+        RetrievedChunk(content="kb passage", source_ref="doc-1"),
+        RetrievedChunk(content="x" * 500, source_ref="doc-big"),
+    )
+    plan = ExecutionPlan(steps=(PlanStep(step_id="s1", description="Check the account"),))
+    for limit in (100_000, 120):
+        request = ContextRequest(
+            security_context=ctx,
+            request=AgentRequest(request_id="ctx-kit", session_id="s-1", message="USER-TURN"),
+            system_prompt_ref="prompt",
+            max_context_tokens=1000,
+            memory=memory,
+            retrieved=retrieved,
+            plan=plan,
+            max_untrusted_chars=limit,
+        )
+        prepared = await provider.prepare_context(request)
+        try:
+            validate_prepared_context(request, prepared)
+        except ContextPreparationError as exc:
+            raise ContractViolationError(f"prepared context is not advisory: {exc}") from None
+        if any("USER-TURN" in item.content for item in prepared.items):
+            raise ContractViolationError("the user turn must never be returned as a context item")

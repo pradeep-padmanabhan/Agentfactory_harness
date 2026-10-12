@@ -53,6 +53,7 @@ from panasa_runtime_core.contracts import (
     UsageRecord,
     approved_call_matches,
     assemble_model_context,
+    ensure_agent_run_principal,
 )
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
 from panasa_runtime_core.errors import (
@@ -207,6 +208,7 @@ class HarnessExecutionLoop:
     # --- public API ---------------------------------------------------------------------
 
     async def start(self, request: LoopRequest, security_context: SecurityContext) -> LoopResult:
+        ensure_agent_run_principal(security_context)  # X10-5: before any provider is touched
         runtime = self._runtime
         capabilities = runtime.resolve_capabilities(self._registry)
         ctx = await runtime.step_context(security_context, capabilities)
@@ -245,6 +247,7 @@ class HarnessExecutionLoop:
     async def resume(
         self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
     ) -> LoopResult:
+        ensure_agent_run_principal(security_context)  # X10-5: no checkpoint read, no claim
         runtime = self._runtime
         active = runtime.resolve_resume_capabilities(self._registry)
         checkpoint: Checkpoint | None = None

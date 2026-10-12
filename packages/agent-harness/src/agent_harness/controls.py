@@ -43,6 +43,7 @@ from panasa_runtime_core.contracts import (
     MemoryScope,
     MemoryWrite,
     ModelContext,
+    OperatorScope,
     PlanningRequest,
     QuotaLimits,
     QuotaOutcome,
@@ -58,11 +59,11 @@ from panasa_runtime_core.contracts import (
     ToolTurn,
     UsageRecord,
     optional_segments,
+    require_operator_scope,
 )
 from panasa_runtime_core.contracts.common import AgentId, CoreModel, TenantId
 from panasa_runtime_core.contracts.memory import MemoryScopeError
 from panasa_runtime_core.errors import (
-    AuthorizationError,
     BudgetExceededError,
     InternalError,
     MemoryProviderError,
@@ -119,9 +120,15 @@ async def replay_reconciliation(
     quota: QuotaProvider, security_context: SecurityContext, entry: PendingReconciliation
 ) -> bool:
     """Operator recovery: re-apply a pending reconciliation with the operator's own
-    authenticated context for that tenant/agent. Idempotent (never counts twice)."""
-    if (security_context.tenant_id, security_context.agent_id) != (entry.tenant_id, entry.agent_id):
-        raise AuthorizationError()
+    authenticated context. draft.10 (X10-5): only an OPERATOR principal holding
+    ``quota:reconcile`` for exactly the entry's tenant/agent may replay; agent principals
+    are refused. Idempotent (never counts twice)."""
+    require_operator_scope(
+        security_context,
+        OperatorScope.QUOTA_RECONCILE,
+        tenant_id=entry.tenant_id,
+        agent_id=entry.agent_id,
+    )
     # Idempotent: a repeat counts nothing (``applied`` False). The full actual cost is
     # counted, including any overrun above the hold (draft.9, D9-7).
     await quota.reconcile(security_context, reservation_id=entry.reservation_id, usage=entry.usage)

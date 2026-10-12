@@ -16,15 +16,15 @@ from panasa_runtime_core.config import (
     ActivationRecord,
     ActivationState,
     ActivationStatus,
+    KnownActivationStatus,
     SignatureAlgorithm,
     SignedActivationRecord,
+    UnknownActivationStatus,
+    UnknownReason,
     activation_digest,
     canonical_activation_payload,
 )
 from panasa_runtime_core.contracts import AgentIdentity, utc_now
-from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
-
-_ENVIRONMENTS = (RuntimeEnvironment.PRODUCTION,)
 
 TEST_KEY_ID = "customer-key-1"
 _TEST_SECRET = bytes(range(32))  # test-only key material, built at runtime
@@ -116,19 +116,16 @@ class InMemoryActivationStatusProvider:
         if self.fail:
             raise ConnectionError("activation status store unreachable")
         entry = self._records.get((identity.tenant_id, identity.agent_id, version))
-        if entry is None:
-            return ActivationStatus(
+        if entry is None or entry[1] is ActivationState.UNKNOWN:
+            return UnknownActivationStatus(
                 tenant_id=identity.tenant_id,
                 agent_id=identity.agent_id,
                 version=version,
-                definition_hash="sha256:" + "0" * 64,
-                environment=next(iter(_ENVIRONMENTS)),
-                activation_digest="0" * 64,
-                state=ActivationState.UNKNOWN,
+                reason=UnknownReason.NOT_FOUND,
                 checked_at=self._clock(),
             )
         record, state = entry
-        return ActivationStatus(
+        return KnownActivationStatus(
             tenant_id=record.tenant_id,
             agent_id=record.agent_id,
             version=record.version,

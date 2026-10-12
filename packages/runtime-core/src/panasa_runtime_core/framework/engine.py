@@ -52,7 +52,7 @@ from panasa_runtime_core.contracts.common import (
 from panasa_runtime_core.contracts.execution import ExecutionSettings, ExecutionState
 from panasa_runtime_core.contracts.hitl import ReviewKind, ReviewStatus
 from panasa_runtime_core.contracts.responses import ErrorInfo
-from panasa_runtime_core.contracts.security import SecurityContext
+from panasa_runtime_core.contracts.security import SecurityContext, ensure_agent_run_principal
 from panasa_runtime_core.contracts.subject import SubjectBinder, SubjectBinding
 from panasa_runtime_core.errors import AuthorizationError
 from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
@@ -219,6 +219,7 @@ class StepContext:
             raise TypeError("StepContext requires ResolvedCapabilities")
         if not isinstance(subject_binder, SubjectBinder):
             raise TypeError("StepContext requires a SubjectBinder")
+        ensure_agent_run_principal(security_context)  # draft.10 (X10-5): never an operator
         d = definition.definition
         if (security_context.tenant_id, security_context.agent_id) != (d.tenant_id, d.agent_id):
             raise AuthorizationError()

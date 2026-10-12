@@ -64,6 +64,17 @@ class AuditEventType(StrEnum):
     SUBJECT_KEY_REVOKED = "subject_key.revoked"
     """New (draft.6, G4): the customer explicitly revoked a subject-binding key version.
     Paused runs bound under it can no longer resume (fail closed)."""
+    SUBJECT_KEY_ROTATED = "subject_key.rotated"
+    """New (draft.10, X10-4): a new subject-key version became current. Version numbers and
+    generation only; never key material."""
+    QUOTA_RECONCILIATION_DEFERRED = "quota.reconciliation.deferred"
+    """New (draft.10, X10-4): reconciliation failed after retries; the hold is kept and the
+    usage recorded for replay. Ids and counters only."""
+    QUOTA_RECONCILIATION_REPLAYED = "quota.reconciliation.replayed"
+    """New (draft.10, X10-4): an operator replayed a pending reconciliation."""
+    QUOTA_CONTRACT_VIOLATION = "quota.contract_violation"
+    """New (draft.10, X10-4): a quota provider answered outside its contract (e.g. an untyped
+    reconciliation reply); the runtime failed closed."""
 
 
 class AuditResult(StrEnum):

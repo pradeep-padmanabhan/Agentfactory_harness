@@ -1,5 +1,40 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.6 — contract 1.0.0-draft.10 (approved 2026-10-12)
+
+Specification: `docs/architecture/proposals/CORE_DRAFT10_PROPOSAL.md` (X10-1..X10-5), approved
+in the Phase 4A.4 review (C9-4: Core owns trusted context assembly).
+
+Changed (contract-breaking within the draft series)
+- X10-1: `ContextProvider` is advisory: `prepare_context(ContextRequest) -> PreparedContext`
+  (`PreparedItem`: memory / retrieved / plan trust only, unique cited sources, rank).
+  `build_context` removed. `validate_prepared_context` refuses invented or cross-class
+  sources, relabelling and oversize results; `prepared_segments` feeds Core
+  `assemble_model_context`, still the only constructor of `ModelContext`.
+- X10-2: `ActivationStatus` is a discriminated union of `KnownActivationStatus` (ACTIVE or
+  REVOKED for one exact activation; `UNKNOWN` refused) and `UnknownActivationStatus`
+  (`reason: not_found`). Provider errors stay exceptions (`activation_status_unavailable`);
+  untyped answers are refused as unavailable. `check_activation_status` returns
+  `KnownActivationStatus`.
+- `InMemoryHITLProvider` evaluates expiry on read (pending or unclaimed approval past
+  `expires_at` → `TIMED_OUT`; a claimed review keeps its claimed decision); optional clock.
+
+Added
+- X10-3 kits: `check_reconcile_returns_outcome`, `check_hitl_expired_approval_never_claimable`,
+  `check_state_concurrent_create_single_winner`, `check_activation_status_unknown_is_typed`,
+  `check_context_provider_is_advisory`.
+- X10-4 audit types: `subject_key.rotated`, `quota.reconciliation.deferred`,
+  `quota.reconciliation.replayed`, `quota.contract_violation`.
+- X10-5: `PrincipalType.OPERATOR`, `OperatorScope` (`quota:reconcile`, `subject_key:revoke`),
+  `OPERATOR_SCOPES`, `require_operator_scope`, `ensure_agent_run_principal`. Operator
+  contexts need operator scopes only and no subject; other principals cannot hold operator
+  scopes; `StepContext` refuses operators; memory scope refuses them (no subject).
+- `ACTIVATION_STATUS_ADAPTER`, `ContextPreparationError`, `request_sources`,
+  `MAX_PREPARED_ITEMS`.
+
+Unchanged: activation signing, checkpoint binding, guardrail, RAG and reservation semantics;
+definition hashes; legacy `AGENT_CONFIG_HASH`; the 15 legacy audit event types.
+
 ## 0.4.5 — contract 1.0.0-draft.9 (approved 2026-10-12)
 
 Specification: `docs/architecture/proposals/CORE_DRAFT9_PROPOSAL.md` (D9-1..D9-7), approved

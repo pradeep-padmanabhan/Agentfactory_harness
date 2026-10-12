@@ -28,7 +28,7 @@ from agent_harness.execution import HarnessExecutionLoop
 from agent_harness.loop import LoopRequest, LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from agent_harness.runtime import start_harness
-from tests.helpers import DEV, environment, make_artifact, registry
+from tests.helpers import DEV, environment, make_artifact, operator_ctx, registry
 from tests.loop_fixtures import ScriptedGuardrail, deployment, tool_call
 
 JWT = {"subject_id": "user-1", "principal_type": PrincipalType.JWT}
@@ -304,11 +304,12 @@ async def test_operator_replay_is_idempotent_and_tenant_bound() -> None:
         usage=UsageRecord(cost_usd=0.3),
         attempts=3,
     )
-    await replay_reconciliation(quota, ctx, entry)
-    await replay_reconciliation(quota, ctx, entry)
+    operator = operator_ctx()
+    await replay_reconciliation(quota, operator, entry)
+    await replay_reconciliation(quota, operator, entry)
     assert quota.spent(ctx) == pytest.approx(0.3) and quota.held(ctx) == 0.0
     with pytest.raises(AuthorizationError):
-        await replay_reconciliation(quota, make_ctx(tenant_id="tenant-b"), entry)
+        await replay_reconciliation(quota, operator_ctx(tenant_id="tenant-b"), entry)
 
 
 async def test_production_loop_requires_recovery_and_alerts() -> None:

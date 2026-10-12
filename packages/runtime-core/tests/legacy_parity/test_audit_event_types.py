@@ -46,6 +46,10 @@ APPROVED_ADDITIONS = {
     "guardrail.context_blocked",  # draft.8 C8-3 (approved 2026-10-12)
     "guardrail.exception_used",  # draft.8 C8-7 (approved 2026-10-12, Task 3)
     "subject_key.revoked",  # draft.6 G4 (approved 0.4.2: revocation must be audited)
+    "subject_key.rotated",  # draft.10 X10-4 (approved 2026-10-12)
+    "quota.reconciliation.deferred",  # draft.10 X10-4
+    "quota.reconciliation.replayed",  # draft.10 X10-4
+    "quota.contract_violation",  # draft.10 X10-4
 }
 
 

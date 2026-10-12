@@ -19,7 +19,7 @@ Phase 1.1 (P0_PHASE1_REVIEW.md F-1, F-2, F-5):
 from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, NoReturn, Self
+from typing import Annotated, Any, Final, NoReturn, Self
 
 from pydantic import (
     AwareDatetime,
@@ -47,6 +47,18 @@ class PrincipalType(StrEnum):
     API_KEY = "api_key"
     JWT = "jwt"
     SERVICE = "service"
+    OPERATOR = "operator"
+    """draft.10 (X10-5): a customer operator acting on control-plane data for exactly one
+    tenant/agent (reconciliation replay, subject-key revocation). Carries operator scopes
+    and no end-user subject; refused on every agent-run path (``StepContext``)."""
+
+
+class OperatorScope(StrEnum):
+    QUOTA_RECONCILE = "quota:reconcile"
+    SUBJECT_KEY_REVOKE = "subject_key:revoke"
+
+
+OPERATOR_SCOPES: Final = frozenset(scope.value for scope in OperatorScope)
 
 
 class SubjectSource(StrEnum):
@@ -121,6 +133,14 @@ class SecurityContext(CoreModel):
                 raise ValueError("a delegated subject must be asserted by the request principal")
         if source is SubjectSource.AUTHENTICATED and self.principal_type is PrincipalType.API_KEY:
             raise ValueError("an API key carries no end-user identity; use a DELEGATED subject")
+        operator_scopes = self.scopes & OPERATOR_SCOPES
+        if self.principal_type is PrincipalType.OPERATOR:
+            if source is not SubjectSource.NONE:
+                raise ValueError("an OPERATOR principal carries no end-user subject")
+            if not self.scopes or self.scopes != operator_scopes:
+                raise ValueError("an OPERATOR principal needs operator scopes and only those")
+        elif operator_scopes:
+            raise ValueError("operator scopes are only valid for an OPERATOR principal")
         return self
 
     @classmethod
@@ -151,3 +171,26 @@ class SecurityContext(CoreModel):
 
     def __reduce_ex__(self, protocol: Any) -> NoReturn:
         raise TypeError("SecurityContext cannot be pickled; re-authenticate instead (F-5)")
+
+
+def require_operator_scope(
+    security_context: SecurityContext, scope: OperatorScope, *, tenant_id: str, agent_id: str
+) -> None:
+    """draft.10 (X10-5): the context must be an OPERATOR for exactly this tenant/agent and
+    hold ``scope``. Raises ``AuthorizationError`` (no detail)."""
+    from panasa_runtime_core.errors import AuthorizationError
+
+    if (
+        security_context.principal_type is not PrincipalType.OPERATOR
+        or scope.value not in security_context.scopes
+        or (security_context.tenant_id, security_context.agent_id) != (tenant_id, agent_id)
+    ):
+        raise AuthorizationError()
+
+
+def ensure_agent_run_principal(security_context: SecurityContext) -> None:
+    """draft.10 (X10-5): operator contexts never run, resume or step an agent."""
+    from panasa_runtime_core.errors import AuthorizationError
+
+    if security_context.principal_type is PrincipalType.OPERATOR:
+        raise AuthorizationError()

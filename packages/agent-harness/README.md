@@ -2,7 +2,7 @@
 
 See `01_AGENT_HARNESS.md` and the shared architecture documents.
 
-- Package version: `0.5.0` (Core draft.9 integration) · Runtime Core `0.4.5` (contract `1.0.0-draft.9`)
+- Package version: `0.5.1` (Core draft.10 compatibility) · Runtime Core `0.4.6` (contract `1.0.0-draft.10`)
 - Python 3.12 · runtime dependencies: `panasa-agent-runtime-core`, `cryptography` (PyCA, approved 2026-10-10)
 - Framework-neutral: no LangGraph, LiteLLM or cloud SDK (enforced by `tests/security/test_import_boundary.py`)
 - Specifications: `../../docs/architecture/P0_PHASE4A_HARNESS_FOUNDATION.md`, `P0_PHASE4A1_EXECUTION_PREP.md`, `P0_PHASE4A2_EXECUTION_LOOP.md`, `P0_PHASE4A3_CAPABILITIES.md`
