@@ -61,7 +61,7 @@ Residual risk: an administrator with the pipeline role's rights can bypass the p
 | An approval-gated tool whose status check completed before `T_r` | The interval between the status read and the tool invocation (no other I/O in between; target < 1 s) |
 | A model reply already in flight | Returned to the caller |
 
-- **Option to tighten (decision RV-1):** a status check before every model call and every tool call (one strongly consistent read each), or before every tool call only. Recommendation: before every tool call in Phase 4A.4-b (tools have side effects; model calls do not).
+- **RV-1 APPROVED and implemented in Phase 4A.4-b** (status read before every tool call; see `P0_PHASE4A4B_SKELETON.md` §3 for the remaining windows). Original option text: a status check before every model call and every tool call (one strongly consistent read each), or before every tool call only. Recommendation: before every tool call in Phase 4A.4-b (tools have side effects; model calls do not).
 - Multi-region replication (e.g. DynamoDB global tables) is eventually consistent and is **forbidden** for the status table.
 
 ## 6. Orphaned S3 checkpoint cleanup

@@ -386,6 +386,10 @@ Runtime Core `0.4.5` / `1.0.0-draft.9` and Agent Harness `0.5.0` **ACCEPTED**. *
 
 X10-1..X10-5 **APPROVED and IMPLEMENTED** (Runtime Core `0.4.6` / `1.0.0-draft.10`, Agent Harness `0.5.1`). PC-1 **RESOLVED** (ECR/ECS do not enforce signatures; enforcement by pipeline verification, digest-pinned task definitions, IAM restriction and a scheduled detective verifier; CLAUDE.md F11 kept as intent). PC-2 **RESOLVED** (Redis for rate limits, fail open; DynamoDB authoritative for monetary budgets, fail closed). Approval expiry/clock skew, activation revocation race boundaries, orphaned checkpoint clean-up and key rotation/retention specified. Open: RV-1, CS-1, OR-1, KR-1. Evidence: `P0_PHASE4A4A_RESOLUTIONS.md`.
 
+### Phase 4A.4-a acceptance and Phase 4A.4-b — 2026-10-12
+
+Runtime Core `0.4.6` / draft.10 and Agent Harness `0.5.1` **ACCEPTED**. **RV-1 APPROVED** (activation status before every tool call; fail closed). **CS-1 APPROVED** (5 s early expiry, 1 s drift alarm, expiry never reverts). **OR-1 CONDITIONALLY APPROVED** (1 h minimum age, daily sweep, no live or recoverable reference, no decryption). **KR-1 APPROVED** (≤ 90-day rotation, computed retention, revoked versions permanently unusable). Phase 4A.4-b implemented (Core `0.4.7`, Harness `0.6.0`, `panasa-providers-aws` `0.1.0` skeleton; `boto3` confined to that package). PC-1 wording corrected in the workspace `CLAUDE.md` F11; the legacy specification snapshot is unchanged by rule. Intentional behaviour changes CB-1/CB-2 recorded. Evidence: `P0_PHASE4A4B_SKELETON.md`.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
