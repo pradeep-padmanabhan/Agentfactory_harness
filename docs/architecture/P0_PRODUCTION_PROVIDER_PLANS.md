@@ -1,6 +1,7 @@
 # Production provider implementation plans (Phase 4A.3 review, Task 3)
 
-> Status: **PLAN — for architecture review. No adapter implemented.** Cloud-specific adapters need a separate review before implementation (Phase 4A.3 review restriction).
+> Status: **SUPERSEDED 2026-10-12 by `P0_PHASE4A4_PROVIDER_PLAN.md`** (review findings in its §1). Kept for history.
+> Original status: PLAN — for architecture review. No adapter implemented. Cloud-specific adapters need a separate review before implementation (Phase 4A.3 review restriction).
 > Contracts: Runtime Core `0.4.5` / `1.0.0-draft.9`; Agent Harness `0.5.0`.
 > Every provider below runs **in the customer account**, holds no Panasa credentials, sends nothing to Panasa (F0, R03, R04, R15) and is wired by the runtime image's composition root.
 

@@ -378,6 +378,10 @@ Status and evidence: `P0_PHASE4A3_DECISIONS.md`.
 
 A43-1..A43-5 and A43-7 **ACCEPTED** subject to integration verification. D9-1..D9-7 **APPROVED** with a total model-context limit (safe failure; no compaction approved) and legacy compatibility; implemented as Runtime Core `0.4.5` / `1.0.0-draft.9` and Agent Harness `0.5.0`. Restrictions: no LangGraph adapter until P4-D2 legal approval; no cloud adapters without separate review. Evidence, compatibility issues C9-1..C9-9 and open decision C9-4 (CONTEXT capability): `P0_CORE_DRAFT9_INTEGRATION.md`; provider plans: `P0_PRODUCTION_PROVIDER_PLANS.md`.
 
+### Draft.9 acceptance and Phase 4A.4 planning — 2026-10-12
+
+Runtime Core `0.4.5` / `1.0.0-draft.9` and Agent Harness `0.5.0` **ACCEPTED**. **C9-4 APPROVED:** Runtime Core owns trusted context assembly; the Context capability may prepare, rank and compact untrusted context items but cannot replace the system prompt or construct trusted model messages (contract change X10-1 proposed). Additional requirements: production quota providers return explicit reconciliation outcomes; legacy boolean reconciliation is not silently accepted in production; a typed UNKNOWN activation status is documented (X10-2). Plan: `P0_PHASE4A4_PROVIDER_PLAN.md`; Core proposal: `proposals/CORE_DRAFT10_PROPOSAL.md`; conflicts PC-1 (image-signature enforcement wording in F11) and PC-2 (rate-limit/budget split) recorded there.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
