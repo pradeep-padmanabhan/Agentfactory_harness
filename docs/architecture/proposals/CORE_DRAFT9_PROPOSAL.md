@@ -1,6 +1,6 @@
 # Runtime Core draft.9 — proposed contract changes (FOR SEPARATE REVIEW, not applied)
 
-> Status: **PROPOSED.** Runtime Core remains `0.4.4` / `1.0.0-draft.8`. No Core file changed.
+> Status: **APPROVED 2026-10-12 and IMPLEMENTED** as Runtime Core `0.4.5` / `1.0.0-draft.9` (see `../P0_CORE_DRAFT9_INTEGRATION.md`). Text below is the original proposal.
 > Source: Phase 4A.3 architecture decision A43-6 (plan trust and context assembly), plus contract gaps found while implementing A43-1 and A43-2.
 > Proposed versioning: package `0.4.5`, contract `1.0.0-draft.9`.
 

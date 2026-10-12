@@ -1,6 +1,6 @@
 # Phase 4A.3 architecture decisions A43-1..A43-7 — implementation status
 
-> Status: **IMPLEMENTED 2026-10-12 (A43-1..A43-5, A43-7); A43-6 PROPOSED as Core draft.9.** Awaiting architecture review.
+> Status: **ACCEPTED 2026-10-12 (A43-1..A43-5, A43-7, subject to integration verification); A43-6 approved and implemented as Core draft.9** — see `P0_CORE_DRAFT9_INTEGRATION.md`.
 > Branch `p0/phase4a3-decisions` from `p0/phase4a3-capabilities` @ `3520503`. Runtime Core unchanged (`0.4.4` / `1.0.0-draft.8`); Agent Harness `0.4.1`.
 
 | ID | Decision | Implementation | Regression tests |

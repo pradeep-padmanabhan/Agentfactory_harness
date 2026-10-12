@@ -369,10 +369,14 @@ The specification improvements were approved 2026-10-09 (documentation only): `1
 | A43-3 | **CONDITIONALLY APPROVED → implemented** | The $0.10 per-call reservation default is development-only and not a maximum call cost; production requires an explicit reservation; model calls carry the token bound |
 | A43-4 | **APPROVED → implemented** | Reconciliation failure keeps the hold; durable idempotent retry; operational recovery and alerting |
 | A43-5 | **APPROVED → implemented** | Safe telemetry for dropped and blocked context; mandatory policy and security context never discarded |
-| A43-6 | **APPROVED → draft.9 PROPOSED** | Plan trust classification and bounded Memory/RAG/tool-history context inputs (`proposals/CORE_DRAFT9_PROPOSAL.md`); Core unchanged |
+| A43-6 | **APPROVED → draft.9 IMPLEMENTED** | Plan trust classification and bounded Memory/RAG/tool-history context inputs; Core `0.4.5` / `1.0.0-draft.9` |
 | A43-7 | **APPROVED → implemented** | Every guardrail-exception use audited with allow-listed fields only |
 
 Status and evidence: `P0_PHASE4A3_DECISIONS.md`.
+
+### Phase 4A.3 review and draft.9 approval — 2026-10-12
+
+A43-1..A43-5 and A43-7 **ACCEPTED** subject to integration verification. D9-1..D9-7 **APPROVED** with a total model-context limit (safe failure; no compaction approved) and legacy compatibility; implemented as Runtime Core `0.4.5` / `1.0.0-draft.9` and Agent Harness `0.5.0`. Restrictions: no LangGraph adapter until P4-D2 legal approval; no cloud adapters without separate review. Evidence, compatibility issues C9-1..C9-9 and open decision C9-4 (CONTEXT capability): `P0_CORE_DRAFT9_INTEGRATION.md`; provider plans: `P0_PRODUCTION_PROVIDER_PLANS.md`.
 
 ### Decisions
 
