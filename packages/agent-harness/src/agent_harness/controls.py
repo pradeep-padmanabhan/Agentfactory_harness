@@ -65,6 +65,7 @@ from panasa_runtime_core.contracts.common import AgentId, CoreModel, TenantId
 from panasa_runtime_core.contracts.memory import MemoryScopeError
 from panasa_runtime_core.errors import (
     BudgetExceededError,
+    DependencyUnavailableError,
     InternalError,
     MemoryProviderError,
     PanasaRuntimeError,
@@ -91,6 +92,25 @@ PLAN_LABEL: Final = _LABELS[ContentTrust.UNTRUSTED_PLAN]
 AuditFn = Callable[[AuditEventType, str, AuditResult, dict[str, str | int]], Awaitable[None]]
 MetricFn = Callable[[str, float, dict[str, str]], None]
 RECONCILE_ATTEMPTS: Final = 3
+
+
+class QuotaSafety:
+    """Process-wide guard for one quota provider (Phase 4A.4-b). Tripped when the provider
+    answers outside its contract (e.g. an untyped reconciliation reply): from then on every
+    new run and every budget reservation is refused until the runtime restarts, so no
+    further spend can be held against a provider whose accounting is no longer trusted."""
+
+    __slots__ = ("_tripped",)
+
+    def __init__(self) -> None:
+        self._tripped = False
+
+    @property
+    def tripped(self) -> bool:
+        return self._tripped
+
+    def trip(self) -> None:
+        self._tripped = True
 
 
 class PendingReconciliation(CoreModel):
@@ -130,8 +150,13 @@ async def replay_reconciliation(
         agent_id=entry.agent_id,
     )
     # Idempotent: a repeat counts nothing (``applied`` False). The full actual cost is
-    # counted, including any overrun above the hold (draft.9, D9-7).
-    await quota.reconcile(security_context, reservation_id=entry.reservation_id, usage=entry.usage)
+    # counted, including any overrun above the hold (draft.9, D9-7). An untyped reply is a
+    # contract violation and is never reported as replayed.
+    outcome = await quota.reconcile(
+        security_context, reservation_id=entry.reservation_id, usage=entry.usage
+    )
+    if type(outcome) is not ReconcileOutcome:
+        raise DependencyUnavailableError()
     return True
 
 
@@ -163,7 +188,9 @@ class RunControls:
         metric: MetricFn | None = None,
         recovery: ReconciliationRecovery | None = None,
         alerts: RecoveryAlerts | None = None,
+        quota_safety: QuotaSafety | None = None,
     ) -> None:
+        self._quota_safety = quota_safety or QuotaSafety()
         self._caps = capabilities
         self._sc = security_context
         self._definition = definition
@@ -424,6 +451,14 @@ class RunControls:
     async def reserve(self) -> str | None:
         if not self._caps.is_bound(CapabilityName.QUOTA):
             return None
+        if self._quota_safety.tripped:
+            await self._audit(
+                AuditEventType.BUDGET_EXCEEDED,
+                "model.call",
+                AuditResult.DENIED,
+                {"run_id": self._run_id, "reason_code": "quota_contract_violation"},
+            )
+            raise BudgetExceededError()
         reservation_id = f"{self._run_id}.call.{uuid.uuid4().hex}"
         try:
             decision = await self._caps.quota.reserve(
@@ -462,8 +497,9 @@ class RunControls:
                 break  # unknown reservation: retrying cannot help
             except Exception:
                 continue
-            if not isinstance(outcome, ReconcileOutcome):
-                break  # a draft.8 provider (bool): treat as not reconcilable
+            if type(outcome) is not ReconcileOutcome:
+                await self._contract_violation(reservation_id, usage)
+                return None
             if outcome.applied and outcome.overrun_usd > 0:
                 self.metric(
                     "quota.reconciliation.overrun",
@@ -486,6 +522,12 @@ class RunControls:
             except Exception:
                 recorded = False
         self.metric("quota.reconciliation.deferred", 1.0, reason_code="reconcile_failed")
+        await self._audit(
+            AuditEventType.QUOTA_RECONCILIATION_DEFERRED,
+            "model.call",
+            AuditResult.ERROR,
+            {"run_id": self._run_id, "reservation_id": reservation_id, "recorded": int(recorded)},
+        )
         if self._alerts is not None:
             with contextlib.suppress(Exception):
                 await self._alerts.raise_alert(
@@ -493,6 +535,46 @@ class RunControls:
                     {"reservation_id": reservation_id, "run_id": self._run_id},
                 )
         return None
+
+    async def _contract_violation(self, reservation_id: str, usage: UsageRecord) -> None:
+        """Untyped reconciliation reply (draft.10 X10-3 / Phase 4A.4-b): never accepted.
+        The hold is not released (the provider's state is unknown), the usage is preserved
+        for idempotent operator replay, operators are alerted, the event is audited and the
+        provider is quarantined: no further reservations until restart."""
+        self._quota_safety.trip()
+        recorded = False
+        if self._recovery is not None:
+            try:
+                await self._recovery.record(
+                    PendingReconciliation(
+                        reservation_id=reservation_id,
+                        tenant_id=self._sc.tenant_id,
+                        agent_id=self._sc.agent_id,
+                        usage=usage,
+                        attempts=1,
+                    )
+                )
+                recorded = True
+            except Exception:
+                recorded = False
+        self.metric("quota.contract_violation", 1.0, reason_code="untyped_reconcile_outcome")
+        await self._audit(
+            AuditEventType.QUOTA_CONTRACT_VIOLATION,
+            "model.call",
+            AuditResult.ERROR,
+            {
+                "run_id": self._run_id,
+                "reservation_id": reservation_id,
+                "reason_code": "untyped_reconcile_outcome",
+                "recorded": int(recorded),
+            },
+        )
+        if self._alerts is not None:
+            with contextlib.suppress(Exception):
+                await self._alerts.raise_alert(
+                    "quota_contract_violation",
+                    {"reservation_id": reservation_id, "run_id": self._run_id},
+                )
 
     def report_dropped(self, dropped: tuple[DroppedContext, ...]) -> None:
         """A43-5 / D9-4: dropped optional context is reported (counts and codes only)."""

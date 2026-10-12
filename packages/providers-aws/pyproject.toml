@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-providers-aws"
+version = "0.1.0"
+description = "Panasa customer-account AWS providers (Phase 4A.4-b skeleton: configuration, registration, isolation; no real adapters yet)."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# The ONLY Panasa package allowed to depend on the AWS SDK (P4A4-D1, approved with
+# Phase 4A.4-b). Runtime Core and the Agent Harness stay cloud-neutral (enforced by
+# tests/test_dependency_isolation.py and their own import-boundary tests).
+dependencies = [
+    "panasa-agent-runtime-core==0.4.7",
+    "panasa-agent-harness==0.6.0",
+    "boto3==1.43.78",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.13",
+    "ruff>=0.8",
+    "moto==5.2.2",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+# Offline reproducibility: pin to versions available in the local wheel cache.
+constraint-dependencies = ["charset-normalizer==3.5.0"]
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
+panasa-agent-harness = { path = "../agent-harness", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_providers_aws"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = ["emulation: runs against in-process AWS emulation (moto); never contacts AWS"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

@@ -55,6 +55,8 @@ from panasa_runtime_core.contracts.guardrails import (
     GuardrailStage,
 )
 from panasa_runtime_core.contracts.hitl import (
+    APPROVAL_EXPIRY_MARGIN,
+    CLOCK_DRIFT_ALARM,
     HITLProvider,
     HITLRequest,
     PendingReview,
@@ -64,6 +66,7 @@ from panasa_runtime_core.contracts.hitl import (
     ReviewKind,
     ReviewStatus,
     approved_call_matches,
+    is_expired,
     permits_execution,
 )
 from panasa_runtime_core.contracts.memory import (
@@ -143,6 +146,8 @@ from panasa_runtime_core.contracts.tools import (
 )
 
 __all__ = [
+    "APPROVAL_EXPIRY_MARGIN",
+    "CLOCK_DRIFT_ALARM",
     "DEFAULT_MAX_CONTEXT_CHARS",
     "DEFAULT_MAX_UNTRUSTED_CHARS",
     "MAX_PREPARED_ITEMS",
@@ -250,6 +255,7 @@ __all__ = [
     "assemble_model_context",
     "bindings_equal",
     "ensure_agent_run_principal",
+    "is_expired",
     "optional_segments",
     "permits_execution",
     "plan_text",

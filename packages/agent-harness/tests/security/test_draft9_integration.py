@@ -444,7 +444,7 @@ async def test_concurrent_reservations_across_replicas_never_overspend() -> None
     assert d.quota.spent(make_ctx()) == pytest.approx(0.9) and d.quota.held(make_ctx()) == 0.0
 
 
-async def test_reconcile_with_a_draft8_bool_provider_defers_safely() -> None:
+async def test_reconcile_with_a_draft8_bool_provider_is_a_contract_violation() -> None:
     class Draft8Quota(InMemoryQuotaProvider):
         async def reconcile(self, security_context: Any, *, reservation_id: str, usage: Any) -> Any:
             await super().reconcile(security_context, reservation_id=reservation_id, usage=usage)
@@ -455,7 +455,8 @@ async def test_reconcile_with_a_draft8_bool_provider_defers_safely() -> None:
     result = await d.loop.start(d.request(), make_ctx())
     assert result.status is LoopStatus.COMPLETED
     assert d.quota.spent(make_ctx()) == pytest.approx(0.2)  # counted once by the provider
-    assert [c for c, _ in d.alerts.alerts] == ["quota_reconciliation_deferred"]
+    # Phase 4A.4-b: an untyped reply is never accepted (quarantine; see test_phase4a4b.py).
+    assert [c for c, _ in d.alerts.alerts] == ["quota_contract_violation"]
 
 
 def test_reservation_quota_limits_shape() -> None:

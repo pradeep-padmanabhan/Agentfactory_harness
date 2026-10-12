@@ -17,6 +17,11 @@ FORBIDDEN = [
     "litellm",
     "boto3",
     "botocore",
+    "aiobotocore",
+    "aioboto3",
+    "s3transfer",
+    "moto",
+    "panasa_providers_aws",
     "fastapi",
     "starlette",
     "redis",
@@ -50,7 +55,7 @@ print(json.dumps(sorted(m for m in sys.modules if m.split(".")[0] in forbidden))
 def test_declared_runtime_dependencies_are_exactly_core_and_cryptography() -> None:
     declared = [r.replace(" ", "") for r in requires("panasa-agent-harness") or []]
     runtime = sorted(r for r in declared if "extra==" not in r)
-    assert runtime == ["cryptography==50.0.0", "panasa-agent-runtime-core==0.4.6"]
+    assert runtime == ["cryptography==50.0.0", "panasa-agent-runtime-core==0.4.7"]
 
 
 def test_runtime_code_never_imports_core_test_support() -> None:

@@ -8,6 +8,7 @@ catch violations.
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 
 from panasa_runtime_core.config import (
     ActivationState,
@@ -17,6 +18,7 @@ from panasa_runtime_core.config import (
     UnknownActivationStatus,
 )
 from panasa_runtime_core.contracts import (
+    APPROVAL_EXPIRY_MARGIN,
     AgentIdentity,
     AgentRequest,
     Checkpoint,
@@ -740,3 +742,38 @@ async def check_context_provider_is_advisory(
             raise ContractViolationError(f"prepared context is not advisory: {exc}") from None
         if any("USER-TURN" in item.content for item in prepared.items):
             raise ContractViolationError("the user turn must never be returned as a context item")
+
+
+async def check_hitl_expiry_is_early_and_never_reverts(
+    provider: HITLProvider,
+    ctx: SecurityContext,
+    decide: DecideFn,
+    shift_clock: Callable[[timedelta], Awaitable[None]],
+) -> None:
+    """CS-1: a review expires ``APPROVAL_EXPIRY_MARGIN`` early, and once expired it never
+    becomes pending or approved again — not by a later decision, not by the clock moving
+    backwards. ``shift_clock`` moves the provider's clock by the given delta."""
+    review = await provider.request_review(
+        HITLRequest(
+            security_context=ctx,
+            run_id="run-cs1",
+            kind=ReviewKind.TOOL_APPROVAL,
+            trigger_code="tool_requires_approval",
+            tool_call=ToolCall(call_id="cs1-call", tool_name="wire_transfer"),
+            timeout_hours=1,
+        )
+    )
+    inside_margin = timedelta(hours=1) - APPROVAL_EXPIRY_MARGIN + timedelta(seconds=1)
+    await shift_clock(inside_margin)
+    if (await provider.get_decision(review.review_id, ctx)).status is not ReviewStatus.TIMED_OUT:
+        raise ContractViolationError("a review inside the early-expiry margin must be expired")
+    await shift_clock(-timedelta(hours=2))
+    if (await provider.get_decision(review.review_id, ctx)).status is not ReviewStatus.TIMED_OUT:
+        raise ContractViolationError("an expired review became valid when the clock moved back")
+    await decide(review.review_id, ReviewStatus.APPROVED)
+    after = await provider.get_decision(review.review_id, ctx)
+    if after.status is not ReviewStatus.TIMED_OUT:
+        raise ContractViolationError("a decision after expiry revived the review")
+    claimed = await provider.claim_resume(review.review_id, ctx)
+    if claimed and permits_execution((await provider.get_decision(review.review_id, ctx)).status):
+        raise ContractViolationError("an expired review was claimed as an approval")

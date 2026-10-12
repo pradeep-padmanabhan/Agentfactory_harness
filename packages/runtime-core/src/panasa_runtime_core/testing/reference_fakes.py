@@ -56,6 +56,7 @@ from panasa_runtime_core.contracts import (
     ToolOutcome,
     ToolResult,
     UsageRecord,
+    is_expired,
     optional_segments,
     reconcile_outcome,
     utc_now,
@@ -97,7 +98,10 @@ class InMemoryHITLProvider:
         )
 
     async def decide(self, review_id: str, status: ReviewStatus) -> None:
-        """Test hook standing in for the human decision API."""
+        """Test hook standing in for the human decision API. A decision after expiry is
+        ignored (the review stays TIMED_OUT)."""
+        if self._effective(review_id).status is ReviewStatus.TIMED_OUT:
+            return
         self._decisions[review_id] = self._decisions[review_id].model_copy(
             update={"status": status, "decided_at": self._clock()}
         )
@@ -111,13 +115,13 @@ class InMemoryHITLProvider:
             return claimed
         decision = self._decisions[review_id]
         expires = self._expires[review_id]
-        if (
-            decision.status in (ReviewStatus.PENDING, ReviewStatus.APPROVED)
-            and self._clock() >= expires
+        if decision.status in (ReviewStatus.PENDING, ReviewStatus.APPROVED) and is_expired(
+            expires, self._clock()
         ):
-            return decision.model_copy(
-                update={"status": ReviewStatus.TIMED_OUT, "decided_at": expires}
+            decision = decision.model_copy(
+                update={"status": ReviewStatus.TIMED_OUT, "decided_at": self._clock()}
             )
+            self._decisions[review_id] = decision  # latch: expiry never reverts (CS-1)
         return decision
 
     def _owned(self, review_id: str, security_context: SecurityContext) -> bool:

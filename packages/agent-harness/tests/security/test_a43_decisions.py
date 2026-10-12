@@ -153,7 +153,8 @@ async def test_sensitive_tool_action_rechecks_activation_just_before_execution()
     status.allowed = 2
     loop = d.make_loop(runtime)
     result = await loop.resume("run-1", paused.review_id, make_ctx(**JWT))
-    assert result.status is LoopStatus.COMPLETED
+    # RV-1: a refused activation check before a tool call fails the run closed.
+    assert result.status is LoopStatus.FAILED and result.error_code == "policy_blocked"
     assert d.tools.calls == []
     assert "tool.denied" in d.audit.types()
 

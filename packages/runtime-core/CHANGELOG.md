@@ -1,5 +1,20 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.7 — CS-1 approval expiry (2026-10-12)
+
+Contract `1.0.0-draft.10` unchanged in shape; HITL expiry semantics made precise (CS-1).
+
+Added
+- `APPROVAL_EXPIRY_MARGIN` (5 s), `CLOCK_DRIFT_ALARM` (1 s), `is_expired(expires_at, now)`.
+- Kit `check_hitl_expiry_is_early_and_never_reverts` (early expiry inside the margin; expiry
+  survives a clock moving backwards and a late decision; never claimed as an approval).
+
+Changed
+- `HITLProvider.get_decision` contract text: expiry with the CS-1 margin; expiry is monotonic.
+- `InMemoryHITLProvider`: applies the margin, latches expiry, ignores decisions after expiry.
+- Import-boundary test also forbids `aioboto3`, `aiobotocore`, `s3transfer`, `moto` and
+  `panasa_providers_aws`.
+
 ## 0.4.6 — contract 1.0.0-draft.10 (approved 2026-10-12)
 
 Specification: `docs/architecture/proposals/CORE_DRAFT10_PROPOSAL.md` (X10-1..X10-5), approved

@@ -1,5 +1,29 @@
 # Changelog — panasa-agent-harness
 
+## 0.6.0 — Phase 4A.4-b provider-neutral composition (2026-10-12)
+
+Runtime Core `0.4.7` / contract `1.0.0-draft.10`.
+
+Added
+- `composition`: `ProviderFactory`, `ProviderBundle`, `ProviderRegistration`,
+  `ProviderConfigurationError`, `bundle_problems`, `compose_harness`. PRODUCTION refuses a
+  missing mandatory provider or security dependency, any provider or dependency declared not
+  production-ready, a non-customer-anchored verifier, a mismatched registration, a provider
+  for another contract version and an unresolvable capability (codes only).
+- `clock`: `TimeReference`, `ClockDriftMonitor` (CS-1 alarm above 1 s; never refuses).
+- `controls.QuotaSafety`: an untyped reconciliation reply is a contract violation — the hold
+  is kept, the usage recorded for replay, `quota_contract_violation` alerted,
+  `quota.contract_violation` audited, and every further reservation and new run on this
+  process is refused until restart. Deferred reconciliations are audited
+  (`quota.reconciliation.deferred`). Operator replay refuses untyped replies.
+
+Changed (intentional)
+- RV-1: the authoritative activation status is read immediately before EVERY tool call (not
+  only approval-gated ones). A refused check denies the call (audited `tool.denied`) and
+  fails the run (`policy_blocked`); previously an approval-gated refusal denied the tool and
+  let the run continue.
+- A draft.8-style boolean reconciliation reply is no longer treated as a deferral.
+
 ## 0.5.1 — Core draft.10 compatibility (2026-10-12)
 
 Runtime Core `0.4.6` / contract `1.0.0-draft.10`.

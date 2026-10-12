@@ -11,6 +11,7 @@ changed or replaced after approval.
 """
 
 import hmac
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final, Literal, Protocol, Self, runtime_checkable
 
@@ -46,6 +47,20 @@ def permits_execution(status: ReviewStatus) -> bool:
 
 MAX_APPROVAL_TIMEOUT_HOURS: Final = 720
 """Longest approval lifetime the platform permits (HITL request and definition settings)."""
+
+APPROVAL_EXPIRY_MARGIN: Final = timedelta(seconds=5)
+"""CS-1 (approved 2026-10-12): approvals expire this much EARLY, never late, to absorb clock
+skew between replicas and the HITL store. A review is expired when
+``now >= expires_at - APPROVAL_EXPIRY_MARGIN``; deployments alarm on clock drift above
+``CLOCK_DRIFT_ALARM``."""
+
+CLOCK_DRIFT_ALARM: Final = timedelta(seconds=1)
+"""CS-1: clock drift above this raises an operational alarm (it does not refuse work)."""
+
+
+def is_expired(expires_at: datetime, now: datetime) -> bool:
+    """CS-1 expiry rule with the early-expiry margin."""
+    return now >= expires_at - APPROVAL_EXPIRY_MARGIN
 
 
 class HITLRequest(CoreModel):
@@ -167,7 +182,10 @@ class HITLProvider(Protocol):
     async def get_decision(
         self, review_id: ReviewId, security_context: SecurityContext
     ) -> ReviewDecision:
-        """Current decision. Implementations evaluate expiry (TIMED_OUT) on read.
+        """Current decision. Implementations evaluate expiry (TIMED_OUT) on read, with the
+        CS-1 early-expiry margin (``is_expired``). Expiry is monotonic: once a review has
+        read TIMED_OUT it never reads PENDING or APPROVED again (a decision arriving after
+        expiry, or a clock moving backwards, changes nothing).
         Must never return APPROVED for an unknown review, and must refuse reviews
         belonging to another tenant or agent. For TOOL_APPROVAL the decision carries
         the digest stored when the review was requested."""

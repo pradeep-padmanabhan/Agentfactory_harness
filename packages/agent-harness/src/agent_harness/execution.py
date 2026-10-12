@@ -101,6 +101,7 @@ from agent_harness.boundaries import (
 from agent_harness.controls import (
     MAX_CONTEXT_CHARS,
     REFUSAL_TEXT,
+    QuotaSafety,
     ReconciliationRecovery,
     RecoveryAlerts,
     RunControls,
@@ -197,6 +198,7 @@ class HarnessExecutionLoop:
             raise ConfigurationError("reconciliation recovery and alerts are required")
         self._recovery = reconciliation_recovery
         self._alerts = alerts
+        self._quota_safety = QuotaSafety()
         self._reservation_usd = runtime.model_call_reservation_usd
         self._runtime = runtime
         self._registry = registry
@@ -359,6 +361,7 @@ class HarnessExecutionLoop:
             metric=lambda name, value, attrs: self._safe_metric(capabilities, name, value, attrs),
             recovery=self._recovery,
             alerts=self._alerts,
+            quota_safety=self._quota_safety,
         )
 
     def _safe_metric(
@@ -395,6 +398,19 @@ class HarnessExecutionLoop:
             )
         if not capabilities.is_bound(CapabilityName.QUOTA):
             return
+        if self._quota_safety.tripped:  # quarantined provider: no new runs or resumes
+            await self._write(
+                audit,
+                self._event(
+                    sc,
+                    AuditEventType.BUDGET_EXCEEDED,
+                    "agent.run",
+                    f"run:{run_id}",
+                    AuditResult.DENIED,
+                    {"run_id": run_id, "reason_code": "quota_contract_violation"},
+                ),
+            )
+            raise BudgetExceededError()
         try:
             decision = await capabilities.quota.check(sc, limits_of(definition))
         except Exception:
@@ -653,21 +669,7 @@ class HarnessExecutionLoop:
                     await self._audit_tool(
                         audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
                     )
-                    try:
-                        # A43-1 sensitive-action boundary: activation status read again
-                        # immediately before an approval-gated operation executes.
-                        await self._runtime.verify_activation_now(ctx.definition)
-                    except ActivationRefusedError:
-                        await self._audit_tool(
-                            audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
-                        )
-                        result = ToolResult(
-                            call_id=call.call_id,
-                            outcome=ToolOutcome.DENIED,
-                            reason_code="activation_not_valid",
-                        )
-                    else:
-                        result = await self._execute(tools, call, sc, audit)
+                    result = await self._execute_checked(ctx, tools, call, audit)
                 else:
                     event = (
                         AuditEventType.HUMAN_APPROVAL_TIMEOUT
@@ -683,7 +685,7 @@ class HarnessExecutionLoop:
                 awaiting = None
                 data.pop("awaiting", None)
             else:
-                result = await self._execute(tools, call, sc, audit)
+                result = await self._execute_checked(ctx, tools, call, audit)
             content: Any = (
                 result.content
                 if result.outcome is ToolOutcome.SUCCESS
@@ -711,6 +713,27 @@ class HarnessExecutionLoop:
         data["pending"] = []
         data.pop("awaiting", None)
         return StepResult(data=data, next="model")
+
+    async def _execute_checked(
+        self,
+        ctx: StepContext,
+        tools: GuardedToolProvider,
+        call: ToolCall,
+        audit: AuditSink | None,
+    ) -> ToolResult:
+        """RV-1 (approved 2026-10-12): the authoritative activation status is read
+        immediately before EVERY tool call. Revoked, unknown, mismatched or unavailable
+        status denies the call (audited) and fails the run closed — no further model or tool
+        work happens under a revoked activation. The only remaining window is between this
+        status read and the provider call (no other I/O in between)."""
+        try:
+            await self._runtime.verify_activation_now(ctx.definition)
+        except ActivationRefusedError:
+            await self._audit_tool(
+                audit, ctx.security_context, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+            )
+            raise
+        return await self._execute(tools, call, ctx.security_context, audit)
 
     async def _execute(
         self,
