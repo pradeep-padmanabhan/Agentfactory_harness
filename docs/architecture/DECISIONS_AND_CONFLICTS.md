@@ -390,6 +390,10 @@ X10-1..X10-5 **APPROVED and IMPLEMENTED** (Runtime Core `0.4.6` / `1.0.0-draft.1
 
 Runtime Core `0.4.6` / draft.10 and Agent Harness `0.5.1` **ACCEPTED**. **RV-1 APPROVED** (activation status before every tool call; fail closed). **CS-1 APPROVED** (5 s early expiry, 1 s drift alarm, expiry never reverts). **OR-1 CONDITIONALLY APPROVED** (1 h minimum age, daily sweep, no live or recoverable reference, no decryption). **KR-1 APPROVED** (≤ 90-day rotation, computed retention, revoked versions permanently unusable). Phase 4A.4-b implemented (Core `0.4.7`, Harness `0.6.0`, `panasa-providers-aws` `0.1.0` skeleton; `boto3` confined to that package). PC-1 wording corrected in the workspace `CLAUDE.md` F11; the legacy specification snapshot is unchanged by rule. Intentional behaviour changes CB-1/CB-2 recorded. Evidence: `P0_PHASE4A4B_SKELETON.md`.
 
+### Phase 4A.4-b acceptance and Phase 4A.5-1 — 2026-10-12
+
+Runtime Core `0.4.7`, Agent Harness `0.6.0`, `panasa-providers-aws` `0.1.0` **ACCEPTED**. **P4A4-D3 APPROVED** (local verification with customer-approved ECDSA P-256 keys; private keys stay in customer KMS). **P4A4-D4 APPROVED** (unsigned status records initially, under strict IAM, audit, strongly consistent reads, fail closed). Activation table key `PK=TENANT#<tenant>#AGENT#<agent>`, `SK=ACTIVATION#<activation_id>`; immutable activation ids bound to exact activation and definition hashes (implemented as content-addressed ids — design note in `P0_PHASE4A5_1_ACTIVATION.md` §1); read-only trust-anchor files, SSM deferred. Phase 4A.5-1 implemented on emulated AWS (Core `0.4.8`, Harness `0.6.1`, providers-aws `0.2.0`); real-account verification open (DT-50). Carry-forward: shared quota quarantine (DT-51). F11 superseded in active documentation (`CLAUDE_COMMON.md` §3).
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |

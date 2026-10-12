@@ -100,6 +100,17 @@ ECR, Azure ACR, GCP Artifact Registry or on-prem). Bootstrap
 customer-owned UI, API, generic runtime image and supporting services;
 do NOT start a business agent merely because the image is imported.
 
+Image-signature enforcement (2026-10-12; supersedes the legacy F11
+statement that "ECR policy enforces signatures before pull", which remains
+unedited in `docs/legacy/LEGACY_CLAUDE_FULL_UNMODIFIED.md` by rule): AWS ECR
+and ECS do NOT verify image signatures natively. Enforcement is
+customer-controlled: the customer pipeline verifies the Panasa signature and
+SBOM of the release digest and re-signs it with a customer KMS key; ECS task
+definitions reference images by digest only; IAM/SCP restricts
+`ecr:PutImage`, `ecs:RegisterTaskDefinition`, `ecs:CreateService` and
+`ecs:UpdateService` to the pipeline role; a scheduled detective check verifies
+the signatures of running digests. See `P0_PHASE4A4A_RESOLUTIONS.md` §2.
+
 Support: customer-approved time-bound access only when explicitly
 enabled; otherwise customer shares sanitized diagnostic bundles. Offline
 license validation supported. No Panasa telemetry endpoint enabled by

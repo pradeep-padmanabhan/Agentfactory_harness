@@ -36,7 +36,7 @@ The AWS factory currently returns Phase 4A.5 **placeholders** (Protocol-shaped, 
 ## 3. Remaining limitations (recorded)
 
 **Revocation (RV-1).** Guaranteed: every run start, resume and tool call whose status read starts after the revocation commit is refused. Remaining windows:
-1. **Check-to-action:** a revocation committed after the pre-tool status read but before the provider executes does not stop that one call (no other I/O happens in between; tested in `test_check_to_action_window_is_the_documented_residual_race`).
+1. **Check-to-action:** a revocation committed after the pre-tool status read but before the provider executes does not stop that one call (no other I/O happens in between; tested in `test_check_to_action_window_is_the_documented_residual_race`). With the DynamoDB adapter (Phase 4A.5-1) the window is one strongly consistent `GetItem` round trip plus local verification (`P0_PHASE4A5_1_ACTIVATION.md` §7).
 2. **In-flight model call:** a model call that started before the revocation completes; its reply cannot trigger a tool (the next tool call is refused) and the run fails.
 3. **Tools that are themselves long-running** keep running after the check; cancellation is the tool provider's concern.
 
