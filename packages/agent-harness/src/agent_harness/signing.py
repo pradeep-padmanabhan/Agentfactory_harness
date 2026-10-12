@@ -100,10 +100,16 @@ class TrustAnchor(_Immutable):
 class AsymmetricSignatureVerifier(_Immutable):
     """Production-grade ``SignatureVerifier`` over customer trust anchors."""
 
-    __slots__ = ("_anchors",)
+    __slots__ = ("_anchors", "_revoked")
     _anchors: Mapping[str, TrustAnchor]
+    _revoked: frozenset[str]
 
-    def __init__(self, anchors: Iterable[TrustAnchor]) -> None:
+    def __init__(self, anchors: Iterable[TrustAnchor], revoked_key_ids: Iterable[str] = ()) -> None:
+        """``revoked_key_ids`` (Phase 4A.5-1): compromised or retired customer keys. They are
+        never trusted, even if still listed as anchors (revocation wins)."""
+        revoked = frozenset(revoked_key_ids)
+        if not all(isinstance(key_id, str) and key_id for key_id in revoked):
+            raise TrustAnchorError("invalid_revoked_key_id")
         by_id: dict[str, TrustAnchor] = {}
         for anchor in anchors:
             if not isinstance(anchor, TrustAnchor):
@@ -111,11 +117,21 @@ class AsymmetricSignatureVerifier(_Immutable):
             if anchor.key_id in by_id:
                 raise TrustAnchorError("duplicate_key_id")
             by_id[anchor.key_id] = anchor
+        by_id = {key_id: a for key_id, a in by_id.items() if key_id not in revoked}
         if not by_id:
             raise TrustAnchorError("no_trust_anchors")
         if len(by_id) > MAX_ANCHORS:
             raise TrustAnchorError("too_many_trust_anchors")
         object.__setattr__(self, "_anchors", dict(by_id))
+        object.__setattr__(self, "_revoked", revoked)
+
+    @property
+    def revoked_key_ids(self) -> frozenset[str]:
+        return self._revoked
+
+    def key_algorithms(self) -> dict[str, SignatureAlgorithm]:
+        """Trusted key ids and their single allowed algorithm (no key material)."""
+        return {key_id: anchor.algorithm for key_id, anchor in self._anchors.items()}
 
     @property
     def is_production_grade(self) -> bool:
@@ -134,15 +150,20 @@ class AsymmetricSignatureVerifier(_Immutable):
         return anchor.verify(payload, signature)
 
     def __repr__(self) -> str:
-        return f"AsymmetricSignatureVerifier(key_ids={sorted(self._anchors)!r})"
+        return (
+            f"AsymmetricSignatureVerifier(key_ids={sorted(self._anchors)!r}, "
+            f"revoked={sorted(self._revoked)!r})"
+        )
 
 
 def load_trust_anchors(document: bytes) -> AsymmetricSignatureVerifier:
     """Build the verifier from the customer's trust-anchor document (JSON)::
 
-        {"anchors": [{"key_id": "...", "algorithm": "ED25519", "public_key_pem": "..."}]}
+        {"anchors": [{"key_id": "...", "algorithm": "ED25519", "public_key_pem": "..."}],
+         "revoked_key_ids": ["..."]}
 
-    Unknown fields, private keys, duplicate ids and algorithm/key mismatches are refused.
+    ``revoked_key_ids`` is optional (compromised keys; never trusted). Unknown fields, private
+    keys, duplicate ids and algorithm/key mismatches are refused.
     """
     try:
         data = json.loads(document)
@@ -150,8 +171,10 @@ def load_trust_anchors(document: bytes) -> AsymmetricSignatureVerifier:
         raise TrustAnchorError("invalid_document") from None
     if (
         not isinstance(data, dict)
-        or set(data) != {"anchors"}
+        or "anchors" not in data
+        or not set(data) <= {"anchors", "revoked_key_ids"}
         or not isinstance(data["anchors"], list)
+        or not isinstance(data.get("revoked_key_ids", []), list)
     ):
         raise TrustAnchorError("invalid_document")
     anchors: list[TrustAnchor] = []
@@ -170,4 +193,4 @@ def load_trust_anchors(document: bytes) -> AsymmetricSignatureVerifier:
         except UnicodeEncodeError:
             raise TrustAnchorError("not_a_public_key_pem") from None
         anchors.append(TrustAnchor(key_id, algorithm, pem_bytes))
-    return AsymmetricSignatureVerifier(anchors)
+    return AsymmetricSignatureVerifier(anchors, data.get("revoked_key_ids", []))

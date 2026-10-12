@@ -3,7 +3,7 @@
 P0 package. See `../../docs/architecture/00_AGENT_RUNTIME_CORE.md` and
 `../../docs/architecture/P0_PHASE1_PLAN.md`.
 
-- Package version: `0.4.7` · Contract version: `1.0.0-draft.10`
+- Package version: `0.4.8` · Contract version: `1.0.0-draft.10`
 - Python 3.12 · only runtime dependency: `pydantic`
 - `panasa_runtime_core.contracts` — shared models and capability Protocols
 - `panasa_runtime_core.errors` — common error codes, exceptions, default HTTP mapping

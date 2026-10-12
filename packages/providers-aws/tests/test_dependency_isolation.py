@@ -36,7 +36,7 @@ def test_only_the_sdk_module_imports_the_aws_sdk() -> None:
         "_sdk.py"
     }
     assert offenders == set()
-    assert _imported_roots(OWN)["_sdk.py"] & SDK_MODULES == {"boto3"}
+    assert _imported_roots(OWN)["_sdk.py"] & SDK_MODULES == {"boto3", "botocore"}
 
 
 def test_core_and_harness_sources_never_import_the_aws_sdk() -> None:

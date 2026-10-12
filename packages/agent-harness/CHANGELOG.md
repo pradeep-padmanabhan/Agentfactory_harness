@@ -1,5 +1,14 @@
 # Changelog — panasa-agent-harness
 
+## 0.6.1 — compromised-key rejection (2026-10-12)
+
+Runtime Core `0.4.8`.
+
+Added
+- Trust-anchor documents accept `revoked_key_ids`: compromised or retired customer keys are
+  never trusted, even while still listed (revocation wins); revoking every anchor refuses
+  the document. `AsymmetricSignatureVerifier.revoked_key_ids`, `key_algorithms()`.
+
 ## 0.6.0 — Phase 4A.4-b provider-neutral composition (2026-10-12)
 
 Runtime Core `0.4.7` / contract `1.0.0-draft.10`.

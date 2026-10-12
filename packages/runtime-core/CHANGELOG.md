@@ -1,5 +1,13 @@
 # Changelog — panasa-agent-runtime-core
 
+## 0.4.8 — activation lifecycle audit types (2026-10-12)
+
+Contract `1.0.0-draft.10` unchanged.
+
+Added
+- Audit types `agent.activation_signed`, `agent.activation_recorded`,
+  `agent.activation_revoked` (Phase 4A.5-1; ids and codes only).
+
 ## 0.4.7 — CS-1 approval expiry (2026-10-12)
 
 Contract `1.0.0-draft.10` unchanged in shape; HITL expiry semantics made precise (CS-1).

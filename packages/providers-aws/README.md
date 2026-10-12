@@ -2,8 +2,8 @@
 
 Customer-account AWS providers for the Agent Harness.
 
-- Package version: `0.1.0` (Phase 4A.4-b skeleton) · Runtime Core `0.4.7` (contract `1.0.0-draft.10`) · Agent Harness `0.6.0`
-- **No real adapters yet.** Every store is a Phase 4A.5 placeholder declared *not production-ready*; `compose_harness` therefore refuses PRODUCTION start-up with this factory until the real adapters land.
+- Package version: `0.2.0` (Phase 4A.5-1) · Runtime Core `0.4.8` (contract `1.0.0-draft.10`) · Agent Harness `0.6.1`
+- **Real adapters:** activation status / record source on DynamoDB, customer KMS activation signing. Every other store is still a placeholder declared *not production-ready*; `compose_harness` therefore refuses PRODUCTION start-up until Phase 4A.5-2+ lands.
 - The only Panasa package allowed to import the AWS SDK (`boto3`), and only in `panasa_providers_aws._sdk` (enforced by `tests/test_dependency_isolation.py`).
 - Never contacts the Panasa Factory; runs with the ECS task role (static keys refused in production).
 - Plan and decisions: `../../docs/architecture/P0_PHASE4A4_PROVIDER_PLAN.md`, `P0_PHASE4A4A_RESOLUTIONS.md`, `P0_PHASE4A4B_SKELETON.md`.
@@ -12,6 +12,9 @@ Customer-account AWS providers for the Agent Harness.
 |---|---|
 | `settings` | Deployment configuration validation (production: all stores, TLS Redis, trust anchors, no endpoint override, no static keys; KR-1 / OR-1 bounds) |
 | `factory` | `AwsProviderFactory` → `agent_harness.composition.ProviderBundle` |
+| `activation_store` | DynamoDB activation status / record source (runtime) and writer (approval system) |
+| `kms_signing` | Customer KMS ECDSA P-256 activation signing and trust-anchor export |
+| `iam` | Signer / approval-writer / runtime-reader IAM policy documents |
 | `pending` | Protocol-shaped placeholders raising `ProviderNotImplementedError` |
 | `_sdk` | The single AWS SDK import; blocking calls via `asyncio.to_thread` |
 
@@ -37,6 +40,7 @@ Customer-account AWS providers for the Agent Harness.
 ```powershell
 uv sync
 uv run pytest            # includes in-process AWS emulation (moto); never contacts AWS
+# Live test account only (never production): PANASA_AWS_LIVE_TESTS=1 + PANASA_LIVE_* variables
 uv run mypy
 uv run ruff check src tests
 ```

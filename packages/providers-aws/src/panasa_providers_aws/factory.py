@@ -1,14 +1,21 @@
 """``AwsProviderFactory``: the provider-neutral registration entry point for AWS.
 
-Phase 4A.4-b: validates the deployment configuration, loads the customer trust anchors,
-and returns a ``ProviderBundle`` whose stores are Phase 4A.5 placeholders — all declared
-NOT production-ready, so ``compose_harness`` refuses PRODUCTION until the real adapters
-replace them. The factory never contacts the Panasa Factory or any network endpoint.
+Validates the deployment configuration, loads the customer trust anchors and returns a
+``ProviderBundle``. Phase 4A.5-1: the activation record source and activation status are
+the real DynamoDB adapter (``activation_store``) whenever the activation table and trust
+anchors are configured; every other store is still a Phase 4A.5 placeholder declared NOT
+production-ready, so ``compose_harness`` refuses PRODUCTION until those adapters land.
+
+Trust anchors (P4A4-D3): a customer-controlled, read-only file; in PRODUCTION every anchor
+must be an ECDSA P-256 key and the file must not be group/world-writable. The factory never
+contacts the Panasa Factory.
 """
 
+import os
+import stat
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from agent_harness.composition import (
     ProviderBundle,
@@ -18,9 +25,11 @@ from agent_harness.composition import (
 from agent_harness.errors import TrustAnchorError
 from agent_harness.signing import AsymmetricSignatureVerifier, load_trust_anchors
 from panasa_runtime_core import CONTRACT_VERSION
-from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor
+from panasa_runtime_core.config import SignatureAlgorithm
+from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor, RuntimeEnvironment
 
-from panasa_providers_aws import __version__
+from panasa_providers_aws import __version__, _sdk
+from panasa_providers_aws.activation_store import DynamoDbActivationStatus
 from panasa_providers_aws.pending import (
     PendingActivationSource,
     PendingActivationStatus,
@@ -71,14 +80,25 @@ def _descriptor(capability: CapabilityName) -> ProviderDescriptor:
 def _verifier(settings: AwsProviderSettings) -> AsymmetricSignatureVerifier | None:
     if settings.trust_anchors_file is None:
         return None
+    production = settings.environment is RuntimeEnvironment.PRODUCTION
+    path = Path(settings.trust_anchors_file)
     try:
-        document = Path(settings.trust_anchors_file).read_bytes()
+        mode = os.stat(path).st_mode
+        document = path.read_bytes()
     except OSError:
         raise ProviderConfigurationError([f"unreadable:{ENV_TRUST_ANCHORS_FILE}"]) from None
+    if production and mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise ProviderConfigurationError([f"writable:{ENV_TRUST_ANCHORS_FILE}"])
     try:
-        return load_trust_anchors(document)
+        verifier = load_trust_anchors(document)
     except TrustAnchorError as exc:
         raise ProviderConfigurationError([f"{exc.reason}:{ENV_TRUST_ANCHORS_FILE}"]) from None
+    if production and any(
+        algorithm is not SignatureAlgorithm.ECDSA_P256_SHA256
+        for algorithm in verifier.key_algorithms().values()
+    ):
+        raise ProviderConfigurationError([f"non_ecdsa_p256_anchor:{ENV_TRUST_ANCHORS_FILE}"])
+    return verifier
 
 
 class AwsProviderFactory:
@@ -88,12 +108,21 @@ class AwsProviderFactory:
 
     def build(self, env: Mapping[str, str]) -> ProviderBundle:
         settings = load_aws_settings(env)
+        verifier = _verifier(settings)
         alerts = PendingAlerts()
+        activation_source: Any = PendingActivationSource()
+        activation_status: Any = PendingActivationStatus()
+        pending = set(PENDING_DEPENDENCIES)
+        table = settings.tables.get("activations")
+        if table is not None and verifier is not None:
+            adapter = DynamoDbActivationStatus(_sdk.client("dynamodb", settings), table, verifier)
+            activation_source = activation_status = adapter
+            pending -= {"activation_source", "activation_status"}
         return ProviderBundle(
             definition_source=PendingDefinitionSource(),
-            activation_source=PendingActivationSource(),
-            activation_status=PendingActivationStatus(),
-            verifier=_verifier(settings),
+            activation_source=activation_source,
+            activation_status=activation_status,
+            verifier=verifier,
             key_store=PendingSubjectKeyStore(),
             audit=PendingAuditSink(),
             payload_store=PendingPayloadStore(),
@@ -115,5 +144,5 @@ class AwsProviderFactory:
                     _descriptor(CapabilityName.AUDIT), PendingAuditSink()
                 ),
             },
-            not_production_ready=PENDING_DEPENDENCIES,
+            not_production_ready=frozenset(pending),
         )

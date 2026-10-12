@@ -1,4 +1,6 @@
-"""Panasa AWS providers (customer account). Phase 4A.4-b skeleton: configuration validation,
-provider registration and SDK isolation only — the real adapters arrive in Phase 4A.5."""
+"""Panasa AWS providers (customer account).
 
-__version__ = "0.1.0"
+Phase 4A.5-1: real DynamoDB activation status / record source and customer KMS activation
+signing. Every other store is still a placeholder (Phase 4A.5-2 onwards)."""
+
+__version__ = "0.2.0"

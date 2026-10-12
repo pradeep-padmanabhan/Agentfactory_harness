@@ -1,19 +1,25 @@
-"""The AWS factory registers through the provider-neutral composition layer, and PRODUCTION
-start-up is refused while any store is still a Phase 4A.5 placeholder."""
+"""The AWS factory registers through the provider-neutral composition layer. Phase 4A.5-1:
+the activation source/status are the real DynamoDB adapter; every other store is still a
+placeholder, so PRODUCTION start-up is refused until Phase 4A.5-2+ lands."""
 
 import json
+import os
+import stat
 from pathlib import Path
 from typing import Any
 
 import pytest
 from agent_harness.composition import (
     ProviderBundle,
+    ProviderConfigurationError,
     ProviderFactory,
     bundle_problems,
     compose_harness,
 )
 from agent_harness.errors import HarnessStartupError
 from agent_harness.isolation import is_trusted_runtime_object
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from panasa_runtime_core.config import (
     ActivationRecordSource,
     ActivationStatusProvider,
@@ -30,31 +36,30 @@ from panasa_runtime_core.framework import CheckpointPayloadStore
 from panasa_runtime_core.registry import CapabilityName, RuntimeEnvironment
 from panasa_runtime_core.registry.conformance import conformance_problems
 
+from panasa_providers_aws.activation_store import DynamoDbActivationStatus
 from panasa_providers_aws.factory import PENDING_DEPENDENCIES, AwsProviderFactory
 from panasa_providers_aws.pending import ProviderNotImplementedError
+from tests.conftest import write_read_only
 from tests.test_settings import production_env
 
-PUBLIC_PEM = (
-    "-----BEGIN PUBLIC KEY-----\n"
-    "MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n"
-    "-----END PUBLIC KEY-----\n"
-)
+ACTIVATION_DEPENDENCIES = {"activation_source", "activation_status"}
+
+
+def _pem(key: Any) -> str:
+    return key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+def _p256_anchor(key_id: str = "customer-p256-1") -> dict[str, str]:
+    return {
+        "key_id": key_id,
+        "algorithm": "ECDSA_P256_SHA256",
+        "public_key_pem": _pem(ec.generate_private_key(ec.SECP256R1())),
+    }
 
 
 @pytest.fixture
 def anchors(tmp_path: Path) -> str:
-    path = tmp_path / "anchors.json"
-    path.write_text(
-        json.dumps(
-            {
-                "anchors": [
-                    {"key_id": "customer-1", "algorithm": "ED25519", "public_key_pem": PUBLIC_PEM}
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    return str(path)
+    return write_read_only(tmp_path / "anchors.json", {"anchors": [_p256_anchor()]})
 
 
 def _deployment_env(anchors: str, **extra: str) -> dict[str, str]:
@@ -72,9 +77,11 @@ def test_factory_satisfies_the_provider_neutral_protocol() -> None:
     assert isinstance(AwsProviderFactory(), ProviderFactory)
 
 
-def test_bundle_is_protocol_shaped_and_declared_not_production_ready(anchors: str) -> None:
+def test_bundle_uses_the_real_activation_adapter_and_placeholders_elsewhere(anchors: str) -> None:
     bundle = AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=anchors))
     assert isinstance(bundle, ProviderBundle)
+    assert isinstance(bundle.activation_status, DynamoDbActivationStatus)
+    assert bundle.activation_source is bundle.activation_status
     shapes: list[tuple[Any, type]] = [
         (bundle.definition_source, AgentDefinitionSource),
         (bundle.activation_source, ActivationRecordSource),
@@ -88,20 +95,30 @@ def test_bundle_is_protocol_shaped_and_declared_not_production_ready(anchors: st
     for provider, protocol in shapes:
         assert conformance_problems(provider, protocol) == [], protocol
     assert all(not r.descriptor.production_ready for r in bundle.capabilities.values())
+    assert bundle.not_production_ready == PENDING_DEPENDENCIES - ACTIVATION_DEPENDENCIES
+
+
+def test_without_an_activation_table_the_placeholders_remain(anchors: str) -> None:
+    env = {
+        "RUNTIME_ENVIRONMENT": "development",
+        "AWS_REGION": "eu-west-2",
+        "PANASA_TRUST_ANCHORS_FILE": anchors,
+    }
+    bundle = AwsProviderFactory().build(env)
     assert bundle.not_production_ready == PENDING_DEPENDENCIES
-    assert bundle.verifier is not None and bundle.verifier.is_production_grade
+    assert not isinstance(bundle.activation_status, DynamoDbActivationStatus)
 
 
-def test_production_problems_name_every_placeholder(anchors: str) -> None:
+def test_production_problems_name_every_remaining_placeholder(anchors: str) -> None:
     bundle = AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=anchors))
     problems = bundle_problems(bundle, RuntimeEnvironment.PRODUCTION)
-    expected = {f"provider:not_production_ready:{n}" for n in PENDING_DEPENDENCIES} | {
-        f"provider:not_production_ready:{c.value}" for c in bundle.capabilities
-    }
+    expected = {
+        f"provider:not_production_ready:{n}" for n in PENDING_DEPENDENCIES - ACTIVATION_DEPENDENCIES
+    } | {f"provider:not_production_ready:{c.value}" for c in bundle.capabilities}
     assert set(problems) == expected
 
 
-async def test_production_start_up_is_refused_with_placeholders(anchors: str) -> None:
+async def test_production_start_up_is_refused_while_placeholders_remain(anchors: str) -> None:
     with pytest.raises(HarnessStartupError) as info:
         await compose_harness(
             _deployment_env(anchors),
@@ -110,8 +127,8 @@ async def test_production_start_up_is_refused_with_placeholders(anchors: str) ->
             engine_factory=lambda s, p: object(),  # type: ignore[arg-type, return-value]
             settings=ExecutionSettings(),
         )
-    assert "provider:not_production_ready:activation_status" in info.value.reasons
     assert "provider:not_production_ready:quota" in info.value.reasons
+    assert "provider:not_production_ready:activation_status" not in info.value.reasons
 
 
 async def test_misconfiguration_is_a_startup_refusal_with_codes_only(anchors: str) -> None:
@@ -128,6 +145,42 @@ async def test_misconfiguration_is_a_startup_refusal_with_codes_only(anchors: st
     assert "AKIASECRETVALUE" not in str(info.value)
 
 
+def _refused(path: str, **env: str) -> tuple[str, ...]:
+    with pytest.raises(ProviderConfigurationError) as info:
+        AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=path, **env))
+    return info.value.reasons
+
+
+def test_a_writable_trust_anchor_file_is_refused_in_production(tmp_path: Path) -> None:
+    path = tmp_path / "anchors.json"
+    path.write_text(json.dumps({"anchors": [_p256_anchor()]}), encoding="utf-8")
+    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IWGRP | stat.S_IWOTH)
+    if not os.stat(path).st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        pytest.skip("this platform does not expose group/other write bits")
+    assert _refused(str(path)) == ("writable:PANASA_TRUST_ANCHORS_FILE",)
+
+
+def test_non_p256_anchors_are_refused_in_production(tmp_path: Path) -> None:
+    ed = {
+        "key_id": "customer-ed",
+        "algorithm": "ED25519",
+        "public_key_pem": _pem(ed25519.Ed25519PrivateKey.generate()),
+    }
+    path = write_read_only(tmp_path / "anchors.json", {"anchors": [_p256_anchor(), ed]})
+    assert _refused(path) == ("non_ecdsa_p256_anchor:PANASA_TRUST_ANCHORS_FILE",)
+
+
+def test_revoked_key_ids_are_accepted_and_never_trusted(tmp_path: Path) -> None:
+    path = write_read_only(
+        tmp_path / "anchors.json",
+        {"anchors": [_p256_anchor("old"), _p256_anchor("new")], "revoked_key_ids": ["old"]},
+    )
+    bundle = AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=path))
+    assert bundle.verifier is not None
+    assert set(bundle.verifier.key_algorithms()) == {"new"}
+    assert bundle.verifier.revoked_key_ids == frozenset({"old"})
+
+
 @pytest.mark.parametrize(
     ("content", "code"),
     [
@@ -136,24 +189,21 @@ async def test_misconfiguration_is_a_startup_refusal_with_codes_only(anchors: st
             json.dumps({"anchors": [{"key_id": "k", "algorithm": "RSA", "public_key_pem": "x"}]}),
             "unknown_algorithm",
         ),
+        (
+            json.dumps({"anchors": [_p256_anchor("a")], "revoked_key_ids": ["a"]}),
+            "no_trust_anchors",
+        ),
     ],
 )
 def test_bad_trust_anchor_documents_are_refused(tmp_path: Path, content: str, code: str) -> None:
-    from agent_harness.composition import ProviderConfigurationError
-
     path = tmp_path / "anchors.json"
     path.write_text(content, encoding="utf-8")
-    with pytest.raises(ProviderConfigurationError) as info:
-        AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=str(path)))
-    assert info.value.reasons == (f"{code}:PANASA_TRUST_ANCHORS_FILE",)
+    os.chmod(path, stat.S_IRUSR)
+    assert _refused(str(path)) == (f"{code}:PANASA_TRUST_ANCHORS_FILE",)
 
 
 def test_missing_trust_anchor_file_is_refused(tmp_path: Path) -> None:
-    from agent_harness.composition import ProviderConfigurationError
-
-    with pytest.raises(ProviderConfigurationError) as info:
-        AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=str(tmp_path / "x")))
-    assert info.value.reasons == ("unreadable:PANASA_TRUST_ANCHORS_FILE",)
+    assert _refused(str(tmp_path / "x")) == ("unreadable:PANASA_TRUST_ANCHORS_FILE",)
 
 
 async def test_placeholders_fail_closed_when_called(anchors: str) -> None:
@@ -162,11 +212,14 @@ async def test_placeholders_fail_closed_when_called(anchors: str) -> None:
         await bundle.capabilities[CapabilityName.QUOTA].provider.reserve(  # type: ignore[attr-defined]
             None, None, reservation_id="r", amount_usd=0.1
         )
-    with pytest.raises(ProviderNotImplementedError):
-        await bundle.activation_status.status(None, 1)  # type: ignore[union-attr, arg-type]
 
 
 def test_bundle_holds_no_trusted_runtime_objects(anchors: str) -> None:
     bundle = AwsProviderFactory().build(production_env(PANASA_TRUST_ANCHORS_FILE=anchors))
-    for value in (bundle.definition_source, bundle.key_store, bundle.audit):
+    for value in (
+        bundle.definition_source,
+        bundle.key_store,
+        bundle.audit,
+        bundle.activation_status,
+    ):
         assert not is_trusted_runtime_object(value)

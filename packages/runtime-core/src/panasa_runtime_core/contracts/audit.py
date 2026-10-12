@@ -75,6 +75,17 @@ class AuditEventType(StrEnum):
     QUOTA_CONTRACT_VIOLATION = "quota.contract_violation"
     """New (draft.10, X10-4): a quota provider answered outside its contract (e.g. an untyped
     reconciliation reply); the runtime failed closed."""
+    ACTIVATION_SIGNED = "agent.activation_signed"
+    """New (Phase 4A.5-1): the customer approval system signed an activation record with a
+    customer KMS key. Attributes: activation id, version, key id. Never the signature or the
+    record payload."""
+    ACTIVATION_RECORDED = "agent.activation_recorded"
+    """New (Phase 4A.5-1): a signed activation was written to the customer activation store
+    and became the current activation of its version. Attributes: activation id, version,
+    generation, superseded activation id."""
+    ACTIVATION_REVOKED = "agent.activation_revoked"
+    """New (Phase 4A.5-1): an activation was irreversibly revoked. Attributes: activation id,
+    version, generation, reason code."""
 
 
 class AuditResult(StrEnum):

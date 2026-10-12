@@ -50,6 +50,9 @@ APPROVED_ADDITIONS = {
     "quota.reconciliation.deferred",  # draft.10 X10-4
     "quota.reconciliation.replayed",  # draft.10 X10-4
     "quota.contract_violation",  # draft.10 X10-4
+    "agent.activation_signed",  # Phase 4A.5-1 (approved 2026-10-12)
+    "agent.activation_recorded",  # Phase 4A.5-1
+    "agent.activation_revoked",  # Phase 4A.5-1
 }
 
 

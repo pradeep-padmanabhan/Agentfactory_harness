@@ -5,7 +5,7 @@ the Agent Harness and capability packages. See
 ``docs/architecture/00_AGENT_RUNTIME_CORE.md``.
 """
 
-__version__ = "0.4.7"
+__version__ = "0.4.8"
 
 CONTRACT_VERSION = "1.0.0-draft.10"
 """Version of the shared Panasa runtime contracts.
