@@ -394,6 +394,10 @@ Runtime Core `0.4.6` / draft.10 and Agent Harness `0.5.1` **ACCEPTED**. **RV-1 A
 
 Runtime Core `0.4.7`, Agent Harness `0.6.0`, `panasa-providers-aws` `0.1.0` **ACCEPTED**. **P4A4-D3 APPROVED** (local verification with customer-approved ECDSA P-256 keys; private keys stay in customer KMS). **P4A4-D4 APPROVED** (unsigned status records initially, under strict IAM, audit, strongly consistent reads, fail closed). Activation table key `PK=TENANT#<tenant>#AGENT#<agent>`, `SK=ACTIVATION#<activation_id>`; immutable activation ids bound to exact activation and definition hashes (implemented as content-addressed ids — design note in `P0_PHASE4A5_1_ACTIVATION.md` §1); read-only trust-anchor files, SSM deferred. Phase 4A.5-1 implemented on emulated AWS (Core `0.4.8`, Harness `0.6.1`, providers-aws `0.2.0`); real-account verification open (DT-50). Carry-forward: shared quota quarantine (DT-51). F11 superseded in active documentation (`CLAUDE_COMMON.md` §3).
 
+### Revised development priority — local live model — 2026-10-13
+
+Immediate goal: run the Agent Factory runtime locally with a real model API, without an AWS account. Execution modes LOCAL_MOCK, LOCAL_LIVE_MODEL, PANASA_PROTOTYPE, CUSTOMER_PRODUCTION; deployment environment and model execution mode are separate configuration dimensions; production controls are not weakened. Phase 4A.5-1 kept; DT-50 stays open pending a dedicated AWS test account; Phase 4A.5-2 not started for local testing; customer-owned AWS remains the production target. The model API provider of the available credit is not assumed (MG-D1). Plan: `P0_PHASE5_LOCAL_MODEL_GATEWAY_PLAN.md` (decisions MG-D1..D8 open).
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
