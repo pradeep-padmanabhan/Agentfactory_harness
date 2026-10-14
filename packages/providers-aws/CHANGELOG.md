@@ -1,5 +1,11 @@
 # Changelog — panasa-providers-aws
 
+## 0.3.1 — H-5 run identity (2026-10-14)
+
+Changed
+- Dependency pins: Agent Harness `0.8.0`, model gateway `0.2.0`. Test: the ledger run
+  reference never appears in a Bedrock request.
+
 ## 0.3.0 — Phase 5 MG-B4 Bedrock Converse adapter (2026-10-14)
 
 Runtime Core `0.4.8`; Agent Harness `0.7.1`; adds `panasa-model-gateway==0.1.1` (internal,

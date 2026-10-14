@@ -132,7 +132,7 @@ async def test_every_replica_sees_a_revocation_on_its_next_run() -> None:
     d.world.activations.records.clear()
     for loop in (d.loop, other):
         with pytest.raises(ActivationRefusedError):
-            await loop.start(d.request(run_id="run-9"), make_ctx())
+            await loop.start(d.request(), make_ctx())
 
 
 async def test_resume_of_the_active_version_rechecks_activation() -> None:
@@ -141,7 +141,7 @@ async def test_resume_of_the_active_version_rechecks_activation() -> None:
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
     d.world.activations.records.clear()
     with pytest.raises(ResumeRefusedError) as info:
-        await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     assert info.value.reason is ResumeRefusalReason.ACTIVATION_INVALID
     assert d.tools.calls == []
 
@@ -157,7 +157,7 @@ async def test_sensitive_tool_action_rechecks_activation_just_before_execution()
     # passes; the read immediately before the approved tool executes finds it revoked.
     status.allowed = 2
     loop = d.make_loop(runtime)
-    result = await loop.resume("run-1", paused.review_id, make_ctx(**JWT))
+    result = await loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     # RV-1: a refused activation check before a tool call fails the run closed.
     assert result.status is LoopStatus.FAILED and result.error_code == "policy_blocked"
     assert d.tools.calls == []
@@ -179,7 +179,7 @@ async def test_delegated_user_with_customer_approved_delegation_is_scoped() -> N
         "one", "two", artifact=_artifact(memory={"memory_type": "persistent"}, identity=identity)
     )
     await d.loop.start(d.request("remember blue"), make_ctx(subject_id="user-1"))
-    await d.loop.start(d.request("colour?", run_id="run-2"), make_ctx(subject_id="user-2"))
+    await d.loop.start(d.request("colour?"), make_ctx(subject_id="user-2"))
     assert "remember blue" not in d.model.requests[1]
 
 
@@ -188,19 +188,19 @@ async def test_session_memory_is_bound_to_the_session() -> None:
         "one", "two", "three", artifact=_artifact(memory={"memory_type": "session"})
     )
     await d.loop.start(d.request("session fact"), make_ctx(**JWT))
-    await d.loop.start(d.request("again", run_id="run-2"), make_ctx(**JWT))
+    await d.loop.start(d.request("again"), make_ctx(**JWT))
     assert "session fact" in d.model.requests[1]
-    other_session = LoopRequest(run_id="run-3", session_id="session-2", message="new")
+    other_session = LoopRequest(session_id="session-2", message="new")
     await d.loop.start(other_session, make_ctx(**JWT))
     assert "session fact" not in d.model.requests[2]
 
 
 def test_callers_cannot_supply_a_user_identity() -> None:
-    assert set(LoopRequest.model_fields) == {"run_id", "session_id", "message"}
+    assert set(LoopRequest.model_fields) == {"session_id", "message"}
     with pytest.raises(ValueError):
-        LoopRequest.model_validate(
-            {"run_id": "r", "session_id": "s", "message": "m", "user_id": "x"}
-        )
+        LoopRequest.model_validate({"session_id": "s", "message": "m", "user_id": "x"})
+    with pytest.raises(ValueError):  # H-5: a caller can never choose the run id either
+        LoopRequest.model_validate({"run_id": "r", "session_id": "s", "message": "m"})
 
 
 # --- A43-3 budget reservation requirements -------------------------------------------------
@@ -405,12 +405,12 @@ async def test_exception_use_is_audited_on_start_runs_and_resumes_with_safe_fiel
     assert _refusals(d, "guardrail.exception_used") == [{"exception_id": "gx-1"}]  # start-up
     paused = await d.loop.start(d.request(), make_ctx(**JWT))
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
-    await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))
+    await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     uses = [
         dict(e.attributes)
         for e in d.audit.events
         if e.event_type.value == "guardrail.exception_used"
     ]
-    assert uses == [{"run_id": "run-1", "exception_id": "gx-1"}] * 2  # run start and resume
+    assert uses == [{"run_id": paused.run_id, "exception_id": "gx-1"}] * 2  # start and resume
     for event in d.audit.events:
         assert "customer-approver-1" not in event.model_dump_json()

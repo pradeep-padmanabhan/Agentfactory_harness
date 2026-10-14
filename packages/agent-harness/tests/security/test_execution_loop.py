@@ -37,6 +37,7 @@ async def _paused(**kw: Any) -> tuple[Any, str]:
     d = await deployment(HIGH, "transfer complete", **kw)
     result = await d.loop.start(d.request(), make_ctx(**USER))
     assert result.status is LoopStatus.PENDING_REVIEW and result.review_id
+    d.paused_run_id = result.run_id
     return d, result.review_id
 
 
@@ -89,7 +90,7 @@ async def test_high_risk_tool_pauses_and_runs_once_after_approval() -> None:
     d, review_id = await _paused()
     assert d.tools.calls == [] and "human.approval.requested" in d.audit.types()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
-    result = await d.loop.resume("run-1", review_id, make_ctx(**USER))
+    result = await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert result.status is LoopStatus.COMPLETED and result.response == "transfer complete"
     assert [c.tool_name for c in d.tools.calls] == ["wire_transfer"]
     assert "human.approval.granted" in d.audit.types()
@@ -99,7 +100,7 @@ async def test_high_risk_tool_pauses_and_runs_once_after_approval() -> None:
 async def test_rejected_or_timed_out_never_executes(status: ReviewStatus) -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, status)
-    result = await d.loop.resume("run-1", review_id, make_ctx(**USER))
+    result = await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert result.status is LoopStatus.COMPLETED and d.tools.calls == []
     expected = (
         "human.approval.timeout" if status is ReviewStatus.TIMED_OUT else "human.approval.rejected"
@@ -110,11 +111,11 @@ async def test_rejected_or_timed_out_never_executes(status: ReviewStatus) -> Non
 async def test_pending_review_is_refused_without_burning_the_claim() -> None:
     d, review_id = await _paused()
     with pytest.raises(ResumeRefusedError) as info:
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert info.value.reason is ResumeRefusalReason.REVIEW_PENDING
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     assert (
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     ).status is LoopStatus.COMPLETED
 
 
@@ -122,7 +123,7 @@ async def test_wrong_review_id_refused() -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     with pytest.raises(ResumeRefusedError) as info:
-        await d.loop.resume("run-1", "TAPR-9999", make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, "TAPR-9999", make_ctx(**USER))
     assert info.value.reason is ResumeRefusalReason.CHECKPOINT_MISMATCH
     assert d.tools.calls == []
 
@@ -136,7 +137,7 @@ async def test_approved_but_changed_call_never_executes() -> None:
     d.hitl._decisions[review_id] = decision.model_copy(
         update={"tool_call_digest": "sha256:" + "0" * 64}
     )
-    result = await d.loop.resume("run-1", review_id, make_ctx(**USER))
+    result = await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert result.status is LoopStatus.COMPLETED and d.tools.calls == []
     assert "human.approval.rejected" in d.audit.types()
 
@@ -147,9 +148,9 @@ async def test_approved_but_changed_call_never_executes() -> None:
 async def test_duplicate_resume_refused_tool_runs_once() -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
-    await d.loop.resume("run-1", review_id, make_ctx(**USER))
+    await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     with pytest.raises(ResumeRefusedError):
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert len(d.tools.calls) == 1
 
 
@@ -157,7 +158,7 @@ async def test_concurrent_resumes_single_winner() -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     results = await asyncio.gather(
-        *(d.loop.resume("run-1", review_id, make_ctx(**USER)) for _ in range(5)),
+        *(d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER)) for _ in range(5)),
         return_exceptions=True,
     )
     winners = [r for r in results if not isinstance(r, BaseException)]
@@ -176,7 +177,7 @@ async def test_state_compare_and_set_holds_even_if_hitl_claim_is_broken() -> Non
     d, review_id = await _paused(hitl=AlwaysClaims())
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     results = await asyncio.gather(
-        *(d.loop.resume("run-1", review_id, make_ctx(**USER)) for _ in range(5)),
+        *(d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER)) for _ in range(5)),
         return_exceptions=True,
     )
     assert len([r for r in results if not isinstance(r, BaseException)]) == 1
@@ -190,11 +191,11 @@ async def test_cross_user_resume_refused_and_does_not_burn_the_claim() -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     with pytest.raises(AuthorizationError):
-        await d.loop.resume("run-1", review_id, make_ctx(subject_id="user-2"))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(subject_id="user-2"))
     [refusal] = _resume_refusals(d)
     assert refusal["reason_code"] == "subject_mismatch"
     assert (
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     ).status is LoopStatus.COMPLETED
 
 
@@ -202,17 +203,17 @@ async def test_cross_tenant_resume_refused() -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     with pytest.raises((CheckpointError, AuthorizationError)):
-        await d.loop.resume("run-1", review_id, make_ctx(tenant_id="tenant-b", **USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(tenant_id="tenant-b", **USER))
     assert d.tools.calls == []
 
 
 async def test_definition_hash_mismatch_refused() -> None:
     d, review_id = await _paused()
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
-    stored = await d.state.load("run-1", make_ctx())
+    stored = await d.state.load(d.paused_run_id, make_ctx())
     d.state.tamper(stored.model_copy(update={"definition_hash": "sha256:" + "f" * 64}))
     with pytest.raises(CheckpointError):
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert d.tools.calls == []
     assert _resume_refusals(d)[0]["reason_code"] in {"activation_invalid", "checkpoint_mismatch"}
 
@@ -233,11 +234,11 @@ async def test_revoked_key_refused_and_audited_without_the_binding() -> None:
         now=d.world.clock(),
     )
     with pytest.raises(AuthorizationError):
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     [refusal] = _resume_refusals(d)
     assert refusal == {
         "reason_code": "subject_key_revoked",
-        "run_id": "run-1",
+        "run_id": d.paused_run_id,
         "definition_version": "1",
         "key_state": "revoked",
         "key_version": 1,
@@ -265,7 +266,7 @@ async def test_missed_invalidation_message_still_refuses_revoked_key() -> None:
         publisher=None,
     )
     with pytest.raises(AuthorizationError):
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert d.tools.calls == []
 
 
@@ -365,7 +366,7 @@ async def test_checkpoint_lifetime_expired_resume_refused() -> None:
     await d.hitl.decide(review_id, ReviewStatus.APPROVED)
     d.world.clock.now += timedelta(hours=721)
     with pytest.raises(ResumeRefusedError) as info:
-        await d.loop.resume("run-1", review_id, make_ctx(**USER))
+        await d.loop.resume(d.paused_run_id, review_id, make_ctx(**USER))
     assert info.value.reason is ResumeRefusalReason.CHECKPOINT_EXPIRED
     assert d.tools.calls == []
 

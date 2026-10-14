@@ -37,6 +37,7 @@ from typing import Any, Final
 
 from agent_harness.boundaries import ModelRequest
 from agent_harness.loop import ModelBillingUncertainError, ModelReply, ModelReplyRejectedError
+from agent_harness.run_identity import RUN_REF_PATTERN
 from panasa_runtime_core.contracts import ToolCall, UsageRecord
 from panasa_runtime_core.errors import ConfigurationError
 from pydantic import ValidationError
@@ -66,7 +67,7 @@ Sleep = Callable[[float], Awaitable[None]]
 
 @dataclass(frozen=True, slots=True)
 class _Selection:
-    run_id: str
+    run_ref: str
     primary: ModelRoute
     fallback: ModelRoute | None
     pin: str
@@ -183,8 +184,13 @@ class ModelGatewayService:
         options = request.options
         if not isinstance(options, Mapping):
             raise _invalid()
-        run_id, model_id = options.get("run_id"), options.get("model_id")
-        if not isinstance(run_id, str) or not run_id or not isinstance(model_id, str):
+        # H-5: the Harness sends only the tenant/agent/run-bound ledger reference; a plain
+        # or caller-chosen run id is refused. It stays inside the gateway (ledger keys and
+        # attempt ids) and is never part of a ProviderCall.
+        run_ref, model_id = options.get("run_ref"), options.get("model_id")
+        if "run_id" in options or not isinstance(model_id, str):
+            raise _invalid()
+        if not isinstance(run_ref, str) or not RUN_REF_PATTERN.fullmatch(run_ref):
             raise _invalid()
         primary = self._route(model_id, options)
         fallback_id = options.get("fallback_model")
@@ -197,7 +203,7 @@ class ModelGatewayService:
         requested_pin = options.get("model_pin")
         if requested_pin is not None and requested_pin != pin:
             raise GatewayError(GatewayReason.PIN_MISMATCH)
-        return _Selection(run_id, primary, fallback, pin, options)
+        return _Selection(run_ref, primary, fallback, pin, options)
 
     def _route(self, model_id: str, options: Mapping[str, Any]) -> ModelRoute:
         route = self._catalog.route(model_id)
@@ -287,10 +293,10 @@ class ModelGatewayService:
         self, selection: _Selection, route: ModelRoute, prepared: _Prepared
     ) -> ModelReply:
         adapter = self._adapters[route.adapter.value]
-        attempt_id = f"{selection.run_id}.attempt.{uuid.uuid4().hex}"
+        attempt_id = f"{selection.run_ref}.attempt.{uuid.uuid4().hex}"
         if self._ledger is not None:
             await self._ledger.hold(
-                attempt_id, selection.run_id, route.model_id, prepared.worst_usd
+                attempt_id, selection.run_ref, route.model_id, prepared.worst_usd
             )
         try:
             result = await asyncio.wait_for(adapter.invoke(prepared.call), prepared.call.timeout_s)

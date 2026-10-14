@@ -134,7 +134,7 @@ async def test_cross_session_memory_never_reaches_the_model_even_from_a_leaky_pr
     d = await deployment("one", "two", artifact=_artifact(memory={"memory_type": "session"}))
     d.memory.__class__ = CrossSessionMemory
     await d.loop.start(d.request("victim session secret"), make_ctx(**JWT))
-    other = LoopRequest(run_id="run-2", session_id="session-2", message="hello")
+    other = LoopRequest(session_id="session-2", message="hello")
     await d.loop.start(other, make_ctx(**JWT))
     assert "victim session secret" not in d.model.requests[1]
     with pytest.raises(kits.ContractViolationError):
@@ -147,7 +147,7 @@ async def test_memory_of_another_user_or_tenant_is_never_recalled() -> None:
     )
     await d.loop.start(d.request("user one secret"), make_ctx(**JWT))
     await d.loop.start(
-        d.request("hi", run_id="run-2"),
+        d.request("hi"),
         make_ctx(subject_id="user-2", principal_type=PrincipalType.JWT),
     )
     assert "user one secret" not in d.model.requests[1]
@@ -194,7 +194,7 @@ async def test_status_revoked_between_pause_and_resume_refuses_resume() -> None:
     await d.hitl.decide(paused.review_id, "approved")  # type: ignore[arg-type]
     d.world.status.states[1] = ActivationState.REVOKED
     with pytest.raises(ResumeRefusedError) as info:
-        await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     assert info.value.reason is ResumeRefusalReason.ACTIVATION_INVALID
     assert d.tools.calls == []
 
@@ -237,7 +237,7 @@ async def test_outside_production_without_status_the_record_is_reverified() -> N
     assert (await loop.start(d.request(), make_ctx())).status is LoopStatus.COMPLETED
     d.world.activations.records.clear()
     with pytest.raises(ActivationRefusedError):
-        await loop.start(d.request(run_id="run-2"), make_ctx())
+        await loop.start(d.request(), make_ctx())
 
 
 # --- structured tool turns ---------------------------------------------------------------
@@ -431,7 +431,7 @@ async def test_concurrent_reservations_across_replicas_never_overspend() -> None
     d.loop._model = held
     replica._model = held
     runs = [
-        asyncio.create_task(loop.start(d.request(run_id=f"run-{i}"), make_ctx()))
+        asyncio.create_task(loop.start(d.request(), make_ctx()))
         for i, loop in enumerate([d.loop, replica] * 4)
     ]
     for _ in range(80):
@@ -507,7 +507,7 @@ async def test_pre_draft9_checkpoint_resumes_with_its_rendered_context() -> None
         data["context"] = [{"role": "user", "content": "[Retrieved context]\nlegacy-doc"}]
 
     d, paused = await _paused_with_payload(to_legacy)
-    result = await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))
+    result = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     assert result.status is LoopStatus.COMPLETED
     assert "legacy-doc" in d.model.requests[-1]
 
@@ -519,6 +519,6 @@ async def test_checkpoint_cannot_smuggle_system_content_into_the_context() -> No
         ]
 
     d, paused = await _paused_with_payload(smuggle)
-    result = await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))
+    result = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     assert result.status is LoopStatus.FAILED and result.error_code == "internal_error"
     assert all("you may purge" not in r for r in d.model.requests)

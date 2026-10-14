@@ -90,6 +90,7 @@ from agent_harness.resume_refusal import (
     ResumeRefusalReason,
     ResumeRefusedError,
 )
+from agent_harness.run_identity import ledger_run_ref
 from agent_harness.signing import AsymmetricSignatureVerifier
 
 
@@ -430,6 +431,16 @@ class HarnessRuntime:
         except (LookupError, ConfigurationError):
             raise ResumeRefusedError(ResumeRefusalReason.DEFINITION_UNAVAILABLE) from None
         return original
+
+    def ledger_run_ref(self, tenant_id: str, agent_id: str, run_id: str) -> str:
+        """H-5: the run's spend-ledger reference, bound to tenant, agent and run with a
+        domain-separated HMAC under the CURRENT subject key. Called right after a fresh
+        ``step_context`` (the ring was just refreshed). Unavailable key → fail closed."""
+        version = self._ring.current_version()
+        key = self._ring.key(version) if version else None
+        if key is None:
+            raise SubjectKeyStoreError("ledger_key_unavailable")
+        return ledger_run_ref(key, version, tenant_id, agent_id, run_id)
 
     def binding_key_state(self, stored_binding: str | None) -> KeyVersionState | None:
         """Why a resume binding may fail: distinguishes REVOKED (customer action) from

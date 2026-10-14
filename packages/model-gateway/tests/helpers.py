@@ -14,6 +14,8 @@ from panasa_model_gateway.mock import MockAdapter
 from panasa_model_gateway.service import ModelGatewayService
 
 SYSTEM = "You are a synthetic test assistant."
+RUN_1 = "lr1-v1-" + "1" * 64
+RUN_2 = "lr1-v1-" + "2" * 64
 
 
 def route(model_id: str = "mock-priced", **overrides: Any) -> dict[str, Any]:
@@ -77,7 +79,7 @@ def request(
     message: str = "Synthetic question?",
     *,
     model_id: str = "mock-priced",
-    run_id: str = "run-1",
+    run_ref: str = RUN_1,
     max_tokens: int = 64,
     messages: list[dict[str, Any]] | None = None,
     tools: list[ToolDefinition] | None = None,
@@ -87,7 +89,7 @@ def request(
         messages or [{"role": "system", "content": SYSTEM}, {"role": "user", "content": message}],
         tools=tools or [],
         options={
-            "run_id": run_id,
+            "run_ref": run_ref,
             "provider": "bedrock",
             "model_id": model_id,
             "max_tokens": max_tokens,

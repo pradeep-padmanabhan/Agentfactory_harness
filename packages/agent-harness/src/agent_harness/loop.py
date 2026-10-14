@@ -89,7 +89,9 @@ class CostEstimatingGateway(Protocol):
 
 
 class LoopRequest(CoreModel):
-    run_id: RunId
+    """A new run. There is no ``run_id``: the Harness generates it (H-5) and returns it in
+    ``LoopResult``. Supplying one is refused (unknown field)."""
+
     session_id: SessionId
     message: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
 

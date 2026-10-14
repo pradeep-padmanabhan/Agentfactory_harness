@@ -289,8 +289,8 @@ class Deployment:
             alerts=self.alerts,
         )
 
-    def request(self, message: str = "hello", run_id: str = "run-1") -> LoopRequest:
-        return LoopRequest(run_id=run_id, session_id="session-1", message=message)
+    def request(self, message: str = "hello") -> LoopRequest:
+        return LoopRequest(session_id="session-1", message=message)
 
 
 async def deployment(*replies: Any, **kw: Any) -> Deployment:

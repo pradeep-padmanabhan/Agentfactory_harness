@@ -18,6 +18,8 @@ from panasa_runtime_core.errors import BudgetExceededError, ModelError
 SYNTHETIC_SYSTEM = "You are a synthetic test assistant. Answer briefly."
 SYNTHETIC_USER = "Synthetic question: what is two plus two?"
 _PIN = re.compile(r"^[0-9a-f]{64}$")
+KIT_RUN_REF = "lr1-v1-" + "a" * 64
+"""A well-formed synthetic ledger reference (the Harness generates real ones)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +37,7 @@ def synthetic_request(
     gut: GatewayUnderTest,
     *,
     max_tokens: int = 64,
-    run_id: str = "kit-run-1",
+    run_ref: str = KIT_RUN_REF,
     messages: list[dict[str, Any]] | None = None,
     **options: Any,
 ) -> ModelRequest:
@@ -46,7 +48,7 @@ def synthetic_request(
             {"role": "user", "content": SYNTHETIC_USER},
         ],
         options={
-            "run_id": run_id,
+            "run_ref": run_ref,
             "provider": gut.provider,
             "model_id": gut.model_id,
             "max_tokens": max_tokens,
@@ -106,8 +108,8 @@ async def gateway_contract_problems(make: Make) -> list[str]:
     ]
     if not await _refused_before_call(gut, synthetic_request(gut, messages=second_system)):
         problems.append("second_system_message_not_refused")
-    if not await _refused_before_call(gut, synthetic_request(gut, run_id="")):
-        problems.append("missing_run_id_not_refused")
+    if not await _refused_before_call(gut, synthetic_request(gut, run_ref="run-1")):
+        problems.append("unbound_run_reference_not_refused")
 
     tight = await make(1e-9)
     if not await _refused_before_call(tight, synthetic_request(tight)):

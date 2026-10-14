@@ -1,5 +1,12 @@
 # Changelog — panasa-model-gateway
 
+## 0.2.0 — H-5 run identity (2026-10-14)
+
+Changed
+- Requests must carry the Harness-bound `run_ref` (`lr1-v<n>-<64 hex>`); a plain or
+  caller-chosen `run_id` is refused. The ledger and attempt ids are keyed by `run_ref`;
+  it never enters a `ProviderCall`.
+
 ## 0.1.1 — MG-B3 support (2026-10-14)
 
 Fixed

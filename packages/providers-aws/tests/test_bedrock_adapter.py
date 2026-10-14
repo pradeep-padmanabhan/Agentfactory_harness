@@ -455,3 +455,34 @@ async def test_gateway_contract_kit_over_the_stubbed_bedrock_adapter(tmp_path: A
         )
 
     assert await gateway_contract_problems(make) == []
+
+
+async def test_the_ledger_run_reference_is_never_sent_to_bedrock() -> None:
+    """H-5: the gateway receives the bound run reference; Bedrock never does."""
+    from agent_harness.boundaries import ModelRequest
+
+    run_ref = "lr1-v1-" + "c" * 64
+    sent: list[dict[str, Any]] = []
+
+    class Recording:
+        def converse(self, **params: Any) -> Any:
+            sent.append(params)
+            return converse_reply()
+
+    bedrock, _ = adapter(Recording())
+    service = ModelGatewayService(CATALOG, {"bedrock": bedrock})
+    request = ModelRequest.build(
+        [{"role": "system", "content": "Trusted."}, {"role": "user", "content": "Hi."}],
+        options={
+            "run_ref": run_ref,
+            "provider": "bedrock",
+            "model_id": "claude-test",
+            "max_tokens": 32,
+            "temperature": 0.0,
+            "top_p": 0.9,
+            "stop_sequences": [],
+        },
+    )
+    await service.complete(request)
+    assert len(sent) == 1 and run_ref not in json.dumps(sent[0])
+    assert set(sent[0]) == {"modelId", "system", "messages", "inferenceConfig"}

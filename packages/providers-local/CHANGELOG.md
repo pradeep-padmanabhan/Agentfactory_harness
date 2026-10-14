@@ -1,5 +1,11 @@
 # Changelog — panasa-providers-local
 
+## 0.3.0 — H-5 run identity (2026-10-14)
+
+Changed
+- `LocalRunner.run(message)` and `panasa-local run` no longer accept a run id; the Harness
+  generates it (resume with the returned `run_id`).
+
 ## 0.2.0 — Phase 5 MG-B4 (2026-10-14)
 
 Added

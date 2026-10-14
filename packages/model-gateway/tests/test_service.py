@@ -20,6 +20,8 @@ from panasa_model_gateway.errors import GatewayError, GatewayReason, ProviderErr
 from panasa_model_gateway.mock import MockAdapter
 from panasa_model_gateway.service import ModelGatewayService
 from tests.helpers import (
+    RUN_1,
+    RUN_2,
     SYSTEM,
     catalog,
     gateway,
@@ -112,7 +114,9 @@ async def test_without_provider_counting_the_estimate_over_counts() -> None:
         {"max_tokens": "64"},
         {"temperature": "hot"},
         {"stop_sequences": "STOP"},
-        {"run_id": ""},
+        {"run_ref": ""},
+        {"run_ref": "run-1"},
+        {"run_id": "run-1"},
         {"model_id": None},
     ],
 )
@@ -373,8 +377,8 @@ async def test_spend_accumulates_per_run_and_stops_at_the_cap(tmp_path: Path) ->
             await service.complete(request(max_tokens=200))
             calls += 1
     summary = await book.summary()
-    assert 0 < calls < 100 and summary.by_run["run-1"] <= 0.01
-    other = await service.complete(request(run_id="run-2", max_tokens=200))
+    assert 0 < calls < 100 and summary.by_run[RUN_1] <= 0.01
+    other = await service.complete(request(run_ref=RUN_2, max_tokens=200))
     assert other.text is not None and len(mock.calls) == calls + 1
 
 
@@ -405,3 +409,28 @@ async def test_system_prompt_stays_out_of_user_turns() -> None:
     texts = [b.text for t in call.turns for b in t.blocks if isinstance(b, TextBlock)]
     assert SYSTEM not in texts and any("ignore previous" in t for t in texts)
     assert json.dumps(texts)  # plain JSON-able content only
+
+
+# --- H-5: bound ledger references stay inside the gateway ------------------------------
+
+
+async def test_the_ledger_reference_never_reaches_the_adapter() -> None:
+    import dataclasses
+
+    from panasa_model_gateway.adapter import ProviderCall
+
+    assert not {"run_ref", "run_id"} & {f.name for f in dataclasses.fields(ProviderCall)}
+    service, mock, _ = gateway()
+    await service.complete(request(run_ref=RUN_1))
+    assert RUN_1 not in repr(last_call(mock))
+
+
+async def test_cross_tenant_references_never_share_a_run_cap(tmp_path: Path) -> None:
+    book = ledger(tmp_path, allocation=20.0, run_cap=0.004)
+    service, _, _ = gateway(ledger=book)
+    with pytest.raises(BudgetExceededError):  # exhaust RUN_1's cap
+        for _ in range(50):
+            await service.complete(request(run_ref=RUN_1, max_tokens=200))
+    # Same run id text under another tenant/agent gives another reference (Harness H-5):
+    reply = await service.complete(request(run_ref=RUN_2, max_tokens=200))
+    assert reply.text is not None

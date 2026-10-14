@@ -1,5 +1,22 @@
 # Changelog — panasa-agent-harness
 
+## 0.8.0 — H-5 run identity (2026-10-14)
+
+Breaking
+- `LoopRequest` has no `run_id`: the Harness generates every run id (128 random bits,
+  `run-<32 hex>`) and returns it in `LoopResult`. A caller-supplied `run_id` is refused.
+
+Added
+- `run_identity`: `new_run_id`, `ledger_run_ref`. The spend-ledger reference is a
+  domain-separated HMAC-SHA256 bound to tenant, agent and run, derived from the current
+  customer subject key (`lr1-v<version>-<hex>`), computed once at run start and stored in the
+  checkpoint (stable across resume, restart and key rotation). `HarnessRuntime.ledger_run_ref`
+  fails closed without a usable key.
+
+Changed
+- Model options carry `run_ref` instead of `run_id` (internal: gateway ledger only, never
+  forwarded to a provider). Audit and telemetry contracts unchanged (they keep `run_id`).
+
 ## 0.7.1 — Phase 5 MG-B2 support (2026-10-14)
 
 Added

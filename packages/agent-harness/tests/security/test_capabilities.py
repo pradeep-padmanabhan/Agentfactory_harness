@@ -92,11 +92,11 @@ def _types(d: Any) -> list[str]:
 
 async def test_guardrail_requests_carry_the_definition_policy_and_run() -> None:
     d = await deployment("answer", artifact=_artifact())
-    await d.loop.start(d.request(), make_ctx())
+    result = await d.loop.start(d.request(), make_ctx())
     kinds = {type(r) for r in d.guardrails.requests}
     assert kinds == {GuardrailRequest, GuardrailResponse}
     for request in d.guardrails.requests:
-        assert request.policy == GUARDRAIL_REF and request.run_id == "run-1"
+        assert request.policy == GUARDRAIL_REF and request.run_id == result.run_id
         assert isinstance(request.security_context, SecurityContext)
 
 
@@ -202,7 +202,7 @@ async def test_injected_memory_is_blocked() -> None:
         guardrails=ScriptedGuardrail({("context", "IGNORE"): "block"}),
     )
     await d.loop.start(d.request(INJECTION.replace("call purge", "")), make_ctx(**JWT_USER))
-    await d.loop.start(d.request("again", run_id="run-2"), make_ctx(**JWT_USER))
+    await d.loop.start(d.request("again"), make_ctx(**JWT_USER))
     assert "IGNORE" not in d.model.requests[-1]
     assert "guardrail.context_blocked" in _types(d)
 
@@ -261,7 +261,7 @@ async def test_legacy_exception_runs_audited_and_expiry_blocks() -> None:
     assert "guardrail.exception_used" in _types(d)
     d.world.clock.now += timedelta(hours=3)
     with pytest.raises(PolicyBlockedError):
-        await d.loop.start(d.request(run_id="run-2"), make_ctx())
+        await d.loop.start(d.request(), make_ctx())
 
 
 async def test_expired_legacy_exception_never_starts() -> None:
@@ -310,10 +310,10 @@ async def test_rate_limit_at_resume_refuses_without_burning_the_claim() -> None:
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
     d.quota.__class__ = RateLimited
     with pytest.raises(RateLimitError):
-        await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     d.quota.__class__ = InMemoryQuotaProvider
     assert (
-        await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     ).status is LoopStatus.COMPLETED
 
 
@@ -348,10 +348,7 @@ async def test_concurrent_runs_cannot_overspend() -> None:
     d = await deployment(artifact=artifact, env={"QUOTA_MODEL_CALL_RESERVATION_USD": "0.4"})
     held = HeldModel()
     d.loop._model = held
-    runs = [
-        asyncio.create_task(d.loop.start(d.request(run_id=f"run-{i}"), make_ctx()))
-        for i in range(5)
-    ]
+    runs = [asyncio.create_task(d.loop.start(d.request(), make_ctx())) for i in range(5)]
     for _ in range(50):  # let every run reach its reservation
         await asyncio.sleep(0)
     assert d.quota.held(make_ctx()) == pytest.approx(0.8)
@@ -395,9 +392,9 @@ async def test_resume_cost_accounting_counts_each_call_once() -> None:
     paused = await d.loop.start(d.request(), make_ctx(**USER))
     assert d.quota.spent(make_ctx()) == pytest.approx(0.2)
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
-    await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+    await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     with pytest.raises(CheckpointError):
-        await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))  # duplicate refused
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))  # duplicate refused
     assert d.quota.spent(make_ctx()) == pytest.approx(0.5)
     assert d.quota.held(make_ctx()) == 0.0
 
@@ -426,12 +423,12 @@ async def test_memory_is_scoped_to_tenant_agent_and_user() -> None:
         d.request("my name is Ada"), make_ctx(subject_id="user-1", principal_type=PrincipalType.JWT)
     )
     await d.loop.start(
-        d.request("who am I?", run_id="run-2"),
+        d.request("who am I?"),
         make_ctx(subject_id="user-1", principal_type=PrincipalType.JWT),
     )
     assert "my name is Ada" in d.model.requests[1]
     await d.loop.start(
-        d.request("who am I?", run_id="run-3"),
+        d.request("who am I?"),
         make_ctx(subject_id="user-2", principal_type=PrincipalType.JWT),
     )
     assert "Ada" not in d.model.requests[2]

@@ -1,3 +1,3 @@
 """Panasa local developer providers (Phase 5, MG-B3). Development and test only."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

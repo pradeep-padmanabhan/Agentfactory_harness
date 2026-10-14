@@ -106,7 +106,7 @@ async def test_exception_expiring_while_paused_blocks_execution_after_approval()
     assert paused.status is LoopStatus.PENDING_REVIEW and paused.review_id
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
     d.world.clock.now += timedelta(hours=2)
-    result = await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+    result = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert result.status is LoopStatus.COMPLETED and d.tools.calls == []
     assert "tool.denied" in d.audit.types()
 
@@ -115,7 +115,7 @@ async def test_timed_out_approval_never_executes() -> None:
     d = await deployment(ModelReply(tool_calls=(tool_call("wire_transfer"),)), "ok")
     paused = await d.loop.start(d.request(), make_ctx(**USER))
     await d.hitl.decide(paused.review_id, ReviewStatus.TIMED_OUT)
-    await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+    await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert d.tools.calls == [] and "human.approval.timeout" in d.audit.types()
 
 
@@ -131,7 +131,7 @@ async def test_approval_for_one_call_never_authorises_another() -> None:
     d = await deployment(ModelReply(tool_calls=calls), "ok")
     first = await d.loop.start(d.request(), make_ctx(**USER))
     await d.hitl.decide(first.review_id, ReviewStatus.APPROVED)
-    second = await d.loop.resume("run-1", first.review_id, make_ctx(**USER))
+    second = await d.loop.resume(first.run_id, first.review_id, make_ctx(**USER))
     assert second.status is LoopStatus.PENDING_REVIEW and second.review_id != first.review_id
     assert [c.call_id for c in d.tools.calls] == ["call-1"]
 
@@ -145,7 +145,7 @@ async def test_approval_digest_for_a_different_call_is_refused() -> None:
 
     other = tool_call_digest(tool_call("wire_transfer", amount="1000000"))
     d.hitl._decisions[paused.review_id] = decision.model_copy(update={"tool_call_digest": other})
-    await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+    await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert d.tools.calls == [] and "human.approval.rejected" in d.audit.types()
 
 
@@ -155,7 +155,7 @@ async def test_unknown_review_is_refused_and_audited() -> None:
     del d.hitl._decisions[paused.review_id]
     d.hitl._owners.pop(paused.review_id)
     with pytest.raises(ResumeRefusedError) as info:
-        await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert info.value.reason is ResumeRefusalReason.REVIEW_NOT_FOUND
     assert d.tools.calls == []
 
@@ -168,7 +168,7 @@ async def test_approval_withdrawn_before_resume_never_executes() -> None:
     paused = await d.loop.start(d.request(), make_ctx(**USER))
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
     await d.hitl.decide(paused.review_id, ReviewStatus.REJECTED)  # reviewer withdraws
-    await d.loop.resume("run-1", paused.review_id, make_ctx(**USER))
+    await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert d.tools.calls == [] and "human.approval.rejected" in d.audit.types()
 
 
@@ -188,7 +188,7 @@ async def test_revoked_activation_blocks_a_paused_tool_call() -> None:
     runtime_v2 = await start_harness(environment(revoked_v1), d.world.deps())
     loop_v2 = d.make_loop(runtime_v2)
     with pytest.raises(CheckpointError):
-        await loop_v2.resume("run-1", paused.review_id, make_ctx(**USER))
+        await loop_v2.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert d.tools.calls == []
 
 
@@ -205,7 +205,7 @@ async def test_permission_removed_in_a_new_version_does_not_widen_or_narrow_a_pa
     from tests.helpers import environment
 
     loop_v2 = d.make_loop(await start_harness(environment(v2), d.world.deps()))
-    result = await loop_v2.resume("run-1", paused.review_id, make_ctx(**USER))
+    result = await loop_v2.resume(paused.run_id, paused.review_id, make_ctx(**USER))
     assert result.status is LoopStatus.COMPLETED
     assert [c.tool_name for c in d.tools.calls] == ["wire_transfer"]  # authorised by v1 only
 

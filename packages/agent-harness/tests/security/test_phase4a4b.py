@@ -189,7 +189,7 @@ async def test_cross_replica_revocation_blocks_the_tool_on_the_other_replica() -
         return await original(identity, version)
 
     status.status = status_then_revoke  # type: ignore[method-assign]
-    result = await replica_b.resume("run-1", paused.review_id, make_ctx(**JWT))
+    result = await replica_b.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
     assert result.error_code == "policy_blocked" and d.tools.calls == []
 
 
@@ -239,7 +239,7 @@ async def test_untyped_reconciliation_quarantines_the_quota_provider() -> None:
     from panasa_runtime_core.errors import BudgetExceededError
 
     with pytest.raises(BudgetExceededError):
-        await d.loop.start(d.request(run_id="run-2"), make_ctx())
+        await d.loop.start(d.request(), make_ctx())
 
 
 async def test_quarantine_refuses_new_runs_before_any_provider_work() -> None:
@@ -249,7 +249,7 @@ async def test_quarantine_refuses_new_runs_before_any_provider_work() -> None:
     from panasa_runtime_core.errors import BudgetExceededError
 
     with pytest.raises(BudgetExceededError):
-        await d.loop.start(d.request(run_id="run-2"), make_ctx())
+        await d.loop.start(d.request(), make_ctx())
     assert len(d.model.requests) == 1
 
 
@@ -259,7 +259,7 @@ async def test_a_restarted_loop_with_a_conforming_provider_works_again() -> None
     await d.loop.start(d.request(), make_ctx())
     d.quota.__class__ = InMemoryQuotaProvider
     fresh = d.make_loop(d.runtime)
-    assert (await fresh.start(d.request(run_id="run-3"), make_ctx())).status is LoopStatus.COMPLETED
+    assert (await fresh.start(d.request(), make_ctx())).status is LoopStatus.COMPLETED
 
 
 async def test_deferred_reconciliation_is_audited() -> None:
@@ -380,9 +380,7 @@ def _world() -> World:
 async def test_complete_production_bundle_composes_and_runs() -> None:
     world = _world()
     composed = await _compose(environment(world.artifact), _Factory(_full_bundle(world)))
-    result = await composed.loop.start(
-        LoopRequest(run_id="r1", session_id="s", message="hi"), make_ctx()
-    )
+    result = await composed.loop.start(LoopRequest(session_id="s", message="hi"), make_ctx())
     assert result.status is LoopStatus.COMPLETED
     assert composed.drift_monitor is not None
 

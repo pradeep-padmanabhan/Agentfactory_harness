@@ -211,8 +211,8 @@ async def _compose(
     )
 
 
-def _request(run_id: str = "run-1") -> LoopRequest:
-    return LoopRequest(run_id=run_id, session_id="s-1", message="hello")
+def _request() -> LoopRequest:
+    return LoopRequest(session_id="s-1", message="hello")
 
 
 LOOKUP = ModelReply(tool_calls=(ToolCall(call_id="c1", tool_name="lookup", arguments={"q": "x"}),))
@@ -245,7 +245,7 @@ async def test_revocation_during_execution_blocks_the_next_tool_call(
     assert result.status is LoopStatus.FAILED and result.error_code == "policy_blocked"
     assert tools.calls == [] and model.calls == 1
     with pytest.raises(ActivationRefusedError) as info:
-        await composed.loop.start(_request("run-2"), _ctx())
+        await composed.loop.start(_request(), _ctx())
     assert info.value.reasons == ("activation_revoked",)
 
 

@@ -26,6 +26,7 @@ from agent_harness.loop import (
     ModelReply,
     ModelReplyRejectedError,
 )
+from agent_harness.run_identity import RUN_REF_PATTERN
 from tests import loop_fixtures
 from tests.helpers import DEV, PROD, TEST, environment, make_artifact
 from tests.loop_fixtures import Deployment, ScriptedModel, deployment, tool_call
@@ -193,7 +194,8 @@ async def test_every_request_carries_the_definition_model_selection() -> None:
     assert options["temperature"] == model.temperature
     assert options["max_tokens"] == model.max_tokens
     assert "model_pin" not in options
-    assert options["run_id"] == "run-1"  # 0.7.1: the gateway's per-run spend limit
+    assert "run_id" not in options  # H-5: only the bound ledger reference is sent
+    assert RUN_REF_PATTERN.fullmatch(options["run_ref"])
 
 
 async def test_the_route_pin_is_sent_on_every_later_call() -> None:
@@ -227,7 +229,7 @@ async def test_a_resumed_run_keeps_its_original_route_pin() -> None:
     paused = await d.loop.start(d.request(), make_ctx(**JWT))  # type: ignore[union-attr]
     assert paused.status is LoopStatus.PENDING_REVIEW
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
-    result = await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))  # type: ignore[union-attr]
+    result = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))  # type: ignore[union-attr]
     assert result.status is LoopStatus.COMPLETED
     assert _options(d, 1)["model_pin"] == PIN_A
 
@@ -240,7 +242,7 @@ async def test_a_resumed_run_refuses_changed_model_settings() -> None:
     )
     paused = await d.loop.start(d.request(), make_ctx(**JWT))  # type: ignore[union-attr]
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
-    result = await d.loop.resume("run-1", paused.review_id, make_ctx(**JWT))  # type: ignore[union-attr]
+    result = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))  # type: ignore[union-attr]
     assert result.status is LoopStatus.FAILED and result.error_code == "model_error"
     assert "model.route_pin.mismatch" in _metrics(d)
 

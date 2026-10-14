@@ -334,7 +334,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-harness"
-version = "0.7.1"
+version = "0.8.0"
 source = { editable = "../agent-harness" }
 dependencies = [
     { name = "cryptography" },
@@ -376,7 +376,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "../model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -399,7 +399,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-aws"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },

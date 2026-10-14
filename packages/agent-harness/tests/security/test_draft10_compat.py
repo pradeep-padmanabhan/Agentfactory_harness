@@ -61,7 +61,7 @@ async def test_operator_principal_cannot_resume_or_claim_an_approval() -> None:
     paused = await d.loop.start(d.request(), make_ctx(**JWT))
     await d.hitl.decide(paused.review_id, "approved")  # type: ignore[arg-type]
     with pytest.raises(AuthorizationError):
-        await d.loop.resume("run-1", paused.review_id, operator_ctx())
+        await d.loop.resume(paused.run_id, paused.review_id, operator_ctx())
     assert d.tools.calls == []
     assert await d.hitl.claim_resume(paused.review_id, make_ctx(**JWT))  # claim not burnt
 

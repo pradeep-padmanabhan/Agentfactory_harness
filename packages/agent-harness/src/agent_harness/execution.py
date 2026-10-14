@@ -132,6 +132,7 @@ from agent_harness.resume_refusal import (
     build_resume_refused_event,
     classify_resume_refusal,
 )
+from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
 
 EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
@@ -153,14 +154,15 @@ _PRINCIPAL_RUNTIME: Final = "agent-runtime"
 
 
 def _model_options(
-    definition: VerifiedDefinition, run_id: str, max_tokens: int, pin: Any
+    definition: VerifiedDefinition, run_ref: str, max_tokens: int, pin: Any
 ) -> dict[str, Any]:
     """H-2: the definition's model selection travels with every request; the gateway never
     picks a model on its own. ``model_pin`` (correction 3) is present after the first call.
-    ``run_id`` is an identifier for the gateway's per-run spend limit; adapters never send it."""
+    ``run_ref`` (H-5) is the run's internal spend-ledger reference, bound to tenant, agent
+    and run; it is for the gateway's local ledger only and never reaches a provider."""
     model = definition.definition.model
     options: dict[str, Any] = {
-        "run_id": run_id,
+        "run_ref": run_ref,
         "provider": model.provider.value,
         "model_id": model.model_id,
         "temperature": model.temperature,
@@ -261,13 +263,17 @@ class HarnessExecutionLoop:
         ctx = await runtime.step_context(security_context, capabilities)
         definition = ctx.definition
         message = ensure_boundary_safe(request.message, boundary=Boundary.MODEL_PROMPT)
-        await self._entry_checks(capabilities, security_context, definition, request.run_id)
+        run_id = new_run_id()  # H-5: generated here, never chosen by the caller
+        run_ref = runtime.ledger_run_ref(
+            definition.definition.tenant_id, definition.definition.agent_id, run_id
+        )
+        await self._entry_checks(capabilities, security_context, definition, run_id)
         # Execution timestamps use Core's clock, as the engine does for every later save;
         # the injectable deployment clock is for policy decisions only (C4A-5 deferred).
         now = utc_now()
         initial = RunState(
             execution=ExecutionState(
-                run_id=request.run_id,
+                run_id=run_id,
                 tenant_id=definition.definition.tenant_id,
                 agent_id=definition.definition.agent_id,
                 agent_version=str(definition.definition.version),
@@ -283,11 +289,12 @@ class HarnessExecutionLoop:
                 "messages": [{"role": "user", "content": message}],
                 "context_segments": [],
                 "pending": [],
+                "run_ref": run_ref,  # persisted: stable across resume, restart, rotation
             },
         )
         engine = self._engine(capabilities)
         steps = self._steps(capabilities)
-        with self._span(capabilities, "agent.run", request.run_id, definition):
+        with self._span(capabilities, "agent.run", run_id, definition):
             outcome = await engine.run(GRAPH, steps, initial, ctx, self._settings)
         return await self._finish(capabilities, outcome, security_context, definition)
 
@@ -590,14 +597,19 @@ class HarnessExecutionLoop:
         # role; context, plan and tool content stay labelled untrusted user/tool turns (R65).
         messages = [{"role": "system", "content": system_prompt}, *context, *conversation]
         pin = state.data.get("model_pin")
+        run_ref = state.data.get("run_ref")
+        if not isinstance(run_ref, str) or not RUN_REF_PATTERN.fullmatch(run_ref):
+            # A checkpoint written before H-5: bind it now (persisted with this step).
+            run_ref = self._runtime.ledger_run_ref(
+                state.execution.tenant_id, state.execution.agent_id, state.execution.run_id
+            )
+            data["run_ref"] = run_ref
         # A43-3: every model call carries the definition's output-token bound (H-2: and the
         # definition's model selection and the run's route pin).
         request = ModelRequest.build(
             messages,
             tools=specs,
-            options=_model_options(
-                definition, state.execution.run_id, controls.max_output_tokens, pin
-            ),
+            options=_model_options(definition, run_ref, controls.max_output_tokens, pin),
         )
         estimate = await self._estimate(request, controls)
         reservation = await controls.reserve(estimate)  # fails closed before any model call

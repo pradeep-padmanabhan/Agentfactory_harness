@@ -8,7 +8,6 @@ there is no other caller in local modes.
 """
 
 import json
-import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -220,9 +219,9 @@ class LocalRunner:
             raise AuthenticationError()
         return ctx
 
-    async def run(self, message: str, *, run_id: str | None = None) -> LoopResult:
+    async def run(self, message: str) -> LoopResult:
+        """Start a run. The Harness generates the run id (H-5) and returns it."""
         request = LoopRequest(
-            run_id=run_id or f"run-{uuid.uuid4().hex[:12]}",
             session_id="local-session",
             message=message,
         )
