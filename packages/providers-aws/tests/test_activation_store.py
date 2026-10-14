@@ -194,6 +194,12 @@ class GatedWriter:
         self.parties = parties
         self.arrived = 0
         self.release = asyncio.Event()
+        # moto is not transaction-isolated across threads: a failed TransactWriteItems
+        # restores a deep copy of the whole table taken before it started, which can undo
+        # a concurrently committed winner (an emulator artifact; real DynamoDB transactions
+        # are serializable). The race under test — every writer reads the same generation
+        # before any commits — is unchanged; only the emulated commit step is serialized.
+        self.commit = asyncio.Lock()
 
     def make(self) -> Any:
         writer = self.world.writer()
@@ -204,7 +210,8 @@ class GatedWriter:
             if self.arrived == self.parties:
                 self.release.set()
             await self.release.wait()
-            await original(items)
+            async with self.commit:
+                await original(items)
 
         writer._transact = gated  # type: ignore[method-assign]
         return writer

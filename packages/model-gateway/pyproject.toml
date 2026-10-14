@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-model-gateway"
+version = "0.1.0"
+description = "Panasa provider-neutral model gateway (Phase 5): route catalog, local spend ledger, retries, cost estimation, mock adapter."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Provider-neutral: Runtime Core + Agent Harness + the standard library only. No cloud
+# SDK, HTTP client or LLM framework (enforced by tests/test_isolation.py). Provider
+# adapters (e.g. Bedrock in panasa-providers-aws) implement ModelProviderAdapter.
+dependencies = [
+    "panasa-agent-runtime-core==0.4.8",
+    "panasa-agent-harness==0.7.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
+panasa-agent-harness = { path = "../agent-harness", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_model_gateway"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

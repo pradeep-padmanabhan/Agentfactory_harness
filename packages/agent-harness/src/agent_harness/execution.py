@@ -122,6 +122,7 @@ from agent_harness.loop import (
     LoopStatus,
     ModelBillingUncertainError,
     ModelGateway,
+    ModelReplyRejectedError,
 )
 from agent_harness.resume_refusal import (
     ResumeForbiddenError,
@@ -151,11 +152,15 @@ DEFAULT_APPROVAL_TIMEOUT_HOURS: Final = 24
 _PRINCIPAL_RUNTIME: Final = "agent-runtime"
 
 
-def _model_options(definition: VerifiedDefinition, max_tokens: int, pin: Any) -> dict[str, Any]:
+def _model_options(
+    definition: VerifiedDefinition, run_id: str, max_tokens: int, pin: Any
+) -> dict[str, Any]:
     """H-2: the definition's model selection travels with every request; the gateway never
-    picks a model on its own. ``model_pin`` (correction 3) is present after the first call."""
+    picks a model on its own. ``model_pin`` (correction 3) is present after the first call.
+    ``run_id`` is an identifier for the gateway's per-run spend limit; adapters never send it."""
     model = definition.definition.model
     options: dict[str, Any] = {
+        "run_id": run_id,
         "provider": model.provider.value,
         "model_id": model.model_id,
         "temperature": model.temperature,
@@ -590,7 +595,9 @@ class HarnessExecutionLoop:
         request = ModelRequest.build(
             messages,
             tools=specs,
-            options=_model_options(definition, controls.max_output_tokens, pin),
+            options=_model_options(
+                definition, state.execution.run_id, controls.max_output_tokens, pin
+            ),
         )
         estimate = await self._estimate(request, controls)
         reservation = await controls.reserve(estimate)  # fails closed before any model call
@@ -598,6 +605,10 @@ class HarnessExecutionLoop:
             reply = await self._model.complete(request)
         except ModelBillingUncertainError:
             await controls.hold_uncertain(reservation)  # never released automatically
+            raise
+        except ModelReplyRejectedError as rejected:
+            await controls.reconcile(reservation, rejected.usage)  # billed: count it once
+            controls.metric("model.reply.rejected", 1.0, reason_code="model_reply_invalid")
             raise
         except PanasaRuntimeError:
             await controls.release(reservation)

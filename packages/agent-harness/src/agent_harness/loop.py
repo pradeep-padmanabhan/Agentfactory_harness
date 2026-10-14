@@ -21,7 +21,7 @@ Nothing here holds or returns a ``StepContext``, ``SubjectBinder``, key ring or
 from enum import StrEnum
 from typing import Annotated, Protocol, runtime_checkable
 
-from panasa_runtime_core.contracts import SecurityContext, ToolCall
+from panasa_runtime_core.contracts import SecurityContext, ToolCall, UsageRecord
 from panasa_runtime_core.contracts.common import (
     CoreModel,
     FrozenJsonValue,
@@ -59,6 +59,16 @@ class ModelBillingUncertainError(ModelError):
     """The gateway cannot tell whether the provider billed the call (timeout after the
     request was sent, lost response). The Harness keeps the budget hold (never released or
     reconciled automatically), audits, alerts and fails the run (correction 6)."""
+
+
+class ModelReplyRejectedError(ModelError):
+    """The provider answered (and billed) but the reply is unusable: an unknown tool name,
+    malformed tool input. The Harness reconciles ``usage`` (accounted exactly once), then
+    fails the run."""
+
+    def __init__(self, usage: UsageRecord) -> None:
+        self.usage = usage
+        super().__init__()
 
 
 @runtime_checkable

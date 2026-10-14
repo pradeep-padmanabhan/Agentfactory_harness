@@ -8,7 +8,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from panasa_runtime_core.contracts import PrincipalType, ReviewStatus, utc_now
+from panasa_runtime_core.contracts import PrincipalType, ReviewStatus, UsageRecord, utc_now
 from panasa_runtime_core.errors import ConfigurationError, ModelError
 from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
 
@@ -20,7 +20,12 @@ from agent_harness.deployment import (
     load_deployment_config,
 )
 from agent_harness.errors import HarnessStartupError
-from agent_harness.loop import LoopStatus, ModelBillingUncertainError, ModelReply
+from agent_harness.loop import (
+    LoopStatus,
+    ModelBillingUncertainError,
+    ModelReply,
+    ModelReplyRejectedError,
+)
 from tests import loop_fixtures
 from tests.helpers import DEV, PROD, TEST, environment, make_artifact
 from tests.loop_fixtures import Deployment, ScriptedModel, deployment, tool_call
@@ -188,6 +193,7 @@ async def test_every_request_carries_the_definition_model_selection() -> None:
     assert options["temperature"] == model.temperature
     assert options["max_tokens"] == model.max_tokens
     assert "model_pin" not in options
+    assert options["run_id"] == "run-1"  # 0.7.1: the gateway's per-run spend limit
 
 
 async def test_the_route_pin_is_sent_on_every_later_call() -> None:
@@ -301,6 +307,16 @@ async def test_uncertain_billing_keeps_the_hold_audits_and_alerts() -> None:
         if e.event_type.value == "quota.reconciliation.deferred"
     ]
     assert [a["reason_code"] for a in deferred] == ["billing_uncertain"]
+
+
+async def test_a_rejected_reply_is_accounted_exactly_once_then_fails() -> None:
+    usage = UsageRecord(input_tokens=10, output_tokens=5, cost_usd=0.03)
+    d = await deployment(ModelReplyRejectedError(usage))
+    result = await d.loop.start(d.request(), make_ctx())  # type: ignore[union-attr]
+    assert result.status is LoopStatus.FAILED and result.error_code == "model_error"
+    assert d.quota.spent(make_ctx()) == pytest.approx(0.03)
+    assert d.quota.held(make_ctx()) == 0.0
+    assert "model.reply.rejected" in _metrics(d)
 
 
 async def test_an_ordinary_model_failure_still_releases_the_hold() -> None:

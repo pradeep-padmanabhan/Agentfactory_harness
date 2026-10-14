@@ -1,5 +1,13 @@
 # Changelog — panasa-agent-harness
 
+## 0.7.1 — Phase 5 MG-B2 support (2026-10-14)
+
+Added
+- `options["run_id"]` on every model request (an identifier for the model gateway's
+  per-run local spend limit; adapters never forward it).
+- `ModelReplyRejectedError(usage)`: a billed but unusable reply (unknown tool name,
+  malformed tool input). The Harness reconciles the usage once, then fails the run.
+
 ## 0.7.0 — Phase 5 MG-B1: model-gateway integration (2026-10-14)
 
 Runtime Core `0.4.8` (unchanged).
