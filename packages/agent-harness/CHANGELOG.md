@@ -1,5 +1,35 @@
 # Changelog — panasa-agent-harness
 
+## 0.7.0 — Phase 5 MG-B1: model-gateway integration (2026-10-14)
+
+Runtime Core `0.4.8` (unchanged).
+
+Added
+- H-1: `PANASA_DEPLOYMENT_TARGET` (`local`/`panasa_aws`/`customer_aws`) and
+  `PANASA_MODEL_MODE` (`mock`/`bedrock`). PRODUCTION requires both, and refuses `local`
+  and `mock`. TEST refuses `bedrock`. Outside production, `mock` requires `local`.
+  Development/test default to LOCAL_MOCK.
+- H-2: every `ModelRequest` carries the definition's model selection (provider, model id,
+  temperature, top_p, max_tokens, stop sequences, optional timeout/retries/fallback).
+  `ModelReply.route_pin` is stored on the first call and sent back as
+  `options["model_pin"]` on every later call, including after a resume; a changed pin
+  fails the run (`model.route_pin.mismatch`) after its usage is accounted.
+- H-3: PRODUCTION refuses an engine factory that does not declare
+  `production_grade = True`, and any model gateway that declares `local_test_only`.
+- H-4: `CostEstimatingGateway.estimate_max_cost`. The hold is
+  `max(fixed reservation, estimate)`. An unknown estimate (`None`, error, non-number,
+  negative) refuses the call before any hold or model call.
+- `ModelBillingUncertainError`: the hold is kept (never released or reconciled
+  automatically), with a `quota.reconciliation.deferred` audit (`billing_uncertain`) and a
+  `quota_billing_uncertain` alert; the run fails.
+- `arguments.check_tool_arguments`: a fail-closed JSON Schema subset. Every tool call is
+  validated against its binding's `input_schema` before HITL and execution. Invalid
+  arguments (`invalid_tool_arguments`) and unsupported schemas (`tool_schema_unsupported`)
+  are denied and audited (`tool.denied`).
+
+Changed
+- `RunControls.reserve(amount_usd=None)`.
+
 ## 0.6.1 — compromised-key rejection (2026-10-12)
 
 Runtime Core `0.4.8`.

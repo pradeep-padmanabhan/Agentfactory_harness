@@ -71,7 +71,12 @@ from panasa_runtime_core.registry import (
     RuntimeEnvironment,
 )
 
-from agent_harness.deployment import DeploymentConfig, load_deployment_config
+from agent_harness.deployment import (
+    DeploymentConfig,
+    DeploymentTarget,
+    ModelMode,
+    load_deployment_config,
+)
 from agent_harness.errors import (
     ActivationRefusedError,
     HarnessStartupError,
@@ -179,6 +184,14 @@ class HarnessRuntime:
     @property
     def model_context_max_chars(self) -> int:
         return self._config.model_context_max_chars
+
+    @property
+    def deployment_target(self) -> DeploymentTarget:
+        return self._config.deployment_target
+
+    @property
+    def model_mode(self) -> ModelMode:
+        return self._config.model_mode
 
     def _requirements(
         self, definition: VerifiedDefinition, *extra: CapabilityName

@@ -15,7 +15,7 @@ from panasa_runtime_core.contracts import (
 )
 from panasa_runtime_core.errors import AuthorizationError, ConfigurationError
 from panasa_runtime_core.testing.builders import KB_REF, make_ctx, policy, tool_binding
-from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
+from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore
 from panasa_runtime_core.testing.reference_fakes import InMemoryQuotaProvider
 
 from agent_harness.controls import (
@@ -29,7 +29,12 @@ from agent_harness.loop import LoopRequest, LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from agent_harness.runtime import start_harness
 from tests.helpers import DEV, environment, make_artifact, operator_ctx, registry
-from tests.loop_fixtures import ScriptedGuardrail, deployment, tool_call
+from tests.loop_fixtures import (
+    ScriptedGuardrail,
+    StandInEngineFactory,
+    deployment,
+    tool_call,
+)
 
 JWT = {"subject_id": "user-1", "principal_type": PrincipalType.JWT}
 HIGH = ModelReply(tool_calls=(tool_call("wire_transfer"),))
@@ -225,7 +230,11 @@ async def test_every_model_request_carries_the_token_bound() -> None:
     await d.loop.start(d.request(), make_ctx())
     import json
 
-    assert json.loads(d.model.requests[0])["options"] == {"max_tokens": 2048}
+    options = json.loads(d.model.requests[0])["options"]
+    assert options["max_tokens"] == 2048
+    # H-2: the definition's model selection travels with every request; no pin yet.
+    assert options["model_id"] == _artifact().definition.model.model_id
+    assert "model_pin" not in options
 
 
 async def test_reply_beyond_the_token_bound_fails_after_accounting() -> None:
@@ -319,7 +328,7 @@ async def test_production_loop_requires_recovery_and_alerts() -> None:
         HarnessExecutionLoop(
             runtime=d.runtime,
             registry=registry(),
-            engine_factory=lambda s, p: ReferenceEngine(s, p),
+            engine_factory=StandInEngineFactory(),
             payload_store=InMemoryPayloadStore(),
             model=d.model,
             settings=d.settings,

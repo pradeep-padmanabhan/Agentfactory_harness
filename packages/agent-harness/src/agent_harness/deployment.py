@@ -9,6 +9,7 @@ variable name and code, never by value.
 
 from collections.abc import Mapping
 from datetime import timedelta
+from enum import StrEnum
 from typing import Final
 
 from panasa_runtime_core.config import RuntimeConfig, RuntimeConfigError
@@ -40,6 +41,25 @@ MIN_MODEL_CONTEXT_CHARS: Final = 1_000
 MAX_MODEL_CONTEXT_CHARS: Final = 10_000_000
 MAX_MODEL_CALL_RESERVATION_USD: Final = 1000.0
 
+ENV_DEPLOYMENT_TARGET: Final = "PANASA_DEPLOYMENT_TARGET"
+ENV_MODEL_MODE: Final = "PANASA_MODEL_MODE"
+
+
+class DeploymentTarget(StrEnum):
+    """Where the runtime runs (Phase 5, H-1). ``local`` is a developer workstation."""
+
+    LOCAL = "local"
+    PANASA_AWS = "panasa_aws"
+    CUSTOMER_AWS = "customer_aws"
+
+
+class ModelMode(StrEnum):
+    """Which model path is wired (Phase 5, H-1). ``mock`` is deterministic and offline."""
+
+    MOCK = "mock"
+    BEDROCK = "bedrock"
+
+
 _RETENTION_VARIABLES: Final = {
     ENV_MAX_APPROVAL_HOURS: "max_approval_lifetime",
     ENV_MAX_CHECKPOINT_HOURS: "max_checkpoint_lifetime",
@@ -56,6 +76,13 @@ class DeploymentConfig(CoreModel):
     allow_pin_only: bool
     model_call_reservation_usd: float = DEFAULT_MODEL_CALL_RESERVATION_USD
     model_context_max_chars: int = DEFAULT_MAX_CONTEXT_CHARS
+    deployment_target: DeploymentTarget = DeploymentTarget.LOCAL
+    model_mode: ModelMode = ModelMode.MOCK
+
+    @property
+    def is_local_test_mode(self) -> bool:
+        """LOCAL_MOCK or LOCAL_BEDROCK: never production (refused at load)."""
+        return self.deployment_target is DeploymentTarget.LOCAL
 
     @property
     def environment(self) -> RuntimeEnvironment:
@@ -134,6 +161,43 @@ def _context_limit(env: Mapping[str, str], problems: list[str]) -> int:
     return int(raw)
 
 
+def _mode(
+    env: Mapping[str, str], environment: RuntimeEnvironment | None, problems: list[str]
+) -> tuple[DeploymentTarget, ModelMode]:
+    """Production must name a non-local target and the real model path explicitly; local
+    and mock are refused there. Development/test default to LOCAL_MOCK (offline). Test
+    never selects a paid model (LOCAL_BEDROCK is development only)."""
+    production = environment is RuntimeEnvironment.PRODUCTION
+    raw_target = env.get(ENV_DEPLOYMENT_TARGET)
+    raw_mode = env.get(ENV_MODEL_MODE)
+    target, mode = DeploymentTarget.LOCAL, ModelMode.MOCK
+    if raw_target is None:
+        if production:
+            problems.append(f"missing:{ENV_DEPLOYMENT_TARGET}")
+    else:
+        try:
+            target = DeploymentTarget(raw_target)
+        except ValueError:
+            problems.append(f"invalid:{ENV_DEPLOYMENT_TARGET}")
+    if raw_mode is None:
+        if production:
+            problems.append(f"missing:{ENV_MODEL_MODE}")
+    else:
+        try:
+            mode = ModelMode(raw_mode)
+        except ValueError:
+            problems.append(f"invalid:{ENV_MODEL_MODE}")
+    if production and target is DeploymentTarget.LOCAL and raw_target is not None:
+        problems.append(f"forbidden_in_production:{ENV_DEPLOYMENT_TARGET}")
+    if production and mode is ModelMode.MOCK and raw_mode is not None:
+        problems.append(f"forbidden_in_production:{ENV_MODEL_MODE}")
+    if environment is RuntimeEnvironment.TEST and mode is ModelMode.BEDROCK:
+        problems.append(f"forbidden_in_test:{ENV_MODEL_MODE}")
+    if not production and target is not DeploymentTarget.LOCAL and mode is ModelMode.MOCK:
+        problems.append(f"mock_requires_local:{ENV_MODEL_MODE}")
+    return target, mode
+
+
 def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
     """Parse the deployment environment. Raises ``HarnessStartupError`` on any problem."""
     problems: list[str] = []
@@ -142,6 +206,7 @@ def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
     retention = _retention(env, problems)
     reservation = _reservation(env, environment, problems)
     context_limit = _context_limit(env, problems)
+    target, mode = _mode(env, environment, problems)
     runtime: RuntimeConfig | None = None
     try:
         runtime = RuntimeConfig.from_env(env)
@@ -155,4 +220,6 @@ def load_deployment_config(env: Mapping[str, str]) -> DeploymentConfig:
         allow_pin_only=allow_pin_only,
         model_call_reservation_usd=reservation,
         model_context_max_chars=context_limit,
+        deployment_target=target,
+        model_mode=mode,
     )

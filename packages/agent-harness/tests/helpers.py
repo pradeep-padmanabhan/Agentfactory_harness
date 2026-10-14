@@ -274,6 +274,9 @@ def environment(
     }
     if runtime_environment is not None:
         env["RUNTIME_ENVIRONMENT"] = runtime_environment
+    if runtime_environment == PROD:  # Phase 5 H-1: production names target and model path
+        env["PANASA_DEPLOYMENT_TARGET"] = "customer_aws"
+        env["PANASA_MODEL_MODE"] = "bedrock"
     env["QUOTA_MODEL_CALL_RESERVATION_USD"] = "0.10"  # explicit, as production requires
     env.update(extra)
     return env

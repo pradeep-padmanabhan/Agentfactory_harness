@@ -448,7 +448,9 @@ class RunControls:
 
     # --- budget (fail closed) -----------------------------------------------------------
 
-    async def reserve(self) -> str | None:
+    async def reserve(self, amount_usd: float | None = None) -> str | None:
+        """Hold budget before a model call. The hold is the larger of the deployment's
+        fixed reservation and the gateway's pre-call worst-case estimate (H-4)."""
         if not self._caps.is_bound(CapabilityName.QUOTA):
             return None
         if self._quota_safety.tripped:
@@ -465,7 +467,7 @@ class RunControls:
                 self._sc,
                 limits_of(self._definition),
                 reservation_id=reservation_id,
-                amount_usd=self._reservation_usd,
+                amount_usd=max(self._reservation_usd, amount_usd or 0.0),
             )
         except Exception:
             decision = None
@@ -584,6 +586,31 @@ class RunControls:
                 float(item.items),
                 reason_code=item.reason_code,
             )  # trust class is not an allow-listed telemetry attribute (Core redaction)
+
+    async def hold_uncertain(self, reservation_id: str | None) -> None:
+        """Phase 5 correction 6: the gateway cannot tell whether a call was billed (timeout
+        after send, lost response). The hold is NEVER released or reconciled here: it stays
+        until an operator reconciles it against the provider's own billing record. Audited
+        and alerted; ids and codes only."""
+        self.metric("quota.billing.uncertain", 1.0, reason_code="billing_uncertain")
+        if reservation_id is None:
+            return
+        await self._audit(
+            AuditEventType.QUOTA_RECONCILIATION_DEFERRED,
+            "model.call",
+            AuditResult.ERROR,
+            {
+                "run_id": self._run_id,
+                "reservation_id": reservation_id,
+                "reason_code": "billing_uncertain",
+            },
+        )
+        if self._alerts is not None:
+            with contextlib.suppress(Exception):
+                await self._alerts.raise_alert(
+                    "quota_billing_uncertain",
+                    {"reservation_id": reservation_id, "run_id": self._run_id},
+                )
 
     async def release(self, reservation_id: str | None) -> None:
         if reservation_id is None:

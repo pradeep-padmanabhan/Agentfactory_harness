@@ -30,9 +30,12 @@ from panasa_runtime_core.contracts.common import (
     RunId,
     SessionId,
 )
+from panasa_runtime_core.errors import ModelError
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, StringConstraints
 
 from agent_harness.boundaries import ModelRequest
+
+RoutePin = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 class ModelReply(CoreModel):
@@ -45,14 +48,34 @@ class ModelReply(CoreModel):
     cost_usd: NonNegativeFloat | None = None
     """Priced by the model gateway; ``None`` = unknown (never recorded as zero)."""
     finish_reason: ReasonCode = "stop"
+    route_pin: RoutePin | None = None
+    """Phase 5 (correction 3): digest of the resolved route (model, inference profile,
+    region, prices, catalog version). The Harness stores it on the first call of a run and
+    sends it back as ``options["model_pin"]`` on every later call, including after a resume;
+    a different pin fails the run (``model_pin_mismatch``)."""
+
+
+class ModelBillingUncertainError(ModelError):
+    """The gateway cannot tell whether the provider billed the call (timeout after the
+    request was sent, lost response). The Harness keeps the budget hold (never released or
+    reconciled automatically), audits, alerts and fails the run (correction 6)."""
 
 
 @runtime_checkable
 class ModelGateway(Protocol):
-    """The single model boundary (LiteLLM adapter in Phase 5). Accepts only ``ModelRequest``,
-    which can only be built through the isolation filter."""
+    """The single model boundary (``panasa-model-gateway``, Phase 5). Accepts only
+    ``ModelRequest``, which can only be built through the isolation filter."""
 
     async def complete(self, request: ModelRequest) -> ModelReply: ...
+
+
+@runtime_checkable
+class CostEstimatingGateway(Protocol):
+    """Optional (H-4): a gateway that can price the worst case of a request before it is
+    sent. The Harness holds ``max(fixed reservation, estimate)``. Returning ``None`` or
+    raising means the cost is unknown: the Harness refuses the call (correction 4)."""
+
+    async def estimate_max_cost(self, request: ModelRequest) -> float | None: ...
 
 
 class LoopRequest(CoreModel):

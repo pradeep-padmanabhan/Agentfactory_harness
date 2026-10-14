@@ -92,6 +92,7 @@ from panasa_runtime_core.registry import (
 )
 from panasa_runtime_core.telemetry.redaction import redact_attributes
 
+from agent_harness.arguments import ArgumentCheck, check_tool_arguments
 from agent_harness.boundaries import (
     GuardedPayloadStore,
     GuardedToolProvider,
@@ -114,7 +115,14 @@ from agent_harness.controls import (
 )
 from agent_harness.errors import ActivationRefusedError, RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
-from agent_harness.loop import LoopRequest, LoopResult, LoopStatus, ModelGateway
+from agent_harness.loop import (
+    CostEstimatingGateway,
+    LoopRequest,
+    LoopResult,
+    LoopStatus,
+    ModelBillingUncertainError,
+    ModelGateway,
+)
 from agent_harness.resume_refusal import (
     ResumeForbiddenError,
     ResumeRefusal,
@@ -126,6 +134,8 @@ from agent_harness.resume_refusal import (
 from agent_harness.runtime import HarnessRuntime
 
 EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
+"""H-3: in PRODUCTION the factory must declare ``production_grade = True`` (the approved
+engine adapter). Reference/local test engines never do, so they cannot start there."""
 
 GRAPH: Final = GraphSpec(
     name="panasa.harness.loop.v2",
@@ -139,6 +149,29 @@ GRAPH: Final = GraphSpec(
 )
 DEFAULT_APPROVAL_TIMEOUT_HOURS: Final = 24
 _PRINCIPAL_RUNTIME: Final = "agent-runtime"
+
+
+def _model_options(definition: VerifiedDefinition, max_tokens: int, pin: Any) -> dict[str, Any]:
+    """H-2: the definition's model selection travels with every request; the gateway never
+    picks a model on its own. ``model_pin`` (correction 3) is present after the first call."""
+    model = definition.definition.model
+    options: dict[str, Any] = {
+        "provider": model.provider.value,
+        "model_id": model.model_id,
+        "temperature": model.temperature,
+        "top_p": model.top_p,
+        "max_tokens": max_tokens,
+        "stop_sequences": list(model.stop_sequences),
+    }
+    if model.fallback_model is not None:
+        options["fallback_model"] = model.fallback_model
+    if model.request_timeout_ms is not None:
+        options["request_timeout_ms"] = model.request_timeout_ms
+    if model.retry_count is not None:
+        options["retry_count"] = model.retry_count
+    if isinstance(pin, str):
+        options["model_pin"] = pin
+    return options
 
 
 def _call_json(call: ToolCall) -> dict[str, Any]:
@@ -196,6 +229,13 @@ class HarnessExecutionLoop:
         ):
             # A43-4: production needs durable reconciliation recovery and alerting.
             raise ConfigurationError("reconciliation recovery and alerts are required")
+        if runtime.environment is RuntimeEnvironment.PRODUCTION:
+            # H-3 / correction 8: no reference or local test engine, and no local test
+            # model gateway (LOCAL_MOCK / LOCAL_BEDROCK), can serve production traffic.
+            if getattr(engine_factory, "production_grade", False) is not True:
+                raise ConfigurationError("a production-grade execution engine is required")
+            if getattr(model, "local_test_only", False) is not False:
+                raise ConfigurationError("a local test model gateway cannot run in production")
         self._recovery = reconciliation_recovery
         self._alerts = alerts
         self._quota_safety = QuotaSafety()
@@ -541,14 +581,24 @@ class HarnessExecutionLoop:
         else:  # checkpoint written before draft.9 (rendered context, already capped)
             legacy = state.data.get("context", [])
             context = list(legacy) if isinstance(legacy, list | tuple) else []
+        # The system prompt is the ONLY trusted instruction: it travels alone in the system
+        # role; context, plan and tool content stay labelled untrusted user/tool turns (R65).
         messages = [{"role": "system", "content": system_prompt}, *context, *conversation]
-        # A43-3: every model call carries the definition's output-token bound.
+        pin = state.data.get("model_pin")
+        # A43-3: every model call carries the definition's output-token bound (H-2: and the
+        # definition's model selection and the run's route pin).
         request = ModelRequest.build(
-            messages, tools=specs, options={"max_tokens": controls.max_output_tokens}
+            messages,
+            tools=specs,
+            options=_model_options(definition, controls.max_output_tokens, pin),
         )
-        reservation = await controls.reserve()  # fails closed before any model call
+        estimate = await self._estimate(request, controls)
+        reservation = await controls.reserve(estimate)  # fails closed before any model call
         try:
             reply = await self._model.complete(request)
+        except ModelBillingUncertainError:
+            await controls.hold_uncertain(reservation)  # never released automatically
+            raise
         except PanasaRuntimeError:
             await controls.release(reservation)
             raise
@@ -563,8 +613,16 @@ class HarnessExecutionLoop:
                 cost_usd=reply.cost_usd,
             ),
         )
-        if reply.cost_usd is not None and reply.cost_usd > self._reservation_usd:
+        if reply.cost_usd is not None and reply.cost_usd > max(
+            self._reservation_usd, estimate or 0.0
+        ):
             controls.metric("quota.reservation.insufficient", 1.0, reason_code="cost_above_hold")
+        if reply.route_pin is not None:
+            if isinstance(pin, str) and reply.route_pin != pin:
+                # Correction 3: a run never changes model, profile, region or prices midway.
+                controls.metric("model.route_pin.mismatch", 1.0, reason_code="model_pin_mismatch")
+                raise ModelError()
+            data["model_pin"] = reply.route_pin
         if len({c.call_id for c in reply.tool_calls}) != len(reply.tool_calls):
             # D9-3: duplicate call ids cannot be paired with results; usage is accounted.
             controls.metric("model.tool_calls.malformed", 1.0, reason_code="duplicate_call_id")
@@ -596,6 +654,35 @@ class HarnessExecutionLoop:
         data["pending"] = [_call_json(c) for c in reply.tool_calls]
         return StepResult(data=data, next="tools")
 
+    async def _estimate(self, request: ModelRequest, controls: RunControls) -> float | None:
+        """H-4: a cost-estimating gateway prices the worst case before the call. Unknown
+        cost (``None``, a non-number or an error) refuses the call before any hold."""
+        if not isinstance(self._model, CostEstimatingGateway):
+            return None
+        try:
+            estimate = await self._model.estimate_max_cost(request)
+        except PanasaRuntimeError:
+            raise
+        except Exception:
+            estimate = None
+        if isinstance(estimate, bool) or not isinstance(estimate, int | float) or estimate < 0:
+            controls.metric("model.cost.unknown", 1.0, reason_code="cost_estimate_unknown")
+            raise ModelError()
+        return float(estimate)
+
+    def _argument_check(self, definition: VerifiedDefinition, call: ToolCall) -> ArgumentCheck:
+        """Correction 7: proposed arguments must match the binding's ``input_schema``
+        before HITL or execution (fail closed on an unsupported schema)."""
+        op = self._exposed(definition).get(call.tool_name)
+        tools = definition.definition.capabilities.tools
+        if op is None or tools is None:
+            return ArgumentCheck.INVALID
+        bindings = {b.tool_name: b for b in tools.bindings}
+        binding = bindings.get(op.tool_name)
+        if binding is None:
+            return ArgumentCheck.INVALID
+        return check_tool_arguments(call.arguments, binding.input_schema)
+
     async def _tools_step(
         self,
         ctx: StepContext,
@@ -621,6 +708,14 @@ class HarnessExecutionLoop:
                     outcome=ToolOutcome.DENIED,
                     reason_code="tool_not_permitted",
                 )
+                await self._audit_tool(
+                    audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+                )
+            elif (check := self._argument_check(ctx.definition, call)) is not ArgumentCheck.VALID:
+                result = ToolResult(
+                    call_id=call.call_id, outcome=ToolOutcome.DENIED, reason_code=check.value
+                )
+                controls.metric("tool.arguments.invalid", 1.0, reason_code=check.value)
                 await self._audit_tool(
                     audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
                 )

@@ -19,7 +19,7 @@ from panasa_runtime_core.contracts import (
 from panasa_runtime_core.errors import DependencyUnavailableError
 from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor, RuntimeEnvironment
 from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
-from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
+from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore
 from panasa_runtime_core.testing.reference_fakes import (
     InMemoryHITLProvider,
     InMemoryQuotaProvider,
@@ -47,6 +47,7 @@ from tests.loop_fixtures import (
     RecordingAlerts,
     RecordingRecovery,
     ScriptedModel,
+    StandInEngineFactory,
     deployment,
     tool_call,
 )
@@ -364,7 +365,7 @@ async def _compose(env: dict[str, str], factory: Any) -> Any:
         env,
         factory,
         model=ScriptedModel("hello"),
-        engine_factory=lambda s, p: ReferenceEngine(s, p),
+        engine_factory=StandInEngineFactory(),
         settings=ExecutionSettings(),
     )
 

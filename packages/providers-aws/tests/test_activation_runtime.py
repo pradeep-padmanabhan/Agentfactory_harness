@@ -166,9 +166,20 @@ class EmulatedDeployment:
         )
 
 
+class _StandInEngineFactory:
+    """Stand-in for the approved production engine adapter (Harness Phase 5 H-3)."""
+
+    production_grade = True
+
+    def __call__(self, state: Any, payloads: Any) -> ReferenceEngine:
+        return ReferenceEngine(state, payloads)
+
+
 def _env(world: ActivationWorld, **overrides: str) -> dict[str, str]:
     env = {
         "RUNTIME_ENVIRONMENT": "production",
+        "PANASA_DEPLOYMENT_TARGET": "customer_aws",
+        "PANASA_MODEL_MODE": "bedrock",
         "AWS_REGION": REGION,
         "PANASA_TRUST_ANCHORS_FILE": world.anchors_file(),
         "PANASA_AWS_RUN_PAYLOAD_BUCKET": "customer-run-payloads",
@@ -195,7 +206,7 @@ async def _compose(
         _env(world, **env),
         EmulatedDeployment(tools),
         model=model,
-        engine_factory=lambda s, p: ReferenceEngine(s, p),
+        engine_factory=_StandInEngineFactory(),
         settings=ExecutionSettings(max_iterations=6, timeout_seconds=10.0),
     )
 

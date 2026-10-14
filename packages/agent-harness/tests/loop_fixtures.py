@@ -40,6 +40,17 @@ from agent_harness.loop import LoopRequest, ModelReply
 from agent_harness.runtime import HarnessRuntime, start_harness
 from tests.helpers import Clock, World, environment, make_artifact, registry
 
+
+class StandInEngineFactory:
+    """Test stand-in for the approved production engine adapter (Phase 5 H-3). The
+    Reference engine itself is never production-grade; production loops refuse it."""
+
+    production_grade = True
+
+    def __call__(self, state: Any, payloads: Any) -> ReferenceEngine:
+        return ReferenceEngine(state, payloads)
+
+
 SETTINGS = ExecutionSettings(max_iterations=6, timeout_seconds=5.0)
 ARTIFACT = make_artifact(
     capabilities={
@@ -266,7 +277,7 @@ class Deployment:
             CapabilityName.RAG: self.rag,
             CapabilityName.PLANNING: self.planner,
         }
-        engine_factory: Callable[..., Any] = lambda s, p: ReferenceEngine(s, p)  # noqa: E731
+        engine_factory: Callable[..., Any] = StandInEngineFactory()
         return HarnessExecutionLoop(
             runtime=runtime,
             registry=registry(providers=providers, without=self.without),

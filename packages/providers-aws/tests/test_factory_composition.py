@@ -70,6 +70,8 @@ def _deployment_env(anchors: str, **extra: str) -> dict[str, str]:
         "AGENT_DEFINITION_VERSION": "1",
         "AGENT_DEFINITION_HASH": "sha256:" + "a" * 64,
         "QUOTA_MODEL_CALL_RESERVATION_USD": "0.10",
+        "PANASA_DEPLOYMENT_TARGET": "customer_aws",  # Harness 0.7.0 H-1
+        "PANASA_MODEL_MODE": "bedrock",
     }
 
 
