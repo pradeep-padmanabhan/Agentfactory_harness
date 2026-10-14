@@ -444,6 +444,25 @@ No paid inference has been run. DT-50 remains pending. Next: MG-B5 (account pref
 
 Next local milestone (LangGraph adapter, Runtime HTTP API, Factory API skeleton, UI, LOCAL_MOCK then LOCAL_BEDROCK end to end): plan only, in `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` (decisions NP-D1..NP-D11, H-5). Not implemented until reviewed.
 
+### Phase 6 Local Product approval — 2026-10-14
+
+**CONDITIONALLY APPROVED.**
+- Reuse the existing React UI without redesign; build compatible Factory API endpoints.
+- All playground execution goes through the Runtime API and Harness.
+- The Factory is the control plane; the Harness is the runtime security boundary.
+- Runtime operator APIs stay separate from Factory storage.
+- Add operator scopes `hitl:decide` and `run:read`, scoped to tenant, agent and resource.
+- P4-D9 is preserved: no LangGraph checkpoint or interrupt as competing authorities.
+- LangGraph integration is architecturally approved; import only after the dependency licence and security review clears.
+- Pin FastAPI, uvicorn, PyJWT and one password-hashing library.
+
+**H-5 implemented** (`9501669`):
+- Harness-generated run ids (128 random bits);
+- a domain-separated HMAC ledger reference bound to tenant, agent and run, derived from the customer subject key and persisted in the checkpoint;
+- never sent to providers.
+
+UI/API compatibility assessment (no API code yet): `P0_PHASE6_UI_API_COMPATIBILITY.md`, with decisions CA-D1..CA-D8.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
