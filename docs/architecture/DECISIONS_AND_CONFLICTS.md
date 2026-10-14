@@ -431,6 +431,19 @@ Corrections 1..10 are applied as follows:
 
 No paid inference has been run. DT-50 remains pending. Next: MG-B5 (account preflight by the account owner) needs review.
 
+### MG-B1..MG-B4 review — 2026-10-14
+
+**ACCEPTED** (on the reported evidence). MG-B5 account preflight is approved for when AWS access becomes available. Operator runbook: `P0_PHASE5_MG_B5_OPERATOR_RUNBOOK.md`. No paid inference without explicit authorisation. DT-50, DT-51, DT-52 and DT-53 stay open until verified.
+
+| ID | Decision |
+|---|---|
+| MGR-1 | `InternalServerException`, `ModelErrorException` and timeouts are billing-uncertain, with no automatic retry and the budget hold preserved, for the initial release. This is a **conservative local policy, not a statement about AWS billing behaviour** |
+| MGR-2 | `run_id` in model options is approved, provided the identity is **Harness-generated and bound to tenant, agent and run**, and never forwarded to Bedrock. Current gap: `LoopRequest.run_id` is caller-supplied and the ledger keys on the raw id. Planned fix: H-5 in `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §3 |
+| MGR-3 | Production refusal in the execution loop is approved; start-up and composition checks are kept for early failure (`compose_harness` builds the loop during start-up) |
+| MGR-4 | The moto `GatedWriter` serialization is accepted for local emulation only; real DynamoDB concurrency verification stays open (DT-50) |
+
+Next local milestone (LangGraph adapter, Runtime HTTP API, Factory API skeleton, UI, LOCAL_MOCK then LOCAL_BEDROCK end to end): plan only, in `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` (decisions NP-D1..NP-D11, H-5). Not implemented until reviewed.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |

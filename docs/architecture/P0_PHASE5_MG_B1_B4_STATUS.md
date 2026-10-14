@@ -171,7 +171,7 @@ The audit trail contains ids and codes only. Checks for prompt, tool argument an
 ## 6. Deviations from the plan text, and design notes
 
 1. **H-3 location.** The refusal lives in `HarnessExecutionLoop.__init__`, so it also covers `compose_harness`, not just the composition function. It is stricter than the plan text.
-2. **`InternalServerException` and `ModelErrorException`** are classified as *uncertain billing* (never retried). The plan had `InternalServerException` as retryable; correction 6 takes precedence. `ServiceUnavailableException`, `ThrottlingException` and `ModelNotReadyException` stay retryable (not billed).
+2. **`InternalServerException` and `ModelErrorException`** are classified as *uncertain billing* (never retried). Review MGR-1 keeps this as a **conservative local policy, not a definitive statement about AWS billing**. The plan had `InternalServerException` as retryable; correction 6 takes precedence. `ServiceUnavailableException`, `ThrottlingException` and `ModelNotReadyException` stay retryable (not billed).
 3. **Gateway timeouts are uncertain billing.** This covers the gateway's own `wait_for` timeout and botocore read timeouts. Connect failures before sending are not billed.
 4. **`run_id` in model options** (Harness `0.7.1`) is needed for the approved per-run cap. It is an identifier, not content; adapters never send it to the provider.
 5. **Activation in local modes is pin-only** (`PANASA_ALLOW_PIN_ONLY=true`, MB-4). The local runner sets this by default. In production it is refused twice: the local settings refuse to start, and the Harness rejects the variable (`forbidden_in_production:PANASA_ALLOW_PIN_ONLY`).
