@@ -402,6 +402,35 @@ Immediate goal: run the Agent Factory runtime locally with a real model API, wit
 
 **MG-D1 confirmed: Amazon Bedrock.** Approved: boto3 Bedrock Runtime (not LiteLLM) with the Converse API; provider-neutral gateway interface; Bedrock adapter in `panasa-providers-aws` (SDK isolation kept); model ids and inference profiles via a local catalog; AWS temporary credentials / SSO only; SQLite local persistence; Harness keeps activation, authorization, guardrails, quotas, tools, HITL and audit; local test engine first, LangGraph via a separate adapter; $20 local allocation and $0.50 estimated maximum per run; synthetic data only; LOCAL_MOCK without AWS credentials; new LOCAL_BEDROCK mode (AWS credentials for inference only); DT-50 pending; no AWS infrastructure providers for local Bedrock testing. LiteLLM is not used for this path (supersedes R27's LiteLLM wording for the local Bedrock gateway). Implementation plan and open decisions MB-1..MB-4: `P0_PHASE5_BEDROCK_GATEWAY_PLAN.md`.
 
+### Phase 5 Bedrock Gateway review and MG-B1..MG-B4 — 2026-10-14
+
+**CONDITIONALLY APPROVED.**
+- MB-1: three packages (`panasa-model-gateway`, `panasa-providers-local`, the Bedrock adapter in `panasa-providers-aws`).
+- MB-2: Harness H-1..H-4 with corrections.
+- MB-3: model, region and inference profile deferred to account preflight.
+- MB-4: pin-only activation for LOCAL_MOCK and LOCAL_BEDROCK development only.
+
+Corrections 1..10 are applied as follows:
+1. trusted system instructions separate from untrusted content;
+2. Harness quota authoritative; local ledger an additional limit, no double charging;
+3. pin model, profile, prices and catalog version across resumes;
+4. reject unknown pricing;
+5. provider token limits and conservative estimates;
+6. uncertain-billing holds kept;
+7. all tool calls through Harness authorization, argument validation, HITL and audit;
+8. local engines never in production;
+9. LOCAL_MOCK without AWS credentials, SDK or network;
+10. Bedrock SDK only in providers-aws.
+
+**Implemented** (commits `26973f3`, `4d5d602`, `1ba85a4`, `e0f5ce0`; not pushed): Harness `0.7.1`, gateway `0.1.1`, providers-local `0.2.0`, providers-aws `0.3.0`; Core unchanged (`0.4.8`).
+
+**Implementation-level choices** (details in `P0_PHASE5_MG_B1_B4_STATUS.md` §6):
+- `InternalServerException` and `ModelErrorException` are uncertain billing and never retried (correction 6 over the plan text);
+- `run_id` is passed in model options for the per-run cap;
+- H-3 is enforced in the execution loop constructor.
+
+No paid inference has been run. DT-50 remains pending. Next: MG-B5 (account preflight by the account owner) needs review.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
