@@ -398,6 +398,10 @@ Runtime Core `0.4.7`, Agent Harness `0.6.0`, `panasa-providers-aws` `0.1.0` **AC
 
 Immediate goal: run the Agent Factory runtime locally with a real model API, without an AWS account. Execution modes LOCAL_MOCK, LOCAL_LIVE_MODEL, PANASA_PROTOTYPE, CUSTOMER_PRODUCTION; deployment environment and model execution mode are separate configuration dimensions; production controls are not weakened. Phase 4A.5-1 kept; DT-50 stays open pending a dedicated AWS test account; Phase 4A.5-2 not started for local testing; customer-owned AWS remains the production target. The model API provider of the available credit is not assumed (MG-D1). Plan: `P0_PHASE5_LOCAL_MODEL_GATEWAY_PLAN.md` (decisions MG-D1..D8 open).
 
+### Phase 5 Model Gateway design — 2026-10-14
+
+**MG-D1 confirmed: Amazon Bedrock.** Approved: boto3 Bedrock Runtime (not LiteLLM) with the Converse API; provider-neutral gateway interface; Bedrock adapter in `panasa-providers-aws` (SDK isolation kept); model ids and inference profiles via a local catalog; AWS temporary credentials / SSO only; SQLite local persistence; Harness keeps activation, authorization, guardrails, quotas, tools, HITL and audit; local test engine first, LangGraph via a separate adapter; $20 local allocation and $0.50 estimated maximum per run; synthetic data only; LOCAL_MOCK without AWS credentials; new LOCAL_BEDROCK mode (AWS credentials for inference only); DT-50 pending; no AWS infrastructure providers for local Bedrock testing. LiteLLM is not used for this path (supersedes R27's LiteLLM wording for the local Bedrock gateway). Implementation plan and open decisions MB-1..MB-4: `P0_PHASE5_BEDROCK_GATEWAY_PLAN.md`.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |

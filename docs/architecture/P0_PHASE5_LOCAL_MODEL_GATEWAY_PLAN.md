@@ -1,6 +1,6 @@
 # Phase 5 (local scope) — Local Live Model Gateway plan
 
-> Status: **PLAN — for architecture review. Nothing implemented.**
+> Status: **PARTLY SUPERSEDED 2026-10-14** — MG-D1 = Amazon Bedrock; adapter design replaced by `P0_PHASE5_BEDROCK_GATEWAY_PLAN.md`. Execution-mode, budget, secrets and testing principles still apply.
 > Branch `p0/phase5-local-model-gateway-plan` from `2986894`. Baseline: Runtime Core `0.4.8` (contract `1.0.0-draft.10`), Agent Harness `0.6.1`, `panasa-providers-aws` `0.2.0`.
 > Revised priority (2026-10-13): run the Agent Factory runtime locally with a real model API, no AWS account. Phase 4A.5-1 and its tests are kept; DT-50 stays open; Phase 4A.5-2 is not started for this.
 > Out of scope: LangGraph (P4-D2 pending legal review), Factory integration, AWS adapters, the old project.
