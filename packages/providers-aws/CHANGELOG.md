@@ -1,5 +1,34 @@
 # Changelog — panasa-providers-aws
 
+## 0.3.0 — Phase 5 MG-B4 Bedrock Converse adapter (2026-10-14)
+
+Runtime Core `0.4.8`; Agent Harness `0.7.1`; adds `panasa-model-gateway==0.1.1` (internal,
+provider-neutral). No new third-party dependency.
+
+Added
+- `bedrock_adapter.BedrockConverseAdapter`, which implements the gateway
+  `ModelProviderAdapter`:
+  - pure Converse request/response mapping;
+  - the system prompt is the only trusted text;
+  - tool uses and results are paired; provider-safe tool names;
+  - stop reasons and usage are mapped;
+  - CountTokens where supported (any failure means the gateway over-counts instead);
+  - only temporary credentials are accepted (long-term keys are refused before any call);
+  - errors become codes with billing certainty.
+- `_sdk`, still the only module that imports the AWS SDK:
+  - `bedrock_client`, with a client allow-list (`bedrock-runtime`, `bedrock`, `sts`) and botocore retries disabled;
+  - `credential_kind`, which never returns values;
+  - `bedrock_failure` classification.
+- `bedrock_preflight`: a read-only account check covering caller account, credential
+  kind, model lifecycle, access, entitlement, region and inference profile, with an
+  optional CountTokens probe. It makes no inference calls.
+- `iam.bedrock_local_invoke_policy`: `InvokeModel`/`CountTokens` only on catalog ARNs,
+  read-only preflight, deny everything else.
+
+Changed
+- Tests: `GatedWriter` serializes only the emulated commit step (moto transactions are
+  not isolated across threads).
+
 ## 0.2.0 — Phase 4A.5-1 activation status and signing (2026-10-12)
 
 Runtime Core `0.4.8`; Agent Harness `0.6.1`; adds `cryptography==50.0.0` (already a Harness

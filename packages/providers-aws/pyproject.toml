@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-aws"
-version = "0.2.0"
+version = "0.3.0"
 description = "Panasa customer-account AWS providers (Phase 4A.4-b skeleton: configuration, registration, isolation; no real adapters yet)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -14,6 +14,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "panasa-agent-runtime-core==0.4.8",
     "panasa-agent-harness==0.7.1",
+    "panasa-model-gateway==0.1.1",
     "boto3==1.43.78",
     "cryptography==50.0.0",
 ]
@@ -35,6 +36,7 @@ constraint-dependencies = ["charset-normalizer==3.5.0"]
 [tool.uv.sources]
 panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
 panasa-agent-harness = { path = "../agent-harness", editable = true }
+panasa-model-gateway = { path = "../model-gateway", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/panasa_providers_aws"]

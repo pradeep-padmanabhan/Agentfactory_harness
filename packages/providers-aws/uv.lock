@@ -375,14 +375,38 @@ dev = [
 ]
 
 [[package]]
+name = "panasa-model-gateway"
+version = "0.1.1"
+source = { editable = "../model-gateway" }
+dependencies = [
+    { name = "panasa-agent-harness" },
+    { name = "panasa-agent-runtime-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "panasa-agent-harness", editable = "../agent-harness" },
+    { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
 name = "panasa-providers-aws"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
     { name = "cryptography" },
     { name = "panasa-agent-harness" },
     { name = "panasa-agent-runtime-core" },
+    { name = "panasa-model-gateway" },
 ]
 
 [package.dev-dependencies]
@@ -400,6 +424,7 @@ requires-dist = [
     { name = "cryptography", specifier = "==50.0.0" },
     { name = "panasa-agent-harness", editable = "../agent-harness" },
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
+    { name = "panasa-model-gateway", editable = "../model-gateway" },
 ]
 
 [package.metadata.requires-dev]

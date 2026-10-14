@@ -8,6 +8,7 @@
     panasa-local resume <run_id> <review_id>
     panasa-local spend                    Harness quota + local spend ledger
     panasa-local audit [--tail N]         local audit events (codes and ids only)
+    panasa-local preflight [--probe]      LOCAL_BEDROCK read-only account check (no inference)
 
 ``RUNTIME_ENVIRONMENT`` must be set explicitly to ``development`` or ``test`` (nothing
 defaults to development, I-9). Errors print reason codes only, never values.
@@ -15,6 +16,7 @@ defaults to development, I-9). Errors print reason codes only, never values.
 
 import argparse
 import asyncio
+import importlib
 import json
 import os
 import sys
@@ -51,6 +53,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("spend")
     audit = sub.add_parser("audit")
     audit.add_argument("--tail", type=int, default=20)
+    preflight = sub.add_parser("preflight")
+    preflight.add_argument("--probe", action="store_true")
     return parser
 
 
@@ -60,6 +64,8 @@ async def _execute(args: argparse.Namespace, env: Mapping[str, str]) -> Any:
         if not data or not catalog:
             return {"error": "configuration", "reasons": [f"missing:{ENV_DATA_DIR}|{ENV_CATALOG}"]}
         return {"initialised": write_example(Path(data), Path(catalog))}
+    if args.command == "preflight":
+        return _preflight(env, probe=args.probe)
     runner = await LocalRunner.start(env)
     if args.command == "run":
         result = await runner.run(args.message, run_id=args.run_id)
@@ -75,6 +81,20 @@ async def _execute(args: argparse.Namespace, env: Mapping[str, str]) -> Any:
     if args.command == "spend":
         return await runner.spend()
     return runner.providers.audit.events()[-args.tail :]
+
+
+def _preflight(env: Mapping[str, str], *, probe: bool) -> Any:
+    """Delegates to ``panasa_providers_aws.bedrock_preflight`` (extra ``bedrock``)."""
+    try:
+        module: Any = importlib.import_module("panasa_providers_aws.bedrock_preflight")
+    except ImportError:
+        return {"ready": False, "problems": ["bedrock_adapter_not_installed"]}
+    argv = ["--catalog", env.get(ENV_CATALOG, "")]
+    if env.get("AWS_REGION"):
+        argv += ["--region", env["AWS_REGION"]]
+    if probe:
+        argv.append("--probe")
+    return {"exit_code": module.main(argv)}
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:

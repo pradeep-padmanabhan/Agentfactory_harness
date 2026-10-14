@@ -17,6 +17,7 @@ are templates for the customer's deployment (Terraform/CloudFormation) and are v
 tests so a later edit cannot silently merge the roles.
 """
 
+import re
 from typing import Any, Final
 
 from panasa_providers_aws.activation_store import partition_key
@@ -125,6 +126,77 @@ def signer_policy(signing_key_arns: list[str]) -> dict[str, Any]:
                 "Sid": "SignerNeverTouchesTheActivationStore",
                 "Effect": "Deny",
                 "Action": ["dynamodb:*"],
+                "Resource": "*",
+            },
+        ],
+    }
+
+
+# --- Phase 5 (MG-B4): local developer Bedrock access ------------------------------------
+
+_MODEL_ARN: Final = re.compile(r"^arn:aws(-[a-z]+)?:bedrock:[a-z0-9-]+::foundation-model/[\w.:-]+$")
+_PROFILE_ARN: Final = re.compile(
+    r"^arn:aws(-[a-z]+)?:bedrock:[a-z0-9-]+:\d{12}:"
+    r"(application-)?inference-profile/[\w.:-]+$"
+)
+BEDROCK_LOCAL_ACTIONS: Final = (
+    "bedrock:InvokeModel",
+    "bedrock:CountTokens",
+    "bedrock:GetFoundationModel",
+    "bedrock:GetFoundationModelAvailability",
+    "bedrock:GetInferenceProfile",
+    "bedrock:ListFoundationModels",
+    "sts:GetCallerIdentity",
+)
+
+
+def bedrock_local_invoke_policy(model_arns: list[str], profile_arns: list[str]) -> dict[str, Any]:
+    """Least privilege for a local developer (dedicated SSO permission set recommended):
+    ``bedrock:InvokeModel`` (covers Converse) and ``bedrock:CountTokens`` only on the
+    catalog's foundation-model and inference-profile ARNs — for a cross-region profile the
+    caller lists every destination-region model ARN too; read-only preflight metadata; and
+    an explicit deny of everything else. No wildcard resources for invocation.
+
+    The exact resource scoping of ``CountTokens`` and ``GetFoundationModelAvailability`` is
+    verified against the account in MG-B5 (preflight)."""
+    if not model_arns:
+        raise ValueError("at least one foundation-model ARN is required")
+    for arn in model_arns:
+        if not _MODEL_ARN.fullmatch(arn):
+            raise ValueError("invalid foundation-model ARN")
+    for arn in profile_arns:
+        if not _PROFILE_ARN.fullmatch(arn):
+            raise ValueError("invalid inference-profile ARN")
+    resources = [*model_arns, *profile_arns]
+    return {
+        "Version": POLICY_VERSION,
+        "Statement": [
+            {
+                "Sid": "InvokeCatalogModelsOnly",
+                "Effect": "Allow",
+                "Action": ["bedrock:InvokeModel", "bedrock:CountTokens"],
+                "Resource": resources,
+            },
+            {
+                "Sid": "PreflightReadCatalogModels",
+                "Effect": "Allow",
+                "Action": [
+                    "bedrock:GetFoundationModel",
+                    "bedrock:GetFoundationModelAvailability",
+                    "bedrock:GetInferenceProfile",
+                ],
+                "Resource": resources,
+            },
+            {
+                "Sid": "PreflightListModels",
+                "Effect": "Allow",
+                "Action": ["bedrock:ListFoundationModels"],
+                "Resource": "*",  # list actions have no resource-level scoping
+            },
+            {
+                "Sid": "NothingElse",
+                "Effect": "Deny",
+                "NotAction": list(BEDROCK_LOCAL_ACTIONS),
                 "Resource": "*",
             },
         ],

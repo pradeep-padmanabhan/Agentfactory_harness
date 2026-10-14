@@ -1,5 +1,13 @@
 # Changelog — panasa-providers-local
 
+## 0.2.0 — Phase 5 MG-B4 (2026-10-14)
+
+Added
+- Optional extra `bedrock` (`panasa-providers-aws==0.3.0`) for LOCAL_BEDROCK. It is not
+  installed by default, so LOCAL_MOCK stays SDK-free.
+- `panasa-local preflight [--probe]`: a read-only Bedrock account check. It makes no
+  inference calls; `--probe` adds one CountTokens call.
+
 ## 0.1.0 — Phase 5 MG-B3 (2026-10-14)
 
 Runtime Core `0.4.8`, Agent Harness `0.7.1`, model gateway `0.1.1`.

@@ -67,3 +67,101 @@ def cancellation_codes(exc: BaseException) -> list[str]:
 async def call[T](fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
     """Run a blocking SDK call without blocking the event loop."""
     return await asyncio.to_thread(fn, *args, **kwargs)
+
+
+# --- Amazon Bedrock (Phase 5, MG-B4) ---------------------------------------------------
+
+BEDROCK_SERVICES: Final = frozenset({"bedrock-runtime", "bedrock", "sts"})
+"""Client allow-list for LOCAL_BEDROCK: inference (``bedrock-runtime``) and the read-only
+preflight (``bedrock``, ``sts``). Any other service (DynamoDB, KMS, Secrets Manager, S3, …)
+is refused, so a local Bedrock run can never touch customer infrastructure."""
+BEDROCK_CONNECT_TIMEOUT_SECONDS: Final = 10
+
+
+def bedrock_client(service: str, region: str, *, read_timeout_s: float) -> Any:
+    """A Bedrock-family client. botocore retries are DISABLED (one attempt): the model
+    gateway decides retries, and never retries a call whose billing is uncertain."""
+    if service not in BEDROCK_SERVICES:
+        raise PermissionError("service_not_allowed")
+    import boto3  # the single AWS SDK import
+    from botocore.config import Config
+
+    session = boto3.session.Session(region_name=region)
+    return session.client(
+        service,
+        config=Config(
+            connect_timeout=BEDROCK_CONNECT_TIMEOUT_SECONDS,
+            read_timeout=read_timeout_s,
+            retries={"total_max_attempts": 1, "mode": "standard"},
+        ),
+    )
+
+
+def credential_kind(region: str) -> str:
+    """``temporary`` (STS/SSO session credentials), ``long_term`` (access keys without a
+    session token — refused locally) or ``missing``. Never returns or logs a value."""
+    import boto3
+
+    try:
+        credentials = boto3.session.Session(region_name=region).get_credentials()
+        frozen = credentials.get_frozen_credentials() if credentials is not None else None
+    except Exception:
+        return "missing"
+    if frozen is None or not frozen.access_key:
+        return "missing"
+    return "temporary" if frozen.token else "long_term"
+
+
+_NOT_BILLED: Final = {
+    "ThrottlingException": "model_rate_limited",
+    "ServiceQuotaExceededException": "model_rate_limited",
+    "TooManyRequestsException": "model_rate_limited",
+    "ServiceUnavailableException": "model_unavailable",
+    "ModelNotReadyException": "model_unavailable",
+    "AccessDeniedException": "model_access_denied",
+    "ResourceNotFoundException": "model_not_found",
+    "ValidationException": "model_request_invalid",
+    "UnrecognizedClientException": "model_credentials_unavailable",
+    "ExpiredTokenException": "model_credentials_unavailable",
+    "InvalidSignatureException": "model_credentials_unavailable",
+}
+_UNCERTAIN: Final = {
+    "ModelTimeoutException": "model_timeout",
+    "ModelErrorException": "model_unavailable",
+    "InternalServerException": "model_unavailable",
+}
+_CREDENTIAL_ERRORS: Final = frozenset(
+    {
+        "NoCredentialsError",
+        "PartialCredentialsError",
+        "TokenRetrievalError",
+        "SSOTokenLoadError",
+        "UnauthorizedSSOTokenError",
+        "CredentialRetrievalError",
+        "NoAuthTokenError",
+    }
+)
+_NOT_SENT: Final = frozenset({"ConnectTimeoutError", "EndpointConnectionError"})
+_LOST_RESPONSE: Final = frozenset({"ReadTimeoutError", "ConnectionClosedError"})
+
+
+def bedrock_failure(exc: BaseException) -> tuple[str, bool]:
+    """Classify an SDK failure as ``(reason_code, billing_uncertain)``. Codes only.
+
+    Not billed: throttling, unavailability before processing, access/validation errors,
+    credential problems, and connection failures before the request was sent. Uncertain
+    (the request may have been processed and billed): read timeouts and lost responses,
+    model timeouts and model/internal errors, and anything unrecognised."""
+    code = error_code(exc)
+    if code is not None:
+        if code in _NOT_BILLED:
+            return _NOT_BILLED[code], False
+        return _UNCERTAIN.get(code, "model_unavailable"), True
+    name = type(exc).__name__
+    if name in _CREDENTIAL_ERRORS:
+        return "model_credentials_unavailable", False
+    if name in _NOT_SENT:
+        return "model_unavailable", False
+    if name in _LOST_RESPONSE:
+        return "model_timeout", True
+    return "model_unavailable", True

@@ -97,3 +97,17 @@ def test_the_package_never_imports_an_sdk_statically() -> None:
                 names = [node.module]
             for name in names:
                 assert name.split(".")[0] not in FORBIDDEN, (file.name, name)
+
+
+def test_preflight_without_the_bedrock_extra_reports_a_code(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    from panasa_providers_local import cli
+
+    assert cli.main(["preflight"], local_env(data_dir)) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "ready": False,
+        "problems": ["bedrock_adapter_not_installed"],
+    }
