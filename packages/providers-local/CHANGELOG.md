@@ -1,0 +1,19 @@
+# Changelog — panasa-providers-local
+
+## 0.1.0 — Phase 5 MG-B3 (2026-10-14)
+
+Runtime Core `0.4.8`, Agent Harness `0.7.1`, model gateway `0.1.1`.
+
+Added
+- SQLite providers:
+  - `StateProvider` (compare-and-set) and `CheckpointPayloadStore`;
+  - `HITLProvider` (CS-1 latch, single-use claim, reviewer API);
+  - `QuotaProvider` (atomic, idempotent, typed reconciliation);
+  - `MemoryProvider` (subject and session isolation).
+- JSONL audit, recovery and alerts.
+- Rules guardrails (fail closed); local telemetry.
+- Tenant-checked synthetic tools.
+- Local subject-key file.
+- `LocalProviderFactory`, which refuses production, non-local targets and AWS settings.
+- `LocalTestEngineFactory` (not production-grade).
+- `LocalRunner` and the `panasa-local` CLI: `init`, `run`, `reviews`, `approve`, `reject`, `resume`, `spend`, `audit`.

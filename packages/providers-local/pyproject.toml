@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-providers-local"
+version = "0.1.0"
+description = "Panasa local developer providers (Phase 5): SQLite providers, LOCAL_MOCK / LOCAL_BEDROCK runner. Development and test only; refused in production."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# No cloud SDK by default: LOCAL_MOCK runs with panasa-providers-aws absent and no AWS
+# environment (tests/test_isolation.py). LOCAL_BEDROCK adds panasa-providers-aws (MG-B4).
+dependencies = [
+    "panasa-agent-runtime-core==0.4.8",
+    "panasa-agent-harness==0.7.1",
+    "panasa-model-gateway==0.1.1",
+]
+
+[project.scripts]
+panasa-local = "panasa_providers_local.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+constraint-dependencies = ["charset-normalizer==3.5.0"]
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
+panasa-agent-harness = { path = "../agent-harness", editable = true }
+panasa-model-gateway = { path = "../model-gateway", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_providers_local"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["panasa_providers_aws", "panasa_providers_aws.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

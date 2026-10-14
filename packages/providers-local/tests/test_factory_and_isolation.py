@@ -1,0 +1,99 @@
+import ast
+import importlib.util
+from pathlib import Path
+
+import pytest
+from agent_harness.composition import ProviderConfigurationError, bundle_problems
+from panasa_runtime_core.registry import RuntimeEnvironment
+
+from panasa_providers_local.engine import LocalTestEngineFactory
+from panasa_providers_local.factory import LocalProviderFactory
+from panasa_providers_local.model import build_model_gateway
+from panasa_providers_local.settings import load_local_settings
+from tests.conftest import local_env, write_catalog
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "panasa_providers_local"
+FORBIDDEN = {"boto3", "botocore", "panasa_providers_aws", "httpx", "requests", "litellm"}
+
+
+def _reasons(env: dict[str, str]) -> tuple[str, ...]:
+    with pytest.raises(ProviderConfigurationError) as info:
+        LocalProviderFactory().build(env)
+    return info.value.reasons
+
+
+def test_production_is_refused(tmp_path: Path) -> None:
+    reasons = _reasons(local_env(tmp_path, RUNTIME_ENVIRONMENT="production"))
+    assert "forbidden_in_production:local_providers" in reasons
+
+
+@pytest.mark.parametrize("target", ["panasa_aws", "customer_aws", ""])
+def test_only_the_local_target_is_accepted(tmp_path: Path, target: str) -> None:
+    assert "required:PANASA_DEPLOYMENT_TARGET=local" in _reasons(
+        local_env(tmp_path, PANASA_DEPLOYMENT_TARGET=target)
+    )
+
+
+def test_aws_infrastructure_settings_are_refused(tmp_path: Path) -> None:
+    reasons = _reasons(local_env(tmp_path, PANASA_AWS_RUN_PAYLOAD_BUCKET="customer-bucket"))
+    assert "forbidden_with_local:PANASA_AWS_RUN_PAYLOAD_BUCKET" in reasons
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "1e9", "nan"])
+def test_invalid_budgets_are_refused(tmp_path: Path, value: str) -> None:
+    assert "invalid:PANASA_MODEL_BUDGET_USD" in _reasons(
+        local_env(tmp_path, PANASA_MODEL_BUDGET_USD=value)
+    )
+
+
+def test_run_cap_cannot_exceed_the_allocation(tmp_path: Path) -> None:
+    env = local_env(tmp_path, PANASA_MODEL_BUDGET_USD="1", PANASA_MODEL_RUN_BUDGET_USD="2")
+    assert "invalid:PANASA_MODEL_RUN_BUDGET_USD" in _reasons(env)
+
+
+def test_every_local_provider_is_declared_not_production_ready(data_dir: Path) -> None:
+    bundle = LocalProviderFactory().build(local_env(data_dir))
+    assert all(not r.descriptor.production_ready for r in bundle.capabilities.values())
+    problems = bundle_problems(bundle, RuntimeEnvironment.PRODUCTION)
+    assert any(p.startswith("provider:not_production_ready:") for p in problems)
+    assert bundle_problems(bundle, RuntimeEnvironment.DEVELOPMENT) == []
+
+
+def test_the_local_engine_and_gateway_are_never_production_grade(data_dir: Path) -> None:
+    assert LocalTestEngineFactory.production_grade is False
+    gateway, _ = build_model_gateway(load_local_settings(local_env(data_dir)), {})
+    assert gateway.local_test_only is True
+
+
+def test_mock_mode_refuses_paid_routes(data_dir: Path) -> None:
+    write_catalog(data_dir, adapter="bedrock", region="eu-west-2")
+    settings = load_local_settings(local_env(data_dir))
+    with pytest.raises(ProviderConfigurationError) as info:
+        build_model_gateway(settings, {})
+    assert info.value.reasons == ("catalog:paid_route_in_mock_mode",)
+
+
+def test_bedrock_mode_without_the_aws_package_is_refused(data_dir: Path) -> None:
+    if importlib.util.find_spec("panasa_providers_aws") is not None:
+        pytest.skip("panasa-providers-aws is installed in this environment")
+    settings = load_local_settings(local_env(data_dir, PANASA_MODEL_MODE="bedrock"))
+    with pytest.raises(ProviderConfigurationError) as info:
+        build_model_gateway(settings, {})
+    assert info.value.reasons == ("bedrock_adapter_not_installed",)
+
+
+def test_the_aws_package_is_not_installed_for_local_mock() -> None:
+    assert importlib.util.find_spec("panasa_providers_aws") is None
+    assert importlib.util.find_spec("boto3") is None
+
+
+def test_the_package_never_imports_an_sdk_statically() -> None:
+    for file in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            for name in names:
+                assert name.split(".")[0] not in FORBIDDEN, (file.name, name)

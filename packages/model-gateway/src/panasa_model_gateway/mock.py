@@ -7,13 +7,15 @@ No network, no SDK, no credentials. Behaviour, from the last user turn:
   offered tool → that tool call (synthetic test directive);
 - otherwise → ``mock answer (<N> characters received)``. The reply never echoes input.
 
-Token counts are a deterministic over-count (⌈characters / 4⌉) and respect ``max_tokens``.
+Tool-call ids are unique per call (safe across resumes in new processes). Token counts are a
+deterministic over-count (⌈characters / 4⌉) and respect ``max_tokens``.
 ``script`` lets tests queue exact ``ProviderResult``s or ``ProviderError``s first.
 """
 
 import json
 import math
 import re
+import uuid
 from collections.abc import Iterable
 from typing import Any, Final
 
@@ -89,7 +91,9 @@ class MockAdapter:
                 arguments = None
             if isinstance(arguments, dict):
                 use = ToolUseBlock(
-                    tool_use_id=f"mock-{len(self.calls)}", name=match.group(1), input=arguments
+                    tool_use_id=f"mock-{uuid.uuid4().hex[:16]}",
+                    name=match.group(1),
+                    input=arguments,
                 )
                 output = min(call.max_tokens, math.ceil(len(json.dumps(arguments)) / 4) + 8)
                 return ProviderResult(

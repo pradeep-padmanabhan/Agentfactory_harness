@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-model-gateway"
-version = "0.1.0"
+version = "0.1.1"
 description = "Panasa provider-neutral model gateway (Phase 5): route catalog, local spend ledger, retries, cost estimation, mock adapter."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
