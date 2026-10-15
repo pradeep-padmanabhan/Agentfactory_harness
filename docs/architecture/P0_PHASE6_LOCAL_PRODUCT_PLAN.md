@@ -404,11 +404,11 @@ Phase 1 is accepted only when **every** row passes in LOCAL_MOCK, with:
 |---|---|---|
 | OB-1 | **Resolved** by H-6 (`02b76fa`): orchestrators are refused at start and resume, never run as single agents | — |
 | OB-2 | **Approved in principle**; blocked on the UI owner | The UI owner authorises a separate branch and a method that preserves the 6 uncommitted entries. Until then, O1 can only be met through the Factory API |
-| OB-3 | Proposal ready: `P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md` | Contract review approval (5 review questions in §4 of the proposal) |
-| OB-4 | Design in proposal X11-6 | Approval of per-(parent pin, child pin) service credentials provisioned by the deployer (review Q5: signed context now or later) |
-| OB-5 | Design in proposal X11-9 | Review Q1: a runtime-settled `DELEGATION_PENDING` review in the HITL provider |
-| OB-6 | Design in proposal X11-6 | Approval of `accept_delegation_from` and delegated-subject enablement as an explicit, versioned specialist configuration |
+| OB-3 | Final contract v2 ready (`P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md`), incorporating D11-1..D11-8 | Contract review approval (6 review questions in §18 of the contract) |
+| OB-4 | **Decided** (D11-3, D11-4): signed, short-lived, scoped delegation assertions in Phase 1 (contract X11-6) | Review Q3 (lifetime) and Q5 (key granularity) |
+| OB-5 | **Decided** (D11-1): runtime-owned `SpecialistWait`, never a review (contract X11-10) | — |
+| OB-6 | **Decided** (D11-2, D11-5): `DelegationAcceptance` per orchestrator plus `InitiatorAuthority` (contract X11-5) | Review Q1 (DESTRUCTIVE) and Q2 (initiator authority source) |
 | OB-7 | Design in plan §10.3 | Supervisor support for one runtime per (agent, pinned version), with reclamation only when no active workflow depends on it |
-| CA-D1 | Open since the compatibility assessment | Local connector registry (approved operations and risk) so single agents (S1) and specialists can expose tools at all |
+| CA-D1 | **Decided** (D11-7): admin-managed local connector registry (contract X11-14) | Implementation in sequence step 4 |
 | P4-D2 | Open | Dependency licence and security review before any LangGraph import |
 | DEP | Open | Vulnerability audit (network) of FastAPI, uvicorn, PyJWT and bcrypt before they enter any lock |

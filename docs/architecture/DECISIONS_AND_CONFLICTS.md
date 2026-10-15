@@ -487,6 +487,35 @@ Both SINGLE_AGENT and ORCHESTRATOR_AGENT are mandatory in Phase 1.
 
 Phase 1 acceptance criteria for both agent types and the unresolved blocker list: `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §11–§12.
 
+### H-6 acceptance and draft.11 decisions — 2026-10-15
+
+H-6 **ACCEPTED**. Both agent types remain mandatory in Phase 1.
+
+| ID | Decision | Contract (final v2) |
+|---|---|---|
+| D11-1 | Runtime-owned WAITING_ON_SPECIALISTS coordination record in HITL persistence; not a human-review decision and never exposed as one | X11-10 `SpecialistWait` / `SpecialistWaitStore`, `PauseKind` |
+| D11-2 | Default specialist ceiling MEDIUM; HIGH requires parent authorization, specialist authorization, initiating-principal authority and applicable HITL | X11-4 `DelegationGrant`, X11-5 `DelegationAcceptance`, `InitiatorAuthority` |
+| D11-3 | Authenticated, integrity-protected delegation context in Phase 1 (not deferred) | X11-6 signed `DelegationAssertion` |
+| D11-4 | Short-lived, scoped runtime-to-runtime credentials with independent specialist-side validation, expiry, rotation and revocation | X11-6 (≤120 s, audience pin, request digest, nonce, trust set with rotation and revocation) |
+| D11-5 | Forward verified delegated user or service-principal identity, never credentials | X11-5 |
+| D11-6 | Preserve pinned specialist versions and hashes throughout active orchestrator runs | X11-1, X11-3, §15 |
+| D11-7 | Admin-managed local connector registry with approved operations, schemas and risk (resolves CA-D1) | X11-14 |
+| D11-8 | H-6 refusal stays active until the orchestrator implementation passes the acceptance gates | §15 |
+
+**Implementation sequence (approved):**
+1. Finalise and review the draft.11 contract (**done; awaiting review**: `P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md` v2, 6 review questions).
+2. Then: Core contracts and contract kit.
+3. Authenticated runtime delegation APIs.
+4. Harness orchestration graph on the local test engine.
+5. Local connector registry and version-aware local deployment.
+6. Factory API for both agent types.
+7. LOCAL_MOCK end to end for single agent and orchestrator.
+8. Existing UI after owner authorization.
+9. LangGraph after dependency clearance.
+10. Bedrock live tests after AWS authorization and preflight.
+
+No engine may bypass Harness security, checkpointing, quota, HITL or audit.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
