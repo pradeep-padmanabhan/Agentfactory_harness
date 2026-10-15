@@ -483,7 +483,7 @@ Both SINGLE_AGENT and ORCHESTRATOR_AGENT are mandatory in Phase 1.
 | OA-6 | UI-created orchestrators default to sequential execution with explicit specialist order | APPROVED; **supersedes OD-3's ordering/defaults** |
 | OA-7 | No implicit fallback to another specialist | APPROVED: fallback only where a step explicitly says `on_failure="fallback"`; unmatched rules give `no_route` |
 | OA-8 | Preserve pinned specialist versions while active workflows depend on them | APPROVED: includes non-terminal run trees, not only active orchestrators |
-| D11 | Core draft.11 delegation contract | **PROPOSAL** `P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md`; not implemented until the contract review approves it |
+| D11 | Core draft.11 delegation contract | **APPROVED and IMPLEMENTED in Core 0.5.0** (contracts and kit only; no runtime delegation). See "draft.11 implementation approval" below |
 
 Phase 1 acceptance criteria for both agent types and the unresolved blocker list: `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §11–§12.
 
@@ -503,8 +503,8 @@ H-6 **ACCEPTED**. Both agent types remain mandatory in Phase 1.
 | D11-8 | H-6 refusal stays active until the orchestrator implementation passes the acceptance gates | §15 |
 
 **Implementation sequence (approved):**
-1. Finalise and review the draft.11 contract (**done; awaiting review**: `P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md` v2, 6 review questions).
-2. Then: Core contracts and contract kit.
+1. Finalise and review the draft.11 contract (**done and approved**: `P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md`, review questions answered by D11-A1..A6).
+2. Then: Core contracts and contract kit (**implemented**, Core 0.5.0; stopped for architecture review before step 3).
 3. Authenticated runtime delegation APIs.
 4. Harness orchestration graph on the local test engine.
 5. Local connector registry and version-aware local deployment.
@@ -515,6 +515,21 @@ H-6 **ACCEPTED**. Both agent types remain mandatory in Phase 1.
 10. Bedrock live tests after AWS authorization and preflight.
 
 No engine may bypass Harness security, checkpointing, quota, HITL or audit.
+
+### draft.11 implementation approval — 2026-10-15
+
+Core `1.0.0-draft.11` / `0.5.0` **APPROVED for implementation**. Single Agent and Orchestrator Agent are both mandatory in Phase 1. The approval labels its decisions D11-1..D11-6; they answer the proposal's §18 review questions Q1..Q6 and are recorded here as **D11-A1..A6** so they are not confused with the H-6 acceptance decisions D11-1..D11-8 above.
+
+| ID | Decision | Implemented as (Core 0.5.0) |
+|---|---|---|
+| D11-A1 (Q1) | Destructive tools are not delegable in Phase 1, regardless of HITL | `DelegableRisk` excludes DESTRUCTIVE (grant, acceptance, initiator); `effective_delegation_authority` drops DESTRUCTIVE operations; `DelegationReason.DESTRUCTIVE_NOT_DELEGABLE` |
+| D11-A2 (Q2) | Initiator authority from verified scopes, roles and/or server-side authorization; principal type alone is insufficient; preserve effective authorization across every hop | `identity.high_risk_initiator_scopes`; `derive_initiator_authority` grants HIGH only from verified `SecurityContext.scopes`; `narrow_grant` is monotonic per hop |
+| D11-A3 (Q3) | Assertion lifetime ≤120 s, 5 s tolerance; fresh assertion and nonce per request (including status and resume); stable logical delegation ids | `MAX_ASSERTION_LIFETIME`, `ASSERTION_CLOCK_TOLERANCE`; signed `operation` claim (delegate, status, cancel); single-use tenant-scoped nonce; `derive_delegation_key` (`dk1-`) |
+| D11-A4 (Q4) | Per-specialist budget limits; equal split default; atomic run-tree reservation and durable reconciliation | `OrchestrationLimits.specialist_budgets`, `plan_slices` (equal split, capped), `TreeBudgetLedger` protocol (atomic, idempotent reserve; idempotent reconcile; overrun counted in full) |
+| D11-A5 (Q5) | One customer-controlled signing key per tenant trust domain initially; bind each assertion to exact parent/specialist versions, hashes, audience, tenant, operation and request digest; rotation and revocation | `DelegationTrustDomain` / `TenantKeyTrustDomain` (key → tenant; several key ids for rotation; a key absent from the customer verifier is untrusted); claims carry issuer and audience pins, tenant, operation, request digest |
+| D11-A6 (Q6) | Specialist output ≤32,000 characters in Phase 1; oversized results rejected with a typed reason unless an explicitly approved bounded-summary operation is used; never silently truncate | `SPECIALIST_OUTPUT_MAX_CHARS`; `DelegationResult.output` max length; `completed_result` → FAILED/`output_too_large`; the proposal's "truncate with a marker" text is withdrawn |
+
+Boundaries kept: no runtime delegation, no Harness orchestration engine, H-6 still refuses every orchestrator (legacy and pinned), LangGraph gated, old project and UI repo untouched, nothing pushed or merged.
 
 ### Decisions
 

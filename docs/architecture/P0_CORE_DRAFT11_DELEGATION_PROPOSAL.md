@@ -1,9 +1,11 @@
-# Runtime Core contract draft.11 — Orchestrator delegation (FINAL for contract review)
+# Runtime Core contract draft.11 — Orchestrator delegation
 
-Status: **v2, finalised for contract review — NOT implemented.**
-- Contract today: `1.0.0-draft.10` (Core `0.4.8`).
-- Target: `1.0.0-draft.11` (Core `0.5.0`).
-- Supersedes the v1 proposal of 2026-10-15 (`80689ae`); changes are listed in §16.
+Status: **v3 — APPROVED and IMPLEMENTED as contracts in Core `0.5.0` (`1.0.0-draft.11`).** No runtime delegation exists yet; H-6 still refuses every orchestrator.
+- Previous contract: `1.0.0-draft.10` (Core `0.4.8`).
+- The review questions (§18) are answered by D11-A1..A6 (`DECISIONS_AND_CONFLICTS.md`).
+- §19 lists where the implementation differs from the v2 text; the code and §19 take precedence.
+- Migration: `P0_CORE_DRAFT11_MIGRATION.md`.
+- Supersedes the v1 proposal of 2026-10-15 (`80689ae`); v1 → v2 changes are listed in §16.
 
 Basis: H-6 acceptance and draft.11 decisions (2026-10-15), architecture decisions OA-1..OA-8, and `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §10–§12. H-6 refusal stays active until the orchestrator implementation passes the Phase 1 acceptance gates (decision 8).
 
@@ -55,33 +57,34 @@ class OrchestrationStrategy(StrEnum):
     LLM = "llm"                      # model chooses among pinned specialists only
     ROUND_ROBIN = "round_robin"
 
-class Condition(CoreModel):          # no regex, expressions or code
+class RoutingCondition(CoreModel):   # no regex, expressions or code
     field: Literal["message"]
     op: Literal["contains", "not_contains", "equals", "starts_with", "one_of"]
     value: Annotated[str, StringConstraints(max_length=256)] | tuple[Annotated[str, StringConstraints(max_length=256)], ...]
     case_sensitive: bool = False
 
 class Rule(CoreModel):
-    when: tuple[Condition, ...] = Field(min_length=1, max_length=8)   # all must hold
+    when: tuple[RoutingCondition, ...] = Field(min_length=1, max_length=8)   # all must hold
     route_to: AgentId
 
 class SequentialStep(CoreModel):
     agent_id: AgentId
     input: Literal["original", "previous"] = "previous"
-    condition: tuple[Condition, ...] = ()
+    condition: tuple[RoutingCondition, ...] = ()
     on_failure: Literal["stop", "skip", "fallback"] = "stop"
 
 class Aggregation(CoreModel):
     mode: Literal["concatenate", "summarize"] = "concatenate"        # OA-5
-    max_child_output_chars: PositiveInt = Field(default=8_000, le=32_000)
+# Specialist output limit: SPECIALIST_OUTPUT_MAX_CHARS = 32_000 (D11-A6), not configurable
 
 class OrchestrationLimits(CoreModel):
     max_delegation_depth: int = Field(default=2, ge=1, le=5)
     max_total_steps: int = Field(default=20, ge=1, le=200)           # whole run tree
     max_parallel: int = Field(default=4, ge=1, le=8)
-    tree_token_budget: PositiveInt | None = None
+    tree_max_tokens: PositiveInt | None = None
     tree_cost_budget_usd: PositiveFloat | None = None
     tree_timeout_seconds: int = Field(default=300, ge=1, le=3600)
+    specialist_budgets: tuple[SpecialistBudget, ...] = ()      # D11-A4 per-specialist caps
 
 class OrchestrationSettings(CoreModel):
     specialists: tuple[SpecialistRef, ...] = Field(min_length=1, max_length=64)
@@ -129,7 +132,7 @@ class DelegationGrant(CoreModel):                 # orchestrator definition, per
     allow_review_pause: bool = True
 ```
 
-`DESTRUCTIVE` is **never** delegable in Phase 1 (review question Q1).
+`DESTRUCTIVE` is **never** delegable in Phase 1, regardless of HITL (D11-A1); it is not representable in any delegable risk field.
 
 ## 6. X11-5 Specialist authorization, initiating authority and identity
 
@@ -163,7 +166,7 @@ exposed(specialist definition)
 
 HIGH-risk operations additionally need the specialist's own HITL approval. They are already HIGH → approval in the Harness, and `allow_review_pause` must be true on every hop.
 
-- **Initiator authority** comes from a new root-definition policy, `identity.high_risk_initiators: tuple[PrincipalType, ...] = ()`. With the default empty tuple every initiator gets MEDIUM.
+- **Initiator authority (D11-A2)** comes from **verified scopes**, never from the principal type alone. The root definition lists `identity.high_risk_initiator_scopes`; `derive_initiator_authority` grants HIGH only when the authenticated `SecurityContext.scopes` (issued by the authentication step from roles or server-side authorization) contain one of them. Default: every initiator gets MEDIUM.
 - **Identity forwarding (decision 5).** The child's `SecurityContext` is issued by the **child's own authentication step** from the verified assertion:
   - `principal_type=SERVICE`;
   - `principal_id="agent:<parent_agent>@v<parent_version>"`;
@@ -178,6 +181,7 @@ class DelegationClaims(CoreModel):
     issuer: SpecialistPin                      # the delegating orchestrator (agent, version, hash)
     audience: SpecialistPin                    # the pinned specialist
     tenant_id: TenantId
+    operation: DelegationOperation             # delegate | status | cancel (D11-A3, D11-A5)
     delegation_key: DelegationKey              # X11-8 (idempotency)
     nonce: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]   # single use
     request_digest: Sha256Hex                  # binds the exact request body
@@ -213,9 +217,10 @@ def canonical_delegation_payload(claims: DelegationClaims) -> bytes: ...   # sor
 2. `key_id` trusted for `algorithm` and not revoked: `assertion_untrusted`.
 3. Signature over the canonical payload: `assertion_invalid`.
 4. `issued_at ≤ now + tol` and `now ≤ expires_at + tol`: `assertion_expired`.
-5. Anchor-bound issuer equals `claims.issuer.agent_id`: `issuer_mismatch`.
+5. The key's tenant trust domain equals `claims.tenant_id` (one customer key per tenant trust domain, D11-A5): `issuer_mismatch`.
 6. `audience` equals the running definition (agent, version, hash): `pin_mismatch`.
 7. `tenant_id` equals the specialist tenant: `tenant_mismatch`.
+7b. `operation` equals the endpoint being called (a status assertion cannot start work): `operation_mismatch`.
 8. The issuer is in `accept_delegation_from`: `delegation_not_accepted`.
 9. `request_digest` equals the digest of the received body: `request_tampered`.
 10. Nonce unseen (replay cache retained until `expires_at + tol`): `assertion_replayed`.
@@ -255,7 +260,9 @@ class DelegationReason(StrEnum):     # CLOSED set; results and audit carry only 
     DEADLINE_PASSED = "deadline_passed"; PARALLELISM_EXCEEDED = "parallelism_exceeded"
     # FAILED
     SPECIALIST_UNAVAILABLE = "specialist_unavailable"; SPECIALIST_FAILED = "specialist_failed"
-    OUTPUT_REJECTED = "output_rejected"
+    OUTPUT_REJECTED = "output_rejected"; OUTPUT_TOO_LARGE = "output_too_large"   # D11-A6
+    # DENIED also: OPERATION_MISMATCH = "operation_mismatch",
+    #              DESTRUCTIVE_NOT_DELEGABLE = "destructive_not_delegable"
     # COMPLETED outcomes that are not answers
     REVIEW_REJECTED = "review_rejected"; REVIEW_TIMED_OUT = "review_timed_out"; NO_ROUTE = "no_route"
 
@@ -274,7 +281,7 @@ class DelegationResult(CoreModel):
     reason: DelegationReason | None = None
 ```
 
-- Validators enforce the field combinations: `output` only with COMPLETED; `child_review_id` only with PENDING_REVIEW; `reason` required for DENIED/FAILED/LIMIT_EXCEEDED/CANCELLED; reason families match the status.
+- Validators enforce the field combinations: `output` only with COMPLETED; `child_review_id` only with PENDING_REVIEW; `reason` required for DENIED/FAILED/LIMIT_EXCEEDED; CANCELLED carries no reason; reason families match the status (`REASONS_BY_STATUS`).
 - **Transport failures** (no result received) are not a `DelegationResult`. The parent Harness treats them as FAILED/`specialist_unavailable`, keeps the slice reserved (X11-11), and may re-issue with the same key (idempotent).
 
 **`DelegationProvider` capability** (`CapabilityName.DELEGATION`: REQUIRED for orchestrators, DISABLED for standard agents, security-critical):
@@ -341,10 +348,10 @@ class SpecialistWait(CoreModel):
 ```python
 class SpecialistWaitStore(Protocol):            # implemented by HITL persistence providers
     async def open_wait(self, wait: SpecialistWait, security_context: SecurityContext) -> None: ...
-    async def get_wait(self, wait_id: str, security_context: SecurityContext) -> SpecialistWait: ...
-    async def settle_wait(self, wait_id: str, security_context: SecurityContext) -> bool: ...  # OPEN → SETTLED once
-    async def claim_wait(self, wait_id: str, security_context: SecurityContext) -> bool: ...   # single use, SETTLED only
-    async def cancel_wait(self, wait_id: str, security_context: SecurityContext) -> bool: ...
+    async def get_wait(self, wait_id: str, run_id: str, security_context: SecurityContext) -> SpecialistWait: ...
+    async def settle_wait(self, wait_id: str, run_id: str, security_context: SecurityContext) -> bool: ...  # OPEN → SETTLED once
+    async def claim_wait(self, wait_id: str, run_id: str, security_context: SecurityContext) -> bool: ...   # single use, SETTLED only
+    async def cancel_wait(self, wait_id: str, run_id: str, security_context: SecurityContext) -> bool: ...
 ```
 
 **Never exposed as a review:**
@@ -387,7 +394,7 @@ class EnvelopeSlice(CoreModel):                 # reserved for ONE delegation
 3. Each child enforces its slice, and its own grandchildren carve from it (hierarchical, never exceeding).
 4. **Reconcile:** each result's usage (≤ slice) is charged to the tree; the unused remainder returns. A transport failure keeps the slice reserved until the key's status is known.
 
-**Default slicing:** an equal split of the remaining budget across the batch, with a floor of 1 step / 1 % of tokens and cost per child. If the floor cannot be met, the batch is reduced to fit `max_parallel`; if still impossible, LIMIT_EXCEEDED.
+**Default slicing (D11-A4):** an equal split of the remaining budget across the batch, each slice further capped by that specialist's `specialist_budgets` entry, with at least 1 step (and 1 token / a positive cost where those are limited) per slice. A batch that cannot meet this, exceeds `max_parallel` or depth, or is past the deadline is refused with a typed LIMIT_EXCEEDED reason (`plan_slices`); a batch is never silently reduced.
 
 **Money (no double charge):**
 - each agent's own `QuotaProvider` reserves and reconciles that agent's model calls, atomically per agent (existing);
@@ -401,13 +408,13 @@ class EnvelopeSlice(CoreModel):                 # reserved for ONE delegation
 | Depth | `limits.max_delegation_depth` (≤5) | parent before issuing; specialist step 11 |
 | Total steps | `limits.max_total_steps` | slices (parent) + specialist slice |
 | Concurrency | `limits.max_parallel` (≤8) | parent dispatch; specialist via slice `max_parallel` |
-| Tokens / cost | `tree_token_budget`, `tree_cost_budget_usd` | slices; per-agent quota; gateway tree cap |
+| Tokens / cost | `tree_max_tokens`, `tree_cost_budget_usd`, `specialist_budgets` | slices; per-agent quota; gateway tree cap |
 | Deadline | `tree_timeout_seconds` | slices carry the absolute deadline; every hop |
 
 ## 13. X11-12 Untrusted specialist output
 
 - `ContentTrust.UNTRUSTED_AGENT` is added.
-- Specialist output enters the parent only as an UNTRUSTED_AGENT segment: through the context guardrail, labelled, never in the system position (R65), and truncated to `max_child_output_chars` with a marker.
+- Specialist output enters the parent only as an UNTRUSTED_AGENT segment: through the context guardrail, labelled, never in the system position (R65), and never truncated: output above 32,000 characters is **rejected** with `output_too_large` (D11-A6).
 - `summarize` passes outputs to the parent model as untrusted segments.
 - `concatenate` builds the final text from labelled outputs, and the result passes the output guardrail.
 - Output text never enters audit, telemetry or RunRecords.
@@ -494,11 +501,28 @@ class EnvelopeSlice(CoreModel):                 # reserved for ONE delegation
 - restart of every runtime mid-tree;
 - an older pinned specialist served while a newer version is active.
 
-## 18. Remaining review questions
+## 18. Review questions — resolved (2026-10-15)
 
-1. **DESTRUCTIVE delegation.** Never in Phase 1 (recommended), or allowed with the same four-way authorization?
-2. **Initiator authority source.** Is `identity.high_risk_initiators` (by principal type) enough for Phase 1, or should it be scope- or role-based (e.g. a JWT scope)?
-3. **Assertion lifetime.** ≤120 s with 5 s tolerance, and a fresh assertion for every status or resume call. Are these acceptable?
-4. **Default slicing.** Equal split with floors. Should weighted per-specialist budgets be in Phase 1?
-5. **Production signing keys.** One KMS key per orchestrator version (strongest scoping), or one per orchestrator agent with versions in claims (simpler rotation)?
-6. **Child output bound.** Should outputs over 32,000 characters stay out of scope for Phase 1 (payload-store references in draft.12)?
+| Q | Question | Decision |
+|---|---|---|
+| 1 | DESTRUCTIVE delegation | D11-A1: never in Phase 1, regardless of HITL |
+| 2 | Initiator authority source | D11-A2: verified scopes, roles or server-side authorization; principal type alone is insufficient; preserved across every hop |
+| 3 | Assertion lifetime | D11-A3: ≤120 s, 5 s tolerance; fresh assertion and nonce per request (including status and resume); stable logical delegation ids |
+| 4 | Default slicing | D11-A4: per-specialist limits supported; equal split by default; atomic reservation and durable reconciliation |
+| 5 | Production signing keys | D11-A5: one customer key per tenant trust domain initially; assertions bound to exact pins, audience, tenant, operation and request digest; rotation and revocation |
+| 6 | Child output bound | D11-A6: 32,000 characters; oversize rejected with a typed reason unless an approved bounded-summary operation is used; never truncated |
+
+## 19. Implementation notes (Core 0.5.0) — differences from the v2 text
+
+| Area | v2 text | Implemented |
+|---|---|---|
+| Routing condition | `Condition` | `RoutingCondition` (`Condition` was already the HITL trigger-condition alias) |
+| Tree tokens | `tree_token_budget` | `tree_max_tokens` (the secret-leak scan forbids `token` as a field-name part) |
+| Orchestration shapes | v2 replaces the model | Legacy and pinned shapes coexist in one model and are never mixed (`mixed_orchestration_shapes`, `orchestration_shape_required`). Legacy is parseable but never activatable (`specialist_not_pinned`) |
+| Hash stability | "standard definitions keep their hash" | New fields are omitted from the canonical form while they hold their default (`CoreModel.CANONICAL_OMIT_IF_DEFAULT`). Standard **and legacy-orchestrator** draft.10 hashes are byte-identical, checked by golden values produced with the committed draft.10 code |
+| Lineage | On `ExecutionState` and `Checkpoint` metadata | On `ExecutionState` only, excluded from serialisation when absent, so root-run state is byte-identical to draft.10. `Checkpoint`-metadata lineage is deferred to the runtime-delegation milestone (state providers persist metadata field by field) |
+| Trust anchors | key → issuer agent | key → tenant trust domain (D11-A5). The issuer pin is a signed claim, checked against the specialist's `accept_delegation_from` |
+| Specialist pins | `CatalogResolver.resolve_agent_pin` | Separate `SpecialistPinResolver` and `check_specialist_pins` (`specialist_unknown`, `specialist_cross_tenant`, `specialist_hash_mismatch`, `specialist_not_approved`). The legacy-projection mapping of orchestrators is **not** implemented in this milestone |
+| Operator scopes | Checked for tenant, agent and resource | `hitl:decide` and `run:read` may be granted unbound or as `<scope>:<resource>`; `SecurityContext` treats both forms as operator-only |
+| Test signing | — | HMAC test signer over the existing `TestSignatureVerifier` (Core stays pydantic-only); production verification uses the Harness asymmetric verifier |
+| Specialist wait store | `wait_id` only | Every call also takes `run_id`; a non-owner (other tenant, agent or run, or any operator) gets `LookupError` (no existence oracle) |
