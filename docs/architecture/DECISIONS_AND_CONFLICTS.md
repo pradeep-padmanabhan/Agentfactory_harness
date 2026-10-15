@@ -467,6 +467,26 @@ UI/API compatibility assessment (no API code yet): `P0_PHASE6_UI_API_COMPATIBILI
 
 **Orchestrator agent support is NOT deferred**: single agents and orchestrator agents are both in the first MVP, including version-pinned specialists, sequential, conditional, bounded-parallel delegation and aggregation, Harness enforcement at every delegation boundary, parent/child traceability, tree limits, no permission widening and checkpoint/resume with pending specialist HITL. CA-D7 ("422 for orchestrators") is superseded. Design, UI limitations and blockers OB-1..OB-7 / OD-1..OD-3: `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §10. No orchestrator execution path is implemented until those blockers are reviewed. Recorded finding: the Harness does not check the agent role today, so an orchestrator definition would run as a single agent (OB-1; fix H-6 proposed).
 
+### Orchestrator Phase 1 approval — 2026-10-15
+
+Both SINGLE_AGENT and ORCHESTRATOR_AGENT are mandatory in Phase 1.
+
+| ID | Decision | Status |
+|---|---|---|
+| H-6 | Fail-closed refusal of orchestrator definitions at start and resume (typed reason `orchestration_not_available`, audited, no single-agent fallback, single agents unchanged) | **APPROVED and IMPLEMENTED** (`02b76fa`, Harness 0.8.1) |
+| OB-2 | Minimal existing-UI change: save selected specialists and sequential/parallel mode, load and display them, reject orchestrators without specialists, preserve the UI design and API contracts | **APPROVED IN PRINCIPLE**; the UI repo must not be modified until its owner authorises a separate branch and a method preserving the 6 uncommitted entries |
+| OA-1 | Specialists execute in separate runtimes and Harness instances; no specialist execution inside the orchestrator process | APPROVED |
+| OA-2 | All delegation passes through authenticated, authorized runtime APIs | APPROVED |
+| OA-3 | The Harness owns orchestration security, checkpoints and HITL; the engine stays pluggable; LangGraph cannot bypass Harness controls | APPROVED |
+| OA-4 | Simple declarative routing conditions initially | APPROVED (draft.11 X11-2: `contains`, `not_contains`, `equals`, `starts_with`, `one_of`; no regex or code) |
+| OA-5 | Aggregation defaults to concatenation, with optional model summarization | APPROVED; **supersedes OD-2** (plan §10.6) |
+| OA-6 | UI-created orchestrators default to sequential execution with explicit specialist order | APPROVED; **supersedes OD-3's ordering/defaults** |
+| OA-7 | No implicit fallback to another specialist | APPROVED: fallback only where a step explicitly says `on_failure="fallback"`; unmatched rules give `no_route` |
+| OA-8 | Preserve pinned specialist versions while active workflows depend on them | APPROVED: includes non-terminal run trees, not only active orchestrators |
+| D11 | Core draft.11 delegation contract | **PROPOSAL** `P0_CORE_DRAFT11_DELEGATION_PROPOSAL.md`; not implemented until the contract review approves it |
+
+Phase 1 acceptance criteria for both agent types and the unresolved blocker list: `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §11–§12.
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
