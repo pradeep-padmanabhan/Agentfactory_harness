@@ -6,7 +6,13 @@ from typing import Any
 
 import pytest
 from panasa_runtime_core.contracts import PrincipalType, ReviewStatus, utc_now
-from panasa_runtime_core.testing.builders import make_ctx, orchestration, policy, tool_binding
+from panasa_runtime_core.testing.builders import (
+    make_ctx,
+    orchestration,
+    pinned_orchestration,
+    policy,
+    tool_binding,
+)
 
 from agent_harness.errors import (
     ORCHESTRATION_NOT_AVAILABLE,
@@ -31,6 +37,15 @@ def _orchestrator(version: int = 1) -> Any:
         version=version,
         role="orchestrator",
         capabilities={"orchestration": orchestration("specialist-1", "specialist-2")},
+    )
+
+
+def _pinned_orchestrator(version: int = 1) -> Any:
+    """A draft.11 orchestrator with valid version- and hash-pinned specialists."""
+    return make_artifact(
+        version=version,
+        role="orchestrator",
+        capabilities={"orchestration": pinned_orchestration("specialist-1", "specialist-2")},
     )
 
 
@@ -126,3 +141,27 @@ async def test_single_agents_are_unchanged() -> None:
     result = await d.loop.start(d.request(), make_ctx())  # type: ignore[union-attr]
     assert result.status is LoopStatus.COMPLETED and result.response == "hello"
     assert not [e for e in d.world.audit.events if e.event_type.value == "agent.activation_refused"]
+
+
+@pytest.mark.parametrize("runtime_environment", [PROD, DEV])
+async def test_h6_still_refuses_a_pinned_draft11_orchestrator(runtime_environment: str) -> None:
+    """draft.11 contracts exist, but the orchestration path does not: until O1-O10 pass,
+    even a correctly pinned orchestrator is refused (decision 8)."""
+    artifact = _pinned_orchestrator()
+    world = World(artifact, clock=Clock(utc_now()))
+    world.activate(artifact, runtime_environment, approved_at=utc_now() - timedelta(hours=1))
+    with pytest.raises(HarnessStartupError) as info:
+        await start_harness(environment(artifact, runtime_environment), world.deps())
+    assert info.value.reasons == (ORCHESTRATION_NOT_AVAILABLE,)
+    assert {"reason_code": ORCHESTRATION_NOT_AVAILABLE, "definition_version": "1"} in _refusals(
+        world
+    )
+
+
+async def test_pinned_orchestrator_model_is_never_called() -> None:
+    model = ScriptedModel("would have answered as a single agent")
+    d = Deployment(model, artifact=_pinned_orchestrator())
+    with pytest.raises(HarnessStartupError):
+        await d.start_runtime()
+    assert d.runtime is None and d.loop is None
+    assert model.requests == []
