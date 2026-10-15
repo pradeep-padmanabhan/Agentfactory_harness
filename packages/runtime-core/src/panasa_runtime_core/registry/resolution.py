@@ -9,6 +9,7 @@ from panasa_runtime_core.contracts import (
     AuditSink,
     Authenticator,
     ContextProvider,
+    DelegationProvider,
     EvaluationProvider,
     GuardrailProvider,
     HITLProvider,
@@ -161,6 +162,11 @@ class ResolvedCapabilities:
     @property
     def audit(self) -> AuditSink:
         return cast(AuditSink, self.get(CapabilityName.AUDIT))
+
+    @property
+    def delegation(self) -> DelegationProvider:
+        """draft.11: parent-side transport to pinned specialists (orchestrators only)."""
+        return cast(DelegationProvider, self.get(CapabilityName.DELEGATION))
 
 
 def _entry(

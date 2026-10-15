@@ -35,6 +35,7 @@ from panasa_runtime_core.contracts.context import (
     request_sources,
     validate_prepared_context,
 )
+from panasa_runtime_core.contracts.delegation_provider import DelegationProvider
 from panasa_runtime_core.contracts.evaluation import (
     EvaluationProvider,
     EvaluationRequest,
@@ -59,6 +60,7 @@ from panasa_runtime_core.contracts.hitl import (
     CLOCK_DRIFT_ALARM,
     HITLProvider,
     HITLRequest,
+    PauseKind,
     PendingReview,
     ResumeOutcome,
     ResumeResult,
@@ -174,6 +176,7 @@ __all__ = [
     "CorrelationContext",
     "Credentials",
     "DelegationMode",
+    "DelegationProvider",
     "DroppedContext",
     "ErrorInfo",
     "EvaluationProvider",
@@ -207,6 +210,7 @@ __all__ = [
     "MemoryWrite",
     "ModelContext",
     "OperatorScope",
+    "PauseKind",
     "PendingKind",
     "PendingReview",
     "PendingRun",

@@ -10,7 +10,7 @@ plane; Core only defines the contract.
 from enum import StrEnum
 from typing import Annotated, Final, Protocol, runtime_checkable
 
-from pydantic import AfterValidator, Field, StringConstraints
+from pydantic import AfterValidator, AwareDatetime, Field, StringConstraints
 
 from panasa_runtime_core.contracts.common import CoreModel, FrozenJsonObject, Identifier
 from panasa_runtime_core.contracts.references import (  # moved in draft.8; re-exported
@@ -98,6 +98,12 @@ class ToolRegistryRef(CoreModel):
     risk_level: ToolRisk
     allowed_scopes: tuple[Annotated[str, StringConstraints(min_length=1, max_length=256)], ...] = ()
     """Scope patterns (``fnmatch`` style, e.g. ``project:*``) a policy may use."""
+    input_schema: FrozenJsonObject | None = None
+    """draft.11 (X11-14): the operation's argument schema; required for an operation an
+    admin-managed registry may APPROVE (must use the Harness argument-validator subset)."""
+    output_schema: FrozenJsonObject | None = None
+    reviewed_by_ref: Identifier | None = None
+    reviewed_at: AwareDatetime | None = None
 
 
 class ConnectorSpec(CoreModel):

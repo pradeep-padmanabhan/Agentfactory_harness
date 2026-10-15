@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Final, Literal, NamedTuple, Self
+from typing import Annotated, ClassVar, Final, Literal, NamedTuple, Self
 
 from pydantic import (
     AwareDatetime,
@@ -553,18 +553,216 @@ class SubAgentRef(CoreModel):
     allowed_actions: tuple[Annotated[str, StringConstraints(max_length=64)], ...] = ()
 
 
+# --- draft.11 delegation (orchestrators) --------------------------------------------------
+
+DelegableRisk = Literal["LOW", "MEDIUM", "HIGH"]
+"""D11-1: DESTRUCTIVE is never delegable (Phase 1), so it is not representable here."""
+OperatorScopeText = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_.:-]{0,127}$")]
+
+
+class DelegationGrant(CoreModel):
+    """Parent-side authorization for one specialist (draft.11 X11-4). Default ceiling MEDIUM
+    (D11-2): HIGH needs this grant AND the specialist's acceptance AND the initiator's
+    verified authority AND the specialist's own HITL approval."""
+
+    operations: tuple[ToolName, ...] | Literal["specialist_definition"] = "specialist_definition"
+    max_risk: DelegableRisk = "MEDIUM"
+    allow_review_pause: bool = True
+
+
+class SpecialistRef(CoreModel):
+    """A version- AND hash-pinned specialist (draft.11 X11-1). Pins are part of the
+    orchestrator definition and therefore of its definition hash (R08/R23)."""
+
+    agent_id: AgentId
+    version: PositiveInt
+    definition_hash: Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+    agent_name: Label
+    capability_description: ShortText = ""
+    order: NonNegativeInt
+    grant: DelegationGrant = Field(default_factory=DelegationGrant)
+
+
+class OrchestrationStrategy(StrEnum):
+    SEQUENTIAL = "sequential"
+    PARALLEL = "parallel"
+    RULES = "rules"
+    LLM = "llm"
+    ROUND_ROBIN = "round_robin"
+
+
+ConditionText = Annotated[str, StringConstraints(max_length=256)]
+
+
+class RoutingCondition(CoreModel):
+    """Declarative routing condition (OA-4): no regex, expressions or code."""
+
+    field: Literal["message"] = "message"
+    op: Literal["contains", "not_contains", "equals", "starts_with", "one_of"]
+    value: ConditionText | tuple[ConditionText, ...]
+    case_sensitive: bool = False
+
+    @model_validator(mode="after")
+    def _value_shape(self) -> Self:
+        if (self.op == "one_of") != isinstance(self.value, tuple):
+            raise ValueError("one_of takes a list of values; other operators take one value")
+        if isinstance(self.value, tuple) and not 1 <= len(self.value) <= 32:
+            raise ValueError("one_of takes 1..32 values")
+        return self
+
+    def holds(self, message: str) -> bool:
+        """Pure, bounded evaluation (no evaluation of anything else)."""
+        text = message if self.case_sensitive else message.casefold()
+
+        def norm(v: str) -> str:
+            return v if self.case_sensitive else v.casefold()
+
+        if self.op == "one_of":
+            assert isinstance(self.value, tuple)
+            return text.strip() in {norm(v) for v in self.value}
+        assert isinstance(self.value, str)
+        value = norm(self.value)
+        if self.op == "contains":
+            return value in text
+        if self.op == "not_contains":
+            return value not in text
+        if self.op == "equals":
+            return text.strip() == value
+        return text.startswith(value)
+
+
+class Rule(CoreModel):
+    when: tuple[RoutingCondition, ...] = Field(min_length=1, max_length=8)
+    route_to: AgentId
+
+
+class SequentialStep(CoreModel):
+    agent_id: AgentId
+    input: Literal["original", "previous"] = "previous"
+    condition: tuple[RoutingCondition, ...] = Field(default=(), max_length=8)
+    on_failure: Literal["stop", "skip", "fallback"] = "stop"
+
+
+SPECIALIST_OUTPUT_MAX_CHARS: Final = 32_000
+"""D11-6: Phase 1 hard limit; larger results are rejected with a typed reason, never cut."""
+
+
+class Aggregation(CoreModel):
+    mode: Literal["concatenate", "summarize"] = "concatenate"  # OA-5
+
+
+class SpecialistBudget(CoreModel):
+    """D11-4: optional per-specialist cap on the run-tree slice it may receive."""
+
+    agent_id: AgentId
+    max_steps: PositiveInt | None = None
+    max_tokens: PositiveInt | None = None
+    max_cost_usd: PositiveFloat | None = None
+
+
+class OrchestrationLimits(CoreModel):
+    max_delegation_depth: int = Field(default=2, ge=1, le=5)
+    max_total_steps: int = Field(default=20, ge=1, le=200)
+    max_parallel: int = Field(default=4, ge=1, le=8)
+    tree_max_tokens: PositiveInt | None = None
+    tree_cost_budget_usd: PositiveFloat | None = None
+    tree_timeout_seconds: int = Field(default=300, ge=1, le=3600)
+    specialist_budgets: tuple[SpecialistBudget, ...] = Field(default=(), max_length=64)
+
+
 class OrchestrationSettings(CoreModel):
-    sub_agents: tuple[SubAgentRef, ...] = Field(min_length=1, max_length=64)
+    """Two shapes, never mixed:
+
+    - legacy (draft.10): ``sub_agents`` + ``routing_strategy``/``max_delegation_depth``/
+      ``execution_mode``. Parseable for projection and stored artifacts, but NEVER
+      activatable (validation ERROR ``specialist_not_pinned``, D11 approval);
+    - draft.11: ``specialists`` (version + hash pinned) + ``strategy``/``sequence``/
+      ``rules``/``aggregation``/``limits``.
+
+    New fields are omitted from the canonical definition hash while at their default, so
+    every existing definition keeps its hash."""
+
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset(
+        {"specialists", "strategy", "sequence", "rules", "aggregation", "limits"}
+    )
+
+    sub_agents: tuple[SubAgentRef, ...] = Field(default=(), max_length=64)
     routing_strategy: RoutingStrategy = RoutingStrategy.LLM
     fallback_agent_id: AgentId | None = None
     max_delegation_depth: int = Field(default=2, ge=1, le=5)
     execution_mode: Annotated[str, StringConstraints(max_length=32)] | None = None
+    specialists: tuple[SpecialistRef, ...] = Field(default=(), max_length=64)
+    strategy: OrchestrationStrategy = OrchestrationStrategy.SEQUENTIAL
+    sequence: tuple[SequentialStep, ...] = Field(default=(), max_length=64)
+    rules: tuple[Rule, ...] = Field(default=(), max_length=64)
+    aggregation: Aggregation = Field(default_factory=Aggregation)
+    limits: OrchestrationLimits = Field(default_factory=OrchestrationLimits)
+
+    @property
+    def is_pinned(self) -> bool:
+        return bool(self.specialists)
+
+    @property
+    def agent_ids(self) -> tuple[str, ...]:
+        if self.specialists:
+            return tuple(s.agent_id for s in self.specialists)
+        return tuple(s.agent_id for s in self.sub_agents)
 
     @model_validator(mode="after")
     def _unique(self) -> Self:
         ids = [s.agent_id for s in self.sub_agents]
         if len(ids) != len(set(ids)):
             raise ValueError("sub-agents must be unique")
+        return self
+
+    @model_validator(mode="after")
+    def _one_shape(self) -> Self:
+        if self.sub_agents and self.specialists:
+            raise ValueError("mixed_orchestration_shapes")
+        if not self.sub_agents and not self.specialists:
+            raise ValueError(
+                "orchestration_shape_required: legacy sub_agents or pinned specialists"
+            )
+        if self.specialists and (
+            self.routing_strategy is not RoutingStrategy.LLM
+            or self.max_delegation_depth != 2
+            or self.execution_mode is not None
+        ):
+            raise ValueError("mixed_orchestration_shapes")
+        if self.sub_agents and (
+            self.sequence or self.rules or self.strategy is not OrchestrationStrategy.SEQUENTIAL
+        ):
+            raise ValueError("mixed_orchestration_shapes")
+        return self
+
+    @model_validator(mode="after")
+    def _specialist_rules(self) -> Self:
+        if not self.specialists:
+            return self
+        ids = [s.agent_id for s in self.specialists]
+        orders = [s.order for s in self.specialists]
+        if len(set(ids)) != len(ids) or len(set(orders)) != len(orders):
+            raise ValueError("specialist agent ids and orders must be unique")
+        known = set(ids)
+        if self.fallback_agent_id is not None and self.fallback_agent_id not in known:
+            raise ValueError("fallback must be a pinned specialist")
+        if any(r.route_to not in known for r in self.rules):
+            raise ValueError("rules may route only to pinned specialists")
+        if any(step.agent_id not in known for step in self.sequence):
+            raise ValueError("sequence may name only pinned specialists")
+        if any(b.agent_id not in known for b in self.limits.specialist_budgets):
+            raise ValueError("budgets may name only pinned specialists")
+        if self.strategy is OrchestrationStrategy.RULES and not self.rules:
+            raise ValueError("the rules strategy needs at least one rule")
+        if self.rules and self.strategy is not OrchestrationStrategy.RULES:
+            raise ValueError("rules are only valid with the rules strategy")
+        if self.sequence and self.strategy is not OrchestrationStrategy.SEQUENTIAL:
+            raise ValueError("a sequence is only valid with the sequential strategy")
+        if (
+            any(st.on_failure == "fallback" for st in self.sequence)
+            and self.fallback_agent_id is None
+        ):
+            raise ValueError("on_failure=fallback needs an explicit fallback specialist")
         return self
 
 
@@ -621,12 +819,38 @@ class DelegationOrigin(StrEnum):
     CUSTOMER_APPROVED = "customer_approved"
 
 
+class DelegationAcceptance(CoreModel):
+    """Specialist-side authorization (draft.11 X11-5): which orchestrator may delegate to
+    this agent, up to which risk, and whether a forwarded end-user subject is accepted."""
+
+    orchestrator_agent_id: AgentId
+    max_risk: DelegableRisk = "MEDIUM"
+    accept_delegated_subjects: bool = False
+
+
 class IdentitySettings(CoreModel):
     """LD-3 (policy still open): delegation is DISABLED unless explicitly enabled with a
-    recorded origin. New agents never enable it automatically."""
+    recorded origin. New agents never enable it automatically.
+
+    draft.11: ``accept_delegation_from`` (empty → this agent refuses every delegation) and
+    ``high_risk_initiator_scopes`` (verified scopes that give an initiating principal HIGH
+    authority; D11-2: never the principal type alone). Both are hash-neutral at default."""
+
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset(
+        {"accept_delegation_from", "high_risk_initiator_scopes"}
+    )
 
     delegated_subjects: DelegationMode = DelegationMode.DISABLED
     delegation_origin: DelegationOrigin = DelegationOrigin.DEFAULT
+    accept_delegation_from: tuple[DelegationAcceptance, ...] = Field(default=(), max_length=64)
+    high_risk_initiator_scopes: tuple[OperatorScopeText, ...] = Field(default=(), max_length=16)
+
+    @model_validator(mode="after")
+    def _unique_acceptance(self) -> Self:
+        ids = [a.orchestrator_agent_id for a in self.accept_delegation_from]
+        if len(ids) != len(set(ids)):
+            raise ValueError("one acceptance entry per orchestrator")
+        return self
 
     @model_validator(mode="after")
     def _explicit_enablement(self) -> Self:
@@ -699,6 +923,6 @@ class AgentDefinition(CoreModel):
             raise ValueError("role_orchestration_mismatch")
         if orchestrating:
             assert self.capabilities.orchestration is not None
-            if any(s.agent_id == self.agent_id for s in self.capabilities.orchestration.sub_agents):
+            if self.agent_id in self.capabilities.orchestration.agent_ids:
                 raise ValueError("an orchestrator cannot delegate to itself")
         return self

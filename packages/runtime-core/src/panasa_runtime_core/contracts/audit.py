@@ -86,6 +86,20 @@ class AuditEventType(StrEnum):
     ACTIVATION_REVOKED = "agent.activation_revoked"
     """New (Phase 4A.5-1): an activation was irreversibly revoked. Attributes: activation id,
     version, generation, reason code."""
+    DELEGATION_REQUESTED = "agent.delegation.requested"
+    """draft.11: a parent issued a delegation. Attributes: delegation key, specialist pin,
+    lineage ids. Never the input or output."""
+    DELEGATION_RECEIVED = "agent.delegation.received"
+    """draft.11: a specialist accepted a verified delegation (child side)."""
+    DELEGATION_COMPLETED = "agent.delegation.completed"
+    DELEGATION_PENDING = "agent.delegation.pending"
+    DELEGATION_DENIED = "agent.delegation.denied"
+    """draft.11: refused (by the specialist or the parent); attribute ``reason_code``."""
+    DELEGATION_LIMIT_EXCEEDED = "agent.delegation.limit_exceeded"
+    DELEGATION_CANCELLED = "agent.delegation.cancelled"
+    SPECIALIST_WAIT_OPENED = "agent.specialist_wait.opened"
+    SPECIALIST_WAIT_SETTLED = "agent.specialist_wait.settled"
+    SPECIALIST_WAIT_EXPIRED = "agent.specialist_wait.expired"
 
 
 class AuditResult(StrEnum):

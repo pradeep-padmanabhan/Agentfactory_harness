@@ -13,6 +13,7 @@ from panasa_runtime_core.registry import (
     ProviderHealth,
     RequirementLevel,
 )
+from panasa_runtime_core.registry.noop import NoOpDelegationProvider
 from panasa_runtime_core.testing.reference_fakes import (
     DictToolProvider,
     InMemoryHITLProvider,
@@ -45,6 +46,7 @@ FACTORIES: Mapping[CapabilityName, Callable[[], object]] = {
     CapabilityName.AUTHENTICATION: StubAuthenticator,
     CapabilityName.QUOTA: InMemoryQuotaProvider,
     CapabilityName.AUDIT: StubAuditSink,
+    CapabilityName.DELEGATION: NoOpDelegationProvider,  # draft.11
 }
 
 

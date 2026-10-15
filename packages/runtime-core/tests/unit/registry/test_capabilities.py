@@ -10,11 +10,11 @@ from panasa_runtime_core.registry import (
 )
 
 
-def test_fourteen_capabilities_map_one_to_one_to_protocols() -> None:
-    assert len(CapabilityName) == 14
+def test_fifteen_capabilities_map_one_to_one_to_protocols() -> None:
+    assert len(CapabilityName) == 15  # draft.11 adds DELEGATION
     assert set(CAPABILITY_PROTOCOLS) == set(CapabilityName)
     protocols = list(CAPABILITY_PROTOCOLS.values())
-    assert len(set(protocols)) == 14
+    assert len(set(protocols)) == 15
     contract_protocols = {
         obj
         for name in contracts.__all__
@@ -46,7 +46,7 @@ def test_tables_are_read_only() -> None:
 def test_start_order_telemetry_then_security_critical_then_rest() -> None:
     order = start_order()
     assert order[0] is CapabilityName.TELEMETRY
-    assert len(order) == len(set(order)) == 14
+    assert len(order) == len(set(order)) == 15
     critical = order[1 : 1 + len(SECURITY_CRITICAL)]
     assert set(critical) == SECURITY_CRITICAL
     assert all(c not in SECURITY_CRITICAL for c in order[1 + len(SECURITY_CRITICAL) :])

@@ -9,6 +9,7 @@ from panasa_runtime_core.contracts import (
     AuditSink,
     Authenticator,
     ContextProvider,
+    DelegationProvider,
     EvaluationProvider,
     GuardrailProvider,
     HITLProvider,
@@ -38,6 +39,8 @@ class CapabilityName(StrEnum):
     AUTHENTICATION = "authentication"
     QUOTA = "quota"
     AUDIT = "audit"
+    DELEGATION = "delegation"
+    """draft.11: REQUIRED for orchestrator definitions, DISABLED for standard agents."""
 
 
 CAPABILITY_PROTOCOLS: Final[Mapping[CapabilityName, type]] = MappingProxyType(
@@ -56,6 +59,7 @@ CAPABILITY_PROTOCOLS: Final[Mapping[CapabilityName, type]] = MappingProxyType(
         CapabilityName.AUTHENTICATION: Authenticator,
         CapabilityName.QUOTA: QuotaProvider,
         CapabilityName.AUDIT: AuditSink,
+        CapabilityName.DELEGATION: DelegationProvider,
     }
 )
 

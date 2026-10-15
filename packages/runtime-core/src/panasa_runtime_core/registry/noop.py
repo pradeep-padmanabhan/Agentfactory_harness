@@ -8,7 +8,7 @@ explicit DEVELOPMENT/TEST registration only; they are never bound automatically.
 
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
-from typing import Final
+from typing import Any, Final
 
 from panasa_runtime_core import CONTRACT_VERSION, __version__
 from panasa_runtime_core.contracts import (
@@ -89,6 +89,34 @@ class NoOpEvaluationProvider:
         return EvaluationResult(passed=False, failed_metrics=("not_evaluated",))
 
 
+class NoOpDelegationProvider:
+    """Default for OPTIONAL resolution: delegation is never available. Orchestrators REQUIRE
+    a real provider (``to_requirements``), so this never serves one."""
+
+    async def delegate(self, assertion: Any, request: Any, security_context: Any) -> Any:
+        return _unavailable(assertion)
+
+    async def status(self, assertion: Any, security_context: Any) -> Any:
+        return _unavailable(assertion)
+
+    async def cancel(self, assertion: Any, security_context: Any) -> Any:
+        return _unavailable(assertion)
+
+
+def _unavailable(assertion: Any) -> Any:
+    from panasa_runtime_core.contracts.delegation import (
+        DelegationReason,
+        DelegationResult,
+        DelegationStatus,
+    )
+
+    return DelegationResult(
+        delegation_key=assertion.claims.delegation_key,
+        status=DelegationStatus.FAILED,
+        reason=DelegationReason.SPECIALIST_UNAVAILABLE,
+    )
+
+
 class NoOpRecoveryProvider:
     async def handle(self, failure: FailureContext, state: ExecutionState) -> RecoveryDecision:
         return RecoveryDecision(action=RecoveryAction.ABORT)
@@ -156,6 +184,7 @@ DEFAULT_NOOPS: Final[Mapping[CapabilityName, Callable[[], object]]] = MappingPro
         CapabilityName.TOOLS: NoOpToolProvider,
         CapabilityName.EVALUATION: NoOpEvaluationProvider,
         CapabilityName.RECOVERY: NoOpRecoveryProvider,
+        CapabilityName.DELEGATION: NoOpDelegationProvider,
     }
 )
 """NoOps bound automatically for OPTIONAL, non-security-critical capabilities with no

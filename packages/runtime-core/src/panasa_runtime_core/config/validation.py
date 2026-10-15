@@ -63,7 +63,8 @@ def to_requirements(definition: AgentDefinition) -> CapabilityRequirements:
         CapabilityName.QUOTA: REQ if definition.limits.has_enforced_limits else DIS,
         CapabilityName.AUDIT: REQ if definition.audit_enabled else DIS,
         CapabilityName.HITL: REQ if hitl_needed else DIS,
-        CapabilityName.STATE: REQ if hitl_needed else DIS,
+        CapabilityName.STATE: REQ if (hitl_needed or caps.orchestration is not None) else DIS,
+        CapabilityName.DELEGATION: REQ if caps.orchestration is not None else DIS,
     }
     return CapabilityRequirements(
         requirements={c: CapabilityRequirement(level=lvl) for c, lvl in levels.items()},
@@ -141,6 +142,9 @@ def validate_definition(
     orchestration = caps.orchestration
     if orchestration is not None and orchestration.fallback_agent_id == definition.agent_id:
         add("fallback_is_self", "capabilities.orchestration.fallback_agent_id", Severity.ERROR)
+    if orchestration is not None and not orchestration.is_pinned:
+        # draft.11: a legacy (unpinned) orchestration is never activatable.
+        add("specialist_not_pinned", "capabilities.orchestration.sub_agents", Severity.ERROR)
 
     return tuple(problems)
 

@@ -14,6 +14,7 @@ from panasa_runtime_core.contracts.common import (
     TenantId,
     VersionLabel,
 )
+from panasa_runtime_core.contracts.lineage import RunLineage
 
 
 class ExecutionSettings(CoreModel):
@@ -45,6 +46,9 @@ class ExecutionState(CoreModel):
     status: ExecutionStatus = ExecutionStatus.RUNNING
     started_at: AwareDatetime
     updated_at: AwareDatetime
+    lineage: RunLineage | None = Field(default=None, exclude_if=lambda v: v is None)
+    """draft.11 (X11-3): set only by the Harness from a verified delegation. ``None`` is a root
+    run; omitted from serialisation then, so root-run state is byte-identical to draft.10."""
 
     @model_validator(mode="after")
     def _check_bounds(self) -> Self:

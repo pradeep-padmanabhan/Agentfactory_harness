@@ -16,6 +16,7 @@ Phase 1.1 (P0_PHASE1_REVIEW.md F-1, F-2, F-5):
   enforcement across packages is tracked as DT-17.
 """
 
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
@@ -56,9 +57,30 @@ class PrincipalType(StrEnum):
 class OperatorScope(StrEnum):
     QUOTA_RECONCILE = "quota:reconcile"
     SUBJECT_KEY_REVOKE = "subject_key:revoke"
+    HITL_DECIDE = "hitl:decide"
+    """draft.11: decide HUMAN reviews (never a specialist wait) for one tenant/agent."""
+    RUN_READ = "run:read"
+    """draft.11: read run summaries (ids, codes, counters) for one tenant/agent."""
 
 
 OPERATOR_SCOPES: Final = frozenset(scope.value for scope in OperatorScope)
+RESOURCE_BOUND_OPERATOR_SCOPES: Final = frozenset(
+    {OperatorScope.HITL_DECIDE.value, OperatorScope.RUN_READ.value}
+)
+"""draft.11: scopes that may also be granted for ONE resource as ``<scope>:<resource>``."""
+_OPERATOR_RESOURCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def is_operator_scope(scope: str) -> bool:
+    """An operator scope, unbound or (draft.11) bound to one resource."""
+    if scope in OPERATOR_SCOPES:
+        return True
+    base, sep, resource = scope.rpartition(":")
+    return (
+        bool(sep)
+        and base in RESOURCE_BOUND_OPERATOR_SCOPES
+        and _OPERATOR_RESOURCE.fullmatch(resource) is not None
+    )
 
 
 class SubjectSource(StrEnum):
@@ -133,7 +155,7 @@ class SecurityContext(CoreModel):
                 raise ValueError("a delegated subject must be asserted by the request principal")
         if source is SubjectSource.AUTHENTICATED and self.principal_type is PrincipalType.API_KEY:
             raise ValueError("an API key carries no end-user identity; use a DELEGATED subject")
-        operator_scopes = self.scopes & OPERATOR_SCOPES
+        operator_scopes = frozenset(s for s in self.scopes if is_operator_scope(s))
         if self.principal_type is PrincipalType.OPERATOR:
             if source is not SubjectSource.NONE:
                 raise ValueError("an OPERATOR principal carries no end-user subject")
@@ -174,15 +196,25 @@ class SecurityContext(CoreModel):
 
 
 def require_operator_scope(
-    security_context: SecurityContext, scope: OperatorScope, *, tenant_id: str, agent_id: str
+    security_context: SecurityContext,
+    scope: OperatorScope,
+    *,
+    tenant_id: str,
+    agent_id: str,
+    resource: str | None = None,
 ) -> None:
     """draft.10 (X10-5): the context must be an OPERATOR for exactly this tenant/agent and
-    hold ``scope``. Raises ``AuthorizationError`` (no detail)."""
+    hold ``scope``. draft.11: with ``resource``, the scope may also be resource-bound
+    (``<scope>:<resource>``); an unbound scope covers every resource of the tenant/agent.
+    Raises ``AuthorizationError`` (no detail)."""
     from panasa_runtime_core.errors import AuthorizationError
 
+    granted = scope.value in security_context.scopes or (
+        resource is not None and f"{scope.value}:{resource}" in security_context.scopes
+    )
     if (
         security_context.principal_type is not PrincipalType.OPERATOR
-        or scope.value not in security_context.scopes
+        or not granted
         or (security_context.tenant_id, security_context.agent_id) != (tenant_id, agent_id)
     ):
         raise AuthorizationError()

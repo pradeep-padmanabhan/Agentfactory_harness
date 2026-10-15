@@ -35,6 +35,20 @@ class ReviewKind(StrEnum):
     CONVERSATION_REVIEW = "conversation_review"
 
 
+class PauseKind(StrEnum):
+    """draft.11: why an engine run is paused. A superset of ``ReviewKind`` values (draft.10
+    checkpoints parse unchanged) plus ``WAITING_ON_SPECIALISTS`` — a runtime-owned
+    coordination wait, NEVER a human review (``contracts.specialist_wait``)."""
+
+    TOOL_APPROVAL = "tool_approval"
+    CONVERSATION_REVIEW = "conversation_review"
+    WAITING_ON_SPECIALISTS = "waiting_on_specialists"
+
+    @property
+    def is_human_review(self) -> bool:
+        return self is not PauseKind.WAITING_ON_SPECIALISTS
+
+
 def permits_execution(status: ReviewStatus) -> bool:
     """True only for ``ReviewStatus.APPROVED``.
 

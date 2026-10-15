@@ -4,21 +4,21 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-local"
-version = "0.3.0"
+version = "0.3.1"
 description = "Panasa local developer providers (Phase 5): SQLite providers, LOCAL_MOCK / LOCAL_BEDROCK runner. Development and test only; refused in production."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 # No cloud SDK by default: LOCAL_MOCK runs with panasa-providers-aws absent and no AWS
 # environment (tests/test_factory_and_isolation.py). LOCAL_BEDROCK: extra `bedrock`.
 dependencies = [
-    "panasa-agent-runtime-core==0.4.8",
-    "panasa-agent-harness==0.8.1",
-    "panasa-model-gateway==0.2.0",
+    "panasa-agent-runtime-core==0.5.0",
+    "panasa-agent-harness==0.8.2",
+    "panasa-model-gateway==0.2.1",
 ]
 
 [project.optional-dependencies]
 # LOCAL_BEDROCK only. All Bedrock SDK access stays inside panasa-providers-aws.
-bedrock = ["panasa-providers-aws==0.3.1"]
+bedrock = ["panasa-providers-aws==0.3.2"]
 
 [project.scripts]
 panasa-local = "panasa_providers_local.cli:main"

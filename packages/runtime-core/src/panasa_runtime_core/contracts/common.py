@@ -13,7 +13,7 @@ Phase 1.1 hardening (P0_PHASE1_REVIEW.md):
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Annotated, Any, NoReturn, Self
+from typing import Annotated, Any, ClassVar, NoReturn, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, JsonValue, StringConstraints
 
@@ -128,6 +128,12 @@ class CoreModel(BaseModel):
     # validate_default: defaults (e.g. ``default_factory=dict``) go through the same
     # validators, so default containers are frozen too.
     model_config = ConfigDict(frozen=True, extra="forbid", validate_default=True)
+
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset()
+    """draft.11 hash stability: fields added after a model became part of a hashed
+    document (agent definitions) are left out of the CANONICAL form while they hold their
+    default, so every existing definition keeps its exact hash (see
+    ``config.integrity.canonical_definition_json``). Ordinary serialisation is unchanged."""
 
     @classmethod
     def model_construct(  # type: ignore[override]  # pydantic plugin rewrites the signature

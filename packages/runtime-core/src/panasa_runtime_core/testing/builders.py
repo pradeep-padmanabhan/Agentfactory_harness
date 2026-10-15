@@ -144,3 +144,25 @@ def orchestration(*sub_agents: str) -> dict[str, Any]:
             for a in sub_agents or ("sub-1",)
         ]
     }
+
+
+def specialist(
+    agent_id: str, order: int = 0, *, version: int = 1, fill: str = "b"
+) -> dict[str, Any]:
+    """A draft.11 version- and hash-pinned specialist reference."""
+    return {
+        "agent_id": agent_id,
+        "version": version,
+        "definition_hash": "sha256:" + fill * 64,
+        "agent_name": agent_id.title(),
+        "capability_description": "does things",
+        "order": order,
+    }
+
+
+def pinned_orchestration(*agent_ids: str, **overrides: Any) -> dict[str, Any]:
+    """A draft.11 pinned orchestration (sequential by default)."""
+    return {
+        "specialists": [specialist(a, i) for i, a in enumerate(agent_ids or ("specialist-1",))],
+        **overrides,
+    }

@@ -18,7 +18,7 @@ from panasa_runtime_core.config import (
 from panasa_runtime_core.contracts import (
     ExecutionSettings,
     ExecutionState,
-    ReviewKind,
+    PauseKind,
     ReviewStatus,
     SecurityContext,
     StateProvider,
@@ -181,7 +181,7 @@ def _pause_graph(h: Harness) -> tuple[GraphSpec, Mapping[str, ExecutionStep]]:
         return StepResult(
             data=dict(state.data),
             next="after_pause",
-            interrupt=InterruptRequest(kind=ReviewKind.TOOL_APPROVAL, review_id="review-1"),
+            interrupt=InterruptRequest(kind=PauseKind.TOOL_APPROVAL, review_id="review-1"),
         )
 
     steps = {
@@ -271,7 +271,7 @@ async def check_engine_resume_passes_typed_decision(make_engine: EngineFactory) 
         return StepResult(
             data={},
             next="decide",
-            interrupt=InterruptRequest(kind=ReviewKind.TOOL_APPROVAL, review_id="review-9"),
+            interrupt=InterruptRequest(kind=PauseKind.TOOL_APPROVAL, review_id="review-9"),
         )
 
     steps = {"first": pausing, "decide": decide}

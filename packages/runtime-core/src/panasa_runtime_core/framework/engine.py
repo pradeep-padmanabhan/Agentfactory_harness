@@ -50,7 +50,7 @@ from panasa_runtime_core.contracts.common import (
     utc_now,
 )
 from panasa_runtime_core.contracts.execution import ExecutionSettings, ExecutionState
-from panasa_runtime_core.contracts.hitl import ReviewKind, ReviewStatus
+from panasa_runtime_core.contracts.hitl import PauseKind, ReviewStatus
 from panasa_runtime_core.contracts.responses import ErrorInfo
 from panasa_runtime_core.contracts.security import SecurityContext, ensure_agent_run_principal
 from panasa_runtime_core.contracts.subject import SubjectBinder, SubjectBinding
@@ -121,7 +121,9 @@ class GraphSpec(CoreModel):
 
 
 class InterruptRequest(CoreModel):
-    kind: ReviewKind
+    kind: PauseKind
+    """draft.11: ``PauseKind`` (superset of ``ReviewKind`` values; old checkpoints parse).
+    For ``WAITING_ON_SPECIALISTS`` the id field holds the specialist-wait id."""
     review_id: ReviewIdField
 
 

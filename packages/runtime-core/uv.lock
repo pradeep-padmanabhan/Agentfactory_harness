@@ -138,7 +138,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-runtime-core"
-version = "0.4.8"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
@@ -153,7 +153,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.10,<3" }]
+requires-dist = [{ name = "pydantic", specifier = ">=2.11,<3" }]
 
 [package.metadata.requires-dev]
 dev = [

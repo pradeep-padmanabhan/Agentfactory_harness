@@ -50,6 +50,9 @@ class ContentTrust(StrEnum):
     UNTRUSTED_HISTORY = "untrusted_history"
     UNTRUSTED_PLAN = "untrusted_plan"
     """draft.9 (D9-1): planner output. Advisory text only; never grants permissions."""
+    UNTRUSTED_AGENT = "untrusted_agent"
+    """draft.11 (X11-12): a delegated specialist's output. Untrusted model input: passes the
+    context guardrail, never the system position, never authority."""
 
 
 OPTIONAL_TRUST: Final = frozenset(

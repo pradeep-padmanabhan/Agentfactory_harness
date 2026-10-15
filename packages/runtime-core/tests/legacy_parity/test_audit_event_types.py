@@ -53,6 +53,16 @@ APPROVED_ADDITIONS = {
     "agent.activation_signed",  # Phase 4A.5-1 (approved 2026-10-12)
     "agent.activation_recorded",  # Phase 4A.5-1
     "agent.activation_revoked",  # Phase 4A.5-1
+    "agent.delegation.requested",  # draft.11 (approved 2026-10-15)
+    "agent.delegation.received",  # draft.11
+    "agent.delegation.completed",  # draft.11
+    "agent.delegation.pending",  # draft.11
+    "agent.delegation.denied",  # draft.11
+    "agent.delegation.limit_exceeded",  # draft.11
+    "agent.delegation.cancelled",  # draft.11
+    "agent.specialist_wait.opened",  # draft.11 (runtime-owned wait, D11-1)
+    "agent.specialist_wait.settled",  # draft.11
+    "agent.specialist_wait.expired",  # draft.11
 }
 
 
