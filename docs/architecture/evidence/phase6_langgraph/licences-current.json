@@ -1,0 +1,268 @@
+{
+ "annotated-types": {
+  "classifiers": [
+   "MIT License"
+  ],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "0.8.0"
+ },
+ "anyio": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "4.15.1"
+ },
+ "certifi": {
+  "classifiers": [
+   "Mozilla Public License 2.0 (MPL 2.0)"
+  ],
+  "license": "MPL-2.0",
+  "license_expression": null,
+  "version": "2026.7.22"
+ },
+ "charset-normalizer": {
+  "classifiers": [],
+  "license": "MIT",
+  "license_expression": null,
+  "version": "3.5.2"
+ },
+ "distro": {
+  "classifiers": [
+   "Apache Software License"
+  ],
+  "license": "Apache License, Version 2.0",
+  "license_expression": null,
+  "version": "1.9.0"
+ },
+ "h11": {
+  "classifiers": [
+   "MIT License"
+  ],
+  "license": "MIT",
+  "license_expression": null,
+  "version": "0.16.0"
+ },
+ "httpcore": {
+  "classifiers": [
+   "BSD License"
+  ],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "1.0.9"
+ },
+ "httpcore2": {
+  "classifiers": [
+   "BSD License"
+  ],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "2.13.1"
+ },
+ "httpx": {
+  "classifiers": [
+   "BSD License"
+  ],
+  "license": "BSD-3-Clause",
+  "license_expression": null,
+  "version": "0.28.1"
+ },
+ "httpx2": {
+  "classifiers": [
+   "BSD License"
+  ],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "2.13.1"
+ },
+ "idna": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "3.20"
+ },
+ "jsonpatch": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "1.35"
+ },
+ "jsonpointer": {
+  "classifiers": [
+   "BSD License"
+  ],
+  "license": "Modified BSD License",
+  "license_expression": null,
+  "version": "3.2.1"
+ },
+ "langchain-core": {
+  "classifiers": [
+   "MIT License"
+  ],
+  "license": "MIT",
+  "license_expression": null,
+  "version": "1.6.11"
+ },
+ "langchain-protocol": {
+  "classifiers": [
+   "MIT License"
+  ],
+  "license": "MIT",
+  "license_expression": null,
+  "version": "0.0.19"
+ },
+ "langgraph": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "1.2.15"
+ },
+ "langgraph-checkpoint": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "4.3.0"
+ },
+ "langgraph-prebuilt": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "1.1.1"
+ },
+ "langgraph-sdk": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "0.4.7"
+ },
+ "langsmith": {
+  "classifiers": [],
+  "license": "MIT",
+  "license_expression": null,
+  "version": "0.14.9"
+ },
+ "orjson": {
+  "classifiers": [
+   "Apache Software License",
+   "MIT License",
+   "Mozilla Public License 2.0 (MPL 2.0)"
+  ],
+  "license": null,
+  "license_expression": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+  "version": "3.13.0"
+ },
+ "ormsgpack": {
+  "classifiers": [
+   "Apache Software License",
+   "MIT License"
+  ],
+  "license": null,
+  "license_expression": "Apache-2.0 OR MIT",
+  "version": "1.12.2"
+ },
+ "packaging": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "Apache-2.0 OR BSD-2-Clause",
+  "version": "26.3"
+ },
+ "pydantic": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "2.14.1"
+ },
+ "pydantic_core": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "2.50.1"
+ },
+ "pyyaml": {
+  "classifiers": [
+   "MIT License"
+  ],
+  "license": "MIT",
+  "license_expression": null,
+  "version": "6.0.3"
+ },
+ "requests": {
+  "classifiers": [
+   "Apache Software License"
+  ],
+  "license": "Apache-2.0",
+  "license_expression": null,
+  "version": "2.34.2"
+ },
+ "requests-toolbelt": {
+  "classifiers": [
+   "Apache Software License"
+  ],
+  "license": "Apache 2.0",
+  "license_expression": null,
+  "version": "1.0.0"
+ },
+ "sniffio": {
+  "classifiers": [
+   "MIT License",
+   "Apache Software License"
+  ],
+  "license": "MIT OR Apache-2.0",
+  "license_expression": null,
+  "version": "1.3.1"
+ },
+ "tenacity": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "Apache-2.0",
+  "version": "9.2.1"
+ },
+ "truststore": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "0.10.5"
+ },
+ "typing-inspection": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "0.4.4"
+ },
+ "typing_extensions": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "PSF-2.0",
+  "version": "4.16.0"
+ },
+ "urllib3": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "MIT",
+  "version": "2.8.0"
+ },
+ "uuid_utils": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "0.17.1"
+ },
+ "websockets": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "16.1.1"
+ },
+ "xxhash": {
+  "classifiers": [],
+  "license": "BSD-2-Clause",
+  "license_expression": null,
+  "version": "4.0.1"
+ },
+ "zstandard": {
+  "classifiers": [],
+  "license": null,
+  "license_expression": "BSD-3-Clause",
+  "version": "0.25.0"
+ }
+}

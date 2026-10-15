@@ -559,3 +559,17 @@ Core draft.11 accepted (`858b706`, `a55effc`, `60797bc`; D11-A1..A6 accepted). T
 | RD-3 | Core 0.5.1: `ASSEMBLABLE_TRUST` (specialist output assemblable and droppable, never providable) | Implemented; **drop-vs-fail needs decision** |
 | RD-4 | Harness `test_harness_source_never_handles_private_keys` allows exactly one `sign` call: the customer `DelegationSigner` in `sign_assertion` (no private-key API in Harness source) | Implemented; for review |
 | RD-5 | Open decisions before the orchestrator graph | Parent durability, in-flight recovery, transport and HTTP pins, output drop policy, cancel semantics, usage reporting, production key layout (slice doc §6) |
+
+### LangGraph approval (conditional) — 2026-10-16
+
+LangGraph integration approved for Phase 1, conditional on the dependency licence and security review. Both agent types are required in the first local end-to-end MVP. The refreshed review and adapter design are in `P0_PHASE6_LANGGRAPH_REVIEW_AND_ADAPTER_DESIGN.md` (evidence `evidence/phase6_langgraph/`): 38 hash-pinned packages, 0 known vulnerabilities (pip-audit, PyPI and OSV), tracing control re-verified, Core/Harness pass on the adapter's pydantic 2.14.1. **Nothing has been added to a lock file.**
+
+| ID | Item | Status |
+|---|---|---|
+| L1 | MPL-2.0 sign-off: `certifi` (CA bundle) and `orjson` (own source); both are hard transitive dependencies | **OPEN — legal owner** |
+| L2 | Pin set: `langgraph==1.2.15` + `langgraph-checkpoint==4.3.0` (recommended) or `1.2.14` + `4.2.0` | **OPEN** |
+| L3 | Orchestrator bounded fan-out: Core draft.12 `fan_out` contract (recommended) vs Harness-internal gather | **OPEN** |
+| L4 | Adapter depends on runtime-core and LangGraph only | Proposed |
+| L5 | Adapter `production_grade` only after both-engine suites and an image scan | Proposed |
+
+P4-D2 remains conditional until L1 and L2 are decided.
