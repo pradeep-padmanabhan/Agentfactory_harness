@@ -36,6 +36,8 @@ class ResumeRefusalReason(StrEnum):
     REVIEW_NOT_FOUND = "review_not_found"
     ALREADY_RESUMED = "already_resumed"
     CHECKPOINT_NOT_FOUND = "checkpoint_not_found"
+    ORCHESTRATION_NOT_AVAILABLE = "orchestration_not_available"
+    """H-6: the run's definition is an orchestrator; never resumed as a single agent."""
 
 
 class ResumeRefusedError(CheckpointError):

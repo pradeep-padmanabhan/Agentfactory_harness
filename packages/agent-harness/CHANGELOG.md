@@ -1,5 +1,16 @@
 # Changelog — panasa-agent-harness
 
+## 0.8.1 — H-6 orchestrator refusal (2026-10-15)
+
+Added
+- Fail-closed refusal of `orchestrator` definitions until the orchestration path exists:
+  start-up refuses (`HarnessStartupError(['orchestration_not_available'])`, audited
+  `agent.activation_refused`); resume of a run whose original definition is an
+  orchestrator refuses (`ResumeRefusalReason.ORCHESTRATION_NOT_AVAILABLE`, audited
+  `run.resume_refused`, the review claim is not burnt); new runs refuse defensively
+  (`OrchestrationUnavailableError`). Never a fallback to single-agent execution.
+  Single-agent execution is unchanged.
+
 ## 0.8.0 — H-5 run identity (2026-10-14)
 
 Breaking

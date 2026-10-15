@@ -39,6 +39,19 @@ class RuntimeObjectLeakError(TypeError):
         super().__init__(f"Refused at {boundary} boundary: {reason}")
 
 
+ORCHESTRATION_NOT_AVAILABLE = "orchestration_not_available"
+
+
+class OrchestrationUnavailableError(ConfigurationError):
+    """H-6 (2026-10-15): an ``orchestrator`` definition reached a Harness that has no
+    orchestration path yet. Fail closed: it is NEVER run as a single agent. ``reason`` is
+    the code ``orchestration_not_available``."""
+
+    def __init__(self) -> None:
+        self.reason = ORCHESTRATION_NOT_AVAILABLE
+        super().__init__("Orchestrator definitions are not supported by this runtime yet")
+
+
 class ActivationRefusedError(PolicyBlockedError):
     """A43-1: the authoritative activation status of a definition is revoked, expired,
     invalid or unknown right now. Fail closed. ``reasons`` are codes only."""

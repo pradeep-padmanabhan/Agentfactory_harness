@@ -39,7 +39,7 @@ from panasa_runtime_core.config import (
     to_requirements,
     verify_activation,
 )
-from panasa_runtime_core.config.agent_definition import GuardrailException
+from panasa_runtime_core.config.agent_definition import AgentRole, GuardrailException
 from panasa_runtime_core.config.integrity import hashes_equal
 from panasa_runtime_core.contracts import (
     AuditEvent,
@@ -78,8 +78,10 @@ from agent_harness.deployment import (
     load_deployment_config,
 )
 from agent_harness.errors import (
+    ORCHESTRATION_NOT_AVAILABLE,
     ActivationRefusedError,
     HarnessStartupError,
+    OrchestrationUnavailableError,
     SubjectKeyStoreError,
 )
 from agent_harness.invalidation import KeyInvalidationListener
@@ -344,6 +346,9 @@ class HarnessRuntime:
         against the customer's activation source first (A43-1): revoked, expired, invalid
         or unknown status refuses the run."""
         self._check_capabilities(capabilities)
+        if _is_orchestrator(self._definition):  # H-6 defence in depth (start-up refuses)
+            await _audit_orchestration_refused(self._deps, self._definition, "agent.run")
+            raise OrchestrationUnavailableError()
         await self.verify_activation_now(self._definition)
         await self._fresh_ring()
         return StepContext(security_context, capabilities, self._definition, self._binder)
@@ -400,6 +405,8 @@ class HarnessRuntime:
                 await self.verify_activation_now(active)  # A43-1: status read now
             except ActivationRefusedError:
                 raise ResumeRefusedError(ResumeRefusalReason.ACTIVATION_INVALID) from None
+            if _is_orchestrator(active):  # H-6 defence in depth
+                raise ResumeRefusedError(ResumeRefusalReason.ORCHESTRATION_NOT_AVAILABLE)
             return active
         if not execution.agent_version.isdigit():
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)
@@ -430,6 +437,10 @@ class HarnessRuntime:
             raise ResumeRefusedError(ResumeRefusalReason.ACTIVATION_INVALID) from None
         except (LookupError, ConfigurationError):
             raise ResumeRefusedError(ResumeRefusalReason.DEFINITION_UNAVAILABLE) from None
+        if _is_orchestrator(original):
+            # H-6: a paused run whose ORIGINAL definition is an orchestrator is refused (and
+            # audited as run.resume_refused by the loop); never resumed as a single agent.
+            raise ResumeRefusedError(ResumeRefusalReason.ORCHESTRATION_NOT_AVAILABLE)
         return original
 
     def ledger_run_ref(self, tenant_id: str, agent_id: str, run_id: str) -> str:
@@ -473,6 +484,35 @@ async def _audit_exception(
                 resource=f"definition:{d.version}",
                 result=AuditResult.ALLOWED,
                 attributes={"exception_id": exception_id},
+            )
+        )
+
+
+def _is_orchestrator(definition: VerifiedDefinition) -> bool:
+    d = definition.definition
+    return d.role is AgentRole.ORCHESTRATOR or d.capabilities.orchestration is not None
+
+
+async def _audit_orchestration_refused(
+    deps: HarnessDependencies, definition: VerifiedDefinition, action: str
+) -> None:
+    d = definition.definition
+    with contextlib.suppress(Exception):  # the refusal stands even if audit fails
+        await deps.audit.write(
+            AuditEvent(
+                event_id=f"orchestration-refused-{uuid.uuid4().hex}",
+                timestamp=deps.clock(),
+                tenant_id=d.tenant_id,
+                agent_id=d.agent_id,
+                event_type=AuditEventType.ACTIVATION_REFUSED,
+                principal_id="agent-runtime",
+                action=action,
+                resource=f"definition:{d.version}",
+                result=AuditResult.DENIED,
+                attributes={
+                    "reason_code": ORCHESTRATION_NOT_AVAILABLE,
+                    "definition_version": str(d.version),
+                },
             )
         )
 
@@ -550,6 +590,10 @@ async def start_harness(env: Mapping[str, str], deps: HarnessDependencies) -> Ha
     if config.environment is RuntimeEnvironment.PRODUCTION and deps.activation_status is None:
         raise HarnessStartupError(["activation_status_required"])  # D9-6
     definition = await _load_definition(config, deps)
+    if _is_orchestrator(definition):
+        # H-6: no orchestration path yet -> refuse; NEVER fall back to single-agent execution.
+        await _audit_orchestration_refused(deps, definition, "runtime.start")
+        raise HarnessStartupError([ORCHESTRATION_NOT_AVAILABLE])
     if deps.activation_status is not None and definition.activation is not None:
         try:
             await check_activation_status(
