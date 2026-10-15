@@ -49,6 +49,21 @@ CREATE TABLE IF NOT EXISTS requests (
     window TEXT NOT NULL, tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL,
     count INTEGER NOT NULL, PRIMARY KEY (window, tenant_id, agent_id)
 );
+CREATE TABLE IF NOT EXISTS delegation_nonces (
+    tenant_id TEXT NOT NULL, nonce TEXT NOT NULL, until TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, nonce)
+);
+CREATE TABLE IF NOT EXISTS delegation_ledger (
+    tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
+    definition_hash TEXT NOT NULL, delegation_key TEXT NOT NULL,
+    request_digest TEXT NOT NULL, origin TEXT NOT NULL, result TEXT,
+    PRIMARY KEY (tenant_id, agent_id, version, definition_hash, delegation_key)
+);
+CREATE TABLE IF NOT EXISTS approved_agents (
+    tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
+    definition_hash TEXT NOT NULL, approved INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, agent_id, version)
+);
 """
 
 

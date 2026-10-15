@@ -24,6 +24,7 @@ from panasa_runtime_core.contracts import (
     StateProvider,
     utc_now,
 )
+from panasa_runtime_core.contracts.lineage import RunLineage, SpecialistPin
 from panasa_runtime_core.contracts.subject import SubjectBinder
 from panasa_runtime_core.errors import (
     AuthorizationError,
@@ -131,6 +132,7 @@ class Harness:
         agent_id: str = "agent-a",
         version: int = 1,
         definition_hash: str | None = None,
+        lineage: RunLineage | None = None,
     ) -> RunState:
         now = utc_now()
         return RunState(
@@ -145,6 +147,7 @@ class Harness:
                 settings=settings,
                 started_at=now,
                 updated_at=now,
+                lineage=lineage,
             ),
             subject_binding=binding,
             current_step=entry,
@@ -349,6 +352,41 @@ async def check_engine_checkpoint_metadata_hash_bound(make_engine: EngineFactory
     else:
         raise ContractViolationError("a checkpoint with a mismatched metadata hash must be refused")
     _expect("after_pause" not in h.calls, "no step runs after a metadata hash mismatch")
+
+
+async def check_engine_checkpoint_lineage_bound(make_engine: EngineFactory) -> None:
+    """draft.11 (X11-3): checkpoint METADATA carries the run's lineage exactly, and a resume
+    refuses a checkpoint whose metadata lineage differs from the payload's (forged or
+    changed lineage), before any claim or step."""
+    h = Harness(make_engine)
+    spec, steps = _pause_graph(h)
+    ctx = await h.ctx()
+    parent = SpecialistPin(
+        agent_id="orchestrator-a", version=1, definition_hash="sha256:" + "a" * 64
+    )
+    lineage = RunLineage.root("run-root").child(parent, "run-parent")
+    await h.engine.run(spec, steps, h.initial("run-lineage", lineage=lineage), ctx, SETTINGS)
+    stored = await h.state_provider.load("run-lineage", ctx.security_context)
+    _expect(stored.lineage == lineage, "checkpoint metadata must carry the run's lineage")
+    forged = RunLineage.root("run-other").child(parent, "run-other")
+    approved = ResumeInput(review_id="review-1", status=ReviewStatus.APPROVED)
+    for metadata in (forged, None):
+        h.state_provider.tamper(stored.model_copy(update={"lineage": metadata}))
+        try:
+            await h.engine.resume(spec, steps, "run-lineage", approved, await h.ctx(), SETTINGS)
+        except CheckpointError:
+            pass
+        else:
+            raise ContractViolationError(
+                "a checkpoint with changed lineage metadata must be refused"
+            )
+    _expect("after_pause" not in h.calls, "no step runs after a lineage mismatch")
+    root = Harness(make_engine)
+    root_spec, root_steps = _pause_graph(root)
+    root_ctx = await root.ctx()
+    await root.engine.run(root_spec, root_steps, root.initial("run-root"), root_ctx, SETTINGS)
+    root_stored = await root.state_provider.load("run-root", root_ctx.security_context)
+    _expect(root_stored.lineage is None, "a root run's checkpoint has no lineage metadata")
 
 
 async def check_engine_resume_identity_bound(make_engine: EngineFactory) -> None:
@@ -572,6 +610,7 @@ ALL_CHECKS = (
     check_engine_concurrent_resumes_single_winner,
     check_engine_resume_identity_bound,
     check_engine_checkpoint_metadata_hash_bound,
+    check_engine_checkpoint_lineage_bound,
     check_engine_run_identity_bound,
     check_engine_subject_binding_is_per_run,
     check_engine_subject_key_rotation,

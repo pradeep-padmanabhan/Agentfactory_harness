@@ -238,7 +238,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-harness"
-version = "0.8.2"
+version = "0.9.0"
 source = { editable = "../agent-harness" }
 dependencies = [
     { name = "cryptography" },
@@ -261,7 +261,7 @@ dev = [
 
 [[package]]
 name = "panasa-agent-runtime-core"
-version = "0.5.0"
+version = "0.5.1"
 source = { editable = "../runtime-core" }
 dependencies = [
     { name = "pydantic" },
@@ -280,7 +280,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.2.1"
+version = "0.2.2"
 source = { editable = "../model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -303,7 +303,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-aws"
-version = "0.3.2"
+version = "0.3.3"
 source = { editable = "../providers-aws" }
 dependencies = [
     { name = "boto3" },
@@ -333,9 +333,10 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.3.1"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "panasa-agent-harness" },
     { name = "panasa-agent-runtime-core" },
     { name = "panasa-model-gateway" },
@@ -356,6 +357,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = "==50.0.0" },
     { name = "panasa-agent-harness", editable = "../agent-harness" },
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
     { name = "panasa-model-gateway", editable = "../model-gateway" },

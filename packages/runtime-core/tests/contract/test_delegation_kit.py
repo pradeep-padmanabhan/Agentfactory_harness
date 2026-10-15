@@ -102,13 +102,23 @@ class GlobalNonceCache(InMemoryNonceCache):
 
 class AlwaysNewLedger:
     async def begin(
-        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, request_digest: str
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        request_digest: str,
+        origin: str,
     ) -> LedgerBegin:
         return LedgerBegin(outcome=LedgerOutcome.NEW)
 
     async def record(
         self, tenant_id: str, audience: SpecialistPin, result: DelegationResult
     ) -> None:
+        return None
+
+    async def lookup(
+        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, origin: str
+    ) -> DelegationResult | None:
         return None
 
 
@@ -119,7 +129,12 @@ class RacyLedger:
         self._seen: set[str] = set()
 
     async def begin(
-        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, request_digest: str
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        request_digest: str,
+        origin: str,
     ) -> LedgerBegin:
         known = delegation_key in self._seen
         await asyncio.sleep(0)
@@ -129,6 +144,11 @@ class RacyLedger:
     async def record(
         self, tenant_id: str, audience: SpecialistPin, result: DelegationResult
     ) -> None:
+        return None
+
+    async def lookup(
+        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, origin: str
+    ) -> DelegationResult | None:
         return None
 
 

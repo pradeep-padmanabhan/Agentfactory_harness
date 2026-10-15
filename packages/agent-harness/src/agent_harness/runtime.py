@@ -52,6 +52,7 @@ from panasa_runtime_core.contracts import (
 )
 from panasa_runtime_core.contracts.auth import AgentIdentity
 from panasa_runtime_core.contracts.common import utc_now
+from panasa_runtime_core.contracts.delegation import derive_delegation_key
 from panasa_runtime_core.contracts.subject import HmacSubjectBinder
 from panasa_runtime_core.errors import (
     AuthorizationError,
@@ -173,6 +174,11 @@ class HarnessRuntime:
     @property
     def lifetimes(self) -> LifetimeGuard:
         return self._lifetimes
+
+    @property
+    def audit(self) -> AuditSink:
+        """The deployment's audit sink (never raises into the request path)."""
+        return self._deps.audit
 
     def now(self) -> datetime:
         """The deployment clock (injected through ``HarnessDependencies``)."""
@@ -453,6 +459,21 @@ class HarnessRuntime:
             raise SubjectKeyStoreError("ledger_key_unavailable")
         return ledger_run_ref(key, version, tenant_id, agent_id, run_id)
 
+    def current_key_version(self) -> int:
+        """The current subject-key version (fixed per parent run for delegation keys)."""
+        return self._ring.current_version()
+
+    def delegation_key(self, key_version: int, parent_run_id: str, step: int, index: int) -> str:
+        """draft.11 (D11-A3): the stable logical delegation id for (tenant, this agent,
+        parent run, step, batch index), HMAC-derived under ``key_version`` with its own
+        domain label. The same inputs always give the same key, so a retry never becomes a
+        second delegation. Unavailable key -> fail closed."""
+        key = self._ring.key(key_version)
+        if key is None:
+            raise SubjectKeyStoreError("delegation_key_unavailable")
+        d = self._definition.definition
+        return derive_delegation_key(key, d.tenant_id, d.agent_id, parent_run_id, step, index)
+
     def binding_key_state(self, stored_binding: str | None) -> KeyVersionState | None:
         """Why a resume binding may fail: distinguishes REVOKED (customer action) from
         EXPIRED (normal end of retention) and UNKNOWN. For audit reason codes only."""
@@ -584,13 +605,34 @@ def _guardrail_posture(
 
 async def start_harness(env: Mapping[str, str], deps: HarnessDependencies) -> HarnessRuntime:
     """Start the Harness foundation or raise ``HarnessStartupError`` (fail closed)."""
+    return await _start(env, deps, delegation_issuer=False)
+
+
+async def start_delegation_issuer_runtime(
+    env: Mapping[str, str], deps: HarnessDependencies
+) -> HarnessRuntime:
+    """draft.11 delegation slice: the runtime handle of a PINNED orchestrator that may only
+    ISSUE delegations (``agent_harness.delegation_issuer``). Every start-up check of
+    ``start_harness`` applies (activation, lifetimes, guardrail posture, subject keys).
+    H-6 is NOT lifted: ``step_context`` and ``resume_definition`` still refuse every
+    orchestrator run, so this handle can never execute the orchestrator itself."""
+    return await _start(env, deps, delegation_issuer=True)
+
+
+async def _start(
+    env: Mapping[str, str], deps: HarnessDependencies, *, delegation_issuer: bool
+) -> HarnessRuntime:
     if not isinstance(deps, HarnessDependencies):
         raise TypeError("start_harness requires HarnessDependencies")
     config = load_deployment_config(env)
     if config.environment is RuntimeEnvironment.PRODUCTION and deps.activation_status is None:
         raise HarnessStartupError(["activation_status_required"])  # D9-6
     definition = await _load_definition(config, deps)
-    if _is_orchestrator(definition):
+    if delegation_issuer:
+        orchestration = definition.definition.capabilities.orchestration
+        if orchestration is None or not orchestration.is_pinned:
+            raise HarnessStartupError(["delegation_issuer_requires_pinned_orchestrator"])
+    elif _is_orchestrator(definition):
         # H-6: no orchestration path yet -> refuse; NEVER fall back to single-agent execution.
         await _audit_orchestration_refused(deps, definition, "runtime.start")
         raise HarnessStartupError([ORCHESTRATION_NOT_AVAILABLE])

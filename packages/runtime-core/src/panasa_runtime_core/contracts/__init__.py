@@ -13,6 +13,7 @@ from panasa_runtime_core.contracts.audit import (
 from panasa_runtime_core.contracts.auth import AgentIdentity, Authenticator, Credentials
 from panasa_runtime_core.contracts.common import CoreModel, FrozenDict, FrozenList, utc_now
 from panasa_runtime_core.contracts.context import (
+    ASSEMBLABLE_TRUST,
     DEFAULT_MAX_CONTEXT_CHARS,
     DEFAULT_MAX_UNTRUSTED_CHARS,
     MAX_PREPARED_ITEMS,
@@ -149,6 +150,7 @@ from panasa_runtime_core.contracts.tools import (
 
 __all__ = [
     "APPROVAL_EXPIRY_MARGIN",
+    "ASSEMBLABLE_TRUST",
     "CLOCK_DRIFT_ALARM",
     "DEFAULT_MAX_CONTEXT_CHARS",
     "DEFAULT_MAX_UNTRUSTED_CHARS",

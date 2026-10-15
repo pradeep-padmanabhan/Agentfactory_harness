@@ -56,6 +56,8 @@ from panasa_runtime_core.contracts import (
     ensure_agent_run_principal,
 )
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
+from panasa_runtime_core.contracts.delegation import DELEGATION_SCOPE
+from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.errors import (
     AuthorizationError,
     BudgetExceededError,
@@ -112,6 +114,13 @@ from agent_harness.controls import (
     segments_to_data,
     tool_result_text,
     tool_turns_of,
+)
+from agent_harness.delegated_run import (
+    DELEGATION_DATA_KEY,
+    DelegatedRunGrant,
+    authority_from_data,
+    permits,
+    service_principal,
 )
 from agent_harness.errors import ActivationRefusedError, RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
@@ -258,6 +267,43 @@ class HarnessExecutionLoop:
 
     async def start(self, request: LoopRequest, security_context: SecurityContext) -> LoopResult:
         ensure_agent_run_principal(security_context)  # X10-5: before any provider is touched
+        if DELEGATION_SCOPE in security_context.scopes:
+            # draft.11: a delegated context runs ONLY through ``start_delegated`` (with its
+            # verified grant and narrowed authority), never as a normal caller.
+            raise AuthorizationError()
+        return await self._start(request, security_context, None)
+
+    async def start_delegated(
+        self, request: LoopRequest, grant: DelegatedRunGrant, security_context: SecurityContext
+    ) -> LoopResult:
+        """draft.11: a run on behalf of a VERIFIED delegation (``DelegationReceiver``). The
+        lineage comes only from the grant; the effective authority is stored in the run
+        state and narrows the definition's tools at every step, across pause and resume."""
+        if not isinstance(grant, DelegatedRunGrant):
+            raise TypeError("start_delegated requires a DelegatedRunGrant")
+        ensure_agent_run_principal(security_context)
+        active = self._runtime.definition
+        own = (
+            active.definition.agent_id,
+            active.definition.version,
+            active.definition_hash,
+        )
+        audience = grant.audience
+        if (
+            DELEGATION_SCOPE not in security_context.scopes
+            or security_context.principal_type is not PrincipalType.SERVICE
+            or security_context.principal_id != grant.service_principal
+            or (audience.agent_id, audience.version, audience.definition_hash) != own
+        ):
+            raise AuthorizationError()
+        return await self._start(request, security_context, grant)
+
+    async def _start(
+        self,
+        request: LoopRequest,
+        security_context: SecurityContext,
+        grant: DelegatedRunGrant | None,
+    ) -> LoopResult:
         runtime = self._runtime
         capabilities = runtime.resolve_capabilities(self._registry)
         ctx = await runtime.step_context(security_context, capabilities)
@@ -282,6 +328,7 @@ class HarnessExecutionLoop:
                 settings=self._settings,
                 started_at=now,
                 updated_at=now,
+                lineage=grant.lineage if grant is not None else None,
             ),
             subject_binding=None,
             current_step="prepare",
@@ -290,6 +337,7 @@ class HarnessExecutionLoop:
                 "context_segments": [],
                 "pending": [],
                 "run_ref": run_ref,  # persisted: stable across resume, restart, rotation
+                **({DELEGATION_DATA_KEY: grant.run_data()} if grant is not None else {}),
             },
         )
         engine = self._engine(capabilities)
@@ -321,6 +369,7 @@ class HarnessExecutionLoop:
             except (LookupError, ValueError):
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH) from None
             stored_binding = state.subject_binding
+            self._check_delegation_on_resume(checkpoint, state, security_context)
             if state.pending is None or state.pending.review_id != review_id:
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)
             if not ctx.subject_binder.matches(security_context, run_id, stored_binding):
@@ -351,6 +400,49 @@ class HarnessExecutionLoop:
             await self._refused(active, security_context, run_id, checkpoint, stored_binding, error)
             raise
         return await self._finish(capabilities, outcome, security_context, definition)
+
+    @staticmethod
+    def _check_delegation_on_resume(
+        checkpoint: Checkpoint, state: RunState, security_context: SecurityContext
+    ) -> None:
+        """draft.11: lineage cannot be forged or changed on resume. The checkpoint METADATA
+        lineage must equal the run's own; a delegated run resumes only under its verified
+        delegating parent's context; a normal run never under a delegated one."""
+        lineage = state.execution.lineage
+        if checkpoint.lineage != lineage:
+            raise ResumeForbiddenError(ResumeRefusalReason.DELEGATION_MISMATCH)
+        try:
+            authority = authority_from_data(state.data)
+        except ValueError:
+            raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH) from None
+        delegated_context = DELEGATION_SCOPE in security_context.scopes
+        if lineage is None and authority is None:
+            if delegated_context:
+                raise ResumeForbiddenError(ResumeRefusalReason.DELEGATION_MISMATCH)
+            return
+        if (
+            lineage is None
+            or authority is None
+            or lineage.parent is None
+            or not delegated_context
+            or security_context.principal_type is not PrincipalType.SERVICE
+            or security_context.principal_id != service_principal(lineage.parent)
+        ):
+            raise ResumeForbiddenError(ResumeRefusalReason.DELEGATION_MISMATCH)
+
+    def _permitted(
+        self, definition: VerifiedDefinition, data: Mapping[str, Any]
+    ) -> dict[str, ExposedOperation]:
+        """The definition's exposed operations, narrowed by a delegated run's stored
+        authority (draft.11). Malformed delegation data fails the step closed."""
+        exposed = self._exposed(definition)
+        try:
+            authority = authority_from_data(data)
+        except ValueError:
+            raise InternalError() from None
+        if authority is None:
+            return exposed
+        return {name: op for name, op in exposed.items() if permits(authority, op)}
 
     # --- graph steps --------------------------------------------------------------------
 
@@ -524,7 +616,7 @@ class HarnessExecutionLoop:
                 controls.metric("context.items_blocked", 1.0, reason_code="guardrail_blocked")
         exposed = tuple(
             name
-            for name, op in self._exposed(ctx.definition).items()
+            for name, op in self._permitted(ctx.definition, state.data).items()
             if op.is_executable_at(self._runtime.now())
         )
         plan = await controls.plan(message, exposed)
@@ -569,7 +661,7 @@ class HarnessExecutionLoop:
                 description=bindings[op.tool_name].description,
                 input_schema=bindings[op.tool_name].input_schema,
             )
-            for name, op in self._exposed(definition).items()
+            for name, op in self._permitted(definition, state.data).items()
             if op.is_executable_at(now)
         ]
         conversation = _messages(state.data)
@@ -716,7 +808,7 @@ class HarnessExecutionLoop:
         controls: RunControls,
     ) -> StepResult:
         sc = ctx.security_context
-        exposed = self._exposed(ctx.definition)
+        exposed = self._permitted(ctx.definition, state.data)
         now = self._runtime.now()
         data = dict(state.data)
         messages = _messages(data)

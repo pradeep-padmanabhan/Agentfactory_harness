@@ -47,6 +47,10 @@ def _expect(condition: bool, message: str) -> None:
         raise ContractViolationError(message)
 
 
+ORIGIN = "0" * 64
+OTHER_ORIGIN = "1" * 64
+
+
 def _hex(n: int = 32) -> str:
     return (uuid.uuid4().hex * 2)[:n]
 
@@ -82,23 +86,41 @@ async def check_nonce_tenant_scoped(cache: NonceCache, now: datetime) -> None:
 async def check_ledger_idempotency(ledger: DelegationLedger) -> None:
     tenant, audience, key = f"t-{_hex(8)}", pin("specialist-kit"), _key()
     digest, other = _hex(64), _hex(64)
-    _expect((await ledger.begin(tenant, audience, key, digest)).outcome is LedgerOutcome.NEW, "NEW")
-    again = await ledger.begin(tenant, audience, key, digest)
+    _expect(
+        (await ledger.begin(tenant, audience, key, digest, ORIGIN)).outcome is LedgerOutcome.NEW,
+        "NEW",
+    )
+    again = await ledger.begin(tenant, audience, key, digest, ORIGIN)
     _expect(again.outcome is LedgerOutcome.DUPLICATE, "the same key and digest is a DUPLICATE")
-    conflict = await ledger.begin(tenant, audience, key, other)
+    conflict = await ledger.begin(tenant, audience, key, other, ORIGIN)
     _expect(conflict.outcome is LedgerOutcome.CONFLICT, "a different digest is a CONFLICT")
     result = DelegationResult(
         delegation_key=key, status=DelegationStatus.COMPLETED, child_run_id="run-c", output="x"
     )
     await ledger.record(tenant, audience, result)
-    stored = await ledger.begin(tenant, audience, key, digest)
+    stored = await ledger.begin(tenant, audience, key, digest, ORIGIN)
     _expect(stored.result == result, "a DUPLICATE returns the stored result (never re-runs)")
+    _expect(
+        await ledger.lookup(tenant, audience, key, ORIGIN) == result, "lookup returns the result"
+    )
+    _expect(
+        await ledger.lookup(tenant, audience, key, OTHER_ORIGIN) is None,
+        "lookup never answers another origin",
+    )
+    stolen = await ledger.begin(tenant, audience, key, digest, OTHER_ORIGIN)
+    _expect(stolen.outcome is LedgerOutcome.CONFLICT, "another origin with the same key conflicts")
+    _expect(
+        await ledger.lookup(f"t-{_hex(8)}", audience, key, ORIGIN) is None
+        and await ledger.lookup(tenant, pin("specialist-kit", version=2), key, ORIGIN) is None
+        and await ledger.lookup(tenant, audience, _key(), ORIGIN) is None,
+        "lookup is namespaced by tenant and audience pin; unknown keys are None",
+    )
 
 
 async def check_ledger_concurrent_begin_single_new(ledger: DelegationLedger) -> None:
     tenant, audience, key, digest = f"t-{_hex(8)}", pin("specialist-kit"), _key(), _hex(64)
     outcomes = await asyncio.gather(
-        *(ledger.begin(tenant, audience, key, digest) for _ in range(16))
+        *(ledger.begin(tenant, audience, key, digest, ORIGIN) for _ in range(16))
     )
     news = [o for o in outcomes if o.outcome is LedgerOutcome.NEW]
     _expect(len(news) == 1, "exactly one concurrent begin may be NEW")
@@ -107,9 +129,9 @@ async def check_ledger_concurrent_begin_single_new(ledger: DelegationLedger) -> 
 async def check_ledger_namespaced(ledger: DelegationLedger) -> None:
     key, digest = _key(), _hex(64)
     tenant = f"t-{_hex(8)}"
-    first = await ledger.begin(tenant, pin("specialist-kit"), key, digest)
-    other_tenant = await ledger.begin(f"t-{_hex(8)}", pin("specialist-kit"), key, digest)
-    other_pin = await ledger.begin(tenant, pin("specialist-kit", version=2), key, digest)
+    first = await ledger.begin(tenant, pin("specialist-kit"), key, digest, ORIGIN)
+    other_tenant = await ledger.begin(f"t-{_hex(8)}", pin("specialist-kit"), key, digest, ORIGIN)
+    other_pin = await ledger.begin(tenant, pin("specialist-kit", version=2), key, digest, ORIGIN)
     _expect(
         first.outcome is other_tenant.outcome is other_pin.outcome is LedgerOutcome.NEW,
         "keys are namespaced by tenant and audience pin",

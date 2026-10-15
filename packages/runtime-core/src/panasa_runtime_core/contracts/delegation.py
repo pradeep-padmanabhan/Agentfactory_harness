@@ -589,13 +589,19 @@ class LedgerBegin(CoreModel):
 
 @runtime_checkable
 class DelegationLedger(Protocol):
-    """Specialist-side idempotency store, namespaced by (tenant, audience pin, key)."""
+    """Specialist-side idempotency store, namespaced by (tenant, audience pin, key) and bound
+    to the delegation's ``origin`` (``delegation_origin``: issuer pin and parent run)."""
 
     async def begin(
-        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, request_digest: str
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        request_digest: str,
+        origin: str,
     ) -> LedgerBegin:
         """ATOMIC: NEW exactly once per (tenant, audience, key); DUPLICATE for the same
-        digest afterwards (never re-execute); CONFLICT for a different digest."""
+        digest AND origin afterwards (never re-execute); CONFLICT otherwise."""
         ...
 
     async def record(
@@ -603,6 +609,30 @@ class DelegationLedger(Protocol):
     ) -> None:
         """Store (or replace) the current result for ``result.delegation_key``."""
         ...
+
+    async def lookup(
+        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, origin: str
+    ) -> DelegationResult | None:
+        """The current result for (tenant, audience pin, key), or ``None`` if the key is
+        unknown, belongs to another origin (no oracle) OR its first execution has not
+        recorded a result yet. Used by ``status`` and ``cancel``, which carry no request
+        body (D11-A3)."""
+        ...
+
+
+def delegation_origin(claims: DelegationClaims) -> str:
+    """Who a delegation belongs to: the exact issuer pin and the parent run (root and
+    parent run ids). Status and cancel are answered only for the same origin."""
+    lineage = claims.lineage
+    return hashlib.sha256(
+        _canonical(
+            {
+                "issuer": claims.issuer.model_dump(mode="json"),
+                "root_run_id": lineage.root_run_id,
+                "parent_run_id": lineage.parent_run_id,
+            }
+        )
+    ).hexdigest()
 
 
 def specialist_security_context_fields(

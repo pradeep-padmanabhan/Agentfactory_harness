@@ -156,22 +156,30 @@ def _pin_key(audience: SpecialistPin) -> tuple[str, int, str]:
 class InMemoryDelegationLedger:
     def __init__(self) -> None:
         self._entries: dict[
-            tuple[str, tuple[str, int, str], str], tuple[str, DelegationResult | None]
+            tuple[str, tuple[str, int, str], str], tuple[str, str, DelegationResult | None]
         ] = {}
         self._lock = asyncio.Lock()
 
     async def begin(
-        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, request_digest: str
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        request_digest: str,
+        origin: str,
     ) -> LedgerBegin:
         async with self._lock:
             key = (tenant_id, _pin_key(audience), delegation_key)
             entry = self._entries.get(key)
             if entry is None:
-                self._entries[key] = (request_digest, None)
+                self._entries[key] = (request_digest, origin, None)
                 return LedgerBegin(outcome=LedgerOutcome.NEW)
-            if not hmac.compare_digest(entry[0], request_digest):
+            if not (
+                hmac.compare_digest(entry[0], request_digest)
+                and hmac.compare_digest(entry[1], origin)
+            ):
                 return LedgerBegin(outcome=LedgerOutcome.CONFLICT)
-            return LedgerBegin(outcome=LedgerOutcome.DUPLICATE, result=entry[1])
+            return LedgerBegin(outcome=LedgerOutcome.DUPLICATE, result=entry[2])
 
     async def record(
         self, tenant_id: str, audience: SpecialistPin, result: DelegationResult
@@ -181,7 +189,16 @@ class InMemoryDelegationLedger:
             entry = self._entries.get(key)
             if entry is None:
                 raise LookupError("unknown delegation")
-            self._entries[key] = (entry[0], result)
+            self._entries[key] = (entry[0], entry[1], result)
+
+    async def lookup(
+        self, tenant_id: str, audience: SpecialistPin, delegation_key: str, origin: str
+    ) -> DelegationResult | None:
+        async with self._lock:
+            entry = self._entries.get((tenant_id, _pin_key(audience), delegation_key))
+            if entry is None or not hmac.compare_digest(entry[1], origin):
+                return None
+            return entry[2]
 
 
 @dataclass

@@ -100,6 +100,7 @@ class ReferenceEngine:
                 created_at=utc_now(),
                 payload_ref=ref,
                 sequence=state.sequence,
+                lineage=state.execution.lineage,
             ),
             expected,
         )
@@ -251,6 +252,7 @@ class ReferenceEngine:
             "sequence": state.sequence == checkpoint.sequence,
             "run_id": execution.run_id == run_id,
             "checkpoint_hash": hashes_equal(checkpoint.definition_hash, execution.definition_hash),
+            "checkpoint_lineage": checkpoint.lineage == execution.lineage,
             "version": execution.agent_version == str(ctx.definition.definition.version),
             "definition_hash": hashes_equal(
                 execution.definition_hash, ctx.definition.definition_hash

@@ -24,7 +24,7 @@ from panasa_runtime_core.testing.builders import NOW
 
 
 def test_package_versions() -> None:
-    assert panasa_runtime_core.__version__ == "0.5.0"
+    assert panasa_runtime_core.__version__ == "0.5.1"
     assert panasa_runtime_core.CONTRACT_VERSION == "1.0.0-draft.11"
 
 

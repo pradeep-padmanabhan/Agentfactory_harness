@@ -38,6 +38,10 @@ class ResumeRefusalReason(StrEnum):
     CHECKPOINT_NOT_FOUND = "checkpoint_not_found"
     ORCHESTRATION_NOT_AVAILABLE = "orchestration_not_available"
     """H-6: the run's definition is an orchestrator; never resumed as a single agent."""
+    DELEGATION_MISMATCH = "delegation_mismatch"
+    """draft.11: a delegated run resumed by a context that is not its verified delegating
+    parent, a non-delegated run resumed by a delegated context, or checkpoint lineage
+    metadata that differs from the run's own (forged or changed lineage)."""
 
 
 class ResumeRefusedError(CheckpointError):

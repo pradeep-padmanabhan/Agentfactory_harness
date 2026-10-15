@@ -197,7 +197,10 @@ def test_harness_source_never_handles_private_keys() -> None:
                 offenders.append(f"{path.name}:{name}")
             if isinstance(node, ast.alias) and node.name in banned_names:
                 offenders.append(f"{path.name}:{node.name}")
-    assert offenders == []
+    # draft.11 (delegation slice): the ONLY permitted ``sign`` is the call into the
+    # customer's ``DelegationSigner`` (KMS/HSM in production) inside ``sign_assertion``.
+    # The Harness still never holds, loads or generates a private key (names above).
+    assert offenders == ["delegation_signing.py:sign"]
 
 
 # --- C4A-4: ECDSA P-256 signatures are DER-encoded (KMS/HSM/OpenSSL compatible) -------------

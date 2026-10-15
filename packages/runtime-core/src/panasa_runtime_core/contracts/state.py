@@ -3,7 +3,7 @@ customer-controlled storage behind the provider, never inline in the contract (L
 
 from typing import Annotated, Protocol, runtime_checkable
 
-from pydantic import AwareDatetime, NonNegativeInt, PositiveInt, StringConstraints
+from pydantic import AwareDatetime, Field, NonNegativeInt, PositiveInt, StringConstraints
 
 from panasa_runtime_core.contracts.common import (
     AgentId,
@@ -13,6 +13,7 @@ from panasa_runtime_core.contracts.common import (
     TenantId,
     VersionLabel,
 )
+from panasa_runtime_core.contracts.lineage import RunLineage
 from panasa_runtime_core.contracts.security import SecurityContext
 from panasa_runtime_core.errors import CheckpointError
 
@@ -30,6 +31,11 @@ class Checkpoint(CoreModel):
     payload_ref: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
     sequence: NonNegativeInt
     """draft.4 (D4-Q2): +1 on every save of a run; the compare-and-set key."""
+    lineage: RunLineage | None = Field(default=None, exclude_if=lambda v: v is None)
+    """draft.11 (X11-3): the run's lineage as METADATA, written by the engine from
+    ``ExecutionState.lineage``. A resume refuses a checkpoint whose metadata lineage
+    differs from the payload's (the engine and the Harness both check). Omitted for a
+    root run, so root checkpoints are byte-identical to draft.10."""
 
 
 class CheckpointConflictError(CheckpointError):

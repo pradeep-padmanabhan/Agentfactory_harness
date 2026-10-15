@@ -60,6 +60,12 @@ OPTIONAL_TRUST: Final = frozenset(
 )
 """Context that may be dropped (and reported) when limits are reached."""
 
+ASSEMBLABLE_TRUST: Final = OPTIONAL_TRUST | frozenset({ContentTrust.UNTRUSTED_AGENT})
+"""draft.11 (X11-12): what ``assemble_model_context`` accepts as optional, untrusted
+segments: ``OPTIONAL_TRUST`` plus a delegated specialist's output. A Context provider still
+proposes ``OPTIONAL_TRUST`` items only; specialist output reaches a context solely through
+the orchestrating Harness."""
+
 
 class ContextSegment(CoreModel):
     trust: ContentTrust
@@ -97,7 +103,7 @@ class DroppedContext(CoreModel):
 
     @model_validator(mode="after")
     def _optional_only(self) -> Self:
-        if self.trust not in OPTIONAL_TRUST:
+        if self.trust not in ASSEMBLABLE_TRUST:
             raise ValueError("mandatory context (system, user turn, tool turns) is never dropped")
         return self
 
@@ -181,12 +187,12 @@ def assemble_model_context(
 
     Mandatory: system prompt, user turn, every tool turn. If they alone exceed
     ``max_context_chars`` → ``ContextOverflowError``. Optional segments (memory, retrieved,
-    plan; trust labels kept) are added in order while they fit both
+    plan, draft.11 specialist output; trust labels kept) are added in order while they fit both
     ``max_untrusted_chars`` and the remaining total budget; the rest is reported in
     ``dropped`` by trust class."""
     for segment in optional:
-        if segment.trust not in OPTIONAL_TRUST:
-            raise ValueError("only memory, retrieved and plan content is optional context")
+        if segment.trust not in ASSEMBLABLE_TRUST:
+            raise ValueError("only memory, retrieved, plan or agent content is optional context")
     turns = tuple(tool_history)
     mandatory = len(system_prompt) + len(user_message) + sum(t.size() for t in turns)
     if mandatory > max_context_chars:

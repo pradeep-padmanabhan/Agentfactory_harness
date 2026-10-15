@@ -4,15 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-agent-harness"
-version = "0.8.2"
+version = "0.9.0"
 description = "Panasa Agent Harness: framework-neutral execution foundation (Phase 4A security integration)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# Phase 4A: Runtime Core 0.5.0 (draft.11) contracts + PyCA cryptography for customer-anchored
+# Phase 4A: Runtime Core 0.5.1 (draft.11) contracts + PyCA cryptography for customer-anchored
 # asymmetric signature verification (approved 2026-10-10). No LangGraph, LiteLLM or cloud
 # SDKs here (enforced by tests/security/test_import_boundary.py).
 dependencies = [
-    "panasa-agent-runtime-core==0.5.0",
+    "panasa-agent-runtime-core==0.5.1",
     "cryptography==50.0.0",
 ]
 
