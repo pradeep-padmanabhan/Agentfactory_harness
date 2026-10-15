@@ -72,3 +72,14 @@ Production adapters for these protocols must pass `panasa_runtime_core.testing.d
 - Harness orchestration graph (reserve, dispatch, wait, reconcile, aggregate) and removal of the H-6 refusal once O1–O10 pass.
 - `Checkpoint`-metadata lineage, gateway tree cap by `root_run_ref`, and legacy-projection mapping of orchestrators to pins.
 - Production adapters for the protocols in §5.
+
+## 7. Core 0.5.1 (runtime delegation slice, 2026-10-16)
+
+| Change | Compatibility |
+|---|---|
+| `Checkpoint.lineage` (optional, omitted when `None`) | Root-run checkpoints are byte-identical to draft.10. **Engine adapters must write `ExecutionState.lineage` into checkpoint metadata and refuse a resume whose metadata lineage differs** (new kit check `check_engine_checkpoint_lineage_bound`) |
+| `DelegationLedger.begin(..., origin)` and `lookup(..., origin)` | **Breaking for `DelegationLedger` implementations written against 0.5.0** (none outside this repository). `delegation_origin(claims)` gives the origin |
+| `ASSEMBLABLE_TRUST` | `assemble_model_context` and `DroppedContext` accept `UNTRUSTED_AGENT` segments; Context providers still propose `OPTIONAL_TRUST` only |
+| Versions | Core 0.5.1, Harness 0.9.0, gateway 0.2.2, providers-local 0.4.0, providers-aws 0.3.3 (exact pins, offline locks) |
+
+The slice itself is described in `P0_PHASE6_RUNTIME_DELEGATION_SLICE.md`.
