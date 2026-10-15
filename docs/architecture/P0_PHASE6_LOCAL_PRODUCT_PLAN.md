@@ -12,6 +12,8 @@ existing React Agent Builder UI → Factory API (control plane) → local deploy
 
 It has to run end to end in LOCAL_MOCK first, then in LOCAL_BEDROCK with no code change, only configuration.
 
+**Scope correction (2026-10-15): both single agents and orchestrator agents are in the first MVP** — see §10, which supersedes every deferral of orchestrators in this plan and in `P0_PHASE6_UI_API_COMPATIBILITY.md`.
+
 ## 1. Verified starting point
 
 All facts below were checked in the repository and the workspace on 2026-10-14.
@@ -70,7 +72,7 @@ All facts below were checked in the repository and the workspace on 2026-10-14.
 
 ## 5. Workstreams
 
-Order: **W0 → (W2 ∥ W3) → W4 → W5**; **W1** joins when P4-D2 is approved; **W6** after MG-B5/MG-B6 approval. Every step is gated (ruff, mypy strict, pytest for every package), committed separately from documentation, and reviewed.
+Order: superseded by the revised milestones in §10.7 (orchestrator scope). Originally: **W0 → (W2 ∥ W3) → W4 → W5**; **W1** joins when P4-D2 is approved; **W6** after MG-B5/MG-B6 approval. Every step is gated (ruff, mypy strict, pytest for every package), committed separately from documentation, and reviewed.
 
 ### W0 — Harness H-5 run identity (small)
 
@@ -210,3 +212,148 @@ Test-only: FastAPI's `TestClient` needs `httpx`, which pulls in `certifi` (MPL-2
 ## 9. Decisions requested
 
 NP-D1 to NP-D10 (§2), NP-D11 (Core operator scopes `hitl:decide` and `run:read`, §4), H-5 (§3.2), and the dependency list (§7). Implementation starts only after this plan is reviewed.
+
+## 10. Orchestrator agents — mandatory MVP scope (scope correction 2026-10-15)
+
+**Both `SINGLE_AGENT` (Core role `standard`) and `ORCHESTRATOR_AGENT` (Core role `orchestrator`) are in the first end-to-end MVP.** This section supersedes any earlier deferral of orchestrators (compatibility G17/CA-D7). Orchestrators are never silently downgraded to single agents, anywhere.
+
+### 10.1 Verified current state
+
+| Area | Fact | Source |
+|---|---|---|
+| Core definition | `OrchestrationSettings{sub_agents (1..64, unique), routing_strategy (llm, rules, round_robin, broadcast, pipeline), fallback_agent_id, max_delegation_depth 1..5, execution_mode (free text ≤32)}`. `SubAgentRef{agent_id, agent_name, capability_description, allowed_actions[str]}`. **No version or hash pin, no rule syntax, no pipeline steps, no aggregation, concurrency, step, token or timeout limits**. The role and orchestration consistency rule exists (`role_orchestration_mismatch`) | `runtime-core/.../config/agent_definition.py:541-571`; decision D2 |
+| Core contracts | No delegation contract; `ReviewKind` = `tool_approval`, `conversation_review` only; no parent/child run fields; run state data capped at 256 KiB; at most one pending interrupt per run (P4-D5) | `contracts/hitl.py:33`; `framework/engine.py:66` |
+| Harness | **No orchestration code. The Harness does not check the role, so an `orchestrator` definition currently starts and runs as a single agent** (its sub-agents ignored). That is a silent downgrade in the runtime today (blocker OB-1). **Confirmed by probe 2026-10-15** (Harness 0.8.0, production test configuration): an orchestrator definition with one sub-agent started, ran and returned `completed` from a single model call, with no delegation and no refusal | `agent_harness/*` |
+| Legacy runtime | Never executed orchestrators. `services/agent-runtime/orchestrator.py` is single-agent; no `ManagerOrchestrator`/`SubAgentClient`/routing/synthesis/depth enforcement exists. Implemented: the data model, the cycle check (`CircularDependencyValidator`, on save and deploy) and the Task Planner wiring `SubAgentRef`s. The playground's routing decision is a keyword mock | `legacy …/services/agent-runtime/orchestrator.py:45`; `app/modules/registry/dependency_validator.py:18-56`; `api/v1/playground.py:315-349` |
+| Legacy spec | Routing → `asyncio.gather` sub-agent invokes → LLM synthesis; `OrchestrationExecutionRecord`; depth default 2, max 5. **Undefined: HITL inside a sub-agent, budget across delegation, inter-agent credentials** | legacy spec §18, §26, A2–A5 |
+| Legacy Factory API | Orchestration is settable only via the whole `configuration` on `POST/PUT /agents` (the contract **accepts** `configuration.orchestration`). None of the spec'd orchestration endpoints exist | `legacy …/api/v1/agents.py:161,236,352-1667` |
+| Existing UI | "Orchestrator Setup" mode; Step 3 sub-agent chips (`draft.sub_agent_ids`, any status, the agent itself not excluded); Step 6 "Parent orchestrator" and "Execution mode: Sequential/Parallel". **None of it is sent** on create or update; edit does not read it back (LF-2, re-verified). No routing, rules, pipeline, aggregation, depth, fallback, capability description or version fields; no orchestration endpoints, graph view or multi-agent trace; playground shows only `metrics.routing_decision` | `AgentWizard.tsx:141-184,326-350,43`; `Step3Resources.tsx:187-221`; `Step6Orchestration.tsx:28-59`; `types/agent.ts:74-87,232-259` |
+
+### 10.2 Architecture
+
+```
+caller ─► Orchestrator Runtime API ─► Orchestrator Harness (its own boundary: auth, guardrails, quota, audit)
+              graph panasa.harness.orchestrator.v1:  prepare → route → delegate ⇄ aggregate → respond
+                                                    │ DelegationProvider (Core protocol), only from `delegate`
+                                                    ▼  per child, bounded parallel, idempotent by delegation key
+          Specialist Runtime API  POST /delegations   (service-authenticated, delegation context)
+              ─► Specialist Harness: activation, authorization ∩ delegation ceiling, guardrails,
+                 quota, tool policy, argument validation, HITL, checkpoint, audit   ◄── EVERY child call
+```
+
+1. **Every specialist execution runs in the specialist's own Runtime and Harness** (requirement 4). There is no in-process child execution, so a child never shares the parent's definition, providers or capabilities. Locally, the supervisor (NP-D6) runs one runtime per (agent, pinned version).
+2. **The orchestration graph is Harness-owned** (`panasa.harness.orchestrator.v1`) and runs on the pluggable `ExecutionEngine`: the local test engine now, LangGraph later compiling the same `GraphSpec` (requirements 12 and 13; P4-D9). LangGraph never calls specialists, checkpoints or interrupts; it only invokes Harness steps.
+3. **Delegation context** (new Core contract). The parent Harness builds it for each child call; the child Harness verifies it before any work. Fields:
+   - `tenant_id`;
+   - `root_run_ref`, `parent_agent_id`, `parent_run_id`, `correlation_id` (= root run id);
+   - `depth` and the `ancestry` chain of pinned agent ids;
+   - the **pinned target** (`agent_id`, `version`, `definition_hash`);
+   - the **authority ceiling** (allowed child operations, maximum risk, `may_pause_for_review`);
+   - the **budget envelope** (remaining tokens, USD, steps, absolute deadline);
+   - the subject (delegated, asserted by the parent's service principal);
+   - an `idempotency_key` (deterministic: parent run id, step sequence, child index).
+4. **Routing and composition** (requirement 3):
+
+   | Strategy | Behaviour |
+   |---|---|
+   | `llm` | The orchestrator model chooses through Harness-validated delegation operations (each child exposed as a model-visible `delegate__<agent>` operation with an input schema). The model cannot name an agent outside the pinned set |
+   | `rules` (conditional routing) | A small deterministic rule DSL: `contains`, `equals`, `matches` on declared input fields, first match wins, fallback agent. No model or code execution |
+   | `pipeline` (sequential delegation) | Ordered steps; input from the original input or the previous output; per-step condition (rule DSL); `on_failure` = stop, skip or fallback |
+   | `broadcast` (bounded parallel) | All, or a selected subset, in parallel under `max_parallel`; partial-failure policy |
+   | `round_robin` | Deterministic per run |
+
+   **Aggregation** is either `concatenate` (deterministic, each output labelled) or `synthesize` (one model step over child outputs). Child outputs are **untrusted** content (new trust class `UNTRUSTED_AGENT`) and pass the context guardrail before entering the parent's model context.
+5. **Controls at every delegation boundary** (requirements 5, 7 and 8):
+   - **Tenant isolation:** the child refuses a cross-tenant context.
+   - **Identity:** the subject passes only as `DELEGATED` and only if the child definition allows delegation from its approved orchestrators; otherwise the child refuses (fail closed). It never silently runs anonymous.
+   - **Permissions:** child effective operations = child definition ∩ delegation ceiling. A child can never gain an operation, risk level or HITL bypass beyond both. The parent's ceiling derives from `SubAgentRef` (structured `allowed_operations`, `max_risk`) and from the parent run's own authority.
+   - **Guardrails, HITL, tool policy and argument validation** apply in the child unchanged.
+   - **Audit:** both sides record `agent.delegation.requested`, `completed`, `denied` and `pending` with parent and child run ids, depth and correlation id; ids and codes only.
+   - **Budget:** each child reserves against its own agent quota (authoritative for that agent). The parent tracks child usage against the **run-tree envelope** (tokens, steps, USD, deadline) and refuses further delegation when exhausted. The gateway ledger caps the whole tree using `root_run_ref`, an H-5 extension. Nothing is charged twice: money goes to each agent's own quota once, and the envelope is a limit, not a charge.
+   - **Limits:** `max_delegation_depth` (≤5), `max_total_steps` (tree), `max_parallel`, tree token budget, tree timeout (deadline propagated), plus deployment-level absolute caps.
+   - **Cycles:** refused at save (DFS over the pinned graph, in the Factory), at activation, and at runtime (target already in `ancestry`).
+6. **Specialist HITL and checkpoint/resume** (requirement 9):
+   1. A child that pauses returns `PENDING_REVIEW(child_run_id, child_review_id)`.
+   2. The parent records the delegation state in its checkpoint and pauses with one interrupt of a new kind `delegation_pending`. That parent-side review aggregates every pending child and satisfies P4-D5.
+   3. The human decides the **child's** review in the child's HITL; the Factory then resumes the child.
+   4. When every pending child has a terminal result, the parent's `delegation_pending` review resolves and the parent resumes.
+   5. On resume the parent re-issues the delegation with the same idempotency key, so the child runtime returns the stored outcome and never re-executes.
+   6. Rejection or timeout of a child review is a child result, not a parent failure; the aggregation policy decides.
+   7. Child outputs are bounded in size, so parent state stays under the 256 KiB cap; larger outputs are truncated with a marker.
+7. **Traceability** (requirement 6): `correlation_id` (root run id) on every event; RunRecords with `parent_run_id`, `root_run_id` and children; the Runs UI shows child runs as `sub-agent` steps (the existing `component` field); an `OrchestrationExecutionRecord` (legacy A2) is produced from audit events, codes only.
+
+### 10.3 Version pinning (requirement 2)
+
+- An orchestrator definition pins each specialist as `(agent_id, version, definition_hash)`, resolved by the Factory at save.
+- A specialist pin is accepted only if that version is **approved and activatable** in the same tenant: legacy "sub-agent must be ACTIVE", made exact.
+- The child runtime for a pin must run exactly that version and hash, and refuses otherwise.
+- **Consequence:** activating a new specialist version does not change any orchestrator. Pinned older versions keep their own runtimes (one runtime instance = one pinned definition, I-9) until no active orchestrator pins them.
+- The Factory shows "pinned by" (legacy `parent-orchestrators`) and offers re-pinning, which creates a new orchestrator version (R23).
+
+### 10.4 Required contract and component changes
+
+| ID | Package | Change |
+|---|---|---|
+| **H-6 (fail closed, first)** | Harness | Refuse to start or run any `orchestrator` definition until the orchestration path is enabled, to remove today's silent downgrade (OB-1). Small; separate commit |
+| C-O1 | Core draft.11 | `SubAgentRef` gains `version` and `definition_hash` (required for activation), structured `allowed_operations` and `max_risk`. `OrchestrationSettings` gains `rules`, `pipeline`, `aggregation`, `max_parallel`, `max_total_steps`, `tree_token_budget`, `tree_timeout_seconds`, `delegation_policy`. Normalise `execution_mode` |
+| C-O2 | Core draft.11 | `DelegationContext`, `DelegationRequest`, `DelegationResult` (`COMPLETED`, `PENDING_REVIEW`, `DENIED`, `FAILED`, `LIMIT_EXCEEDED`); `DelegationProvider` capability protocol and kit (idempotency, tenant refusal, ceiling intersection, cycle and depth refusal, no content in errors) |
+| C-O3 | Core draft.11 | `ReviewKind.DELEGATION_PENDING`; `ContentTrust.UNTRUSTED_AGENT`; audit event types `agent.delegation.*`; identity setting "delegation from approved orchestrators" |
+| C-O4 | Core draft.11 | Operator scopes `hitl:decide`, `run:read` (already approved) |
+| H-7 | Harness | Orchestrator graph and steps (route, delegate, aggregate); envelope accounting; delegation-pending interrupt and resume; child-side verification of the delegation context (ceiling intersection, depth, ancestry, deadline, pin) |
+| G-O1 | Gateway | Tree cap by `root_run_ref` (H-5 extension); per-run cap unchanged |
+| R-O1 | Runtime API | `POST /delegations` (service principal, idempotent by key, returns `DelegationResult`); `GET /delegations/{key}`; parent→child credential per (parent pin, child pin), provisioned by the deployer |
+| F-O1 | Factory API | Accept `configuration.orchestration` on create/update (legacy contract) and convert it to pinned refs. Validate at save: self-reference, cycles, depth, tenant, pin approved, ceiling ⊆ child definition. Refuse an orchestrator **without sub-agents** with 422 (never downgrade). Plus the legacy-spec helper endpoints `GET /agents/{id}/orchestration/graph`, `POST …/orchestration/validate`, `GET /agents/orchestrators`, `GET /agents/{id}/parent-orchestrators` |
+| P-O1 | providers-local | Local delegation provider (loopback HTTP to the child runtime), dedupe store, supervisor runtimes per pinned version |
+
+### 10.5 Existing UI limitations for orchestrators (requirement 11)
+
+| UI capability needed | Present? | Consequence without a UI change |
+|---|---|---|
+| Send sub-agents on create/update | **No** (collected in Step 3, never sent — LF-2) | A wizard-built orchestrator arrives with no `orchestration` and is **refused with 422** ("orchestrator requires sub-agents; the wizard did not send them"), never saved as a single agent |
+| Routing strategy, rules, pipeline steps, aggregation, depth, parallelism, fallback | No | Only expressible through the API (F-O1) or a UI change |
+| Per-sub-agent capability description, allowed operations, version pin | No | The Factory could default the capability description to the specialist's business purpose and pin the current active version at save. **That is a defaulting decision (OD-3), not a silent downgrade** |
+| Step 6 "Execution mode: Sequential/Parallel" | Collected, not sent | Would map to `pipeline` / `broadcast` if sent |
+| Orchestration graph, multi-agent trace, per-child playground view | No | Child runs appear as `sub-agent` steps in the existing Runs view; the playground shows the final answer plus `metrics.routing_decision` |
+
+**Conclusion (blocker OB-2):** with the existing UI unchanged, an orchestrator **cannot be created or edited through the UI**. Only through the Factory API. The legacy contract supports it; the UI never sends it.
+
+### 10.6 Blockers and decisions requested before the orchestrator execution path is implemented
+
+| ID | Blocker / decision | Recommendation |
+|---|---|---|
+| **OB-1** | The Harness currently runs `orchestrator` definitions as single agents (silent downgrade) | Approve **H-6** now: fail closed until H-7 lands |
+| **OB-2** | The existing UI cannot send orchestrator configuration (LF-2), so requirement 10 ("through the existing UI contracts") cannot be met for orchestrators without a UI change | **Minimal, additive UI change** in the UI repo, on a separate branch coordinated with its owner. It must not touch the 6 uncommitted entries (`App.tsx`, `Sidebar.tsx`, `harness.ts`, `TestResults.tsx`, `types/harness.ts`, `.claude/`): send `configuration.orchestration` from `sub_agent_ids` + execution mode, and read it back on edit. Routing, rules, pipeline and aggregation stay API-only for the MVP unless a UI form is approved. Alternatively: orchestrators API-only for the MVP (explicitly *not* through the UI) |
+| **OB-3** | Core lacks every delegation contract (C-O1..C-O3) | Approve a Core draft.11 contract review before H-7 |
+| **OB-4** | Inter-runtime trust: how the child authenticates the parent and verifies its delegation context | Per (parent pin, child pin) service credential provisioned by the deployer (customer secret store in production); the child also checks the parent pin is an active orchestrator that pins it (deployer-supplied allow-list). A signed delegation context is a later hardening option |
+| **OB-5** | Specialist HITL inside a delegation | The `delegation_pending` parent interrupt aggregating child reviews (§10.2.6) |
+| **OB-6** | Delegated identity default | Children refuse a subject-bearing delegation unless their definition enables delegation from approved orchestrators; the Factory sets this explicitly when a specialist is pinned by an orchestrator (an audited configuration change, visible in the version diff) |
+| **OB-7** | Pinned older specialist versions need their own runtimes | One runtime per (agent, pinned version) under the supervisor; reclaimed when no active orchestrator pins it |
+| **OD-1** | Rule DSL scope | Declarative conditions only (`contains`, `equals`, `matches` with bounded regex, `and`/`or`), first match wins; no expressions or code |
+| **OD-2** | Aggregation default | `synthesize` for `llm` and `broadcast`; `concatenate` for `pipeline` (last output) |
+| **OD-3** | Defaults for UI-created orchestrators (if OB-2 option 1) | capability description = specialist business purpose; allowed operations = the child's full exposed set (still ∩ child definition); pin = the child's ACTIVE version at save |
+
+### 10.7 Revised milestones
+
+```
+H-5 (done 9501669)
+ → H-6 fail-closed orchestrator refusal                         [small; on approval]
+ → Core draft.11: operator scopes + delegation contracts (C-O1..C-O4)   [contract review]
+ → W2 Runtime API (incl. POST /delegations, service auth)       ∥ W3 Factory API (both roles, F-O1)
+ → H-7 orchestrator graph + child verification + P-O1 local delegation + G-O1 tree cap
+ → W4 UI: single agents unchanged UI; orchestrators via the approved OB-2 option
+ → W5 end to end LOCAL_MOCK: single agent AND orchestrator
+       (sequential, conditional, bounded parallel + aggregation, specialist HITL pause/resume,
+        restart mid-orchestration, limit exhaustion, cross-tenant/permission-widening refusals)
+ → W1 LangGraph adapter (after the dependency review): the same suites on both engines
+ → W6 LOCAL_BEDROCK (after MG-B5/B6 authorisation)
+```
+
+**Orchestrator verification** (added to W5; every case also runs with the engine parametrised):
+- a child cannot use an operation outside (child definition ∩ ceiling);
+- a cross-tenant delegation is refused;
+- depth > max, cycle, total steps, parallelism, token envelope and deadline are each refused with an audit code;
+- a duplicate delegation (same key) never re-executes;
+- specialist HITL pauses the orchestrator; approve → child resumes → orchestrator completes; a restart of either runtime in between loses nothing;
+- the parent/child run links and correlation id appear in audit and Runs;
+- a pinned specialist version is served exactly while a newer version is active;
+- an orchestrator without sub-agents is refused (422), never downgraded.

@@ -463,6 +463,10 @@ Next local milestone (LangGraph adapter, Runtime HTTP API, Factory API skeleton,
 
 UI/API compatibility assessment (no API code yet): `P0_PHASE6_UI_API_COMPATIBILITY.md`, with decisions CA-D1..CA-D8.
 
+### Phase 6 scope correction — orchestrators mandatory — 2026-10-15
+
+**Orchestrator agent support is NOT deferred**: single agents and orchestrator agents are both in the first MVP, including version-pinned specialists, sequential, conditional, bounded-parallel delegation and aggregation, Harness enforcement at every delegation boundary, parent/child traceability, tree limits, no permission widening and checkpoint/resume with pending specialist HITL. CA-D7 ("422 for orchestrators") is superseded. Design, UI limitations and blockers OB-1..OB-7 / OD-1..OD-3: `P0_PHASE6_LOCAL_PRODUCT_PLAN.md` §10. No orchestrator execution path is implemented until those blockers are reviewed. Recorded finding: the Harness does not check the agent role today, so an orchestrator definition would run as a single agent (OB-1; fix H-6 proposed).
+
 ### Decisions
 
 | ID | Question | Recommendation | Status |
