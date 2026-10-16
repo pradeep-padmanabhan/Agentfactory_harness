@@ -33,6 +33,7 @@ from panasa_runtime_core.testing.delegation import (
     TEST_DELEGATION_KEY_ID,
     InMemoryDelegationLedger,
     InMemoryNonceCache,
+    InMemoryRoundRobinCursor,
     InMemorySpecialistWaitStore,
     InMemoryTreeBudgetLedger,
     delegation_trust,
@@ -46,6 +47,7 @@ def _fresh(kind: str) -> object:
         "ledger": InMemoryDelegationLedger,
         "tree": InMemoryTreeBudgetLedger,
         "wait": lambda: InMemorySpecialistWaitStore(clock=lambda: NOW),
+        "cursor": InMemoryRoundRobinCursor,
     }[kind]()
 
 

@@ -63,6 +63,8 @@ APPROVED_ADDITIONS = {
     "agent.specialist_wait.opened",  # draft.11 (runtime-owned wait, D11-1)
     "agent.specialist_wait.settled",  # draft.11
     "agent.specialist_wait.expired",  # draft.11
+    "agent.orchestration.routed",  # draft.12 (orchestrator graph, 2026-10-16)
+    "agent.orchestration.recovered",  # draft.12
 }
 
 

@@ -211,3 +211,77 @@ async def test_hash_check_alone_still_refuses_another_version(check: Check) -> N
         return _skipping("version")(state, payloads)
 
     await check(make)
+
+
+# --- draft.12 recover: the kit catches broken recoverers ------------------------------------
+
+
+class _RecoverEngine(ReferenceEngine):
+    """Broken recoverers. ``skip`` removes one normative recover check."""
+
+    skip: frozenset[str] = frozenset()
+
+    async def recover(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        run_id: str,
+        ctx: StepContext,
+        settings: Any,
+        *,
+        stale_before: Any,
+    ) -> EngineOutcome:
+        from panasa_runtime_core.contracts import ExecutionStatus
+        from panasa_runtime_core.errors import AuthorizationError, CheckpointError
+        from panasa_runtime_core.framework import run_state_from_payload
+
+        sc = ctx.security_context
+        checkpoint = await self.state_provider.load(run_id, sc)
+        state = run_state_from_payload(await self.payloads.get(sc, checkpoint.payload_ref))
+        if "identity" not in self.skip:
+            if self._resume_mismatches(state, checkpoint, run_id, ctx, settings):
+                raise CheckpointError()
+            if not ctx.subject_binder.matches(sc, run_id, state.subject_binding):
+                raise AuthorizationError()
+        if "staleness" not in self.skip and (
+            state.execution.status is not ExecutionStatus.RUNNING
+            or state.pending is not None
+            or checkpoint.created_at >= stale_before
+        ):
+            raise CheckpointError()
+        if "claim" in self.skip:
+            return await self._drive(spec, steps, ctx, state)
+        claimed = await self._save(ctx, state, state.sequence)
+        return await self._drive(spec, steps, ctx, claimed)
+
+
+def _broken_recover(*skip: str) -> type[ReferenceEngine]:
+    return type("_Broken", (_RecoverEngine,), {"skip": frozenset(skip)})
+
+
+async def test_the_unbroken_recover_variant_passes() -> None:
+    def make(state: StateProvider, payloads: CheckpointPayloadStore) -> ExecutionEngine:
+        return _broken_recover()(state, payloads)
+
+    await engine_kit.check_engine_recover_continues_after_a_crash(make)
+
+
+@pytest.mark.parametrize(
+    ("skip", "check", "match"),
+    [
+        (
+            "staleness",
+            engine_kit.check_engine_recover_refuses_fresh_paused_and_terminal_runs,
+            "fresh checkpoint",
+        ),
+        ("claim", engine_kit.check_engine_recover_single_winner, "exactly one"),
+        ("identity", engine_kit.check_engine_recover_identity_bound, "another subject"),
+    ],
+    ids=["no-staleness-check", "no-compare-and-set-claim", "no-identity-check"],
+)
+async def test_kit_catches_broken_recoverers(skip: str, check: Check, match: str) -> None:
+    def make(state: StateProvider, payloads: CheckpointPayloadStore) -> ExecutionEngine:
+        return _broken_recover(skip)(state, payloads)
+
+    with pytest.raises(ContractViolationError, match=match):
+        await check(make)
