@@ -1,10 +1,10 @@
 # Phase 6 — LangGraph dependency review (refreshed) and adapter design
 
-**Status:**
-- Review complete: no known vulnerabilities, all technical controls verified.
-- **Waiting for a decision before anything is added to a lock file.** Two items are open: (L1) MPL-2.0 sign-off and (L2) the choice of pin set.
-- Adapter design: proposed, not implemented.
-- H-6 stays until O1–O10 pass.
+**Status (updated 2026-10-16, after "proceed"):**
+- Review complete. L2 decided: **set B** (`langgraph==1.2.15`, `langgraph-checkpoint==4.3.0`).
+- **A1–A4 implemented** (§7). The single-agent engine adapter passes the full engine kit and the complete Harness security suite on both engines.
+- L1 is recorded as user-directed to proceed. **Legal confirmation of MPL-2.0 is still required before any distribution to customers.**
+- L3 and A5 (orchestrator fan-out) are design only. Stopped for architecture review before orchestrator execution through LangGraph. H-6 stays until O1–O10 pass.
 
 **Date:** 2026-10-16. It refreshes the 2026-10-09 review (`P0_DRAFT4_REVIEW.md` §5, `P0_PHASE4_0_EVIDENCE.md`).
 **Evidence:** `evidence/phase6_langgraph/` (inputs, hash-pinned locks, pip-audit reports, licence metadata, probe results, probe script).
@@ -188,3 +188,29 @@ All other licences are permissive: MIT, BSD-2/3, Apache-2.0, PSF-2.0, and orjson
 | **L3** | Parallel fan-out mechanism for orchestrators | (a) Core draft.12 `fan_out` contract with engine-kit checks |
 | **L4** | Adapter dependency boundary | Depends on runtime-core and LangGraph only; never on the Harness |
 | **L5** | `production_grade` for the adapter | Only after §5.5 passes on both engines and an image scan is clean |
+
+## 7. Implementation status (A1–A4)
+
+| Step | Delivered |
+|---|---|
+| A1 | `packages/langgraph-adapter` 0.1.0. Runtime dependencies: runtime-core 0.5.1 and set B only. **All 38 reviewed transitive versions are fixed by `constraint-dependencies`**; the runtime export equals the reviewed set exactly. The universal lock also lists the Emscripten-only `httpx2-jsfetch==1.0` (BSD-3-Clause, no known vulnerabilities, never installed on Windows or Linux), now pinned too. Dev tools are pinned to the other packages' versions. The Harness and providers-local are dev-only dependencies (L4) |
+| A2 | `LangGraphEngine` (`engine.py`): each step is a node with declared-transition routing. Compiled with `checkpointer=None, store=None, cache=None` and no retry policy. Every step is checkpointed through Panasa CAS stores before the next node; LangGraph state is only `{run: <RunState JSON>, next}`. Pauses use Panasa `pending`, never `interrupt()`. Resume reuses every engine-kit binding (identity, version, hash, lineage metadata, settings, subject, single claim). Iteration limit with a recursion backstop, timeout, cancellation and safe error codes |
+| A3 | `isolation.py`: `tracing_context(enabled=False)` around every invocation; PRODUCTION refuses while a tracing variable is `true`. Adapter tests cover: the full engine kit; a hostile tracing environment (no egress, tracing disabled inside steps); production refusal; an AST forbidden-import scan (no `pickle`, checkpointers, stores, caches, `langgraph_sdk`, remote graphs, `interrupt`/`Command`/`RetryPolicy`/`CachePolicy`, LangSmith clients, Harness or Core test support), plus a negative test proving the scan catches each; graph has no persistence, cache or retry; LangGraph state is identity-free JSON; a failing step runs once; Core and Harness never import LangGraph |
+| A4 | providers-local `PANASA_ENGINE=local\|langgraph` (`local_engine_factory`; the adapter is imported only when selected, never a providers-local dependency). LOCAL_MOCK on LangGraph: plain answer, tool round trip, HITL pause and resume across separate runner processes, second resume refused; no AWS environment, network or AWS SDK |
+
+**Both-engine verification** (`evidence/phase6_langgraph/both_engine_runs.txt`):
+
+| Run | Result |
+|---|---|
+| Harness security suite, reference engine | 456 passed |
+| Harness security suite, LangGraph engine (`panasa_lg_guard`: outbound refused, invocations counted), 3 consecutive runs | 456 passed each time; 283 graph invocations; **0 outbound attempts** |
+| Same, with tracing enabled in the environment | All 200 PRODUCTION-environment tests refused by the engine (170 surface the `ConfigurationError` directly; the rest see it one layer up, e.g. as `specialist_failed`); 256 non-production tests passed; **0 outbound attempts** |
+| Adapter package | 33 passed |
+| Core engine kit on LangGraph | all 17 checks |
+
+**One Harness test hardened.**
+- `test_concurrent_runs_cannot_overspend` assumed 50 event-loop yields were enough for five runs to reach their reservations. Under LangGraph's scheduler some runs had not, so the test's premise went unmet. It never failed by overspending: the holds were correctly capped.
+- It now waits until the three refusals have actually happened before releasing the model, which is engine-independent and stricter.
+- It passes 15 of 15 on LangGraph and 10 of 10 on the reference engine.
+
+**Still open:** L1 legal confirmation before distribution; L3 fan-out contract; L5 `production_grade` (remains False; needs an image scan); orchestrator execution through LangGraph (stopped for review; H-6).

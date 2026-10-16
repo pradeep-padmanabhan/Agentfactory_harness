@@ -573,3 +573,15 @@ LangGraph integration approved for Phase 1, conditional on the dependency licenc
 | L5 | Adapter `production_grade` only after both-engine suites and an image scan | Proposed |
 
 P4-D2 remains conditional until L1 and L2 are decided.
+
+### LangGraph adapter A1–A4 — 2026-10-16 ("proceed")
+
+| ID | Status |
+|---|---|
+| L1 | **USER-DIRECTED TO PROCEED** for local development. MPL-2.0 obligations apply on distribution: **legal confirmation required before any customer distribution** |
+| L2 | **DECIDED: set B** (`langgraph==1.2.15`, `langgraph-checkpoint==4.3.0`); 38 transitive versions fixed by constraints |
+| L3 | OPEN (design only; recommended draft.12 `fan_out`) |
+| L4 | **IMPLEMENTED:** the adapter depends on runtime-core and LangGraph only |
+| L5 | `production_grade = False` until an image scan; both-engine suites and adapter controls already green |
+
+A1–A4 implemented (`P0_PHASE6_LANGGRAPH_REVIEW_AND_ADAPTER_DESIGN.md` §7). The Harness security suite passes on both engines. Stopped for architecture review before orchestrator execution through LangGraph. H-6 unchanged.
