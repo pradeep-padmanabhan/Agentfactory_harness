@@ -4,6 +4,7 @@ limits, recovery, cancellation, isolation and audit. Every test runs on the engi
 by ``PANASA_TEST_ENGINE`` (reference by default; LangGraph via the adapter's guard)."""
 
 import json
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -193,6 +194,40 @@ async def test_llm_routing_outside_the_pinned_set_is_refused(
     assert _routed(o)[-1]["reason_code"] == reason
 
 
+async def test_parent_model_attempt_interrupted_by_a_crash_is_charged_in_full() -> None:
+    """D12-6: the parent crashes inside its own (LLM routing) model call. On recovery the
+    interrupted attempt, reserved but never reconciled, is charged IN FULL and audited;
+    the call is retried under a NEW attempt key; the tree never undercounts."""
+    o = await _three("alpha output", "beta output", "gamma output")
+    o.model.replies = [_Crash(), _choose("delegate_1", input="beta, handle this")]
+    await o.start(strategy="llm", limits={"tree_max_tokens": 200_000})
+    with pytest.raises(_Crash):
+        await o.loop.start(o.request(), o.ctx())  # type: ignore[union-attr]
+    (tenant, run_id), tree = next(iter(o.tree._trees.items()))
+    [first_key] = list(tree.slices)
+    interrupted = tree.slices[first_key]
+    assert interrupted.steps == 1 and interrupted.tokens is not None  # capped write-ahead
+    assert first_key not in tree.reconciled
+    o.advance(120)
+    recovered = await o.loop.recover(run_id, o.ctx())  # type: ignore[union-attr]
+    assert recovered.status is LoopStatus.COMPLETED
+    assert o.received("beta") == ["beta, handle this"] and o.calls("beta") == 1
+    record = await o.tree.lookup_slice(tenant, run_id, first_key)
+    assert record is not None and record.reconciliation is not None
+    assert record.reconciliation.charged.output_tokens == interrupted.tokens  # in full
+    assert len(o.events("agent.orchestration.model_attempt_charged")) == 1
+    assert len(o.model.requests) == 2  # one interrupted attempt, one completed attempt
+
+
+async def test_completed_parent_attempt_is_not_charged_twice() -> None:
+    o = await _three("alpha output", "beta output", "gamma output")
+    o.model.replies = [_choose("delegate_0")]
+    await o.start(strategy="llm", limits={"tree_max_tokens": 200_000})
+    result = await o.loop.start(o.request(), o.ctx())  # type: ignore[union-attr]
+    assert result.status is LoopStatus.COMPLETED
+    assert not o.events("agent.orchestration.model_attempt_charged")
+
+
 # --- 5. deterministic round robin --------------------------------------------------------
 
 
@@ -349,10 +384,42 @@ async def test_specialist_review_pauses_parent_and_resumes_exactly_once() -> Non
 async def test_expired_wait_reports_review_timed_out() -> None:
     o = Orchestra()
     paused, _, tools = await _paused(o)
-    o.advance(3700)  # past the run-tree deadline
+    o.advance(3600 + 86_400 + 60)  # past the HARD deadline (tree + specialist wait), D12-4
     done = await o.loop.resume_specialists(paused.run_id, o.ctx(HIGH_SCOPE))  # type: ignore[union-attr]
     assert done.status is LoopStatus.COMPLETED and tools.calls == []
     assert "(no output: completed/review_timed_out)" in str(done.response)
+
+
+async def test_long_human_review_does_not_consume_active_tree_time() -> None:
+    """D12-4: a 4-hour review under a 1-hour tree still completes; paused time is
+    accounted durably on both sides (parent tree clock and specialist run data)."""
+    o = Orchestra()
+    paused, child, tools = await _paused(o)
+    o.advance(4 * 3600)
+    with pytest.raises(ResumeRefusedError) as early:  # still waiting, never expired
+        await o.loop.resume_specialists(paused.run_id, o.ctx(HIGH_SCOPE))  # type: ignore[union-attr]
+    assert early.value.reason is ResumeRefusalReason.SPECIALISTS_PENDING
+    await o.specialists["payer"].hitl.decide(child["child_review_id"], ReviewStatus.APPROVED)
+    done = await o.loop.resume_specialists(paused.run_id, o.ctx(HIGH_SCOPE))  # type: ignore[union-attr]
+    assert done.status is LoopStatus.COMPLETED
+    assert [c.tool_name for c in tools.calls] == ["wire_transfer"]
+    assert "transfer done" in str(done.response)
+    remaining = await o.tree.remaining("tenant-a", paused.run_id)
+    assert remaining.paused_at is None
+    assert remaining.deadline > remaining.hard_deadline - timedelta(hours=24)  # extended
+    _, state = await o.parent_state(paused.run_id)
+    assert state.data["paused_seconds"] >= 4 * 3600  # durable in the parent checkpoint
+
+
+async def test_the_hard_deadline_bounds_every_extension() -> None:
+    o = Orchestra()
+    paused, child, _ = await _paused(o)
+    o.advance(3600 + 86_400 - 30)  # inside the hard bound: still waiting
+    await o.specialists["payer"].hitl.decide(child["child_review_id"], ReviewStatus.APPROVED)
+    done = await o.loop.resume_specialists(paused.run_id, o.ctx(HIGH_SCOPE))  # type: ignore[union-attr]
+    remaining = await o.tree.remaining("tenant-a", paused.run_id)
+    assert remaining.deadline <= remaining.hard_deadline
+    assert done.status is LoopStatus.COMPLETED
 
 
 async def test_cancelled_orchestration_cancels_pending_specialists() -> None:
