@@ -31,7 +31,7 @@ from panasa_runtime_core.errors import AuthenticationError
 from pydantic import SecretStr
 
 from panasa_providers_local.auth_context import LOCAL_PRINCIPAL, local_token
-from panasa_providers_local.engine import LocalTestEngineFactory
+from panasa_providers_local.engine import local_engine_factory
 from panasa_providers_local.factory import LocalProviderFactory, LocalProviders
 from panasa_providers_local.hitl import ReviewSummary
 from panasa_providers_local.model import build_model_gateway
@@ -201,7 +201,7 @@ class LocalRunner:
             merged,
             factory,
             model=gateway,
-            engine_factory=LocalTestEngineFactory(),
+            engine_factory=local_engine_factory(merged),
             settings=SETTINGS,
         )
         if factory.last is None:

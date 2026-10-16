@@ -1,0 +1,110 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-langgraph-adapter"
+version = "0.1.0"
+description = "Panasa LangGraph execution-engine adapter: LangGraph schedules steps; the Harness keeps every control and Panasa stores keep every checkpoint."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# P4-D1 / L4: Runtime Core contracts and the reviewed LangGraph set only (never the Harness).
+# Reviewed 2026-10-16 (P0_PHASE6_LANGGRAPH_REVIEW_AND_ADAPTER_DESIGN.md, set B). MPL-2.0 in
+# certifi and orjson (hard transitive dependencies): legal confirmation required before any
+# distribution to customers (L1).
+dependencies = [
+    "panasa-agent-runtime-core==0.5.1",
+    "langgraph==1.2.15",
+    "langgraph-checkpoint==4.3.0",
+]
+
+[dependency-groups]
+# The Harness and the local providers are TEST-ONLY here: their suites run on this engine.
+dev = [
+    "pytest==9.1.1",
+    "pytest-asyncio==1.4.0",
+    "mypy==2.4.0",
+    "ruff==0.16.10",  # same tool versions as the other packages
+    "panasa-agent-harness==0.9.0",
+    "panasa-providers-local==0.4.0",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+# Every transitive version is fixed to the reviewed and audited set (38 packages).
+constraint-dependencies = [
+    "annotated-types==0.8.0",
+    "anyio==4.15.1",
+    "certifi==2026.7.22",
+    "charset-normalizer==3.5.2",
+    "distro==1.9.0",
+    "h11==0.16.0",
+    "httpcore==1.0.9",
+    "httpcore2==2.13.1",
+    "httpx==0.28.1",
+    "httpx2==2.13.1",
+    "httpx2-jsfetch==1.0",  # Emscripten-only marker; never installed on targets
+    "idna==3.20",
+    "jsonpatch==1.35",
+    "jsonpointer==3.2.1",
+    "langchain-core==1.6.11",
+    "langchain-protocol==0.0.19",
+    "langgraph==1.2.15",
+    "langgraph-checkpoint==4.3.0",
+    "langgraph-prebuilt==1.1.1",
+    "langgraph-sdk==0.4.7",
+    "langsmith==0.14.9",
+    "orjson==3.13.0",
+    "ormsgpack==1.12.2",
+    "packaging==26.3",
+    "pydantic==2.14.1",
+    "pydantic-core==2.50.1",
+    "pyyaml==6.0.3",
+    "requests==2.34.2",
+    "requests-toolbelt==1.0.0",
+    "sniffio==1.3.1",
+    "tenacity==9.2.1",
+    "truststore==0.10.5",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.4",
+    "urllib3==2.8.0",
+    "uuid-utils==0.17.1",
+    "websockets==16.1.1",
+    "xxhash==4.0.1",
+    "zstandard==0.25.0",
+]
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
+panasa-agent-harness = { path = "../agent-harness", editable = true }
+panasa-model-gateway = { path = "../model-gateway", editable = true }
+panasa-providers-local = { path = "../providers-local", editable = true }
+panasa-providers-aws = { path = "../providers-aws", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_langgraph_adapter"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["langgraph.*", "langsmith.*"]
+follow_imports = "silent"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

@@ -60,7 +60,12 @@ plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["panasa_providers_aws", "panasa_providers_aws.*"]
+module = [
+    "panasa_providers_aws",
+    "panasa_providers_aws.*",
+    "panasa_langgraph_adapter",
+    "panasa_langgraph_adapter.*",
+]
 ignore_missing_imports = true
 
 [tool.ruff]
