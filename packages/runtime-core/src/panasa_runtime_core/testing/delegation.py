@@ -39,10 +39,13 @@ from panasa_runtime_core.contracts.run_tree import (
     ReconcileState,
     SliceOutcome,
     SliceReconciliation,
+    SliceRecord,
     SliceRequest,
     TreeBudget,
     apply_reconciliation,
     apply_reservation,
+    apply_resume_clock,
+    apply_suspend_clock,
     plan_slices,
 )
 from panasa_runtime_core.contracts.security import PrincipalType
@@ -277,6 +280,28 @@ class InMemoryTreeBudgetLedger:
     async def remaining(self, tenant_id: str, root_run_id: str) -> TreeBudget:
         async with self._lock:
             return self._tree(tenant_id, root_run_id).remaining
+
+    async def lookup_slice(
+        self, tenant_id: str, root_run_id: str, delegation_key: str
+    ) -> SliceRecord | None:
+        async with self._lock:
+            tree = self._tree(tenant_id, root_run_id)
+            piece = tree.slices.get(delegation_key)
+            if piece is None:
+                return None
+            return SliceRecord(slice=piece, reconciliation=tree.reconciled.get(delegation_key))
+
+    async def suspend_clock(self, tenant_id: str, root_run_id: str, now: datetime) -> TreeBudget:
+        async with self._lock:
+            tree = self._tree(tenant_id, root_run_id)
+            tree.remaining = apply_suspend_clock(tree.remaining, now)
+            return tree.remaining
+
+    async def resume_clock(self, tenant_id: str, root_run_id: str, now: datetime) -> TreeBudget:
+        async with self._lock:
+            tree = self._tree(tenant_id, root_run_id)
+            tree.remaining = apply_resume_clock(tree.remaining, now)
+            return tree.remaining
 
 
 class InMemoryRoundRobinCursor:

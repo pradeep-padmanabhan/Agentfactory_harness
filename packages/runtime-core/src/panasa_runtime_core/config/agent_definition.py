@@ -661,6 +661,8 @@ class SpecialistBudget(CoreModel):
 
 
 class OrchestrationLimits(CoreModel):
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset({"max_specialist_wait_seconds"})
+
     max_delegation_depth: int = Field(default=2, ge=1, le=5)
     max_total_steps: int = Field(default=20, ge=1, le=200)
     max_parallel: int = Field(default=4, ge=1, le=8)
@@ -668,6 +670,10 @@ class OrchestrationLimits(CoreModel):
     tree_cost_budget_usd: PositiveFloat | None = None
     tree_timeout_seconds: int = Field(default=300, ge=1, le=3600)
     specialist_budgets: tuple[SpecialistBudget, ...] = Field(default=(), max_length=64)
+    max_specialist_wait_seconds: int = Field(default=86_400, ge=0, le=604_800)
+    """draft.13 (D12-4): the longest time the run tree may spend PAUSED on human review
+    (its own or a specialist's). Paused time does not consume ``tree_timeout_seconds``;
+    the absolute bound is ``tree_timeout_seconds + max_specialist_wait_seconds``."""
 
 
 class OrchestrationSettings(CoreModel):

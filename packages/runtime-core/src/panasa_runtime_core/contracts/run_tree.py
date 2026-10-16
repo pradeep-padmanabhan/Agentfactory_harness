@@ -13,7 +13,7 @@ LIMIT, not a charge.
 
 import math
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Protocol, Self, runtime_checkable
 
@@ -34,6 +34,7 @@ from panasa_runtime_core.contracts.delegation import (
     DelegationReason,
     DelegationUsage,
     EnvelopeSlice,
+    effective_deadline,
 )
 
 
@@ -46,18 +47,29 @@ class TreeBudget(CoreModel):
     deadline: AwareDatetime
     max_parallel: PositiveInt = Field(le=8)
     max_depth: NonNegativeInt = Field(le=MAX_DELEGATION_DEPTH)
+    hard_deadline: AwareDatetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    """draft.13 (D12-4): absolute bound; ``deadline`` is the active-time deadline."""
+    paused_at: AwareDatetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    """draft.13 (D12-4): set while the tree clock is suspended (the root waits on
+    specialists). Durable; ``apply_resume_clock`` adds the paused time to ``deadline``."""
+
+    @model_validator(mode="after")
+    def _hard_after_deadline(self) -> Self:
+        if self.hard_deadline is not None and self.hard_deadline < self.deadline:
+            raise ValueError("hard_deadline must not be before deadline")
+        return self
 
     @classmethod
     def from_limits(cls, limits: OrchestrationLimits, opened_at: datetime) -> "TreeBudget":
-        from datetime import timedelta
-
+        deadline = opened_at + timedelta(seconds=limits.tree_timeout_seconds)
         return cls(
             steps=limits.max_total_steps,
             tokens=limits.tree_max_tokens,
             cost_usd=limits.tree_cost_budget_usd,
-            deadline=opened_at + timedelta(seconds=limits.tree_timeout_seconds),
+            deadline=deadline,
             max_parallel=limits.max_parallel,
             max_depth=limits.max_delegation_depth,
+            hard_deadline=deadline + timedelta(seconds=limits.max_specialist_wait_seconds),
         )
 
     @classmethod
@@ -70,6 +82,7 @@ class TreeBudget(CoreModel):
             deadline=received.deadline,
             max_parallel=received.max_parallel,
             max_depth=received.max_depth,
+            hard_deadline=received.hard_deadline,
         )
 
 
@@ -103,6 +116,8 @@ def plan_slices(
     count = len(requests)
     if count == 0:
         raise ValueError("no delegations to reserve")
+    if remaining.paused_at is not None:
+        raise ValueError("the run-tree clock is suspended; resume it before reserving")
     if count > remaining.max_parallel:
         return SliceOutcome(
             refused=ReservationRefused(reason=DelegationReason.PARALLELISM_EXCEEDED)
@@ -144,6 +159,7 @@ def plan_slices(
                 deadline=remaining.deadline,
                 max_parallel=remaining.max_parallel,
                 max_depth=remaining.max_depth - 1,
+                hard_deadline=remaining.hard_deadline,
             )
         )
     return SliceOutcome(slices=tuple(slices))
@@ -194,6 +210,24 @@ def apply_reconciliation(
     return updated, over
 
 
+def apply_suspend_clock(remaining: TreeBudget, now: datetime) -> TreeBudget:
+    """draft.13 (D12-4): suspend the tree clock (idempotent: an already suspended tree is
+    unchanged, so a repeated or recovered suspend never moves ``paused_at``)."""
+    if remaining.paused_at is not None:
+        return remaining
+    return remaining.model_copy(update={"paused_at": now})
+
+
+def apply_resume_clock(remaining: TreeBudget, now: datetime) -> TreeBudget:
+    """draft.13 (D12-4): resume the clock; the paused time extends ``deadline``, never past
+    ``hard_deadline``. Idempotent: a running tree is unchanged."""
+    if remaining.paused_at is None:
+        return remaining
+    paused = max(0.0, (now - remaining.paused_at).total_seconds())
+    deadline = effective_deadline(remaining.deadline, remaining.hard_deadline, paused)
+    return remaining.model_copy(update={"deadline": deadline, "paused_at": None})
+
+
 class ReconcileState(StrEnum):
     APPLIED = "applied"
     ALREADY_APPLIED = "already_applied"
@@ -204,6 +238,13 @@ class SliceReconciliation(CoreModel):
     charged: DelegationUsage
     over_slice: bool = False
     """Actual usage exceeded the reserved slice (counted in full; reported)."""
+
+
+class SliceRecord(CoreModel):
+    """draft.13 (D12-6): what the ledger holds for one key (write-ahead evidence)."""
+
+    slice: EnvelopeSlice
+    reconciliation: SliceReconciliation | None = None
 
 
 @runtime_checkable
@@ -230,3 +271,18 @@ class TreeBudgetLedger(Protocol):
         ...
 
     async def remaining(self, tenant_id: str, root_run_id: str) -> TreeBudget: ...
+
+    async def lookup_slice(
+        self, tenant_id: str, root_run_id: str, delegation_key: str
+    ) -> SliceRecord | None:
+        """draft.13 (D12-6): the reserved slice and its reconciliation, if any. A reserved
+        but unreconciled key after a crash means the attempt's spend is UNKNOWN."""
+        ...
+
+    async def suspend_clock(self, tenant_id: str, root_run_id: str, now: datetime) -> TreeBudget:
+        """draft.13 (D12-4): durable, idempotent (``apply_suspend_clock``)."""
+        ...
+
+    async def resume_clock(self, tenant_id: str, root_run_id: str, now: datetime) -> TreeBudget:
+        """draft.13 (D12-4): durable, idempotent (``apply_resume_clock``)."""
+        ...

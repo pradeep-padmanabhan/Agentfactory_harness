@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-model-gateway"
-version = "0.2.3"
+version = "0.2.4"
 description = "Panasa provider-neutral model gateway (Phase 5): route catalog, local spend ledger, retries, cost estimation, mock adapter."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -12,8 +12,8 @@ requires-python = ">=3.12,<3.13"
 # SDK, HTTP client or LLM framework (enforced by tests/test_isolation.py). Provider
 # adapters (e.g. Bedrock in panasa-providers-aws) implement ModelProviderAdapter.
 dependencies = [
-    "panasa-agent-runtime-core==0.6.0",
-    "panasa-agent-harness==0.10.0",
+    "panasa-agent-runtime-core==0.7.0",
+    "panasa-agent-harness==0.11.0",
 ]
 
 [dependency-groups]

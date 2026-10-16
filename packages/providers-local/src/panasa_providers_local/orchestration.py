@@ -21,10 +21,13 @@ from panasa_runtime_core.contracts.run_tree import (
     ReconcileState,
     SliceOutcome,
     SliceReconciliation,
+    SliceRecord,
     SliceRequest,
     TreeBudget,
     apply_reconciliation,
     apply_reservation,
+    apply_resume_clock,
+    apply_suspend_clock,
     plan_slices,
 )
 from panasa_runtime_core.contracts.specialist_wait import (
@@ -162,6 +165,59 @@ class SqliteTreeBudgetLedger:
             return TreeBudget.model_validate_json(row[0])
 
         return await self._db.run(work)
+
+    async def lookup_slice(
+        self, tenant_id: str, root_run_id: str, delegation_key: str
+    ) -> SliceRecord | None:
+        def work() -> SliceRecord | None:
+            with self._db.connect() as db:
+                row = db.execute(
+                    "SELECT slice, reconciled FROM run_tree_slices WHERE tenant_id = ? AND "
+                    "root_run_id = ? AND delegation_key = ?",
+                    (tenant_id, root_run_id, delegation_key),
+                ).fetchone()
+            if row is None:
+                return None
+            return SliceRecord(
+                slice=EnvelopeSlice.model_validate_json(row[0]),
+                reconciliation=None
+                if row[1] is None
+                else SliceReconciliation.model_validate_json(row[1]),
+            )
+
+        return await self._db.run(work)
+
+    async def _clock(
+        self,
+        tenant_id: str,
+        root_run_id: str,
+        change: Callable[[TreeBudget], TreeBudget],
+    ) -> TreeBudget:
+        def work() -> TreeBudget:
+            with self._db.transaction() as db:
+                row = db.execute(
+                    "SELECT remaining FROM run_trees WHERE tenant_id = ? AND root_run_id = ?",
+                    (tenant_id, root_run_id),
+                ).fetchone()
+                if row is None:
+                    raise LookupError("unknown run tree")
+                current = TreeBudget.model_validate_json(row[0])
+                updated = change(current)
+                if updated != current:
+                    db.execute(
+                        "UPDATE run_trees SET remaining = ? WHERE tenant_id = ? AND "
+                        "root_run_id = ?",
+                        (updated.model_dump_json(), tenant_id, root_run_id),
+                    )
+                return updated
+
+        return await self._db.run(work)
+
+    async def suspend_clock(self, tenant_id: str, root_run_id: str, now: datetime) -> TreeBudget:
+        return await self._clock(tenant_id, root_run_id, lambda b: apply_suspend_clock(b, now))
+
+    async def resume_clock(self, tenant_id: str, root_run_id: str, now: datetime) -> TreeBudget:
+        return await self._clock(tenant_id, root_run_id, lambda b: apply_resume_clock(b, now))
 
 
 class SqliteSpecialistWaitStore:

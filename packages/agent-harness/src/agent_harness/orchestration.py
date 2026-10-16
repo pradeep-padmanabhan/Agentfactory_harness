@@ -42,6 +42,7 @@ from panasa_runtime_core.config.agent_definition import (
     OrchestrationSettings,
     OrchestrationStrategy,
     RoutingCondition,
+    SpecialistBudget,
 )
 from panasa_runtime_core.contracts import (
     AuditEventType,
@@ -70,6 +71,7 @@ from panasa_runtime_core.contracts.delegation import (
     EnvelopeSlice,
     InitiatorAuthority,
     derive_initiator_authority,
+    effective_deadline,
 )
 from panasa_runtime_core.contracts.lineage import SpecialistPin
 from panasa_runtime_core.contracts.orchestration import RoundRobinCursor
@@ -108,7 +110,7 @@ from panasa_runtime_core.registry import CapabilityName, CapabilityRegistry, Res
 from pydantic import AwareDatetime, Field, NonNegativeInt, PositiveInt
 
 from agent_harness.arguments import ArgumentCheck, check_tool_arguments
-from agent_harness.boundaries import ModelRequest, guard_step
+from agent_harness.boundaries import ModelRequest, account_pauses, guard_step, paused_seconds
 from agent_harness.controls import (
     MAX_CONTEXT_CHARS,
     REFUSAL_TEXT,
@@ -154,6 +156,8 @@ ORCHESTRATOR_GRAPH: Final = GraphSpec(
 )
 ORCHESTRATION_DATA_KEY: Final = "orchestration"
 PARENT_MODEL_STEP: Final = 10_000
+MAX_PARENT_MODEL_ATTEMPTS: Final = 4
+"""draft.13 (D12-6): attempts per parent model call (each crash costs one attempt)."""
 """Delegation-key step namespace for the orchestrator's OWN model calls (tree slices)."""
 RECOVERY_MARGIN: Final = timedelta(seconds=30)
 NO_ROUTE_TEXT: Final = "No pinned specialist matched this request."
@@ -359,7 +363,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
                 )
                 return result
 
-            return guard_step(step)
+            return account_pauses(guard_step(step), self._runtime.now)
 
         return {name: bind(name) for name in ORCHESTRATOR_GRAPH.steps}
 
@@ -553,24 +557,48 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         tools: Sequence[ToolDefinition],
     ) -> tuple[ModelReply, dict[str, Any], OrchestrationState]:
         """The orchestrator's OWN model call: per-agent quota (RunControls) AND a run-tree
-        slice reserved before the call and reconciled after it."""
+        slice reserved before the call and reconciled after it.
+
+        draft.13 (D12-6): every ATTEMPT has its own write-ahead slice (capped at one step and
+        at this call's worst case). If the parent crashed during an earlier attempt of the
+        same call, that attempt is still reserved but unreconciled: its spend is unknown, so
+        it is charged IN FULL (audited) before a new attempt is reserved. Never undercounted."""
         d = ctx.definition.definition
         run_id = state.execution.run_id
-        key = self._runtime.delegation_key(
-            orch.key_version, run_id, PARENT_MODEL_STEP, orch.parent_calls
-        )
-        reserved = await self._orchestration.tree.reserve(
-            d.tenant_id,
-            run_id,
-            [SliceRequest(delegation_key=key, agent_id=d.agent_id)],
-            self._runtime.now(),
-        )
-        if reserved.refused is not None:
-            raise ExecutionLimitExceededError()
-        piece = reserved.slices[0]
+        tree = self._orchestration.tree
         max_tokens = controls.max_output_tokens
-        if piece.tokens is not None:
-            max_tokens = min(max_tokens, piece.tokens)
+        remaining = await tree.remaining(d.tenant_id, run_id)
+        if remaining.tokens is not None:
+            max_tokens = max(1, min(max_tokens, remaining.tokens))
+        key = None
+        for attempt in range(MAX_PARENT_MODEL_ATTEMPTS):
+            candidate = self._runtime.delegation_key(
+                orch.key_version, run_id, PARENT_MODEL_STEP + attempt, orch.parent_calls
+            )
+            record = await tree.lookup_slice(d.tenant_id, run_id, candidate)
+            if record is None:
+                key = candidate
+                break
+            if record.reconciliation is None:  # interrupted attempt: unknown spend
+                charged = record.slice
+                await tree.reconcile(
+                    d.tenant_id,
+                    run_id,
+                    candidate,
+                    DelegationUsage(
+                        output_tokens=charged.tokens or 0,
+                        cost_usd=charged.cost_usd,
+                        steps=max(1, charged.steps),
+                    ),
+                )
+                await controls.audit_event(
+                    AuditEventType.ORCHESTRATION_MODEL_ATTEMPT_CHARGED,
+                    "orchestration.model_attempt",
+                    AuditResult.SUCCESS,
+                    {"run_id": run_id, "attempt": attempt, "reason_code": "attempt_interrupted"},
+                )
+        if key is None:
+            raise ExecutionLimitExceededError()  # bounded attempts per parent call
         run_ref = data.get("run_ref")
         if not isinstance(run_ref, str):
             raise InternalError()
@@ -579,6 +607,28 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             messages, tools=tools, options=_model_options(ctx.definition, run_ref, max_tokens, pin)
         )
         estimate = await self._estimate(request, controls)
+        # The slice is this call's worst case, so charging an interrupted attempt in full
+        # never consumes more than the call itself could have.
+        input_bound = len(json.dumps(list(messages), default=str)) + 512 * len(tools)
+        reserved = await tree.reserve(
+            d.tenant_id,
+            run_id,
+            [
+                SliceRequest(
+                    delegation_key=key,
+                    agent_id=d.agent_id,
+                    cap=SpecialistBudget(
+                        agent_id=d.agent_id,
+                        max_steps=1,
+                        max_tokens=max_tokens + input_bound,
+                        max_cost_usd=estimate if estimate else None,
+                    ),
+                )
+            ],
+            self._runtime.now(),
+        )
+        if reserved.refused is not None:
+            raise ExecutionLimitExceededError()
         reservation = await controls.reserve(estimate)
         try:
             reply = await self._model.complete(request)
@@ -757,7 +807,10 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
                 return item
             request = DelegationRequest(input=item.input, input_trust=item.input_trust)
             async with gate:
-                if self._runtime.now() >= item.envelope.deadline:
+                deadline = effective_deadline(
+                    item.envelope.deadline, item.envelope.hard_deadline, paused_seconds(data)
+                )
+                if self._runtime.now() >= deadline:
                     return item.model_copy(update={"result": await collect_only(item)})
                 outcome = await self._orchestration.issuer.send(
                     DelegationOperation.DELEGATE,
@@ -825,9 +878,10 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             )
             for ref in self._refs.values()
         }
-        settings = self._settings_of(ctx.definition)
         now = self._runtime.now()
-        deadline = orch.started_at + timedelta(seconds=settings.limits.tree_timeout_seconds)
+        # draft.13 (D12-4): waiting on human review does not consume active tree time.
+        remaining = await self._orchestration.tree.suspend_clock(d.tenant_id, run_id, now)
+        deadline = remaining.hard_deadline or remaining.deadline
         wait = SpecialistWait(
             wait_id=f"SWAIT-{digest}",
             tenant_id=d.tenant_id,
@@ -872,6 +926,9 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         resume = state.resume
         if batch is None or resume is None:
             raise InternalError()
+        await self._orchestration.tree.resume_clock(
+            ctx.definition.definition.tenant_id, state.execution.run_id, self._runtime.now()
+        )
         parent = self._parent(ctx, state, orch)
         cancelled = resume.status is ReviewStatus.REJECTED
         items: list[Item] = []
@@ -1110,6 +1167,9 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
                         raise ResumeRefusedError(ResumeRefusalReason.SPECIALISTS_PENDING)
                 await waits.settle_wait(wait.wait_id, run_id, security_context)
                 effective = SpecialistWaitStatus.SETTLED
+            await self._orchestration.tree.resume_clock(
+                definition.definition.tenant_id, run_id, self._runtime.now()
+            )
             if effective is SpecialistWaitStatus.SETTLED:
                 if not await waits.claim_wait(wait.wait_id, run_id, security_context):
                     raise ResumeRefusedError(ResumeRefusalReason.ALREADY_RESUMED)

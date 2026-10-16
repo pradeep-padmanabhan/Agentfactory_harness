@@ -104,6 +104,8 @@ class AuditEventType(StrEnum):
     """draft.12: an orchestrator's routing decision. Attributes: strategy, selected agent
     ids, reason code (rule index, no_route, llm, round_robin cursor). Never the input."""
     ORCHESTRATION_RECOVERED = "agent.orchestration.recovered"
+    ORCHESTRATION_MODEL_ATTEMPT_CHARGED = "agent.orchestration.model_attempt_charged"
+    """draft.13 (D12-6): a parent model attempt interrupted by a crash, charged in full."""
     """draft.12: a crashed orchestrator run was continued from its last checkpoint."""
 
 

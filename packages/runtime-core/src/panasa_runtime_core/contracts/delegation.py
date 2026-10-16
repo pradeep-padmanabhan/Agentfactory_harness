@@ -130,6 +130,25 @@ class EnvelopeSlice(CoreModel):
     max_parallel: PositiveInt = Field(le=8)
     max_depth: NonNegativeInt = Field(le=MAX_DELEGATION_DEPTH)
     """Remaining delegation depth BELOW the receiving specialist."""
+    hard_deadline: AwareDatetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    """draft.13 (D12-4): the absolute bound. ``deadline`` counts ACTIVE time only: a run
+    extends it by the time it spent paused on human review, never past ``hard_deadline``
+    (``effective_deadline``). Omitted when ``None`` (draft.12 slices are byte-identical)."""
+
+    @model_validator(mode="after")
+    def _hard_after_deadline(self) -> Self:
+        if self.hard_deadline is not None and self.hard_deadline < self.deadline:
+            raise ValueError("hard_deadline must not be before deadline")
+        return self
+
+
+def effective_deadline(
+    deadline: datetime, hard_deadline: datetime | None, paused_seconds: float
+) -> datetime:
+    """draft.13 (D12-4): the active-time deadline extended by durable paused time, capped
+    at the absolute bound. Pure; parents and specialists share it."""
+    extended = deadline + timedelta(seconds=max(0.0, paused_seconds))
+    return extended if hard_deadline is None else min(extended, hard_deadline)
 
 
 # --- X11-6 assertion ----------------------------------------------------------------------

@@ -219,6 +219,71 @@ async def check_tree_reconcile_once_and_counts_overrun(
     _expect(remaining.steps == 0, "the overrun is counted in full (clamped at zero)")
 
 
+async def check_tree_clock_suspends_durably_and_is_bounded(
+    ledger: TreeBudgetLedger, now: datetime
+) -> None:
+    """draft.13 (D12-4): paused time extends the active deadline, at most to the hard
+    deadline; suspend and resume are idempotent; a suspended tree refuses reservations."""
+    tenant, root = f"t-{_hex(8)}", f"run-{_hex()}"
+    budget = _budget(now).model_copy(update={"hard_deadline": now + timedelta(minutes=30)})
+    await ledger.open_tree(tenant, root, budget)
+    later = now + timedelta(minutes=1)
+    first = await ledger.suspend_clock(tenant, root, later)
+    again = await ledger.suspend_clock(tenant, root, later + timedelta(minutes=5))
+    _expect(first.paused_at == later and again.paused_at == later, "suspend is idempotent")
+    refused = False
+    try:
+        await ledger.reserve(tenant, root, _requests(1), later)
+    except ValueError:
+        refused = True
+    _expect(refused, "a suspended tree refuses reservations")
+    resumed = await ledger.resume_clock(tenant, root, later + timedelta(minutes=10))
+    _expect(resumed.paused_at is None, "resume clears the pause")
+    _expect(
+        resumed.deadline == budget.deadline + timedelta(minutes=10),
+        "paused time extends the active-time deadline exactly",
+    )
+    _expect(
+        await ledger.resume_clock(tenant, root, later + timedelta(hours=1)) == resumed,
+        "resume is idempotent",
+    )
+    await ledger.suspend_clock(tenant, root, later + timedelta(minutes=11))
+    capped = await ledger.resume_clock(tenant, root, later + timedelta(days=2))
+    _expect(capped.deadline == budget.hard_deadline, "the extension stops at the hard deadline")
+    _expect(
+        await ledger.remaining(tenant, root) == capped, "the clock state is durable in the ledger"
+    )
+
+
+async def check_tree_lookup_slice_reports_write_ahead_state(
+    ledger: TreeBudgetLedger, now: datetime
+) -> None:
+    """draft.13 (D12-6): reserved-but-unreconciled is visible, so a recovered parent can
+    charge an interrupted attempt in full instead of forgetting it."""
+    tenant, root = f"t-{_hex(8)}", f"run-{_hex()}"
+    await ledger.open_tree(tenant, root, _budget(now))
+    batch = _requests(1)
+    key = batch[0].delegation_key
+    _expect(await ledger.lookup_slice(tenant, root, key) is None, "unknown key: nothing")
+    piece = (await ledger.reserve(tenant, root, batch, now)).slices[0]
+    pending = await ledger.lookup_slice(tenant, root, key)
+    _expect(
+        pending is not None and pending.slice == piece and pending.reconciliation is None,
+        "a reserved key is reported with its slice and no reconciliation",
+    )
+    await ledger.reconcile(tenant, root, key, DelegationUsage(steps=1))
+    done = await ledger.lookup_slice(tenant, root, key)
+    _expect(
+        done is not None and done.reconciliation is not None,
+        "a reconciled key is reported as reconciled",
+    )
+    try:
+        foreign = await ledger.lookup_slice(f"t-{_hex(8)}", root, key)
+    except LookupError:
+        foreign = None
+    _expect(foreign is None, "lookup is tenant-scoped (another tenant learns nothing)")
+
+
 # --- SpecialistWaitStore ----------------------------------------------------------------------
 
 
@@ -339,6 +404,8 @@ ALL_ASYNC_CHECKS: tuple[tuple[str, Callable[..., object]], ...] = (
     ("tree", check_tree_concurrent_reservations_bounded),
     ("tree", check_tree_reserve_idempotent),
     ("tree", check_tree_reconcile_once_and_counts_overrun),
+    ("tree", check_tree_clock_suspends_durably_and_is_bounded),
+    ("tree", check_tree_lookup_slice_reports_write_ahead_state),
     ("wait", check_wait_owner_only),
     ("wait", check_wait_settle_and_claim_once),
     ("cursor", check_cursor_rotates),

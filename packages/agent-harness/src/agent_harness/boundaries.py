@@ -20,7 +20,8 @@ Protocol arguments (they are trusted runtime code); it is never part of any valu
 """
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from typing import Any, Final, NoReturn
 
 from panasa_runtime_core.contracts import (
@@ -163,6 +164,46 @@ def guard_step(step: ExecutionStep) -> ExecutionStep:
         return result
 
     return guarded
+
+
+PAUSED_AT: Final = "paused_at"
+PAUSED_SECONDS: Final = "paused_seconds"
+
+
+def paused_seconds(data: Mapping[str, Any]) -> float:
+    """draft.13 (D12-4): the run's durable total time spent paused (human review or
+    waiting on specialists). Deadlines count ACTIVE time only."""
+    value = data.get(PAUSED_SECONDS, 0.0)
+    if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+        return 0.0
+    return float(value)
+
+
+def account_pauses(step: ExecutionStep, clock: Callable[[], datetime]) -> ExecutionStep:
+    """draft.13 (D12-4): a step that pauses the run records WHEN (``paused_at`` in the
+    checkpointed data); the first step after the resume adds the elapsed time to
+    ``paused_seconds``. Both live in Panasa checkpoints, so restarts lose nothing."""
+
+    async def accounted(ctx: StepContext, state: RunState) -> StepResult:
+        marker = state.data.get(PAUSED_AT)
+        if state.resume is not None and isinstance(marker, str):
+            try:
+                since = datetime.fromisoformat(marker)
+            except ValueError:
+                since = None
+            data = {k: v for k, v in state.data.items() if k != PAUSED_AT}
+            if since is not None:
+                elapsed = max(0.0, (clock() - since).total_seconds())
+                data[PAUSED_SECONDS] = round(paused_seconds(state.data) + elapsed, 3)
+            state = state.model_copy(update={"data": data})
+        result = await step(ctx, state)
+        if isinstance(result, StepResult) and result.interrupt is not None:
+            result = result.model_copy(
+                update={"data": {**result.data, PAUSED_AT: clock().isoformat()}}
+            )
+        return result
+
+    return accounted
 
 
 class GuardedPayloadStore:

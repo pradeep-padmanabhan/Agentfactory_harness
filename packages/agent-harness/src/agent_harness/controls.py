@@ -206,6 +206,16 @@ class RunControls:
         self._recovery = recovery
         self._alerts = alerts
 
+    async def audit_event(
+        self,
+        event_type: AuditEventType,
+        action: str,
+        result: AuditResult,
+        attributes: dict[str, str | int],
+    ) -> None:
+        """Write one audit event for this run (ids and codes only)."""
+        await self._audit(event_type, action, result, attributes)
+
     def metric(self, name: str, value: float, **attributes: str) -> None:
         """Safe telemetry: names and allow-listed codes only (Core redaction applies)."""
         if self._metric_fn is not None:

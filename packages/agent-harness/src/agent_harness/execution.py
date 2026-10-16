@@ -56,7 +56,11 @@ from panasa_runtime_core.contracts import (
     ensure_agent_run_principal,
 )
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
-from panasa_runtime_core.contracts.delegation import DELEGATION_SCOPE, EnvelopeSlice
+from panasa_runtime_core.contracts.delegation import (
+    DELEGATION_SCOPE,
+    EnvelopeSlice,
+    effective_deadline,
+)
 from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.errors import (
     AuthorizationError,
@@ -100,7 +104,9 @@ from agent_harness.boundaries import (
     GuardedPayloadStore,
     GuardedToolProvider,
     ModelRequest,
+    account_pauses,
     guard_step,
+    paused_seconds,
 )
 from agent_harness.controls import (
     MAX_CONTEXT_CHARS,
@@ -491,7 +497,10 @@ class HarnessExecutionLoop:
         """draft.12: a delegated run stays inside its run-tree slice: deadline, steps,
         tokens and cost, checked before every model call and tool step. Returns the output
         token bound for the next call. An unknown cost under a cost limit fails closed."""
-        if self._runtime.now() >= envelope.deadline:
+        deadline = effective_deadline(
+            envelope.deadline, envelope.hard_deadline, paused_seconds(state.data)
+        )
+        if self._runtime.now() >= deadline:  # draft.13: active time only, hard-bounded
             raise ExecutionLimitExceededError()
         if state.execution.iteration >= envelope.steps:
             raise ExecutionLimitExceededError()
@@ -541,10 +550,11 @@ class HarnessExecutionLoop:
                 ctx, state, tools, hitl, audit, self._controls(capabilities, ctx, state)
             )
 
+        now = self._runtime.now
         return {
-            "prepare": guard_step(prepare_step),
-            "model": guard_step(model_step),
-            "tools": guard_step(tools_step),
+            "prepare": account_pauses(guard_step(prepare_step), now),
+            "model": account_pauses(guard_step(model_step), now),
+            "tools": account_pauses(guard_step(tools_step), now),
         }
 
     def _controls(

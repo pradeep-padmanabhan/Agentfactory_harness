@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-langgraph-adapter"
-version = "0.2.0"
+version = "0.3.0"
 description = "Panasa LangGraph execution-engine adapter: LangGraph schedules steps; the Harness keeps every control and Panasa stores keep every checkpoint."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -13,7 +13,7 @@ requires-python = ">=3.12,<3.13"
 # certifi and orjson (hard transitive dependencies): legal confirmation required before any
 # distribution to customers (L1).
 dependencies = [
-    "panasa-agent-runtime-core==0.6.0",
+    "panasa-agent-runtime-core==0.7.0",
     "langgraph==1.2.15",
     "langgraph-checkpoint==4.3.0",
 ]
@@ -25,8 +25,8 @@ dev = [
     "pytest-asyncio==1.4.0",
     "mypy==2.4.0",
     "ruff==0.16.10",  # same tool versions as the other packages
-    "panasa-agent-harness==0.10.0",
-    "panasa-providers-local==0.5.0",
+    "panasa-agent-harness==0.11.0",
+    "panasa-providers-local==0.6.0",
 ]
 
 [tool.uv]
