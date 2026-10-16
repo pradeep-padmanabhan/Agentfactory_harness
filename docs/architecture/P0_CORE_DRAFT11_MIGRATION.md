@@ -83,3 +83,18 @@ Production adapters for these protocols must pass `panasa_runtime_core.testing.d
 | Versions | Core 0.5.1, Harness 0.9.0, gateway 0.2.2, providers-local 0.4.0, providers-aws 0.3.3 (exact pins, offline locks) |
 
 The slice itself is described in `P0_PHASE6_RUNTIME_DELEGATION_SLICE.md`.
+
+## 8. Core 0.6.0 — contract 1.0.0-draft.12 (orchestrator graph, 2026-10-16)
+
+| Change | Compatibility |
+|---|---|
+| `ExecutionEngine.recover(spec, steps, run_id, ctx, settings, *, stale_before)` | **Breaking for engine adapters**: every engine must implement it. It continues a crashed RUNNING run with no pending pause whose last checkpoint is older than `stale_before`; it applies the same identity bindings as `resume` (definition, version, hash, settings, checkpoint hash, lineage, subject) and claims by compare-and-set so exactly one recoverer proceeds. It raises `CheckpointError` for fresh, paused or terminal runs and `AuthorizationError` for another subject. New kit checks: `check_engine_recover_continues_after_a_crash`, `check_engine_recover_refuses_fresh_paused_and_terminal_runs`, `check_engine_recover_single_winner`, `check_engine_recover_identity_bound`. The reference engine and the LangGraph adapter (0.2.0) implement it |
+| `RoundRobinCursor.advance(tenant_id, agent_id, run_id, size) -> int` | New protocol (`contracts.orchestration`). Must be idempotent per run id (a repeated call for the same run returns the same position). Kit: `check_cursor_rotates`, `check_cursor_concurrent_distinct` |
+| `apply_reservation`, `apply_reconciliation` (`contracts.run_tree`) | New pure functions. `TreeBudgetLedger` implementations should use them rather than re-implementing the arithmetic; the in-memory fake and the SQLite ledger do |
+| `AuditEventType.ORCHESTRATION_ROUTED`, `ORCHESTRATION_RECOVERED` | Additive (`agent.orchestration.routed`, `agent.orchestration.recovered`) |
+| Versions | Core 0.6.0, Harness 0.10.0, gateway 0.2.3, providers-local 0.5.0, providers-aws 0.3.4, langgraph-adapter 0.2.0 (exact pins, offline locks) |
+
+Harness-level additions (not Core contract): `OrchestratorExecutionLoop`, `LoopResult.usage`
+(`RunUsage`), the `SPECIALISTS_PENDING` and `NOT_RECOVERABLE` resume refusal reasons, and
+`ParentContext` / `DelegationIssuer.send` for graph-driven delegation. The graph is described
+in `P0_PHASE6_ORCHESTRATOR_GRAPH.md`.

@@ -580,8 +580,35 @@ P4-D2 remains conditional until L1 and L2 are decided.
 |---|---|
 | L1 | **USER-DIRECTED TO PROCEED** for local development. MPL-2.0 obligations apply on distribution: **legal confirmation required before any customer distribution** |
 | L2 | **DECIDED: set B** (`langgraph==1.2.15`, `langgraph-checkpoint==4.3.0`); 38 transitive versions fixed by constraints |
-| L3 | OPEN (design only; recommended draft.12 `fan_out`) |
+| L3 | **RESOLVED (2026-10-16, D12-1):** fan-out inside the Harness `dispatch` step; no Core `fan_out` contract |
 | L4 | **IMPLEMENTED:** the adapter depends on runtime-core and LangGraph only |
 | L5 | `production_grade = False` until an image scan; both-engine suites and adapter controls already green |
 
 A1–A4 implemented (`P0_PHASE6_LANGGRAPH_REVIEW_AND_ADAPTER_DESIGN.md` §7). The Harness security suite passes on both engines. Stopped for architecture review before orchestrator execution through LangGraph. H-6 unchanged.
+
+### LangGraph adapter acceptance and orchestrator graph — 2026-10-16
+
+Accepted for local development: `langgraph==1.2.15`, `langgraph-checkpoint==4.3.0`. MPL-2.0 legal
+confirmation and production image scanning remain mandatory before customer distribution or
+production approval. SINGLE_AGENT and ORCHESTRATOR_AGENT both remain mandatory for Phase 1.
+Implementation: `P0_PHASE6_ORCHESTRATOR_GRAPH.md`.
+
+#### Decisions
+
+| ID | Decision |
+|---|---|
+| D12-1 | Parallel fan-out runs inside the Harness `dispatch` step (`asyncio.Semaphore(max_parallel)`, stages of at most `max_parallel`). LangGraph sees one node, so no engine needs a fan-out primitive. Resolves L3 |
+| D12-2 | Crash recovery is an engine contract (`ExecutionEngine.recover`, draft.12) with a lease of one step timeout plus 30 s and a compare-and-set claim. A re-run `dispatch` re-sends the same delegation keys, so no specialist executes twice |
+| D12-3 | Run state stays within the 256 KiB payload bound minus 16 KiB headroom. A larger aggregate fails the run with `execution_limit_exceeded`; results are never truncated |
+| D12-5 | Past the run-tree deadline, dispatch only collects (STATUS with the reserved envelope); new stages fail closed. Every STATUS call uses the reserved envelope, never a freshly computed one |
+| D12-7 | Forwarded subjects require `accept_delegated_subjects` on the specialist; the local developer's subject is forwarded in LOCAL_MOCK, so the test specialists opt in and a negative test keeps the refusal |
+| D12-8 | `langsmith` cannot be import-blocked under LangGraph (langchain-core imports it lazily during execution). Tracing is controlled by the production refusal and the no-egress guard, not by import blocking |
+| D12-9 | H-6 stays the default. The controlled test activation is the only orchestrator path; the local composition (`LocalOrchestrator.start_test`) uses it and refuses without the variable |
+
+#### Conflicts (recorded, not silently resolved)
+
+| ID | Conflict | Proposed handling |
+|---|---|---|
+| D12-4 | The run-tree deadline is absolute (`tree_timeout_seconds` ≤ 3600), while specialist HITL defaults to `approval_timeout_hours` of 24. A long human review outlives the tree, and the parent then reports `review_timed_out` / `deadline_passed` | Architecture decision: either let a pending HITL wait suspend the tree clock, or cap HITL timeouts for delegated runs at the tree deadline |
+| D12-6 | Parent-side model calls (LLM routing, summarisation) are re-executed if the parent crashes after the call and before its checkpoint. The gateway charges both calls, but the tree reconciles the parent slice once, so the tree undercounts that spend | Accept for Phase 1 (bounded to one call per crash), or reconcile parent calls per attempt |
+| D12-10 | The gateway tree cap by `root_run_ref` (G-O1) is not implemented; tree limits are enforced by the Harness envelope only | Implement G-O1 before production approval |

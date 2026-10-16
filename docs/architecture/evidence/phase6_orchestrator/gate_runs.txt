@@ -1,0 +1,33 @@
+# Orchestrator graph milestone — gate runs, 2026-10-16 (HEAD 605ac6b)
+## runtime-core (pytest)
+1484 passed in 6.05s
+## agent-harness (pytest)
+490 passed in 6.75s
+## model-gateway (pytest)
+90 passed in 2.71s
+## providers-local (pytest)
+74 passed in 9.90s
+## providers-aws (pytest)
+170 passed, 3 skipped in 27.02s
+## langgraph-adapter (pytest)
+42 passed in 5.49s
+## orchestrator graph suite, reference engine
+34 passed in 2.28s
+## Harness suite on LangGraph, tracing off (panasa_lg_guard)
+panasa_lg_guard: engine=langgraph tracing=off graph_invocations=396 outbound_attempts=0
+490 passed in 14.19s
+## orchestrator graph suite on LangGraph, tracing off
+panasa_lg_guard: engine=langgraph tracing=off graph_invocations=105 outbound_attempts=0
+34 passed in 3.39s
+## Harness suite on LangGraph, tracing ON in the environment (PRODUCTION must refuse; non-production must not egress)
+panasa_lg_guard: engine=langgraph tracing=on graph_invocations=72 outbound_attempts=0
+225 failed, 265 passed in 7.94s
+production tracing refusals raised: 366
+specialist fixtures run in PRODUCTION, so every delegated run refuses at the specialist and the parent reports a typed specialist_failed (never dropped); the invariant is outbound_attempts=0
+## LOCAL_MOCK orchestrator, local engine (providers-local)
+15 passed in 5.20s
+## LOCAL_MOCK orchestrator, PANASA_ENGINE=langgraph for every process (langgraph-adapter)
+5 passed in 3.91s
+## repositories that must be untouched
+old project: dc1c9b4 Add Sprint 4 (Phases 3-9) security hardening | 17 uncommitted entries
+UI: 0f4a3c8 Add rate_limit_rpd and monthly_budget_usd to agent configuration payload | 6 uncommitted entries
