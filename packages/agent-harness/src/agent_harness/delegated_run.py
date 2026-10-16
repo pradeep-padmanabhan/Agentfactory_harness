@@ -16,6 +16,7 @@ from panasa_runtime_core.config.agent_definition import ExposedOperation
 from panasa_runtime_core.config.catalog import ToolRisk, risk_rank
 from panasa_runtime_core.contracts.delegation import (
     EffectiveAuthority,
+    EnvelopeSlice,
     VerifiedDelegation,
 )
 from panasa_runtime_core.contracts.lineage import RunLineage, SpecialistPin
@@ -34,10 +35,18 @@ def service_principal(parent: SpecialistPin) -> str:
 class DelegatedRunGrant:
     """Immutable, process-local; never serialised, copied or built from request input."""
 
-    __slots__ = ("_audience", "_authority", "_delegation_key", "_lineage", "_principal")
+    __slots__ = (
+        "_audience",
+        "_authority",
+        "_delegation_key",
+        "_envelope",
+        "_lineage",
+        "_principal",
+    )
     _audience: SpecialistPin
     _authority: EffectiveAuthority
     _delegation_key: str
+    _envelope: EnvelopeSlice
     _lineage: RunLineage
     _principal: str
 
@@ -53,6 +62,7 @@ class DelegatedRunGrant:
             ("_audience", claims.audience),
             ("_authority", authority),
             ("_delegation_key", claims.delegation_key),
+            ("_envelope", claims.envelope),
             ("_lineage", claims.lineage),
             ("_principal", service_principal(claims.issuer)),
         ):
@@ -93,7 +103,12 @@ class DelegatedRunGrant:
             "operations": sorted(self._authority.operations),
             "max_risk": self._authority.max_risk,
             "allow_review_pause": self._authority.allow_review_pause,
+            "envelope": self._envelope.model_dump(mode="json"),
         }
+
+    @property
+    def envelope(self) -> EnvelopeSlice:
+        return self._envelope
 
 
 def authority_from_data(data: Mapping[str, Any]) -> EffectiveAuthority | None:
@@ -116,6 +131,17 @@ def authority_from_data(data: Mapping[str, Any]) -> EffectiveAuthority | None:
     )
 
 
+def envelope_from_data(data: Mapping[str, Any]) -> EnvelopeSlice | None:
+    """draft.12: the run-tree slice a delegated run must stay within (``None`` for a normal
+    run). Malformed data raises ``ValueError`` (callers fail closed)."""
+    if DELEGATION_DATA_KEY not in data:
+        return None
+    stored = data[DELEGATION_DATA_KEY]
+    if not isinstance(stored, Mapping) or "envelope" not in stored:
+        raise ValueError("malformed delegation data")
+    return EnvelopeSlice.model_validate(stored["envelope"])
+
+
 def permits(authority: EffectiveAuthority, op: ExposedOperation) -> bool:
     """Defence in depth at every step: listed, never DESTRUCTIVE, within the risk ceiling,
     and an approval-gated operation only when review pauses are allowed."""
@@ -131,6 +157,7 @@ __all__ = [
     "DELEGATION_DATA_KEY",
     "DelegatedRunGrant",
     "authority_from_data",
+    "envelope_from_data",
     "permits",
     "service_principal",
 ]

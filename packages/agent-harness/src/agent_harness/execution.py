@@ -56,7 +56,7 @@ from panasa_runtime_core.contracts import (
     ensure_agent_run_principal,
 )
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
-from panasa_runtime_core.contracts.delegation import DELEGATION_SCOPE
+from panasa_runtime_core.contracts.delegation import DELEGATION_SCOPE, EnvelopeSlice
 from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.errors import (
     AuthorizationError,
@@ -64,6 +64,7 @@ from panasa_runtime_core.errors import (
     CheckpointError,
     ConfigurationError,
     DependencyUnavailableError,
+    ExecutionLimitExceededError,
     InternalError,
     ModelError,
     PanasaRuntimeError,
@@ -119,6 +120,7 @@ from agent_harness.delegated_run import (
     DELEGATION_DATA_KEY,
     DelegatedRunGrant,
     authority_from_data,
+    envelope_from_data,
     permits,
     service_principal,
 )
@@ -132,6 +134,7 @@ from agent_harness.loop import (
     ModelBillingUncertainError,
     ModelGateway,
     ModelReplyRejectedError,
+    RunUsage,
 )
 from agent_harness.resume_refusal import (
     ResumeForbiddenError,
@@ -188,6 +191,29 @@ def _model_options(
     if isinstance(pin, str):
         options["model_pin"] = pin
     return options
+
+
+def _usage_of(stored: Any) -> RunUsage:
+    """The run's accumulated usage from its state (absent = nothing used yet)."""
+    if not isinstance(stored, Mapping):
+        return RunUsage()
+    try:
+        return RunUsage.model_validate(dict(stored))
+    except ValueError:
+        raise InternalError() from None
+
+
+def _add_usage(
+    stored: Any, input_tokens: int, output_tokens: int, cost_usd: float | None
+) -> dict[str, Any]:
+    usage = _usage_of(stored)
+    cost = None if usage.cost_usd is None or cost_usd is None else usage.cost_usd + cost_usd
+    return {
+        "input_tokens": usage.input_tokens + input_tokens,
+        "output_tokens": usage.output_tokens + output_tokens,
+        "cost_usd": cost,
+        "steps": usage.steps,
+    }
 
 
 def _call_json(call: ToolCall) -> dict[str, Any]:
@@ -262,6 +288,7 @@ class HarnessExecutionLoop:
         self._payloads = GuardedPayloadStore(payload_store)
         self._model = model
         self._settings = settings
+        self._graph: GraphSpec = GRAPH
 
     # --- public API ---------------------------------------------------------------------
 
@@ -332,18 +359,22 @@ class HarnessExecutionLoop:
             ),
             subject_binding=None,
             current_step="prepare",
-            data={
-                "messages": [{"role": "user", "content": message}],
-                "context_segments": [],
-                "pending": [],
-                "run_ref": run_ref,  # persisted: stable across resume, restart, rotation
-                **({DELEGATION_DATA_KEY: grant.run_data()} if grant is not None else {}),
-            },
+            data=self._initial_data(
+                {
+                    "messages": [{"role": "user", "content": message}],
+                    "context_segments": [],
+                    "pending": [],
+                    "run_ref": run_ref,  # persisted: stable across resume, restart, rotation
+                    **({DELEGATION_DATA_KEY: grant.run_data()} if grant is not None else {}),
+                },
+                security_context,
+                definition,
+            ),
         )
         engine = self._engine(capabilities)
         steps = self._steps(capabilities)
         with self._span(capabilities, "agent.run", run_id, definition):
-            outcome = await engine.run(GRAPH, steps, initial, ctx, self._settings)
+            outcome = await engine.run(self._graph, steps, initial, ctx, self._settings)
         return await self._finish(capabilities, outcome, security_context, definition)
 
     async def resume(
@@ -372,6 +403,9 @@ class HarnessExecutionLoop:
             self._check_delegation_on_resume(checkpoint, state, security_context)
             if state.pending is None or state.pending.review_id != review_id:
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH)
+            if not state.pending.kind.is_human_review:
+                # A runtime-owned specialist wait is never a human review (D11-1).
+                raise ResumeRefusedError(ResumeRefusalReason.REVIEW_NOT_FOUND)
             if not ctx.subject_binder.matches(security_context, run_id, stored_binding):
                 raise AuthorizationError()  # classified below by key-version state
             # Legacy parity: a resume is metered like /chat (rate limit and budget), before
@@ -389,7 +423,7 @@ class HarnessExecutionLoop:
             engine = self._engine(capabilities)
             with self._span(capabilities, "agent.run", run_id, definition):
                 outcome = await engine.resume(
-                    GRAPH,
+                    self._graph,
                     self._steps(capabilities),
                     run_id,
                     ResumeInput(review_id=review_id, status=decision.status),
@@ -443,6 +477,44 @@ class HarnessExecutionLoop:
         if authority is None:
             return exposed
         return {name: op for name, op in exposed.items() if permits(authority, op)}
+
+    @staticmethod
+    def _envelope(state: RunState) -> EnvelopeSlice | None:
+        try:
+            return envelope_from_data(state.data)
+        except ValueError:
+            raise InternalError() from None
+
+    def _check_envelope(
+        self, envelope: EnvelopeSlice, state: RunState, max_tokens: int, *, tokens: bool = True
+    ) -> int:
+        """draft.12: a delegated run stays inside its run-tree slice: deadline, steps,
+        tokens and cost, checked before every model call and tool step. Returns the output
+        token bound for the next call. An unknown cost under a cost limit fails closed."""
+        if self._runtime.now() >= envelope.deadline:
+            raise ExecutionLimitExceededError()
+        if state.execution.iteration >= envelope.steps:
+            raise ExecutionLimitExceededError()
+        usage = _usage_of(state.data.get("usage"))
+        if envelope.cost_usd is not None and (
+            usage.cost_usd is None or usage.cost_usd >= envelope.cost_usd
+        ):
+            raise ExecutionLimitExceededError()
+        if tokens and envelope.tokens is not None:
+            remaining = envelope.tokens - usage.input_tokens - usage.output_tokens
+            if remaining <= 0:
+                raise ExecutionLimitExceededError()
+            return min(max_tokens, remaining)
+        return max_tokens
+
+    def _initial_data(
+        self,
+        data: dict[str, Any],
+        security_context: SecurityContext,
+        definition: VerifiedDefinition,
+    ) -> dict[str, Any]:
+        """Hook: the orchestrator loop adds its Harness-owned orchestration state."""
+        return data
 
     # --- graph steps --------------------------------------------------------------------
 
@@ -698,10 +770,14 @@ class HarnessExecutionLoop:
             data["run_ref"] = run_ref
         # A43-3: every model call carries the definition's output-token bound (H-2: and the
         # definition's model selection and the run's route pin).
+        envelope = self._envelope(state)
+        max_tokens = controls.max_output_tokens
+        if envelope is not None:
+            max_tokens = self._check_envelope(envelope, state, max_tokens)
         request = ModelRequest.build(
             messages,
             tools=specs,
-            options=_model_options(definition, run_ref, controls.max_output_tokens, pin),
+            options=_model_options(definition, run_ref, max_tokens, pin),
         )
         estimate = await self._estimate(request, controls)
         reservation = await controls.reserve(estimate)  # fails closed before any model call
@@ -728,6 +804,9 @@ class HarnessExecutionLoop:
                 cost_usd=reply.cost_usd,
             ),
         )
+        data["usage"] = _add_usage(
+            state.data.get("usage"), reply.input_tokens, reply.output_tokens, reply.cost_usd
+        )
         if reply.cost_usd is not None and reply.cost_usd > max(
             self._reservation_usd, estimate or 0.0
         ):
@@ -742,7 +821,7 @@ class HarnessExecutionLoop:
             # D9-3: duplicate call ids cannot be paired with results; usage is accounted.
             controls.metric("model.tool_calls.malformed", 1.0, reason_code="duplicate_call_id")
             raise ModelError()
-        if reply.output_tokens > controls.max_output_tokens:
+        if reply.output_tokens > max_tokens:
             # The gateway did not honour the bound: usage is already accounted; stop.
             controls.metric("model.token_bound.exceeded", 1.0, reason_code="max_tokens")
             raise ModelError()
@@ -807,6 +886,9 @@ class HarnessExecutionLoop:
         audit: AuditSink | None,
         controls: RunControls,
     ) -> StepResult:
+        envelope = self._envelope(state)
+        if envelope is not None:
+            self._check_envelope(envelope, state, controls.max_output_tokens, tokens=False)
         sc = ctx.security_context
         exposed = self._permitted(ctx.definition, state.data)
         now = self._runtime.now()
@@ -1040,23 +1122,34 @@ class HarnessExecutionLoop:
         state = outcome.state
         run_id = state.execution.run_id
         audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+        usage = _usage_of(state.data.get("usage")).model_copy(
+            update={"steps": state.execution.iteration}
+        )
         if outcome.status is EngineStatus.COMPLETED:
+            status = (
+                LoopStatus.CANCELLED
+                if state.data.get("cancelled") is True
+                else LoopStatus.COMPLETED
+            )
             result = LoopResult(
-                run_id=run_id, status=LoopStatus.COMPLETED, response=state.data.get("final")
+                run_id=run_id, status=status, response=state.data.get("final"), usage=usage
             )
         elif outcome.status is EngineStatus.INTERRUPTED and outcome.interrupt is not None:
             result = LoopResult(
                 run_id=run_id,
                 status=LoopStatus.PENDING_REVIEW,
                 review_id=outcome.interrupt.review_id,
+                usage=usage,
             )
         elif outcome.status is EngineStatus.CANCELLED:
-            result = LoopResult(run_id=run_id, status=LoopStatus.CANCELLED)
+            result = LoopResult(run_id=run_id, status=LoopStatus.CANCELLED, usage=usage)
         else:
             code = (
                 outcome.error.code.value.lower() if outcome.error is not None else "internal_error"
             )
-            result = LoopResult(run_id=run_id, status=LoopStatus.FAILED, error_code=code)
+            result = LoopResult(
+                run_id=run_id, status=LoopStatus.FAILED, error_code=code, usage=usage
+            )
         await self._write(
             audit,
             self._event(

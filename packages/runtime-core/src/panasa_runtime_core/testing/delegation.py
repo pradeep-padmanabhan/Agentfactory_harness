@@ -10,7 +10,6 @@ must pass ``testing.delegation_kit``.
 import asyncio
 import hashlib
 import hmac
-import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -42,6 +41,8 @@ from panasa_runtime_core.contracts.run_tree import (
     SliceReconciliation,
     SliceRequest,
     TreeBudget,
+    apply_reconciliation,
+    apply_reservation,
     plan_slices,
 )
 from panasa_runtime_core.contracts.security import PrincipalType
@@ -250,19 +251,9 @@ class InMemoryTreeBudgetLedger:
             outcome = plan_slices(tree.remaining, requests, now)
             if outcome.refused is not None:
                 return outcome
-            remaining = tree.remaining
             for key, piece in zip(keys, outcome.slices, strict=True):
                 tree.slices[key] = piece
-                remaining = remaining.model_copy(
-                    update={
-                        "steps": remaining.steps - piece.steps,
-                        "tokens": None
-                        if remaining.tokens is None
-                        else max(0, remaining.tokens - (piece.tokens or 0)),
-                        "cost_usd": _sub(remaining.cost_usd, piece.cost_usd),
-                    }
-                )
-            tree.remaining = remaining
+            tree.remaining = apply_reservation(tree.remaining, outcome.slices)
             return outcome
 
     async def reconcile(
@@ -276,28 +267,7 @@ class InMemoryTreeBudgetLedger:
             piece = tree.slices.get(delegation_key)
             if piece is None:
                 raise LookupError("unknown delegation")
-            tokens_used = usage.input_tokens + usage.output_tokens
-            over = (
-                usage.steps > piece.steps
-                or (piece.tokens is not None and tokens_used > piece.tokens)
-                or (
-                    piece.cost_usd is not None
-                    and usage.cost_usd is not None
-                    and usage.cost_usd > piece.cost_usd
-                )
-            )
-            remaining = tree.remaining
-            steps = max(0, remaining.steps + piece.steps - usage.steps)
-            tokens = remaining.tokens
-            if tokens is not None:
-                tokens = max(0, tokens + (piece.tokens or 0) - tokens_used)
-            cost = remaining.cost_usd
-            if cost is not None:
-                cost = max(0.0, round(cost + (piece.cost_usd or 0.0) - (usage.cost_usd or 0.0), 6))
-                cost = math.floor(cost * 1e6) / 1e6
-            tree.remaining = remaining.model_copy(
-                update={"steps": steps, "tokens": tokens, "cost_usd": cost}
-            )
+            tree.remaining, over = apply_reconciliation(tree.remaining, piece, usage)
             result = SliceReconciliation(
                 state=ReconcileState.APPLIED, charged=usage, over_slice=over
             )
@@ -307,6 +277,24 @@ class InMemoryTreeBudgetLedger:
     async def remaining(self, tenant_id: str, root_run_id: str) -> TreeBudget:
         async with self._lock:
             return self._tree(tenant_id, root_run_id).remaining
+
+
+class InMemoryRoundRobinCursor:
+    def __init__(self) -> None:
+        self._positions: dict[tuple[str, str], int] = {}
+        self._assigned: dict[tuple[str, str, str], int] = {}
+        self._lock = asyncio.Lock()
+
+    async def advance(self, tenant_id: str, agent_id: str, run_id: str, size: int) -> int:
+        if size < 1:
+            raise ValueError("size must be positive")
+        async with self._lock:
+            run = (tenant_id, agent_id, run_id)
+            if run not in self._assigned:
+                key = (tenant_id, agent_id)
+                self._assigned[run] = self._positions.get(key, 0)
+                self._positions[key] = self._assigned[run] + 1
+            return self._assigned[run] % size
 
 
 class InMemorySpecialistWaitStore:
@@ -407,6 +395,7 @@ __all__ = [
     "TEST_DELEGATION_KEY_ID",
     "InMemoryDelegationLedger",
     "InMemoryNonceCache",
+    "InMemoryRoundRobinCursor",
     "InMemorySpecialistWaitStore",
     "InMemoryTreeBudgetLedger",
     "delegation_trust",

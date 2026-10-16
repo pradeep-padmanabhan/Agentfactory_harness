@@ -42,6 +42,12 @@ class ResumeRefusalReason(StrEnum):
     """draft.11: a delegated run resumed by a context that is not its verified delegating
     parent, a non-delegated run resumed by a delegated context, or checkpoint lineage
     metadata that differs from the run's own (forged or changed lineage)."""
+    SPECIALISTS_PENDING = "specialists_pending"
+    """draft.12: an orchestrator resume while a delegated specialist is still waiting for
+    its own human review (nothing claimed; resume again once it is decided)."""
+    NOT_RECOVERABLE = "not_recoverable"
+    """draft.12: a recovery of a run that is paused, terminal, not yet stale or already
+    claimed by another recoverer."""
 
 
 class ResumeRefusedError(CheckpointError):

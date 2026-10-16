@@ -30,10 +30,17 @@ Semantics (normative; the engine contract kit checks them):
   excluding paused time) fail with ``TIMEOUT``; checkpoint failures with
   ``CHECKPOINT_ERROR``. ``asyncio.CancelledError`` is never swallowed: the run is marked
   CANCELLED at the last good checkpoint and the cancellation is re-raised.
+- draft.12 ``recover`` continues a run whose last call ended WITHOUT a terminal checkpoint
+  (the process crashed mid-step): only a RUNNING run with no pending pause whose last
+  checkpoint was written before ``stale_before`` (the caller's lease: longer than one call
+  can live), after every ``resume`` binding check. The claim is a compare-and-set save
+  (single winner); the step that was running is executed again from its checkpointed input,
+  so callers expose recovery only for graphs whose steps are idempotent across a crash.
 """
 
 import json
 from collections.abc import Mapping
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Final, Literal, NoReturn, Protocol, Self, runtime_checkable
 
@@ -338,6 +345,22 @@ class ExecutionEngine(Protocol):
         """Raises ``CheckpointError`` for an unknown run, another tenant/agent's run, a
         duplicate or wrong-review resume, or a changed definition version or settings;
         raises ``AuthorizationError`` for a different subject (D4-Q3)."""
+        ...
+
+    async def recover(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        run_id: RunId,
+        ctx: StepContext,
+        settings: ExecutionSettings,
+        *,
+        stale_before: datetime,
+    ) -> EngineOutcome:
+        """draft.12: continue a crashed run (see the module rules). Raises
+        ``CheckpointError`` for an unknown run, a binding mismatch, a run that is paused,
+        terminal or not yet stale, or a lost claim race; ``AuthorizationError`` for a
+        different subject."""
         ...
 
 

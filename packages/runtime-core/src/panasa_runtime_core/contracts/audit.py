@@ -100,6 +100,11 @@ class AuditEventType(StrEnum):
     SPECIALIST_WAIT_OPENED = "agent.specialist_wait.opened"
     SPECIALIST_WAIT_SETTLED = "agent.specialist_wait.settled"
     SPECIALIST_WAIT_EXPIRED = "agent.specialist_wait.expired"
+    ORCHESTRATION_ROUTED = "agent.orchestration.routed"
+    """draft.12: an orchestrator's routing decision. Attributes: strategy, selected agent
+    ids, reason code (rule index, no_route, llm, round_robin cursor). Never the input."""
+    ORCHESTRATION_RECOVERED = "agent.orchestration.recovered"
+    """draft.12: a crashed orchestrator run was continued from its last checkpoint."""
 
 
 class AuditResult(StrEnum):

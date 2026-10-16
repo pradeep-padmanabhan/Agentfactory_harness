@@ -25,6 +25,7 @@ reason codes only.
 import contextlib
 import json
 import uuid
+from datetime import datetime
 from typing import Final
 
 from panasa_runtime_core.config import exposed_operations
@@ -48,6 +49,7 @@ from panasa_runtime_core.contracts.delegation import (
     DelegationStatus,
     DelegationTrustDomain,
     DelegationUsage,
+    EnvelopeSlice,
     LedgerOutcome,
     NonceCache,
     VerifiedDelegation,
@@ -196,7 +198,9 @@ class DelegationReceiver:
                 grant,
                 context,
             )
-            result = _result_of(claims.delegation_key, outcome)
+            result = _result_of(
+                claims.delegation_key, outcome, claims.envelope, self._runtime.now()
+            )
         except (PanasaRuntimeError, ValueError):
             result = DelegationResult(
                 delegation_key=claims.delegation_key,
@@ -227,7 +231,9 @@ class DelegationReceiver:
             outcome = await self._loop.resume(
                 stored.child_run_id, stored.child_review_id, self._context(verified)
             )
-            result = _result_of(claims.delegation_key, outcome)
+            result = _result_of(
+                claims.delegation_key, outcome, stored_envelope(verified), self._runtime.now()
+            )
         except ResumeRefusedError as refused:
             if refused.reason in _RETRY_LATER:
                 current = await self._ledger.lookup(
@@ -396,24 +402,75 @@ def _failed(key: str, child_run_id: str | None) -> DelegationResult:
     )
 
 
-def _result_of(key: str, outcome: LoopResult) -> DelegationResult:
+def stored_envelope(verified: VerifiedDelegation) -> EnvelopeSlice:
+    """The slice a status call is judged against (the original delegation's own slice is
+    enforced by the run itself; this one only classifies a limit failure)."""
+    return verified.claims.envelope
+
+
+def _usage(outcome: LoopResult) -> DelegationUsage:
+    usage = outcome.usage
+    return DelegationUsage(
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cost_usd=usage.cost_usd,
+        steps=usage.steps,
+    )
+
+
+def _limit_reason(outcome: LoopResult, envelope: EnvelopeSlice, now: datetime) -> DelegationReason:
+    """Which part of the run-tree slice the specialist ran out of (draft.12)."""
+    usage = outcome.usage
+    if now >= envelope.deadline:
+        return DelegationReason.DEADLINE_PASSED
+    if envelope.cost_usd is not None and (
+        usage.cost_usd is None or usage.cost_usd >= envelope.cost_usd
+    ):
+        return DelegationReason.COST_EXHAUSTED
+    if envelope.tokens is not None and usage.input_tokens + usage.output_tokens >= envelope.tokens:
+        return DelegationReason.TOKENS_EXHAUSTED
+    return DelegationReason.STEPS_EXHAUSTED
+
+
+def _result_of(
+    key: str, outcome: LoopResult, envelope: EnvelopeSlice, now: datetime
+) -> DelegationResult:
+    usage = _usage(outcome)
     if outcome.status is LoopStatus.COMPLETED:
         response = outcome.response
         text = response if isinstance(response, str) else json.dumps(response, sort_keys=True)
         # D11-A6: above 32,000 characters -> FAILED/output_too_large, never truncated.
-        return completed_result(key, outcome.run_id, text, DelegationUsage())
+        return completed_result(key, outcome.run_id, text, usage)
     if outcome.status is LoopStatus.PENDING_REVIEW and outcome.review_id is not None:
         return DelegationResult(
             delegation_key=key,
             status=DelegationStatus.PENDING_REVIEW,
             child_run_id=outcome.run_id,
             child_review_id=outcome.review_id,
+            usage=usage,
         )
     if outcome.status is LoopStatus.CANCELLED:
         return DelegationResult(
-            delegation_key=key, status=DelegationStatus.CANCELLED, child_run_id=outcome.run_id
+            delegation_key=key,
+            status=DelegationStatus.CANCELLED,
+            child_run_id=outcome.run_id,
+            usage=usage,
         )
-    return _failed(key, outcome.run_id)
+    if outcome.error_code == "execution_limit_exceeded":
+        return DelegationResult(
+            delegation_key=key,
+            status=DelegationStatus.LIMIT_EXCEEDED,
+            child_run_id=outcome.run_id,
+            usage=usage,
+            reason=_limit_reason(outcome, envelope, now),
+        )
+    return DelegationResult(
+        delegation_key=key,
+        status=DelegationStatus.FAILED,
+        child_run_id=outcome.run_id,
+        usage=usage,
+        reason=DelegationReason.SPECIALIST_FAILED,
+    )
 
 
 __all__ = ["DelegationReceiver"]

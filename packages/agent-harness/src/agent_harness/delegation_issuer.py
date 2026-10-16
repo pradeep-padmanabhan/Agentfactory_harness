@@ -24,6 +24,7 @@ For each call it:
 import contextlib
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, NoReturn
 
@@ -87,23 +88,31 @@ class DelegationOutcome(CoreModel):
     untrusted_output: ContextSegment | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ParentContext:
+    """Who a delegation is issued for. Built only by the Harness: by ``begin`` for a
+    standalone parent request, or by the orchestrator graph from its own Harness-written
+    checkpoint (the initiator authority is fixed when the parent run starts)."""
+
+    context: SecurityContext
+    initiator: InitiatorAuthority
+    key_version: int
+    run_id: str
+    run_ref: str
+    started_at: datetime
+
+
 class ParentRun:
-    """One parent request on behalf of a verified initiator. Process-local and immutable;
-    created only by ``DelegationIssuer.begin`` (its authority cannot be forged by callers)."""
+    """One standalone parent request on behalf of a verified initiator. Process-local and
+    immutable; created only by ``DelegationIssuer.begin`` (its authority cannot be forged)."""
 
-    __slots__ = ("_context", "_initiator", "_key_version", "_run_id", "_run_ref", "_started_at")
-    _context: SecurityContext
-    _initiator: InitiatorAuthority
-    _key_version: int
-    _run_id: str
-    _run_ref: str
-    _started_at: datetime
+    __slots__ = ("_parent",)
+    _parent: ParentContext
 
-    def __init__(self, token: object, **values: Any) -> None:
+    def __init__(self, token: object, parent: ParentContext) -> None:
         if token is not _PARENT_TOKEN:
             raise TypeError("ParentRun is created by DelegationIssuer.begin only")
-        for name, value in values.items():
-            object.__setattr__(self, f"_{name}", value)
+        object.__setattr__(self, "_parent", parent)
 
     def __setattr__(self, name: str, value: Any) -> NoReturn:
         raise AttributeError("ParentRun is immutable")
@@ -113,11 +122,11 @@ class ParentRun:
 
     @property
     def run_id(self) -> str:
-        return self._run_id
+        return self._parent.run_id
 
     @property
     def initiator(self) -> InitiatorAuthority:
-        return self._initiator
+        return self._parent.initiator
 
 
 class DelegationIssuer:
@@ -165,14 +174,16 @@ class DelegationIssuer:
         run_id = new_run_id()
         return ParentRun(
             _PARENT_TOKEN,
-            context=security_context,
-            initiator=derive_initiator_authority(
-                security_context, d.identity.high_risk_initiator_scopes
+            ParentContext(
+                context=security_context,
+                initiator=derive_initiator_authority(
+                    security_context, d.identity.high_risk_initiator_scopes
+                ),
+                key_version=self._runtime.current_key_version(),
+                run_id=run_id,
+                run_ref=self._runtime.ledger_run_ref(d.tenant_id, d.agent_id, run_id),
+                started_at=self._runtime.now(),
             ),
-            key_version=self._runtime.current_key_version(),
-            run_id=run_id,
-            run_ref=self._runtime.ledger_run_ref(d.tenant_id, d.agent_id, run_id),
-            started_at=self._runtime.now(),
         )
 
     async def delegate(
@@ -211,7 +222,23 @@ class DelegationIssuer:
     ) -> DelegationOutcome:
         if not isinstance(parent, ParentRun):
             raise TypeError("a ParentRun from DelegationIssuer.begin is required")
-        key = self._runtime.delegation_key(parent._key_version, parent.run_id, step, index)
+        context = parent._parent
+        key = self._runtime.delegation_key(context.key_version, context.run_id, step, index)
+        return await self.send(operation, context, agent_id, key, request)
+
+    async def send(
+        self,
+        operation: DelegationOperation,
+        parent: ParentContext,
+        agent_id: str,
+        key: str,
+        request: DelegationRequest | None,
+        *,
+        envelope: EnvelopeSlice | None = None,
+    ) -> DelegationOutcome:
+        """One delegation request for a Harness-built ``ParentContext``. ``envelope`` is the
+        run-tree slice the orchestrator graph already reserved (write-ahead); without one the
+        slice is computed from the definition limits (standalone slice)."""
         ref = self._refs.get(agent_id)
         if ref is None:
             # Only pinned specialists of this orchestrator; nothing is sent.
@@ -242,11 +269,12 @@ class DelegationIssuer:
                 DelegationReason.PIN_MISMATCH,
             )
         now = self._runtime.now()
-        envelope = self._envelope(parent, ref, key, now)
-        if isinstance(envelope, DelegationReason):
+        planned = envelope if envelope is not None else self._envelope(parent, ref, key, now)
+        if isinstance(planned, DelegationReason):
             return await self._local_refusal(
-                operation, parent, key, specialist, DelegationStatus.LIMIT_EXCEEDED, envelope
+                operation, parent, key, specialist, DelegationStatus.LIMIT_EXCEEDED, planned
             )
+        envelope = planned
         assertion = await self._assertion(
             operation, parent, ref, specialist, key, request, envelope
         )
@@ -262,11 +290,11 @@ class DelegationIssuer:
         )
         try:
             if operation is DelegationOperation.DELEGATE and request is not None:
-                result = await self._transport.delegate(assertion, request, parent._context)
+                result = await self._transport.delegate(assertion, request, parent.context)
             elif operation is DelegationOperation.STATUS:
-                result = await self._transport.status(assertion, parent._context)
+                result = await self._transport.status(assertion, parent.context)
             else:
-                result = await self._transport.cancel(assertion, parent._context)
+                result = await self._transport.cancel(assertion, parent.context)
             if not isinstance(result, DelegationResult) or result.delegation_key != key:
                 result = _failed(key, DelegationReason.SPECIALIST_FAILED)
         except Exception:
@@ -299,7 +327,7 @@ class DelegationIssuer:
         )
 
     def _envelope(
-        self, parent: ParentRun, ref: SpecialistRef, key: str, now: datetime
+        self, parent: ParentContext, ref: SpecialistRef, key: str, now: datetime
     ) -> EnvelopeSlice | DelegationReason:
         """One delegation's slice of the tree budget (single hop, no shared tree yet)."""
         orchestration = self._runtime.definition.definition.capabilities.orchestration
@@ -308,7 +336,7 @@ class DelegationIssuer:
         limits = orchestration.limits
         cap = next((b for b in limits.specialist_budgets if b.agent_id == ref.agent_id), None)
         planned = plan_slices(
-            TreeBudget.from_limits(limits, parent._started_at),
+            TreeBudget.from_limits(limits, parent.started_at),
             [SliceRequest(delegation_key=key, agent_id=ref.agent_id, cap=cap)],
             now,
         )
@@ -319,7 +347,7 @@ class DelegationIssuer:
     async def _assertion(
         self,
         operation: DelegationOperation,
-        parent: ParentRun,
+        parent: ParentContext,
         ref: SpecialistRef,
         specialist: SpecialistPin,
         key: str,
@@ -340,7 +368,7 @@ class DelegationIssuer:
             grant=ref.grant,
             initiator=parent.initiator,
             envelope=envelope,
-            root_run_ref=parent._run_ref,
+            root_run_ref=parent.run_ref,
             issued_at=now,
             expires_at=now + ASSERTION_LIFETIME,
         )
@@ -349,7 +377,7 @@ class DelegationIssuer:
     async def _local_refusal(
         self,
         operation: DelegationOperation,
-        parent: ParentRun,
+        parent: ParentContext,
         key: str,
         specialist: SpecialistPin | None,
         status: DelegationStatus,
@@ -364,7 +392,7 @@ class DelegationIssuer:
 
     async def _outcome_event(
         self,
-        parent: ParentRun,
+        parent: ParentContext,
         operation: DelegationOperation,
         specialist: SpecialistPin | None,
         lineage: RunLineage | None,
@@ -397,7 +425,7 @@ class DelegationIssuer:
     async def _event(
         self,
         event_type: AuditEventType,
-        parent: ParentRun,
+        parent: ParentContext,
         operation: DelegationOperation,
         specialist: SpecialistPin | None,
         lineage: RunLineage | None,
@@ -424,7 +452,7 @@ class DelegationIssuer:
                     tenant_id=d.tenant_id,
                     agent_id=d.agent_id,
                     event_type=event_type,
-                    principal_id=parent._context.principal_id,
+                    principal_id=parent.context.principal_id,
                     action=f"delegation.{operation.value}",
                     resource=f"delegation:{attrs['delegation_key']}",
                     result=result,
@@ -437,4 +465,10 @@ def _failed(key: str, reason: DelegationReason) -> DelegationResult:
     return DelegationResult(delegation_key=key, status=DelegationStatus.FAILED, reason=reason)
 
 
-__all__ = ["ASSERTION_LIFETIME", "DelegationIssuer", "DelegationOutcome", "ParentRun"]
+__all__ = [
+    "ASSERTION_LIFETIME",
+    "DelegationIssuer",
+    "DelegationOutcome",
+    "ParentContext",
+    "ParentRun",
+]

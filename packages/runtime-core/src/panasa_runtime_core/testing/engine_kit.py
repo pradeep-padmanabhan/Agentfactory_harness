@@ -389,6 +389,143 @@ async def check_engine_checkpoint_lineage_bound(make_engine: EngineFactory) -> N
     _expect(root_stored.lineage is None, "a root run's checkpoint has no lineage metadata")
 
 
+class _Crash(BaseException):
+    """A process crash inside a step: not an ``Exception``, so no engine may convert it into
+    a FAILED checkpoint; the run is left RUNNING at its last checkpoint."""
+
+
+def _crashing_graph(h: Harness) -> tuple[GraphSpec, Mapping[str, ExecutionStep], list[str]]:
+    spec = _linear("first", "second")
+    crashes = ["crash"]
+
+    def second(state: RunState) -> StepResult:
+        if crashes:
+            crashes.pop()
+            raise _Crash()
+        return StepResult(data={**dict(state.data), "done": True}, next=END)
+
+    steps = {"first": h.counting("first", _to("second")), "second": h.counting("second", second)}
+    return spec, steps, crashes
+
+
+async def _crashed_run(h: Harness, run_id: str, **ctx_kw: Any) -> tuple[Any, Any]:
+    spec, steps, _ = _crashing_graph(h)
+    ctx = await h.ctx(**ctx_kw)
+    try:
+        await h.engine.run(spec, steps, h.initial(run_id), ctx, SETTINGS)
+    except _Crash:
+        pass
+    else:
+        raise ContractViolationError("a crash inside a step must propagate, not complete")
+    return spec, steps
+
+
+def _later() -> Any:
+    from datetime import timedelta
+
+    return utc_now() + timedelta(seconds=5)
+
+
+async def check_engine_recover_continues_after_a_crash(make_engine: EngineFactory) -> None:
+    """draft.12: a crashed RUNNING run continues from its last checkpoint; the steps that
+    completed before the crash never run again; only the interrupted step is re-executed."""
+    h = Harness(make_engine)
+    spec, steps = await _crashed_run(h, "run-crash")
+    stored = await h.state_provider.load("run-crash", (await h.ctx()).security_context)
+    _expect(stored.sequence >= 1, "the completed step must have been checkpointed")
+    outcome = await h.engine.recover(
+        spec, steps, "run-crash", await h.ctx(), SETTINGS, stale_before=_later()
+    )
+    _expect(outcome.status is EngineStatus.COMPLETED, "a recovered run must complete")
+    _expect(h.calls == {"first": 1, "second": 2}, "only the interrupted step runs again")
+    _expect(outcome.state.data.get("done") is True, "the recovered step's result is kept")
+
+
+async def check_engine_recover_refuses_fresh_paused_and_terminal_runs(
+    make_engine: EngineFactory,
+) -> None:
+    from datetime import timedelta
+
+    h = Harness(make_engine)
+    spec, steps = await _crashed_run(h, "run-fresh")
+    early = utc_now() - timedelta(minutes=5)
+    for target, stale in (("run-fresh", early),):
+        try:
+            await h.engine.recover(spec, steps, target, await h.ctx(), SETTINGS, stale_before=stale)
+        except CheckpointError:
+            pass
+        else:
+            raise ContractViolationError("a run with a fresh checkpoint must not be recovered")
+    pause_spec, pause_steps = _pause_graph(h)
+    await h.engine.run(pause_spec, pause_steps, h.initial("run-paused"), await h.ctx(), SETTINGS)
+    linear = _linear("first", "second")
+    done_steps = {
+        "first": h.counting("first", _to("second")),
+        "second": h.counting("second", _to(END)),
+    }
+    await h.engine.run(linear, done_steps, h.initial("run-done"), await h.ctx(), SETTINGS)
+    for target, graph, graph_steps in (
+        ("run-paused", pause_spec, pause_steps),
+        ("run-done", linear, done_steps),
+        ("run-unknown", linear, done_steps),
+    ):
+        try:
+            await h.engine.recover(
+                graph, graph_steps, target, await h.ctx(), SETTINGS, stale_before=_later()
+            )
+        except CheckpointError:
+            continue
+        raise ContractViolationError(f"recover must refuse {target}")
+
+
+async def check_engine_recover_single_winner(make_engine: EngineFactory) -> None:
+    h = Harness(make_engine)
+    spec, steps = await _crashed_run(h, "run-race")
+    later = _later()
+    contexts = [await h.ctx() for _ in range(4)]
+    outcomes = await asyncio.gather(
+        *(
+            h.engine.recover(spec, steps, "run-race", ctx, SETTINGS, stale_before=later)
+            for ctx in contexts
+        ),
+        return_exceptions=True,
+    )
+    winners = [o for o in outcomes if isinstance(o, EngineOutcome)]
+    _expect(len(winners) == 1, "exactly one concurrent recover may proceed")
+    _expect(
+        all(isinstance(o, CheckpointError) for o in outcomes if not isinstance(o, EngineOutcome)),
+        "losing recovers fail with CheckpointError",
+    )
+    _expect(h.calls.get("second") == 2, "the interrupted step is re-executed exactly once")
+
+
+async def check_engine_recover_identity_bound(make_engine: EngineFactory) -> None:
+    h = Harness(make_engine)
+    spec, steps = await _crashed_run(h, "run-who")
+    try:
+        await h.engine.recover(
+            spec,
+            steps,
+            "run-who",
+            await h.ctx(subject_id="user-2"),
+            SETTINGS,
+            stale_before=_later(),
+        )
+    except AuthorizationError:
+        pass
+    else:
+        raise ContractViolationError("recover by another subject must be refused")
+    try:
+        await h.engine.recover(
+            spec, steps, "run-who", await h.ctx(version=2), SETTINGS, stale_before=_later()
+        )
+    except CheckpointError:
+        pass
+    else:
+        raise ContractViolationError("recover under another definition version must be refused")
+    _expect(h.calls.get("second") == 1, "no step runs after a refused recover")
+
+
 async def check_engine_resume_identity_bound(make_engine: EngineFactory) -> None:
     h = Harness(make_engine)
     spec, steps = _pause_graph(h)
@@ -611,6 +748,10 @@ ALL_CHECKS = (
     check_engine_resume_identity_bound,
     check_engine_checkpoint_metadata_hash_bound,
     check_engine_checkpoint_lineage_bound,
+    check_engine_recover_continues_after_a_crash,
+    check_engine_recover_refuses_fresh_paused_and_terminal_runs,
+    check_engine_recover_single_winner,
+    check_engine_recover_identity_bound,
     check_engine_run_identity_bound,
     check_engine_subject_binding_is_per_run,
     check_engine_subject_key_rotation,

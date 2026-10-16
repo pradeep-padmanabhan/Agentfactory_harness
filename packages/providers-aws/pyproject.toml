@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-aws"
-version = "0.3.3"
+version = "0.3.4"
 description = "Panasa customer-account AWS providers (Phase 4A.4-b skeleton: configuration, registration, isolation; no real adapters yet)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -12,9 +12,9 @@ requires-python = ">=3.12,<3.13"
 # Phase 4A.4-b). Runtime Core and the Agent Harness stay cloud-neutral (enforced by
 # tests/test_dependency_isolation.py and their own import-boundary tests).
 dependencies = [
-    "panasa-agent-runtime-core==0.5.1",
-    "panasa-agent-harness==0.9.0",
-    "panasa-model-gateway==0.2.2",
+    "panasa-agent-runtime-core==0.6.0",
+    "panasa-agent-harness==0.10.0",
+    "panasa-model-gateway==0.2.3",
     "boto3==1.43.78",
     "cryptography==50.0.0",
 ]

@@ -59,6 +59,27 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
     request_digest TEXT NOT NULL, origin TEXT NOT NULL, result TEXT,
     PRIMARY KEY (tenant_id, agent_id, version, definition_hash, delegation_key)
 );
+CREATE TABLE IF NOT EXISTS run_trees (
+    tenant_id TEXT NOT NULL, root_run_id TEXT NOT NULL, budget TEXT NOT NULL,
+    remaining TEXT NOT NULL, PRIMARY KEY (tenant_id, root_run_id)
+);
+CREATE TABLE IF NOT EXISTS run_tree_slices (
+    tenant_id TEXT NOT NULL, root_run_id TEXT NOT NULL, delegation_key TEXT NOT NULL,
+    slice TEXT NOT NULL, reconciled TEXT,
+    PRIMARY KEY (tenant_id, root_run_id, delegation_key)
+);
+CREATE TABLE IF NOT EXISTS specialist_waits (
+    wait_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+    run_id TEXT NOT NULL, body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS round_robin_cursors (
+    tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, next INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, agent_id)
+);
+CREATE TABLE IF NOT EXISTS round_robin_runs (
+    tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, run_id TEXT NOT NULL,
+    position INTEGER NOT NULL, PRIMARY KEY (tenant_id, agent_id, run_id)
+);
 CREATE TABLE IF NOT EXISTS approved_agents (
     tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
     definition_hash TEXT NOT NULL, approved INTEGER NOT NULL,

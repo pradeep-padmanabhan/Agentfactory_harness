@@ -24,7 +24,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, NoReturn
+from typing import Any, Final, NoReturn
 
 from panasa_runtime_core.config import (
     ActivationRecordSource,
@@ -115,13 +115,22 @@ class HarnessDependencies:
 class HarnessRuntime:
     """Trusted, process-local runtime handle. Immutable; never serialised or copied."""
 
-    __slots__ = ("_binder", "_config", "_definition", "_deps", "_lifetimes", "_ring")
+    __slots__ = (
+        "_binder",
+        "_config",
+        "_definition",
+        "_deps",
+        "_lifetimes",
+        "_orchestration_test",
+        "_ring",
+    )
     _config: DeploymentConfig
     _definition: VerifiedDefinition
     _deps: HarnessDependencies
     _ring: SecretStoreKeyRing
     _binder: HmacSubjectBinder
     _lifetimes: LifetimeGuard
+    _orchestration_test: bool
 
     def __init__(
         self,
@@ -133,6 +142,7 @@ class HarnessRuntime:
         ring: SecretStoreKeyRing,
         binder: HmacSubjectBinder,
         lifetimes: LifetimeGuard,
+        orchestration_test: bool = False,
     ) -> None:
         if token is not _CREATE_TOKEN:
             raise TypeError("HarnessRuntime is created by start_harness only")
@@ -143,6 +153,7 @@ class HarnessRuntime:
             ("_ring", ring),
             ("_binder", binder),
             ("_lifetimes", lifetimes),
+            ("_orchestration_test", orchestration_test),
         ):
             object.__setattr__(self, name, value)
 
@@ -174,6 +185,11 @@ class HarnessRuntime:
     @property
     def lifetimes(self) -> LifetimeGuard:
         return self._lifetimes
+
+    @property
+    def orchestration_test_mode(self) -> bool:
+        """True only for a runtime from ``start_orchestrator_test_runtime`` (H-6 test path)."""
+        return self._orchestration_test
 
     @property
     def audit(self) -> AuditSink:
@@ -352,7 +368,8 @@ class HarnessRuntime:
         against the customer's activation source first (A43-1): revoked, expired, invalid
         or unknown status refuses the run."""
         self._check_capabilities(capabilities)
-        if _is_orchestrator(self._definition):  # H-6 defence in depth (start-up refuses)
+        if _is_orchestrator(self._definition) and not self._orchestration_test:
+            # H-6 (default): orchestrators run only through the explicit test activation path.
             await _audit_orchestration_refused(self._deps, self._definition, "agent.run")
             raise OrchestrationUnavailableError()
         await self.verify_activation_now(self._definition)
@@ -411,7 +428,7 @@ class HarnessRuntime:
                 await self.verify_activation_now(active)  # A43-1: status read now
             except ActivationRefusedError:
                 raise ResumeRefusedError(ResumeRefusalReason.ACTIVATION_INVALID) from None
-            if _is_orchestrator(active):  # H-6 defence in depth
+            if _is_orchestrator(active) and not self._orchestration_test:  # H-6
                 raise ResumeRefusedError(ResumeRefusalReason.ORCHESTRATION_NOT_AVAILABLE)
             return active
         if not execution.agent_version.isdigit():
@@ -445,7 +462,8 @@ class HarnessRuntime:
             raise ResumeRefusedError(ResumeRefusalReason.DEFINITION_UNAVAILABLE) from None
         if _is_orchestrator(original):
             # H-6: a paused run whose ORIGINAL definition is an orchestrator is refused (and
-            # audited as run.resume_refused by the loop); never resumed as a single agent.
+            # audited as run.resume_refused by the loop); never resumed as a single agent,
+            # and never under another version (the test path pins the active version only).
             raise ResumeRefusedError(ResumeRefusalReason.ORCHESTRATION_NOT_AVAILABLE)
         return original
 
@@ -619,8 +637,60 @@ async def start_delegation_issuer_runtime(
     return await _start(env, deps, delegation_issuer=True)
 
 
+ORCHESTRATOR_TEST_ACTIVATION_VARIABLE: Final = "PANASA_ORCHESTRATOR_TEST_ACTIVATION"
+ORCHESTRATOR_TEST_ACTIVATION_VALUE: Final = "enabled-incomplete"
+
+
+async def start_orchestrator_test_runtime(
+    env: Mapping[str, str], deps: HarnessDependencies
+) -> HarnessRuntime:
+    """H-6 controlled TEST activation path for the (incomplete) orchestrator graph.
+
+    H-6 remains the default: ``start_harness`` refuses every orchestrator. This path is the
+    ONLY way an orchestrator runtime can execute, and only when ALL hold:
+
+    - the deployment environment is TEST or DEVELOPMENT (never PRODUCTION);
+    - ``PANASA_ORCHESTRATOR_TEST_ACTIVATION=enabled-incomplete`` is set explicitly;
+    - the definition is a PINNED orchestrator;
+    - every other start-up check passes (activation, lifetimes, guardrails, subject keys).
+
+    Each activation is audited (``agent.activation_recorded``,
+    ``reason_code=orchestrator_test_activation``)."""
+    config = load_deployment_config(env)
+    if config.environment is RuntimeEnvironment.PRODUCTION:
+        raise HarnessStartupError(["orchestrator_test_activation_forbidden_in_production"])
+    if env.get(ORCHESTRATOR_TEST_ACTIVATION_VARIABLE) != ORCHESTRATOR_TEST_ACTIVATION_VALUE:
+        raise HarnessStartupError(["orchestrator_test_activation_not_enabled"])
+    runtime = await _start(env, deps, delegation_issuer=True, orchestration_test=True)
+    d = runtime.definition.definition
+    with contextlib.suppress(Exception):
+        await deps.audit.write(
+            AuditEvent(
+                event_id=f"orchestrator-test-activation-{uuid.uuid4().hex}",
+                timestamp=deps.clock(),
+                tenant_id=d.tenant_id,
+                agent_id=d.agent_id,
+                event_type=AuditEventType.ACTIVATION_RECORDED,
+                principal_id="agent-runtime",
+                action="runtime.start",
+                resource=f"definition:{d.version}",
+                result=AuditResult.ALLOWED,
+                attributes={
+                    "reason_code": "orchestrator_test_activation",
+                    "definition_version": str(d.version),
+                    "environment": config.environment.value,
+                },
+            )
+        )
+    return runtime
+
+
 async def _start(
-    env: Mapping[str, str], deps: HarnessDependencies, *, delegation_issuer: bool
+    env: Mapping[str, str],
+    deps: HarnessDependencies,
+    *,
+    delegation_issuer: bool,
+    orchestration_test: bool = False,
 ) -> HarnessRuntime:
     if not isinstance(deps, HarnessDependencies):
         raise TypeError("start_harness requires HarnessDependencies")
@@ -667,4 +737,5 @@ async def _start(
         ring=ring,
         binder=binder,
         lifetimes=lifetimes,
+        orchestration_test=orchestration_test,
     )

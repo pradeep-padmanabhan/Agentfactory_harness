@@ -25,6 +25,7 @@ import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable, Hashable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Final, TypedDict
 
 from langgraph.errors import GraphRecursionError
@@ -410,6 +411,47 @@ class LangGraphEngine:
             claimed = await self._save(ctx, claimed, state.sequence)
         except CheckpointConflictError:
             raise CheckpointError() from None  # a concurrent resume already claimed it
+        return await self._drive(spec, steps, ctx, claimed)
+
+    async def recover(
+        self,
+        spec: GraphSpec,
+        steps: Mapping[str, ExecutionStep],
+        run_id: RunId,
+        ctx: StepContext,
+        settings: ExecutionSettings,
+        *,
+        stale_before: datetime,
+    ) -> EngineOutcome:
+        """draft.12: continue a crashed RUNNING run from its Panasa checkpoint (never from
+        LangGraph state, which does not exist between calls). Same bindings as resume; the
+        claim is a compare-and-set save, so exactly one recoverer proceeds."""
+        sc = ctx.security_context
+        try:
+            checkpoint = await self.state_provider.load(run_id, sc)
+            state = run_state_from_payload(await self.payloads.get(sc, checkpoint.payload_ref))
+        except (LookupError, ValidationError, ValueError):
+            raise CheckpointError() from None
+        if self._resume_mismatches(state, checkpoint, run_id, ctx, settings):
+            raise CheckpointError()
+        try:
+            same_subject = ctx.subject_binder.matches(sc, run_id, state.subject_binding)
+        except Exception:
+            same_subject = False
+        if not same_subject:
+            raise AuthorizationError()
+        if (
+            state.execution.status is not ExecutionStatus.RUNNING
+            or state.pending is not None
+            or checkpoint.created_at >= stale_before
+        ):
+            raise CheckpointError()
+        self._refuse_tracing_in_production(ctx)
+        claimed = self._with_status(state, ExecutionStatus.RUNNING)
+        try:
+            claimed = await self._save(ctx, claimed, state.sequence)
+        except CheckpointConflictError:
+            raise CheckpointError() from None  # another recoverer won
         return await self._drive(spec, steps, ctx, claimed)
 
 

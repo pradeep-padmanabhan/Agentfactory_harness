@@ -149,6 +149,51 @@ def plan_slices(
     return SliceOutcome(slices=tuple(slices))
 
 
+def apply_reservation(remaining: TreeBudget, slices: Sequence[EnvelopeSlice]) -> TreeBudget:
+    """draft.12: the tree budget after committing ``slices`` (pure; every ledger shares it)."""
+    for piece in slices:
+        remaining = remaining.model_copy(
+            update={
+                "steps": max(0, remaining.steps - piece.steps),
+                "tokens": None
+                if remaining.tokens is None
+                else max(0, remaining.tokens - (piece.tokens or 0)),
+                "cost_usd": None
+                if remaining.cost_usd is None
+                else max(0.0, round(remaining.cost_usd - (piece.cost_usd or 0.0), 6)),
+            }
+        )
+    return remaining
+
+
+def apply_reconciliation(
+    remaining: TreeBudget, piece: EnvelopeSlice, usage: DelegationUsage
+) -> tuple[TreeBudget, bool]:
+    """draft.12: charge actual ``usage`` against a reserved ``piece`` and return the unused
+    remainder to the tree. Usage above the slice is counted in full (clamped at zero) and
+    reported (``over_slice``), never hidden. Pure; every ledger shares it."""
+    tokens_used = usage.input_tokens + usage.output_tokens
+    over = (
+        usage.steps > piece.steps
+        or (piece.tokens is not None and tokens_used > piece.tokens)
+        or (
+            piece.cost_usd is not None
+            and usage.cost_usd is not None
+            and usage.cost_usd > piece.cost_usd
+        )
+    )
+    steps = max(0, remaining.steps + piece.steps - usage.steps)
+    tokens = remaining.tokens
+    if tokens is not None:
+        tokens = max(0, tokens + (piece.tokens or 0) - tokens_used)
+    cost = remaining.cost_usd
+    if cost is not None:
+        cost = max(0.0, round(cost + (piece.cost_usd or 0.0) - (usage.cost_usd or 0.0), 6))
+        cost = math.floor(cost * 1e6) / 1e6
+    updated = remaining.model_copy(update={"steps": steps, "tokens": tokens, "cost_usd": cost})
+    return updated, over
+
+
 class ReconcileState(StrEnum):
     APPLIED = "applied"
     ALREADY_APPLIED = "already_applied"

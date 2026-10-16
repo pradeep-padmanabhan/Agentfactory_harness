@@ -103,12 +103,23 @@ class LoopStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class RunUsage(CoreModel):
+    """draft.12: what a run consumed (counts only). ``cost_usd`` is ``None`` when any model
+    call's cost was unknown (never reported as zero)."""
+
+    input_tokens: NonNegativeInt = 0
+    output_tokens: NonNegativeInt = 0
+    cost_usd: NonNegativeFloat | None = 0.0
+    steps: NonNegativeInt = 0
+
+
 class LoopResult(CoreModel):
     run_id: RunId
     status: LoopStatus
     response: FrozenJsonValue = None
     review_id: ReviewId | None = None
     error_code: ReasonCode | None = None
+    usage: RunUsage = Field(default_factory=RunUsage)
 
 
 @runtime_checkable

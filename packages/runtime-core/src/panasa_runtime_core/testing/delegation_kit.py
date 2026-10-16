@@ -23,6 +23,7 @@ from panasa_runtime_core.contracts.delegation import (
     LedgerOutcome,
     NonceCache,
 )
+from panasa_runtime_core.contracts.orchestration import RoundRobinCursor
 from panasa_runtime_core.contracts.run_tree import (
     ReconcileState,
     SliceRequest,
@@ -286,6 +287,29 @@ async def check_wait_settle_and_claim_once(store: SpecialistWaitStore, now: date
     _expect(sum(claims) == 1, "a settled wait is claimed exactly once (single resume)")
 
 
+# --- RoundRobinCursor (draft.12) --------------------------------------------------------
+
+
+async def check_cursor_rotates(cursor: RoundRobinCursor, now: datetime) -> None:
+    tenant, agent = f"t-{_hex(8)}", f"orch-{_hex(8)}"
+    runs = [f"run-{i}" for i in range(7)]
+    seen = [await cursor.advance(tenant, agent, run, 3) for run in runs]
+    _expect(seen == [0, 1, 2, 0, 1, 2, 0], "the cursor rotates strictly through every position")
+    again = [await cursor.advance(tenant, agent, run, 3) for run in runs]
+    _expect(again == seen, "a run always gets its original position back (never re-advanced)")
+    other = await cursor.advance(tenant, f"orch-{_hex(8)}", "run-0", 3)
+    foreign = await cursor.advance(f"t-{_hex(8)}", agent, "run-0", 3)
+    _expect(other == 0 and foreign == 0, "cursors are per tenant and orchestrator")
+
+
+async def check_cursor_concurrent_distinct(cursor: RoundRobinCursor, now: datetime) -> None:
+    tenant, agent = f"t-{_hex(8)}", f"orch-{_hex(8)}"
+    positions = await asyncio.gather(
+        *(cursor.advance(tenant, agent, f"run-{i}", 100) for i in range(20))
+    )
+    _expect(sorted(positions) == list(range(20)), "concurrent advances get distinct positions")
+
+
 # --- DelegationTrustDomain --------------------------------------------------------------------
 
 
@@ -317,5 +341,7 @@ ALL_ASYNC_CHECKS: tuple[tuple[str, Callable[..., object]], ...] = (
     ("tree", check_tree_reconcile_once_and_counts_overrun),
     ("wait", check_wait_owner_only),
     ("wait", check_wait_settle_and_claim_once),
+    ("cursor", check_cursor_rotates),
+    ("cursor", check_cursor_concurrent_distinct),
 )
 """(adapter kind, check). Ledger checks take only the adapter; the others also ``now``."""

@@ -8,7 +8,7 @@ there is no other caller in local modes.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -192,7 +192,9 @@ class LocalRunner:
     agent_id: str
 
     @classmethod
-    async def start(cls, env: Mapping[str, str]) -> "LocalRunner":
+    async def start(
+        cls, env: Mapping[str, str], *, clock: Callable[[], datetime] | None = None
+    ) -> "LocalRunner":
         merged = runner_environment(env)
         settings = load_local_settings(merged)
         gateway, ledger = build_model_gateway(settings, merged)
@@ -203,6 +205,7 @@ class LocalRunner:
             model=gateway,
             engine_factory=local_engine_factory(merged),
             settings=SETTINGS,
+            clock=clock,
         )
         if factory.last is None:
             raise RuntimeError("local providers were not built")
