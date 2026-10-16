@@ -11,7 +11,7 @@ from panasa_runtime_core.contracts import ToolCall, ToolDefinition, ToolOutcome,
 from panasa_runtime_core.framework import StepContext, StepResult, run_state_payload
 from panasa_runtime_core.testing import engine_kit
 from panasa_runtime_core.testing.builders import make_ctx
-from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
+from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore
 
 from agent_harness import loop
 from agent_harness.boundaries import (
@@ -22,6 +22,7 @@ from agent_harness.boundaries import (
 )
 from agent_harness.errors import RuntimeObjectLeakError
 from agent_harness.loop import ExecutionLoop, ModelGateway, ModelReply
+from tests.loop_fixtures import engine_type
 from tests.security.test_resume import Run, _start, _world
 
 BINDING = "hmac-sha256:v1:" + "a" * 64
@@ -125,7 +126,7 @@ def _registry() -> Any:
 
 async def test_guarded_payload_store_passes_the_core_engine_kit() -> None:
     def make(state: Any, payloads: Any) -> Any:
-        return ReferenceEngine(state, GuardedPayloadStore(payloads))
+        return engine_type()(state, GuardedPayloadStore(payloads))
 
     for check in engine_kit.ALL_CHECKS:
         await check(make)
@@ -152,7 +153,7 @@ async def test_step_that_leaks_runtime_state_never_reaches_a_checkpoint() -> Non
     runtime = await _start(world)
     run = Run()
     payloads = InMemoryPayloadStore()
-    run.engine = ReferenceEngine(run.engine.state_provider, GuardedPayloadStore(payloads))
+    run.engine = engine_type()(run.engine.state_provider, GuardedPayloadStore(payloads))
 
     async def leaky(ctx: StepContext, state: Any) -> StepResult:
         binding = ctx.subject_binder.bind(ctx.security_context, state.execution.run_id)
@@ -172,7 +173,7 @@ async def test_checkpoints_of_a_normal_run_hold_no_identity_or_key_material() ->
     runtime = await _start(world)
     run = Run()
     payloads = InMemoryPayloadStore()
-    run.engine = ReferenceEngine(run.engine.state_provider, GuardedPayloadStore(payloads))
+    run.engine = engine_type()(run.engine.state_provider, GuardedPayloadStore(payloads))
     paused = await run.start(runtime)
     texts = [p.decode() for p in payloads.raw()]
     assert texts

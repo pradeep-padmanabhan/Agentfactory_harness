@@ -1,6 +1,7 @@
 import ast
 import importlib.util
 from pathlib import Path
+from typing import Any
 
 import pytest
 from agent_harness.composition import ProviderConfigurationError, bundle_problems
@@ -111,3 +112,26 @@ def test_preflight_without_the_bedrock_extra_reports_a_code(
         "ready": False,
         "problems": ["bedrock_adapter_not_installed"],
     }
+
+
+def test_engine_selection_defaults_to_the_offline_test_engine(monkeypatch: Any) -> None:
+    import builtins
+
+    from agent_harness.composition import ProviderConfigurationError
+
+    from panasa_providers_local.engine import LocalTestEngineFactory, local_engine_factory
+
+    assert isinstance(local_engine_factory({}), LocalTestEngineFactory)
+    assert isinstance(local_engine_factory({"PANASA_ENGINE": "local"}), LocalTestEngineFactory)
+    with pytest.raises(ProviderConfigurationError, match="invalid:PANASA_ENGINE"):
+        local_engine_factory({"PANASA_ENGINE": "other"})
+    real_import = builtins.__import__
+
+    def without_adapter(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name.startswith("panasa_langgraph_adapter"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_adapter)
+    with pytest.raises(ProviderConfigurationError, match="missing:panasa-langgraph-adapter"):
+        local_engine_factory({"PANASA_ENGINE": "langgraph"})

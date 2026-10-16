@@ -1,6 +1,7 @@
 """Deterministic doubles and a composed loop for the execution-loop tests."""
 
 import asyncio
+import os
 from collections.abc import Callable, Mapping
 from datetime import timedelta
 from typing import Any
@@ -41,14 +42,28 @@ from agent_harness.runtime import HarnessRuntime, start_harness
 from tests.helpers import Clock, World, environment, make_artifact, registry
 
 
+def engine_type() -> Any:
+    """The engine every Harness test runs on: Core's reference engine by default, or the
+    LangGraph adapter with ``PANASA_TEST_ENGINE=langgraph`` (Phase 6: the whole security
+    suite runs on both). The Harness itself never imports the adapter."""
+    selected = os.environ.get("PANASA_TEST_ENGINE", "reference")
+    if selected == "langgraph":
+        from panasa_langgraph_adapter.engine import LangGraphEngine
+
+        return LangGraphEngine
+    if selected != "reference":
+        raise RuntimeError(f"unknown PANASA_TEST_ENGINE {selected!r}")
+    return ReferenceEngine
+
+
 class StandInEngineFactory:
     """Test stand-in for the approved production engine adapter (Phase 5 H-3). The
     Reference engine itself is never production-grade; production loops refuse it."""
 
     production_grade = True
 
-    def __call__(self, state: Any, payloads: Any) -> ReferenceEngine:
-        return ReferenceEngine(state, payloads)
+    def __call__(self, state: Any, payloads: Any) -> Any:
+        return engine_type()(state, payloads)
 
 
 SETTINGS = ExecutionSettings(max_iterations=6, timeout_seconds=5.0)

@@ -34,13 +34,14 @@ from panasa_runtime_core.registry import (
     RuntimeEnvironment,
 )
 from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
-from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
+from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore
 from panasa_runtime_core.testing.reference_fakes import InMemoryStateProvider
 
 from agent_harness.key_ring import KeyVersionState
 from agent_harness.revocation import GuaranteedAuditSink, revoke_subject_key_version
 from agent_harness.runtime import HarnessRuntime, start_harness
 from tests.helpers import Clock, RecordingAudit, World, environment, make_artifact, registry
+from tests.loop_fixtures import engine_type
 
 SETTINGS = ExecutionSettings(max_iterations=5, timeout_seconds=5.0)
 APPROVED = ResumeInput(review_id="review-1", status=ReviewStatus.APPROVED)
@@ -52,7 +53,7 @@ class Run:
     """A pausing two-step graph on the reference engine, with step counters."""
 
     def __init__(self) -> None:
-        self.engine = ReferenceEngine(InMemoryStateProvider(), InMemoryPayloadStore())
+        self.engine = engine_type()(InMemoryStateProvider(), InMemoryPayloadStore())
         self.calls: dict[str, int] = {}
         self.overrides: dict[str, ExecutionStep] = {}
         self.spec = GraphSpec(

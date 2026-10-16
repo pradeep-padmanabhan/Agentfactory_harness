@@ -349,8 +349,13 @@ async def test_concurrent_runs_cannot_overspend() -> None:
     held = HeldModel()
     d.loop._model = held
     runs = [asyncio.create_task(d.loop.start(d.request(), make_ctx())) for i in range(5)]
-    for _ in range(50):  # let every run reach its reservation
+    # Wait until every run has tried to reserve while two calls are held open: the three
+    # refused runs have finished. Engine-independent (no fixed number of loop iterations).
+    for _ in range(5000):
+        if sum(r.done() for r in runs) >= 3:
+            break
         await asyncio.sleep(0)
+    assert sum(r.done() for r in runs) == 3
     assert d.quota.held(make_ctx()) == pytest.approx(0.8)
     release.set()
     results = await asyncio.gather(*runs)
