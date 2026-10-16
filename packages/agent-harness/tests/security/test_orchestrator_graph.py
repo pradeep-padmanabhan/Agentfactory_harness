@@ -337,6 +337,34 @@ async def test_tree_deadline_stops_new_stages_fail_closed() -> None:
     assert [o.calls(n) for n in ("alpha", "beta", "gamma")] == [1, 0, 0]
 
 
+async def test_specialist_that_died_mid_run_is_settled_once_never_re_executed() -> None:
+    """Specialist recovery (draft.13): the specialist process dies inside its own model
+    call. After the lease, the recovered parent's re-sent delegation gets a typed
+    ``specialist_interrupted`` result; the specialist never executes the work again."""
+    o = Orchestra()
+    await o.add_specialist("alpha", _Crash(), "never reached")
+    await o.add_specialist("beta", "beta output")
+    await o.start(order=["alpha", "beta"])
+    with pytest.raises(_Crash):  # in-process: the specialist crash takes the parent down too
+        await o.loop.start(o.request(), o.ctx())  # type: ignore[union-attr]
+    run_id = next(iter(o.tree._trees))[1]
+    with pytest.raises(ResumeRefusedError):  # inside the parent lease: not recoverable yet
+        await o.loop.recover(run_id, o.ctx())  # type: ignore[union-attr]
+    o.advance(120)
+    recovered = await o.loop.recover(run_id, o.ctx())  # type: ignore[union-attr]
+    assert recovered.status is LoopStatus.COMPLETED
+    assert "specialist_interrupted" in str(recovered.response)  # reported, never dropped
+    assert o.calls("alpha") == 1  # the interrupted work was never re-executed
+    assert o.calls("beta") == 0  # on_failure="stop" (default) stops the sequence
+    settled = [
+        e
+        for e in o.specialists["alpha"].audit.events
+        if e.event_type.value.startswith("agent.delegation.")
+        and e.attributes.get("reason_code") == "specialist_interrupted"
+    ]
+    assert len(settled) == 1  # settled and audited exactly once, by the specialist
+
+
 # --- 8. specialist HITL: WAITING_ON_SPECIALISTS -----------------------------------------
 
 

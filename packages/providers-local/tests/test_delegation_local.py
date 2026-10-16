@@ -88,6 +88,7 @@ async def test_sqlite_nonce_cache_passes_the_kit(tmp_path: Path, check: Any) -> 
         kit.check_ledger_idempotency,
         kit.check_ledger_concurrent_begin_single_new,
         kit.check_ledger_namespaced,
+        kit.check_ledger_abandon_stale_settles_once,
     ],
 )
 async def test_sqlite_ledger_passes_the_kit(tmp_path: Path, check: Any) -> None:

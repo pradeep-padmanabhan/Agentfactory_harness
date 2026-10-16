@@ -175,7 +175,7 @@ class Orchestra:
                 runtime.environment,
             ),
             nonces=InMemoryNonceCache(clock=runtime.now),
-            ledger=InMemoryDelegationLedger(),
+            ledger=InMemoryDelegationLedger(clock=runtime.now),
             audit=deployment.audit,
             issuers=self.pins,
         )
