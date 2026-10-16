@@ -165,6 +165,20 @@ class SqliteHITLProvider:
 
         return await self._db.run(work)
 
+    async def run_id_of(self, review_id: str, tenant_id: str, agent_id: str) -> str | None:
+        """The run a review belongs to, for this tenant/agent only (no existence oracle)."""
+
+        def work() -> str | None:
+            with self._db.connect() as db:
+                row = db.execute(
+                    "SELECT run_id FROM reviews WHERE review_id = ? AND tenant_id = ? "
+                    "AND agent_id = ?",
+                    (review_id, tenant_id, agent_id),
+                ).fetchone()
+            return None if row is None else str(row[0])
+
+        return await self._db.run(work)
+
     async def list_reviews(self, tenant_id: str, agent_id: str) -> list[ReviewSummary]:
         def work() -> list[ReviewSummary]:
             with self._db.transaction() as db:

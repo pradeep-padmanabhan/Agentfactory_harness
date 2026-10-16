@@ -259,6 +259,20 @@ class SqliteSpecialistWaitStore:
 
         await self._db.run(work)
 
+    async def run_id_of(self, wait_id: str, tenant_id: str, agent_id: str) -> str | None:
+        """The parent run a wait belongs to, for this tenant/agent only."""
+
+        def work() -> str | None:
+            with self._db.connect() as db:
+                row = db.execute(
+                    "SELECT run_id FROM specialist_waits WHERE wait_id = ? AND tenant_id = ? "
+                    "AND agent_id = ?",
+                    (wait_id, tenant_id, agent_id),
+                ).fetchone()
+            return None if row is None else str(row[0])
+
+        return await self._db.run(work)
+
     def _owned(self, db: object, wait_id: str, run_id: str, sc: SecurityContext) -> SpecialistWait:
         row = db.execute(  # type: ignore[attr-defined]
             "SELECT body FROM specialist_waits WHERE wait_id = ?", (wait_id,)

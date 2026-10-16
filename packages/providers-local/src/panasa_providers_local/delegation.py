@@ -14,6 +14,7 @@ No AWS account, credential or network is involved.
 """
 
 import contextlib
+import hmac
 import json
 import os
 import sqlite3
@@ -80,8 +81,9 @@ def _pin_columns(audience: SpecialistPin) -> tuple[str, int, str]:
 
 
 class SqliteDelegationLedger:
-    def __init__(self, db: LocalDatabase) -> None:
+    def __init__(self, db: LocalDatabase, clock: Callable[[], datetime] = utc_now) -> None:
         self._db = db
+        self._clock = clock
 
     async def begin(
         self,
@@ -105,6 +107,10 @@ class SqliteDelegationLedger:
                     db.execute(
                         "INSERT INTO delegation_ledger VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
                         (*key, request_digest, origin),
+                    )
+                    db.execute(
+                        "INSERT OR REPLACE INTO delegation_began VALUES (?, ?, ?, ?, ?, ?)",
+                        (*key, self._clock().isoformat()),
                     )
                     return LedgerBegin(outcome=LedgerOutcome.NEW)
             if (row[0], row[1]) != (request_digest, origin):
@@ -146,6 +152,43 @@ class SqliteDelegationLedger:
             if row is None or row[0] != origin or not row[1]:
                 return None
             return DelegationResult.model_validate_json(row[1])
+
+        return await self._db.run(work)
+
+    async def abandon_stale(
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        origin: str,
+        began_before: datetime,
+        result: DelegationResult,
+    ) -> DelegationResult | None:
+        key = (tenant_id, *_pin_columns(audience), delegation_key)
+        where = (
+            "tenant_id = ? AND agent_id = ? AND version = ? AND definition_hash = ? "
+            "AND delegation_key = ?"
+        )
+
+        def work() -> DelegationResult | None:
+            with self._db.transaction() as db:
+                row = db.execute(
+                    f"SELECT origin, result FROM delegation_ledger WHERE {where}", key
+                ).fetchone()
+                if row is None or not hmac.compare_digest(row[0], origin):
+                    return None
+                if row[1]:
+                    return DelegationResult.model_validate_json(row[1])
+                began = db.execute(
+                    f"SELECT began_at FROM delegation_began WHERE {where}", key
+                ).fetchone()
+                if began is None or datetime.fromisoformat(began[0]) >= began_before:
+                    return None  # unknown start (pre-draft.13 row) or still inside its lease
+                db.execute(
+                    f"UPDATE delegation_ledger SET result = ? WHERE {where}",
+                    (result.model_dump_json(), *key),
+                )
+                return result
 
         return await self._db.run(work)
 
@@ -249,15 +292,18 @@ class LocalDelegationSigner:
     async def sign(self, payload: bytes) -> bytes:
         return self._private().sign(payload)
 
-    def anchor(self) -> TrustAnchor:
-        pem = (
+    def public_key_pem(self) -> bytes:
+        """The PUBLIC verification key only (SubjectPublicKeyInfo PEM)."""
+        return (
             self._private()
             .public_key()
             .public_bytes(
                 serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
             )
         )
-        return TrustAnchor(self.key_id, SignatureAlgorithm.ED25519, pem)
+
+    def anchor(self) -> TrustAnchor:
+        return TrustAnchor(self.key_id, SignatureAlgorithm.ED25519, self.public_key_pem())
 
 
 def local_delegation_trust(

@@ -1264,6 +1264,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
 
 __all__ = [
     "ORCHESTRATOR_GRAPH",
+    "RECOVERY_MARGIN",
     "OrchestrationDependencies",
     "OrchestrationState",
     "OrchestratorExecutionLoop",

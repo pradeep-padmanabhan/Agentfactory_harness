@@ -16,6 +16,7 @@ from panasa_runtime_core.config.activation import SignatureAlgorithm
 from panasa_runtime_core.config.agent_definition import SpecialistBudget
 from panasa_runtime_core.contracts.delegation import (
     DelegationLedger,
+    DelegationReason,
     DelegationResult,
     DelegationStatus,
     DelegationTrustDomain,
@@ -115,6 +116,45 @@ async def check_ledger_idempotency(ledger: DelegationLedger) -> None:
         and await ledger.lookup(tenant, pin("specialist-kit", version=2), key, ORIGIN) is None
         and await ledger.lookup(tenant, audience, _key(), ORIGIN) is None,
         "lookup is namespaced by tenant and audience pin; unknown keys are None",
+    )
+
+
+async def check_ledger_abandon_stale_settles_once(ledger: DelegationLedger) -> None:
+    """draft.13: an execution that died is settled ONCE after its lease, never re-run; a
+    fresh execution, another origin or an already stored result are never overwritten."""
+    from panasa_runtime_core.contracts import utc_now
+
+    tenant, audience, key, digest = f"t-{_hex(8)}", pin("specialist-kit"), _key(), _hex(64)
+    interrupted = DelegationResult(
+        delegation_key=key,
+        status=DelegationStatus.FAILED,
+        reason=DelegationReason.SPECIALIST_INTERRUPTED,
+    )
+    _expect(
+        await ledger.abandon_stale(tenant, audience, key, ORIGIN, utc_now(), interrupted) is None,
+        "an unknown key is never settled",
+    )
+    await ledger.begin(tenant, audience, key, digest, ORIGIN)
+    early = utc_now() - timedelta(hours=1)
+    _expect(
+        await ledger.abandon_stale(tenant, audience, key, ORIGIN, early, interrupted) is None,
+        "an execution inside its lease is never settled",
+    )
+    late = utc_now() + timedelta(hours=1)
+    _expect(
+        await ledger.abandon_stale(tenant, audience, key, OTHER_ORIGIN, late, interrupted) is None,
+        "another origin can never settle it",
+    )
+    settled = await ledger.abandon_stale(tenant, audience, key, ORIGIN, late, interrupted)
+    _expect(settled == interrupted, "a stale execution is settled with the given result")
+    replay = await ledger.begin(tenant, audience, key, digest, ORIGIN)
+    _expect(replay.result == interrupted, "a repeated delegation returns it (never re-runs)")
+    other = DelegationResult(
+        delegation_key=key, status=DelegationStatus.COMPLETED, child_run_id="run-c", output="x"
+    )
+    _expect(
+        await ledger.abandon_stale(tenant, audience, key, ORIGIN, late, other) == interrupted,
+        "a stored result is never overwritten",
     )
 
 
@@ -401,6 +441,7 @@ ALL_ASYNC_CHECKS: tuple[tuple[str, Callable[..., object]], ...] = (
     ("ledger", check_ledger_idempotency),
     ("ledger", check_ledger_concurrent_begin_single_new),
     ("ledger", check_ledger_namespaced),
+    ("ledger", check_ledger_abandon_stale_settles_once),
     ("tree", check_tree_concurrent_reservations_bounded),
     ("tree", check_tree_reserve_idempotent),
     ("tree", check_tree_reconcile_once_and_counts_overrun),

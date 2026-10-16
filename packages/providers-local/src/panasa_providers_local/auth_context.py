@@ -15,6 +15,7 @@ import hmac
 import os
 import secrets
 from pathlib import Path
+from typing import Final
 
 from panasa_runtime_core.contracts import (
     AgentIdentity,
@@ -22,6 +23,7 @@ from panasa_runtime_core.contracts import (
     ContextRequest,
     Credentials,
     DroppedContext,
+    OperatorScope,
     PreparedContext,
     PreparedItem,
     PrincipalType,
@@ -45,10 +47,20 @@ def local_token(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+ENV_DEVELOPER_SCOPES: Final = "PANASA_LOCAL_DEVELOPER_SCOPES"
+
+
 class LocalDeveloperAuthenticator:
-    def __init__(self, token_file: Path, tenant_id: str, agent_id: str) -> None:
+    """``scopes``: DEVELOPMENT/TEST only (``PANASA_LOCAL_DEVELOPER_SCOPES``), e.g. a
+    definition's ``high_risk_initiator_scopes`` to exercise HIGH-risk delegation locally.
+    Local providers are refused in production, so these can never reach a customer run."""
+
+    def __init__(
+        self, token_file: Path, tenant_id: str, agent_id: str, scopes: tuple[str, ...] = ()
+    ) -> None:
         self._token_file = token_file
         self._owner = (tenant_id, agent_id)
+        self._scopes = scopes
 
     async def authenticate(
         self, credentials: Credentials, agent: AgentIdentity
@@ -65,7 +77,41 @@ class LocalDeveloperAuthenticator:
                 principal_id=LOCAL_PRINCIPAL,
                 principal_type=PrincipalType.JWT,
                 authenticated_at=utc_now(),
+                scopes=self._scopes,
                 subject=Subject(subject_id=LOCAL_PRINCIPAL, source=SubjectSource.AUTHENTICATED),
+            )
+        except Exception:
+            return None
+
+
+LOCAL_OPERATOR: Final = "local-factory"
+OPERATOR_SCOPES: Final = (OperatorScope.HITL_DECIDE.value, OperatorScope.RUN_READ.value)
+
+
+class LocalOperatorAuthenticator:
+    """The local Factory's operator credential for ONE runtime (a token file the local
+    deployer writes into that runtime's data directory). It yields an OPERATOR context for
+    exactly this tenant/agent with ``hitl:decide`` and ``run:read`` only; it can never
+    start, resume or delegate a run (``ensure_agent_run_principal`` refuses operators)."""
+
+    def __init__(self, token_file: Path, tenant_id: str, agent_id: str) -> None:
+        self._token_file = token_file
+        self._owner = (tenant_id, agent_id)
+
+    def authenticate(self, token: str) -> SecurityContext | None:
+        try:
+            if not self._token_file.exists():
+                return None
+            expected = self._token_file.read_text(encoding="utf-8").strip()
+            if not expected or not hmac.compare_digest(token, expected):
+                return None
+            return SecurityContext.issue(
+                tenant_id=self._owner[0],
+                agent_id=self._owner[1],
+                principal_id=LOCAL_OPERATOR,
+                principal_type=PrincipalType.OPERATOR,
+                authenticated_at=utc_now(),
+                scopes=OPERATOR_SCOPES,
             )
         except Exception:
             return None

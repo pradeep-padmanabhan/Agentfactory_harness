@@ -298,6 +298,11 @@ class HarnessExecutionLoop:
 
     # --- public API ---------------------------------------------------------------------
 
+    @property
+    def settings(self) -> ExecutionSettings:
+        """The execution settings every run of this loop uses (read-only)."""
+        return self._settings
+
     async def start(self, request: LoopRequest, security_context: SecurityContext) -> LoopResult:
         ensure_agent_run_principal(security_context)  # X10-5: before any provider is touched
         if DELEGATION_SCOPE in security_context.scopes:

@@ -43,13 +43,14 @@ from panasa_providers_local import __version__
 from panasa_providers_local.auth_context import local_token
 from panasa_providers_local.engine import local_engine_factory
 from panasa_providers_local.factory import LocalProviders, build_local_providers, bundle_of
+from panasa_providers_local.faults import with_model_faults
 from panasa_providers_local.model import build_model_gateway
 from panasa_providers_local.orchestration import (
     SqliteRoundRobinCursor,
     SqliteSpecialistWaitStore,
     SqliteTreeBudgetLedger,
 )
-from panasa_providers_local.runner import runner_environment
+from panasa_providers_local.runner import run_settings, runner_environment
 
 ORCHESTRATOR_SETTINGS: Final = ExecutionSettings(max_iterations=48, timeout_seconds=120.0)
 
@@ -61,6 +62,7 @@ class LocalOrchestrator:
     providers: LocalProviders
     tenant_id: str
     agent_id: str
+    waits: SqliteSpecialistWaitStore
 
     @classmethod
     async def start_test(
@@ -101,25 +103,26 @@ class LocalOrchestrator:
             ),
             transport,
         )
+        waits = SqliteSpecialistWaitStore(providers.db, clock=runtime.now)
         loop = OrchestratorExecutionLoop(
             runtime=runtime,
             registry=registry,
             engine_factory=local_engine_factory(merged),
             payload_store=providers.payloads,
-            model=gateway,
-            settings=ORCHESTRATOR_SETTINGS,
+            model=with_model_faults(gateway, merged),
+            settings=run_settings(merged, ORCHESTRATOR_SETTINGS),
             orchestration=OrchestrationDependencies(
                 issuer=DelegationIssuer(
                     runtime=runtime, signer=signer, transport=transport, specialists=specialists
                 ),
                 tree=SqliteTreeBudgetLedger(providers.db),
-                waits=SqliteSpecialistWaitStore(providers.db, clock=runtime.now),
+                waits=waits,
                 cursor=SqliteRoundRobinCursor(providers.db),
             ),
             reconciliation_recovery=providers.recovery,
             alerts=providers.alerts,
         )
-        return cls(loop, runtime, providers, merged["TENANT_ID"], merged["AGENT_ID"])
+        return cls(loop, runtime, providers, merged["TENANT_ID"], merged["AGENT_ID"], waits)
 
     async def context(self) -> SecurityContext:
         token = local_token(self.providers.settings.data_dir / "developer_token")

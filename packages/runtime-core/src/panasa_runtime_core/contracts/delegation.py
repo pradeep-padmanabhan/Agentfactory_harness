@@ -278,6 +278,9 @@ class DelegationReason(StrEnum):
     PARALLELISM_EXCEEDED = "parallelism_exceeded"
     SPECIALIST_UNAVAILABLE = "specialist_unavailable"
     SPECIALIST_FAILED = "specialist_failed"
+    SPECIALIST_INTERRUPTED = "specialist_interrupted"
+    """draft.13: the specialist process stopped mid-run; settled once after its lease,
+    never re-executed (``DelegationLedger.abandon_stale``)."""
     OUTPUT_REJECTED = "output_rejected"
     OUTPUT_TOO_LARGE = "output_too_large"
     REVIEW_REJECTED = "review_rejected"
@@ -316,7 +319,13 @@ REASONS_BY_STATUS: Final[Mapping[DelegationStatus, frozenset[DelegationReason]]]
         }
     ),
     DelegationStatus.FAILED: frozenset(
-        {_R.SPECIALIST_UNAVAILABLE, _R.SPECIALIST_FAILED, _R.OUTPUT_REJECTED, _R.OUTPUT_TOO_LARGE}
+        {
+            _R.SPECIALIST_UNAVAILABLE,
+            _R.SPECIALIST_FAILED,
+            _R.SPECIALIST_INTERRUPTED,
+            _R.OUTPUT_REJECTED,
+            _R.OUTPUT_TOO_LARGE,
+        }
     ),
     DelegationStatus.COMPLETED: frozenset({_R.REVIEW_REJECTED, _R.REVIEW_TIMED_OUT, _R.NO_ROUTE}),
     DelegationStatus.CANCELLED: frozenset(),
@@ -636,6 +645,22 @@ class DelegationLedger(Protocol):
         unknown, belongs to another origin (no oracle) OR its first execution has not
         recorded a result yet. Used by ``status`` and ``cancel``, which carry no request
         body (D11-A3)."""
+        ...
+
+    async def abandon_stale(
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        origin: str,
+        began_before: datetime,
+        result: DelegationResult,
+    ) -> DelegationResult | None:
+        """draft.13: ATOMIC. If the key was begun by ``origin`` BEFORE ``began_before`` and
+        still has no result (its execution died with the process), store ``result`` and
+        return it; if a result is already stored, return that one unchanged. ``None`` for
+        an unknown key, another origin, or an execution still inside its lease. The
+        ledger records when each key began (its own clock)."""
         ...
 
 

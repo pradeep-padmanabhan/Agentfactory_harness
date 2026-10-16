@@ -33,11 +33,27 @@ from pydantic import SecretStr
 from panasa_providers_local.auth_context import LOCAL_PRINCIPAL, local_token
 from panasa_providers_local.engine import local_engine_factory
 from panasa_providers_local.factory import LocalProviderFactory, LocalProviders
+from panasa_providers_local.faults import with_model_faults
 from panasa_providers_local.hitl import ReviewSummary
 from panasa_providers_local.model import build_model_gateway
 from panasa_providers_local.settings import load_local_settings
 
 SETTINGS: Final = ExecutionSettings(max_iterations=8, timeout_seconds=120.0)
+ENV_RUN_TIMEOUT: Final = "PANASA_RUN_TIMEOUT_SECONDS"
+
+
+def run_settings(env: Mapping[str, str], base: ExecutionSettings = SETTINGS) -> ExecutionSettings:
+    """``PANASA_RUN_TIMEOUT_SECONDS`` (local modes): per engine call timeout, 5..600 s. It
+    also sets the crash-recovery lease (timeout plus a fixed 30 s margin)."""
+    raw = env.get(ENV_RUN_TIMEOUT)
+    if raw is None:
+        return base
+    seconds = float(raw)
+    if not 5.0 <= seconds <= 600.0:
+        raise ValueError("PANASA_RUN_TIMEOUT_SECONDS must be between 5 and 600")
+    return base.model_copy(update={"timeout_seconds": seconds})
+
+
 RUNNER_FILE: Final = "runner.json"
 
 
@@ -202,9 +218,9 @@ class LocalRunner:
         composed = await compose_harness(
             merged,
             factory,
-            model=gateway,
+            model=with_model_faults(gateway, merged),
             engine_factory=local_engine_factory(merged),
-            settings=SETTINGS,
+            settings=run_settings(merged),
             clock=clock,
         )
         if factory.last is None:

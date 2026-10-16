@@ -1,0 +1,366 @@
+"""Runtime HTTP API (W2). Wire parity with the legacy agent runtime for ``/chat`` and
+``/approvals/{id}/resume`` (DT-13); fixed error bodies; no content in any operator answer.
+
+Authentication is the Harness-side step only (``RuntimeComposition.authenticate`` through
+the registered Authenticator capability). The run id is never client-chosen (H-5): new
+runs get a Harness id; resume takes the run from the review or wait record, never from the
+request. ``POST /delegations`` carries no bearer credential: the signed, audience-pinned,
+single-use delegation assertion IS the short-lived runtime-to-runtime credential (D11-3/4),
+verified independently by this runtime's ``DelegationReceiver``.
+"""
+
+import asyncio
+import contextlib
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Annotated, Any, Final, Literal
+
+from agent_harness.errors import ActivationRefusedError
+from agent_harness.loop import LoopRequest, LoopResult, LoopStatus
+from agent_harness.resume_refusal import ResumeRefusedError
+from fastapi import FastAPI, Header, Request
+from fastapi.responses import JSONResponse
+from panasa_providers_local.delegation import decode_call
+from panasa_runtime_core.contracts import (
+    OperatorScope,
+    ReviewStatus,
+    SecurityContext,
+    require_operator_scope,
+)
+from panasa_runtime_core.errors import AuthorizationError, CheckpointError, PanasaRuntimeError
+from pydantic import BaseModel, ConfigDict, Field
+
+from panasa_runtime_api import __version__
+from panasa_runtime_api.composition import RuntimeComposition
+
+MAX_BODY_BYTES: Final = 256 * 1024
+MESSAGE_MAX_CHARS: Final = 32_000
+
+
+class ChatRequest(BaseModel):
+    """Legacy ``ChatRequest`` (agent runtime ``POST /chat``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=MESSAGE_MAX_CHARS)
+    session_id: str = Field(min_length=1, max_length=128)
+    user_id: str | None = Field(default=None, max_length=128)
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approved", "rejected"]
+
+
+def _fixed(status: int, detail: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=status)
+
+
+UNAUTHORIZED: Final = "Unauthorized"
+FORBIDDEN: Final = "Forbidden"
+NOT_FOUND: Final = "Not found"
+
+
+def _bearer(authorization: str | None) -> str | None:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization.removeprefix("Bearer ").strip()
+    return token or None
+
+
+def chat_response(result: LoopResult, session_id: str) -> JSONResponse:
+    """Legacy ``ChatResponse``: 202 while paused for review."""
+    pending = result.status is LoopStatus.PENDING_REVIEW
+    response = result.response
+    body: dict[str, Any] = {
+        "response": "" if response is None else str(response),
+        "session_id": session_id,
+        "run_id": result.run_id,
+        "hitl_pending": pending,
+        "approval_review_id": result.review_id if pending else None,
+        "approval_status": "pending" if pending else None,
+        "status": result.status.value,
+        "error_code": result.error_code,
+    }
+    return JSONResponse(body, status_code=202 if pending else 200)
+
+
+def _summaries(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Run summaries from audit events: ids, codes, timestamps and counters only (R30)."""
+    runs: dict[str, dict[str, Any]] = {}
+    for event in events:
+        attributes = event.get("attributes") or {}
+        run_id = attributes.get("run_id")
+        if not isinstance(run_id, str):
+            resource = event.get("resource")
+            run_id = resource if isinstance(resource, str) and resource.startswith("run-") else None
+        if run_id is None:
+            continue
+        run = runs.setdefault(
+            run_id,
+            {
+                "run_id": run_id,
+                "started_at": event.get("timestamp"),
+                "updated_at": event.get("timestamp"),
+                "status": "running",
+                "events": [],
+            },
+        )
+        run["updated_at"] = event.get("timestamp")
+        code = attributes.get("reason_code")
+        run["events"].append(
+            {
+                "event_type": event.get("event_type"),
+                "result": event.get("result"),
+                "reason_code": code if isinstance(code, str) else None,
+                "at": event.get("timestamp"),
+            }
+        )
+        if event.get("event_type") == "agent.invoked" and isinstance(attributes.get("status"), str):
+            run["status"] = attributes["status"]
+    return runs
+
+
+def create_app(
+    composition: RuntimeComposition, *, recovery_interval: float | None = None
+) -> FastAPI:
+    c = composition
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = None
+        if c.orchestrator is not None and recovery_interval:
+
+            async def sweep() -> None:
+                while True:
+                    with contextlib.suppress(Exception):
+                        await c.recovery_sweep()
+                    await asyncio.sleep(recovery_interval)
+
+            task = asyncio.create_task(sweep())
+        yield
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(
+        title="Panasa Agent Runtime",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    @app.middleware("http")
+    async def bounded_body(request: Request, call_next: Callable[[Request], Awaitable[Any]]) -> Any:
+        length = request.headers.get("content-length")
+        if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
+            return _fixed(413, "Request too large")
+        return await call_next(request)
+
+    async def agent_context(authorization: str | None) -> SecurityContext | None:
+        token = _bearer(authorization)
+        return None if token is None else await c.authenticate(token)
+
+    def operator_context(authorization: str | None) -> SecurityContext | None:
+        token = _bearer(authorization)
+        return None if token is None else c.authenticate_operator(token)
+
+    def _refused(error: Exception) -> JSONResponse:
+        if isinstance(error, ResumeRefusedError):
+            return _fixed(409, error.reason.value)
+        if isinstance(error, AuthorizationError):
+            return _fixed(403, FORBIDDEN)
+        if isinstance(error, ActivationRefusedError):
+            return _fixed(503, "Agent not active")
+        if isinstance(error, CheckpointError | LookupError):
+            return _fixed(404, NOT_FOUND)
+        return _fixed(500, "Agent execution failed")
+
+    # --- health -------------------------------------------------------------------------
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "agent_id": c.agent_id}
+
+    @app.get("/ready")
+    async def ready() -> dict[str, Any]:
+        d = c.runtime.definition
+        return {
+            "status": "ready",
+            "agent_id": d.definition.agent_id,
+            "version": d.definition.version,
+            "definition_hash": d.definition_hash,
+            "role": c.role,
+            "engine": c.engine,
+            "engine_factory": type(getattr(c.loop, "_engine_factory", None)).__name__,
+            "accepts_delegations": c.receiver is not None,
+            "environment": c.runtime.environment.value,
+        }
+
+    @app.get("/config")
+    async def config() -> dict[str, Any]:
+        d = c.runtime.definition.definition
+        return {
+            "agent_id": d.agent_id,
+            "version": d.version,
+            "role": c.role,
+            "name": d.name,
+        }
+
+    # --- agent API (legacy wire shapes) --------------------------------------------------
+
+    @app.post("/chat")
+    async def chat(
+        body: ChatRequest, authorization: Annotated[str | None, Header()] = None
+    ) -> JSONResponse:
+        ctx = await agent_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            result = await c.loop.start(
+                LoopRequest(session_id=body.session_id, message=body.message), ctx
+            )
+        except (PanasaRuntimeError, LookupError) as error:
+            return _refused(error)
+        return chat_response(result, body.session_id)
+
+    @app.post("/approvals/{review_id}/resume")
+    async def resume(
+        review_id: str, authorization: Annotated[str | None, Header()] = None
+    ) -> JSONResponse:
+        ctx = await agent_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            orchestrator = c.orchestrator
+            if orchestrator is not None and c.waits is not None and review_id.startswith("SWAIT-"):
+                run_id = await c.waits.run_id_of(review_id, c.tenant_id, c.agent_id)
+                if run_id is None:
+                    return _fixed(404, NOT_FOUND)
+                result = await orchestrator.resume_specialists(run_id, ctx)
+            else:
+                run_id = await c.providers.hitl.run_id_of(review_id, c.tenant_id, c.agent_id)
+                if run_id is None:
+                    return _fixed(404, NOT_FOUND)
+                result = await c.loop.resume(run_id, review_id, ctx)
+        except (PanasaRuntimeError, LookupError) as error:
+            return _refused(error)
+        return chat_response(result, result.run_id)
+
+    @app.post("/runs/{run_id}/cancel")
+    async def cancel(run_id: str, authorization: Annotated[str | None, Header()] = None) -> Any:
+        ctx = await agent_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        orchestrator = c.orchestrator
+        if orchestrator is None:
+            return _fixed(404, NOT_FOUND)
+        try:
+            result = await orchestrator.cancel(run_id, ctx)
+        except (PanasaRuntimeError, LookupError) as error:
+            return _refused(error)
+        return chat_response(result, result.run_id)
+
+    # --- runtime-to-runtime delegation -------------------------------------------------
+
+    @app.post("/delegations")
+    async def delegations(request: Request) -> JSONResponse:
+        receiver = c.receiver
+        if receiver is None:
+            return _fixed(404, NOT_FOUND)
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return _fixed(413, "Request too large")
+        try:
+            operation, assertion, body = decode_call(raw)
+        except Exception:
+            return _fixed(400, "Malformed delegation")
+        result = await receiver.receive(operation, assertion, body)
+        return JSONResponse(json.loads(result.model_dump_json()))
+
+    # --- operator API (OPERATOR principal; hitl:decide, run:read) -------------------------
+
+    @app.get("/operator/reviews")
+    async def reviews(authorization: Annotated[str | None, Header()] = None) -> Any:
+        ctx = operator_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            require_operator_scope(
+                ctx, OperatorScope.HITL_DECIDE, tenant_id=c.tenant_id, agent_id=c.agent_id
+            )
+        except AuthorizationError:
+            return _fixed(403, FORBIDDEN)
+        items = await c.providers.hitl.list_reviews(c.tenant_id, c.agent_id)
+        return {
+            "items": [
+                {
+                    "review_id": r.review_id,
+                    "run_id": r.run_id,
+                    "kind": r.kind,
+                    "tool_name": r.tool_name,
+                    "status": r.status,
+                    "expires_at": r.expires_at,
+                    "claimed": r.claimed,
+                }
+                for r in items
+            ]
+        }
+
+    @app.post("/operator/reviews/{review_id}/decision")
+    async def decide(
+        review_id: str, body: Decision, authorization: Annotated[str | None, Header()] = None
+    ) -> Any:
+        ctx = operator_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            require_operator_scope(
+                ctx,
+                OperatorScope.HITL_DECIDE,
+                tenant_id=c.tenant_id,
+                agent_id=c.agent_id,
+                resource=review_id,
+            )
+        except AuthorizationError:
+            return _fixed(403, FORBIDDEN)
+        if await c.providers.hitl.run_id_of(review_id, c.tenant_id, c.agent_id) is None:
+            return _fixed(404, NOT_FOUND)
+        status = ReviewStatus.APPROVED if body.decision == "approved" else ReviewStatus.REJECTED
+        if not await c.providers.hitl.decide(review_id, status):
+            return _fixed(409, "already_decided")
+        return {"review_id": review_id, "status": status.value}
+
+    async def _runs(ctx: SecurityContext | None) -> dict[str, dict[str, Any]] | JSONResponse:
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            require_operator_scope(
+                ctx, OperatorScope.RUN_READ, tenant_id=c.tenant_id, agent_id=c.agent_id
+            )
+        except AuthorizationError:
+            return _fixed(403, FORBIDDEN)
+        return _summaries(c.providers.audit.events())
+
+    @app.get("/operator/runs")
+    async def runs(authorization: Annotated[str | None, Header()] = None) -> Any:
+        found = await _runs(operator_context(authorization))
+        if isinstance(found, JSONResponse):
+            return found
+        return {"items": sorted(found.values(), key=lambda r: str(r["started_at"]))}
+
+    @app.get("/operator/runs/{run_id}")
+    async def run(run_id: str, authorization: Annotated[str | None, Header()] = None) -> Any:
+        found = await _runs(operator_context(authorization))
+        if isinstance(found, JSONResponse):
+            return found
+        if run_id not in found:
+            return _fixed(404, NOT_FOUND)
+        return found[run_id]
+
+    return app
+
+
+__all__ = ["ChatRequest", "chat_response", "create_app"]

@@ -4,6 +4,8 @@ Both refuse data belonging to another tenant or agent with the same ``LookupErro
 unknown id (no existence oracle).
 """
 
+from datetime import datetime
+
 from panasa_runtime_core.contracts import Checkpoint, CheckpointConflictError, SecurityContext
 
 from panasa_providers_local.db import LocalDatabase
@@ -59,6 +61,25 @@ class SqliteStateProvider:
             if row is None:
                 raise LookupError("unknown checkpoint")
             return Checkpoint.model_validate_json(row[0])
+
+        return await self._db.run(work)
+
+    async def run_ids(self, tenant_id: str, agent_id: str, saved_before: datetime) -> list[str]:
+        """LOCAL recovery sweep only: runs of this tenant/agent whose last checkpoint is
+        older than ``saved_before``. Ids only; the Harness ``recover`` decides (it refuses
+        paused, terminal and fresh runs)."""
+
+        def work() -> list[str]:
+            with self._db.connect() as db:
+                rows = db.execute(
+                    "SELECT run_id, body FROM checkpoints WHERE tenant_id = ? AND agent_id = ?",
+                    (tenant_id, agent_id),
+                ).fetchall()
+            return [
+                str(run_id)
+                for run_id, body in rows
+                if Checkpoint.model_validate_json(body).created_at < saved_before
+            ]
 
         return await self._db.run(work)
 

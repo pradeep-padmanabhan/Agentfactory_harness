@@ -17,7 +17,11 @@ from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor
 
 from panasa_providers_local import __version__
 from panasa_providers_local.audit import JsonlAlerts, JsonlAuditSink, JsonlReconciliationRecovery
-from panasa_providers_local.auth_context import LocalContextProvider, LocalDeveloperAuthenticator
+from panasa_providers_local.auth_context import (
+    ENV_DEVELOPER_SCOPES,
+    LocalContextProvider,
+    LocalDeveloperAuthenticator,
+)
 from panasa_providers_local.db import LocalDatabase
 from panasa_providers_local.guardrails import RulesGuardrailProvider
 from panasa_providers_local.hitl import SqliteHITLProvider
@@ -84,7 +88,10 @@ def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
         tools=LocalToolProvider(env.get("TENANT_ID", ""), env.get("AGENT_ID", "")),
         keys=LocalKeyFile(settings.data_dir / "subject_keys.json"),
         authenticator=LocalDeveloperAuthenticator(
-            settings.data_dir / "developer_token", env.get("TENANT_ID", ""), env.get("AGENT_ID", "")
+            settings.data_dir / "developer_token",
+            env.get("TENANT_ID", ""),
+            env.get("AGENT_ID", ""),
+            tuple(s for s in env.get(ENV_DEVELOPER_SCOPES, "").split(",") if s),
         ),
         context=LocalContextProvider(),
     )

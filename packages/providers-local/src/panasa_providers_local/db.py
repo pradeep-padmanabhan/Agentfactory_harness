@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
     request_digest TEXT NOT NULL, origin TEXT NOT NULL, result TEXT,
     PRIMARY KEY (tenant_id, agent_id, version, definition_hash, delegation_key)
 );
+CREATE TABLE IF NOT EXISTS delegation_began (
+    tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
+    definition_hash TEXT NOT NULL, delegation_key TEXT NOT NULL, began_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, agent_id, version, definition_hash, delegation_key)
+);
 CREATE TABLE IF NOT EXISTS run_trees (
     tenant_id TEXT NOT NULL, root_run_id TEXT NOT NULL, budget TEXT NOT NULL,
     remaining TEXT NOT NULL, PRIMARY KEY (tenant_id, root_run_id)

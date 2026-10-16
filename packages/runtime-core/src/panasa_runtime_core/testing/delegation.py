@@ -158,10 +158,12 @@ def _pin_key(audience: SpecialistPin) -> tuple[str, int, str]:
 
 
 class InMemoryDelegationLedger:
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], datetime] = utc_now) -> None:
         self._entries: dict[
             tuple[str, tuple[str, int, str], str], tuple[str, str, DelegationResult | None]
         ] = {}
+        self._began: dict[tuple[str, tuple[str, int, str], str], datetime] = {}
+        self._clock = clock
         self._lock = asyncio.Lock()
 
     async def begin(
@@ -177,6 +179,7 @@ class InMemoryDelegationLedger:
             entry = self._entries.get(key)
             if entry is None:
                 self._entries[key] = (request_digest, origin, None)
+                self._began[key] = self._clock()
                 return LedgerBegin(outcome=LedgerOutcome.NEW)
             if not (
                 hmac.compare_digest(entry[0], request_digest)
@@ -203,6 +206,28 @@ class InMemoryDelegationLedger:
             if entry is None or not hmac.compare_digest(entry[1], origin):
                 return None
             return entry[2]
+
+    async def abandon_stale(
+        self,
+        tenant_id: str,
+        audience: SpecialistPin,
+        delegation_key: str,
+        origin: str,
+        began_before: datetime,
+        result: DelegationResult,
+    ) -> DelegationResult | None:
+        async with self._lock:
+            key = (tenant_id, _pin_key(audience), delegation_key)
+            entry = self._entries.get(key)
+            if entry is None or not hmac.compare_digest(entry[1], origin):
+                return None
+            if entry[2] is not None:
+                return entry[2]
+            began = self._began.get(key)
+            if began is None or began >= began_before:
+                return None
+            self._entries[key] = (entry[0], entry[1], result)
+            return result
 
 
 @dataclass

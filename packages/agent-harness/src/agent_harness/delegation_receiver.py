@@ -25,7 +25,7 @@ reason codes only.
 import contextlib
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from panasa_runtime_core.config import exposed_operations
@@ -85,6 +85,10 @@ _RETRY_LATER: Final = frozenset(
 )
 
 
+INTERRUPTED_MARGIN: Final = timedelta(seconds=30)
+"""draft.13: added to one engine call's timeout before a begun delegation is settled."""
+
+
 class DelegationReceiver:
     def __init__(
         self,
@@ -96,6 +100,7 @@ class DelegationReceiver:
         ledger: DelegationLedger,
         audit: AuditSink,
         issuers: SpecialistPinResolver | None = None,
+        interrupted_after: timedelta | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime) or not isinstance(loop, HarnessExecutionLoop):
             raise TypeError("DelegationReceiver requires the specialist's Harness runtime and loop")
@@ -105,6 +110,10 @@ class DelegationReceiver:
             raise HarnessStartupError(["delegation_issuer_resolver_required"])
         self._runtime = runtime
         self._loop = loop
+        # draft.13: a delegation begun this long ago without a result died with its process.
+        self._interrupted_after = interrupted_after or (
+            timedelta(seconds=loop.settings.timeout_seconds) + INTERRUPTED_MARGIN
+        )
         self._trust = trust
         self._nonces = nonces
         self._ledger = ledger
@@ -172,8 +181,9 @@ class DelegationReceiver:
             await self._write(result, DelegationOperation.DELEGATE, claims)
             return result
         if begin.outcome is LedgerOutcome.DUPLICATE:
-            # Never re-execute: the stored outcome, or "not yet" while the first is running.
-            return begin.result or _unavailable(claims.delegation_key)
+            # Never re-execute: the stored outcome, "not yet" while the first is running, or
+            # (draft.13) a typed interruption once the first execution's lease has passed.
+            return begin.result or await self._interrupted(claims, audience, origin)
         await self._event(
             AuditEventType.DELEGATION_RECEIVED,
             claims,
@@ -220,7 +230,7 @@ class DelegationReceiver:
             claims.tenant_id, audience, claims.delegation_key, origin
         )
         if stored is None:
-            return _unavailable(claims.delegation_key)
+            return await self._interrupted(claims, audience, origin)
         if (
             stored.status is not DelegationStatus.PENDING_REVIEW
             or stored.child_run_id is None
@@ -246,6 +256,31 @@ class DelegationReceiver:
         await self._ledger.record(claims.tenant_id, audience, result)
         await self._write(result, DelegationOperation.STATUS, claims)
         return result
+
+    async def _interrupted(
+        self, claims: DelegationClaims, audience: SpecialistPin, origin: str
+    ) -> DelegationResult:
+        """draft.13 specialist recovery: a delegation whose execution died with the
+        specialist process is settled ONCE as FAILED/``specialist_interrupted`` after its
+        lease (audited), never re-executed; inside the lease it is still "not yet"."""
+        key = claims.delegation_key
+        settled = await self._ledger.abandon_stale(
+            claims.tenant_id,
+            audience,
+            key,
+            origin,
+            self._runtime.now() - self._interrupted_after,
+            DelegationResult(
+                delegation_key=key,
+                status=DelegationStatus.FAILED,
+                reason=DelegationReason.SPECIALIST_INTERRUPTED,
+            ),
+        )
+        if settled is None:
+            return _unavailable(key)
+        if settled.reason is DelegationReason.SPECIALIST_INTERRUPTED:
+            await self._write(settled, claims.operation, claims)
+        return settled
 
     async def _cancel(
         self, verified: VerifiedDelegation, audience: SpecialistPin
