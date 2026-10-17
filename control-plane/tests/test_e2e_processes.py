@@ -1,0 +1,244 @@
+"""END TO END through the Factory API with REAL runtime processes (LOCAL_MOCK), on the
+local engine AND on LangGraph: SINGLE_AGENT and ORCHESTRATOR_AGENT, validation tied to the
+exact hash, version-aware activation (previous version keeps serving; superseded runtimes
+retained), playground through Runtime HTTP and the Harness, HITL decision proxies, runs
+and lineage, explicit specialist acceptance, Factory restart and runtime crash recovery.
+Every runtime runs under the development egress guard; no AWS environment."""
+
+import dataclasses
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.conftest import Factory, make_factory, wizard_body
+
+TRANSFER = '#tool wire_transfer {"amount": 10}'
+ACTIVATION = {"PANASA_ORCHESTRATOR_TEST_ACTIVATION": "enabled-incomplete"}
+
+
+@pytest.fixture(params=["local", "langgraph"])
+async def f(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Factory]:
+    factory = await make_factory(tmp_path, PANASA_ENGINE=request.param, **ACTIVATION)
+    yield factory
+    factory.services.supervisor.stop_all()
+    egress = factory.services.settings.data_dir / "egress_attempts.log"
+    assert not egress.exists() or not egress.read_text(encoding="utf-8").strip()
+
+
+def _log(f: Factory) -> str:
+    logs = sorted(f.services.settings.runtimes_dir.rglob("runtime.log"))
+    return "\n".join(p.read_text(encoding="utf-8", errors="replace")[-1500:] for p in logs)
+
+
+async def _deploy(f: Factory, agent: str) -> dict[str, Any]:
+    status, report = await f.call("dev", "POST", f"/api/v1/agents/{agent}/generate-iac")
+    assert status == 200, report
+    status, started = await f.call("dev", "POST", f"/api/v1/agents/{agent}/deploy")
+    assert status == 200, started
+    await f.services.deployer.wait(started["deployment_id"])
+    _, record = await f.call("dev", "GET", f"/api/v1/deployments/{started['deployment_id']}")
+    return dict(record)
+
+
+async def _standard(f: Factory, name: str, **configuration: Any) -> str:
+    status, created = await f.call(
+        "dev", "POST", "/api/v1/agents", wizard_body(name, **configuration)
+    )
+    assert status == 201, created
+    return str(created["agent_id"])
+
+
+async def _update(f: Factory, agent: str, note: str, **changes: Any) -> dict[str, Any]:
+    _, detail = await f.call("dev", "GET", f"/api/v1/agents/{agent}")
+    body = {"configuration": {**detail["configuration"], **changes}, "change_description": note}
+    status, result = await f.call("dev", "PUT", f"/api/v1/agents/{agent}", body)
+    assert status == 200, result
+    return dict(result)
+
+
+async def _play(f: Factory, agent: str, message: str, who: str = "dev") -> dict[str, Any]:
+    status, reply = await f.call(
+        who, "POST", f"/api/v1/agents/{agent}/playground", {"message": message}
+    )
+    assert status == 200, reply
+    return dict(reply)
+
+
+async def test_single_agent_lifecycle_playground_hitl_and_versions(f: Factory) -> None:
+    agent = await _standard(
+        f,
+        "Payments",
+        tool_instances=[{"connector_id": "lookup"}, {"connector_id": "wire_transfer"}],
+    )
+    record = await _deploy(f, agent)
+    assert record["status"] == "ACTIVE", (record["failure_reason"], record["failed_stage"], _log(f))
+    assert {k for k, v in record["stages"].items() if v["status"] == "PASSED"} == {
+        "VALIDATING",
+        "GENERATING_IAC",
+        "DEPLOYING",
+        "HEALTH_CHECK",
+    }
+    _, detail = await f.call("dev", "GET", f"/api/v1/agents/{agent}")
+    assert detail["agent"]["status"] == "ACTIVE" and detail["agent"]["live_version"] == 1
+
+    answer = await _play(f, agent, "What is the status of order 42?", who="analyst")
+    assert answer["run_status"] == "SUCCESS" and answer["message"]
+    assert answer["metrics"]["kb_retrievals"] is None
+    assert set(answer["metrics"]["latency"]) == {
+        "guardrail_ms",
+        "retrieval_ms",
+        "llm_ms",
+        "total_ms",
+    }
+
+    paused = await _play(f, agent, TRANSFER)
+    assert paused["run_status"] == "HITL_PENDING" and "HITL Reviews" in paused["message"]
+    review = paused["approval_review_id"]
+    _, reviews = await f.call("auditor", "GET", "/api/v1/hitl/reviews")
+    [item] = [r for r in reviews["items"] if r["review_id"] == review]
+    assert item["status"] == "pending" and item["agent_name"] == "Payments"
+    assert "amount" not in item["context_summary"]  # never tool arguments
+    assert (await f.call("analyst", "POST", f"/api/v1/hitl/reviews/{review}/approve"))[0] == 403
+    assert (await f.call("dev_b", "POST", f"/api/v1/hitl/reviews/{review}/approve"))[0] == 404
+    status, decided = await f.call("dev", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert status == 200 and decided["status"] == "approved", decided
+    assert decided["resolved_by"] == "dev@tenant-a.test"
+    again = await f.call("dev", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert again == (409, {"detail": "review_already_decided"})
+
+    _, runs = await f.call("auditor", "GET", f"/api/v1/agents/{agent}/runs")
+    by_id = {r["run_id"]: r for r in runs["items"]}
+    assert by_id[paused["run_id"]]["status"] == "SUCCESS"  # resumed once after approval
+    for run in runs["items"]:
+        assert run["duration_ms"] is None or isinstance(run["duration_ms"], int)
+        assert run["cost_usd"] is None and run["spans"] == [] and isinstance(run["activity"], list)
+    _, summary = await f.call("dev", "GET", f"/api/v1/agents/{agent}/runs/summary")
+    assert summary["total_runs"] >= 2
+
+    await _update(f, agent, "warmer", temperature=0.6)
+    record = await _deploy(f, agent)
+    assert record["status"] == "ACTIVE" and record["version"] == 2
+    _, versions = await f.call("dev", "GET", f"/api/v1/agents/{agent}/versions")
+    assert [(v["version"], v["version_status"]) for v in versions["items"]] == [
+        (2, "LIVE"),
+        (1, "SUPERSEDED"),
+    ]
+    assert f.services.supervisor.handle("tenant-a", agent, 1) is not None  # retained (O9)
+
+
+async def test_a_failed_deployment_keeps_the_previous_version_serving(f: Factory) -> None:
+    agent = await _standard(f, "Stable")
+    assert (await _deploy(f, agent))["status"] == "ACTIVE"
+    await _update(f, agent, "broken rollout", temperature=0.4)
+    supervisor = f.services.supervisor
+    supervisor._settings = dataclasses.replace(  # the next runtime cannot start
+        supervisor._settings, runtime_python=Path("does-not-exist")
+    )
+    record = await _deploy(f, agent)
+    assert record["status"] == "FAILED" and record["failed_stage"] == "DEPLOYING"
+    _, detail = await f.call("dev", "GET", f"/api/v1/agents/{agent}")
+    assert detail["agent"]["live_version"] == 1 and detail["agent"]["status"] == "ACTIVE"
+    assert (await _play(f, agent, "still there?"))["run_status"] == "SUCCESS"  # v1 serves
+
+
+async def test_orchestrator_needs_explicit_acceptance_and_exact_pins(f: Factory) -> None:
+    specialist = await _standard(f, "Orders")
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+    body = wizard_body("Coordinator", tool_instances=[])
+    body["agent_type"] = "orchestrator"
+    body["configuration"]["orchestration"] = {
+        "sub_agents": [
+            {
+                "agent_id": specialist,
+                "agent_name": "Orders",
+                "capability_description": "answers order questions",
+            }
+        ],
+        "execution_mode": "sequential",
+    }
+    status, created = await f.call("dev", "POST", "/api/v1/agents", body)
+    assert status == 201, created
+    orchestrator = created["agent_id"]
+    assert {w["code"] for w in created["warnings"]} == {"specialist_does_not_accept_orchestrator"}
+    status, refused = await f.call("dev", "POST", f"/api/v1/agents/{orchestrator}/generate-iac")
+    assert status == 422  # activation refused until the specialist itself accepts
+    assert "specialist_does_not_accept_orchestrator" in str(refused["detail"]["checks"])
+    _, spec_detail = await f.call("dev", "GET", f"/api/v1/agents/{specialist}")
+    assert spec_detail["configuration"].get("delegation_acceptance") is None  # never added for it
+
+    await _update(
+        f,
+        specialist,
+        "accept the coordinator",
+        delegation_acceptance=[
+            {
+                "orchestrator_agent_id": orchestrator,
+                "max_risk": "MEDIUM",
+                "accept_delegated_subjects": True,
+            }
+        ],
+    )
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"  # specialist v2 live
+    # The saved orchestrator version still pins specialist v1: validation refuses (no
+    # silent switch to "latest"); a re-save pins v2 explicitly.
+    assert (await f.call("dev", "POST", f"/api/v1/agents/{orchestrator}/generate-iac"))[0] == 422
+    resaved = await _update(f, orchestrator, "pin the accepting specialist version")
+    assert resaved["version"] == 2 and resaved["warnings"] == []
+    _, pinned = await f.call("dev", "GET", f"/api/v1/agents/{orchestrator}/versions/2")
+    assert pinned["specialist_pins"][0]["version"] == 2
+    record = await _deploy(f, orchestrator)
+    assert record["status"] == "ACTIVE", (record["failure_reason"], record["failed_stage"], _log(f))
+
+    reply = await _play(f, orchestrator, "What is the status of order 42?")
+    assert reply["run_status"] == "SUCCESS" and "mock answer" in reply["message"], reply
+    _, runs = await f.call("dev", "GET", f"/api/v1/agents/{specialist}/runs")
+    delegated = [r for r in runs["items"] if r["lineage"]["root_run_id"] is not None]
+    assert delegated and delegated[0]["lineage"]["root_run_id"] == reply["run_id"]
+
+
+async def test_restart_adopts_runtimes_and_recovers_a_crashed_one(
+    f: Factory, tmp_path: Path
+) -> None:
+    agent = await _standard(f, "Durable")
+    assert (await _deploy(f, agent))["status"] == "ACTIVE"
+    engine = f.services.settings.engine
+    restarted = await make_factory(tmp_path, PANASA_ENGINE=engine, **ACTIVATION)
+    outcome = restarted.services.deployer.restore()
+    assert outcome["restarted_runtimes"] >= 1
+    assert (await _play(restarted, agent, "after a Factory restart"))["run_status"] == "SUCCESS"
+    f.services.supervisor.kill(agent, 1)  # the runtime process crashes
+    again = await make_factory(tmp_path, PANASA_ENGINE=engine, **ACTIVATION)
+    again.services.deployer.restore()
+    try:
+        assert (await _play(again, agent, "after a runtime crash"))["run_status"] == "SUCCESS"
+    finally:
+        again.services.supervisor.stop_all()
+        restarted.services.supervisor.stop_all()
+
+
+async def test_h6_refuses_orchestrator_activation_without_the_test_activation(
+    tmp_path: Path,
+) -> None:
+    f = await make_factory(tmp_path)  # no PANASA_ORCHESTRATOR_TEST_ACTIVATION
+    try:
+        specialist = await _standard(f, "Helper")
+        assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+        body = wizard_body("Coordinator", tool_instances=[])
+        body["agent_type"] = "orchestrator"
+        body["configuration"]["orchestration"] = {"sub_agents": [{"agent_id": specialist}]}
+        _, created = await f.call("dev", "POST", "/api/v1/agents", body)
+        await _update(
+            f,
+            specialist,
+            "accept",
+            delegation_acceptance=[{"orchestrator_agent_id": created["agent_id"]}],
+        )
+        assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+        await _update(f, created["agent_id"], "repin")
+        await f.call("dev", "POST", f"/api/v1/agents/{created['agent_id']}/generate-iac")
+        status, body = await f.call("dev", "POST", f"/api/v1/agents/{created['agent_id']}/deploy")
+        assert (status, body) == (409, {"detail": "orchestration_not_available"})
+    finally:
+        f.services.supervisor.stop_all()
