@@ -612,3 +612,33 @@ Implementation: `P0_PHASE6_ORCHESTRATOR_GRAPH.md`.
 | D12-4 | The run-tree deadline is absolute (`tree_timeout_seconds` ≤ 3600), while specialist HITL defaults to `approval_timeout_hours` of 24. A long human review outlives the tree, and the parent then reports `review_timed_out` / `deadline_passed` | Architecture decision: either let a pending HITL wait suspend the tree clock, or cap HITL timeouts for delegated runs at the tree deadline |
 | D12-6 | Parent-side model calls (LLM routing, summarisation) are re-executed if the parent crashes after the call and before its checkpoint. The gateway charges both calls, but the tree reconciles the parent slice once, so the tree undercounts that spend | Accept for Phase 1 (bounded to one call per crash), or reconcile parent calls per attempt |
 | D12-10 | The gateway tree cap by `root_run_ref` (G-O1) is not implemented; tree limits are enforced by the Harness envelope only | Implement G-O1 before production approval |
+
+### Phase 6 Stage C — Runtime HTTP, Factory API and recovery (2026-10-17)
+
+Approved: Stage C contract extraction and design; final decisions 1–4 (O1 open until the UI
+supports orchestrators; never grant delegation acceptance automatically; playground for admin,
+developer and analyst, auditors read-only; Playwright for local E2E plus a manual walkthrough).
+Implementation: `P0_PHASE6_STAGE_C_IMPLEMENTATION.md`.
+
+| ID | Decision |
+|---|---|
+| D12-4 (resolved) | Draft.13: a pending specialist wait suspends the tree clock; deadlines count active time; `hard_deadline = tree_timeout + max_specialist_wait_seconds` (default 24 h, max 7 days, omitted from the canonical hash at its default) |
+| D12-6 (resolved) | Draft.13: one write-ahead slice per parent model attempt; an unreconciled attempt after a crash is charged in full and audited (`agent.orchestration.model_attempt_charged`); at most 4 attempts per call |
+| D13-1 | A specialist that died mid-run is settled once, after its lease, as FAILED `specialist_interrupted` (`DelegationLedger.abandon_stale`); never re-executed |
+| D13-2 | Missing `delegation_acceptance` is reported as a save warning and refuses validation and deployment; the Factory never writes it |
+| D13-3 | Specialist pins (exact version and hash) are part of the orchestrator version hash; an identical save including pins is a no-op |
+| D13-4 | Local auth: stdlib HMAC token codec and scrypt (n=2^15, r=8, p=1), LOCAL_MOCK only, refused in production. PyJWT 2.13.0 not used (advisories) |
+| D13-5 | Connector registry seeded with synthetic `lookup` (LOW) and `wire_transfer` (HIGH); grants come only from APPROVED operations |
+| D13-6 | Guardrail policy defaults to local-rules and is stored explicitly in the version |
+| D13-7 | The model catalog carries no provider field; the Factory maps the adapter to the legacy `model_provider` |
+| D13-8 | Unenforced UI HITL settings (`trigger_conditions`, `threshold`, `reviewer_emails`, notifications, orchestration HITL) → 422 `hitl_setting_not_enforced`; `hitl.enabled` without a HIGH/DESTRUCTIVE tool → 422 |
+| D13-9 | CORS limited to exact local UI origins; `*` and non-local origins refused at startup |
+| D13-10 | Playwright 1.62.0 (Apache-2.0, no advisories) installed from sha512-verified tarballs without npm; existing Chromium build reused |
+
+#### Conflicts (recorded, not silently resolved)
+
+| ID | Conflict | Proposed handling |
+|---|---|---|
+| D13-11 | Factory-created orchestrators cannot delegate HIGH-risk work: initiator scopes (`high_risk_initiator_scopes`) are not configurable through the Factory | Architecture decision: map Factory roles to runtime initiator scopes |
+| D13-12 | Superseded runtimes are retained indefinitely; a pinned specialist is restarted when a new orchestrator version pins it | Define a retention/reclaim policy before production |
+| D13-13 | The local recovery sweep authenticates as the local developer | Production requires a dedicated recovery principal |

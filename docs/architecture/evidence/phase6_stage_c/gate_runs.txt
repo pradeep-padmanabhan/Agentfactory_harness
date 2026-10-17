@@ -1,0 +1,16 @@
+# Final gate, 2026-10-17, branch p0/runtime-delegation-slice @ 61805ec
+# First attempt: providers-local 2 failed (isolation tests detected the bedrock extra
+# installed into its venv by an earlier command); exact 'uv sync --offline' restored the
+# default environment; full gate rerun below. Tracing-on run is the expected refusal baseline.
+runtime-core: 1496 passed in 7.65s
+agent-harness: 495 passed in 9.07s
+model-gateway: 90 passed in 3.24s
+providers-local: 77 passed in 13.08s
+providers-aws: 170 passed, 3 skipped in 27.88s
+langgraph-adapter: 42 passed in 6.95s
+../runtime: 22 passed in 187.85s (0:03:07)
+../control-plane: 81 passed in 88.01s (0:01:28)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=414 outbound_attempts=0 | 495 passed in 13.25s
+ALL GATES PASSED
+harness-on-langgraph TRACING=on: panasa_lg_guard: engine=langgraph tracing=on graph_invocations=78 outbound_attempts=0 | 229 failed, 266 passed in 16.28s
+GATE FAILED: harness on langgraph tracing-on

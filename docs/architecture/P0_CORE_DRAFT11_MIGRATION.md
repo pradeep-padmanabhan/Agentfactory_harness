@@ -98,3 +98,15 @@ Harness-level additions (not Core contract): `OrchestratorExecutionLoop`, `LoopR
 (`RunUsage`), the `SPECIALISTS_PENDING` and `NOT_RECOVERABLE` resume refusal reasons, and
 `ParentContext` / `DelegationIssuer.send` for graph-driven delegation. The graph is described
 in `P0_PHASE6_ORCHESTRATOR_GRAPH.md`.
+
+## 9. Core 0.7.0 — contract 1.0.0-draft.13 (Stage C, 2026-10-17)
+
+- `OrchestrationLimits.max_specialist_wait_seconds` (default 86400, max 604800; omitted from the
+  canonical form at its default, so existing definition hashes are unchanged).
+- `TreeBudget.hard_deadline` and `paused_at`; `EnvelopeSlice.hard_deadline`; helpers
+  `effective_deadline`, `apply_suspend_clock`, `apply_resume_clock`.
+- Ledger protocol additions that every adapter must implement: `lookup_slice` (returns
+  `SliceRecord`), `suspend_clock`, `resume_clock`.
+- `DelegationLedger.abandon_stale` and `DelegationReason.SPECIALIST_INTERRUPTED`.
+- New audit event type `agent.orchestration.model_attempt_charged`.
+- Contract kits extended; both local ledgers pass them.
