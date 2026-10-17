@@ -4,13 +4,22 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-factory-api"
-version = "0.0.1"
-description = "Panasa Agent Factory control plane (W3). Stage C step 2: LOCAL_MOCK-only authentication (HMAC tokens, scrypt passwords); no endpoints yet."
+version = "0.1.0"
+description = "Panasa Agent Factory control plane (W3): legacy-compatible Factory API for SINGLE_AGENT and ORCHESTRATOR_AGENT. LOCAL_MOCK only in this milestone."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# Stage C step 2 (approved 2026-10-17): standard library only. PyJWT is NOT used (2.13.0,
-# the only version obtainable offline, has open advisories; fixed releases unavailable).
-dependencies = []
+# Stage C (approved 2026-10-17). PyJWT is NOT used (2.13.0 has open advisories; fixed
+# releases unavailable offline): local tokens are the stdlib codec in local_auth.py.
+# FastAPI/Starlette/uvicorn: the same pinned, OSV-checked versions as the Runtime API.
+# cryptography: the version the Harness already pins (local Ed25519 tenant delegation key).
+# The Factory imports Runtime Core contracts only, never the Harness (import-boundary test).
+dependencies = [
+    "panasa-agent-runtime-core==0.7.0",
+    "fastapi==0.141.1",
+    "starlette==1.6.0",
+    "uvicorn==0.52.4",
+    "cryptography==50.0.0",
+]
 
 [dependency-groups]
 dev = [
@@ -22,6 +31,25 @@ dev = [
 
 [tool.uv]
 required-version = ">=0.12.3"
+constraint-dependencies = [
+    "annotated-doc==0.0.5",
+    "annotated-types==0.8.0",
+    "anyio==4.15.1",
+    "click==8.4.2",
+    "cffi==2.1.1",
+    "colorama==0.4.6",
+    "h11==0.16.0",
+    "idna==3.20",
+    "pycparser==3.0",  # same reviewed set as the Harness lock
+    "pydantic==2.14.1",
+    "pydantic-core==2.50.1",
+    "sniffio==1.3.1",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.4",
+]
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../packages/runtime-core", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/panasa_factory_api"]
@@ -36,6 +64,7 @@ addopts = "-ra --strict-markers"
 [tool.mypy]
 python_version = "3.12"
 strict = true
+plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [tool.ruff]

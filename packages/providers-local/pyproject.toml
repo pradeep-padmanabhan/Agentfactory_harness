@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-local"
-version = "0.6.0"
+version = "0.6.1"
 description = "Panasa local developer providers (Phase 5): SQLite providers, LOCAL_MOCK / LOCAL_BEDROCK runner. Development and test only; refused in production."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

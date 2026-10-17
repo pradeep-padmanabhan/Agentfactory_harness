@@ -1,0 +1,481 @@
+"""Factory proxies to the local runtimes (B8). The Factory never executes a model or a tool:
+the playground goes through the agent's LIVE runtime ``POST /chat`` (Runtime HTTP API ->
+Harness); HITL and runs use the runtime OPERATOR API (``hitl:decide``, ``run:read``) with
+the operator credential the deployer gave that runtime. Answers carry ids, codes and
+counters only (R30): never tool arguments, prompts or messages from other users.
+"""
+
+import hashlib
+import time
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Any, Final
+
+from panasa_factory_api.accounts import Principal
+from panasa_factory_api.agents import AgentService, now_iso
+from panasa_factory_api.audit import FactoryAudit
+from panasa_factory_api.db import FactoryDatabase
+from panasa_factory_api.errors import ApiError, conflict, not_found
+from panasa_factory_api.runtime_client import RuntimeUnavailableError, call
+from panasa_factory_api.supervisor import RuntimeHandle, Supervisor
+
+_RUN_STATUS: Final = {
+    "completed": "SUCCESS",
+    "failed": "FAILED",
+    "cancelled": "FAILED",
+    "pending_review": "HITL_PENDING",
+    "running": "RUNNING",
+}
+_PLAYGROUND_NOTE: Final = (
+    "Only total latency is measured separately locally; other latencies are reported as 0."
+)
+
+
+def _unavailable() -> ApiError:
+    return ApiError(503, "runtime_unavailable")
+
+
+class Proxies:
+    def __init__(
+        self,
+        db: FactoryDatabase,
+        agents: AgentService,
+        supervisor: Supervisor,
+        audit: FactoryAudit,
+    ) -> None:
+        self._db = db
+        self._agents = agents
+        self._supervisor = supervisor
+        self._audit = audit
+
+    def _live(self, tenant: str, agent_id: str) -> RuntimeHandle:
+        agent = self._agents.agent(tenant, agent_id)  # 404 for unknown / foreign agents
+        live = agent["live_version"]
+        if live is None:
+            raise conflict("agent_not_deployed")
+        handle = self._supervisor.handle(tenant, agent_id, int(live))
+        if handle is None:
+            raise _unavailable()
+        return handle
+
+    # --- playground ----------------------------------------------------------------------
+
+    async def playground(
+        self, principal: Principal, agent_id: str, body: Mapping[str, Any], mock: bool
+    ) -> dict[str, Any]:
+        handle = self._live(principal.tenant_id, agent_id)
+        message = body.get("message")
+        if not isinstance(message, str) or not message.strip() or len(message) > 32_000:
+            raise ApiError(
+                422,
+                [{"field": "message", "message": "1..32000 characters", "code": "invalid_value"}],
+            )
+        client_session = body.get("session_id")
+        if client_session is not None and (
+            not isinstance(client_session, str) or len(client_session) > 128
+        ):
+            raise ApiError(
+                422,
+                [{"field": "session_id", "message": "at most 128 characters", "code": "invalid"}],
+            )
+        session = (
+            client_session
+            or "pg-"
+            + hashlib.sha256(
+                f"{principal.user_id}|{agent_id}|{time.time_ns()}".encode()
+            ).hexdigest()[:12]
+        )
+        # FC-14: the runtime session key is derived per user, never the client's string.
+        runtime_session = (
+            "pgs-"
+            + hashlib.sha256(
+                f"{principal.tenant_id}|{principal.user_id}|{agent_id}|{session}".encode()
+            ).hexdigest()[:40]
+        )
+        overrides = body.get("overrides")
+        if isinstance(overrides, Mapping) and any(
+            overrides.get(k) not in (None, False)
+            for k in ("disable_guardrails", "temperature", "clear_memory")
+        ):
+            self._audit.write(
+                "playground.override_ignored",
+                tenant_id=principal.tenant_id,
+                actor=principal.user_id,
+                result="denied",
+                agent_id=agent_id,
+            )
+        started = time.monotonic()
+        try:
+            status, reply = await call(
+                handle.url,
+                "POST",
+                "/chat",
+                token=handle.agent_token(),
+                body={"message": message, "session_id": runtime_session},
+            )
+        except RuntimeUnavailableError:
+            raise _unavailable() from None
+        total_ms = int((time.monotonic() - started) * 1000)
+        if status not in (200, 202) or not isinstance(reply, Mapping):
+            raise ApiError(502, {"error": "runtime_error", "message": "The agent runtime failed."})
+        run_status = _RUN_STATUS.get(str(reply.get("status")), "FAILED")
+        raw_usage = reply.get("usage")
+        usage: Mapping[str, Any] = raw_usage if isinstance(raw_usage, Mapping) else {}
+        text = str(reply.get("response") or "")
+        if run_status == "HITL_PENDING":
+            text = f"Approval required — review {reply.get('approval_review_id')} in HITL Reviews."
+        blocked = reply.get("error_code") == "policy_blocked" or (
+            run_status == "SUCCESS" and "blocked" in str(reply.get("error_code") or "")
+        )
+        self._remember(principal.tenant_id, agent_id, handle.version, reply)
+        return {
+            "session_id": session,
+            "blocked": blocked,
+            "message": text,
+            "run_status": run_status,
+            "run_id": reply.get("run_id"),
+            "approval_review_id": reply.get("approval_review_id"),
+            "overrides_applied": False,
+            "metrics": {
+                "latency": {
+                    "guardrail_ms": 0,
+                    "retrieval_ms": 0,
+                    "llm_ms": 0,
+                    "total_ms": total_ms,
+                },
+                "tokens": {
+                    "input_tokens": usage.get("input_tokens"),
+                    "output_tokens": usage.get("output_tokens"),
+                    "kb_context_tokens": None,
+                    "memory_context_tokens": None,
+                },
+                "estimated_cost_usd": usage.get("cost_usd"),
+                "guardrail_decisions": [],
+                "tool_calls": [],
+                "kb_retrievals": None,
+                "memory": {"session_entries": 0, "long_term_entries_used": 0},
+                "routing_decision": None,
+                "routing_note": _PLAYGROUND_NOTE,
+            },
+        }
+
+    def _remember(self, tenant: str, agent_id: str, version: int, reply: Mapping[str, Any]) -> None:
+        """Orchestrator runs paused on specialists: their wait id, so a later specialist
+        decision can resume the parent (no caller ever supplies these ids)."""
+        wait = reply.get("approval_review_id")
+        if isinstance(wait, str) and wait.startswith("SWAIT-"):
+            with self._db.transaction() as db:
+                db.execute(
+                    "INSERT OR IGNORE INTO parent_waits VALUES (?, ?, ?, ?, ?, 'open')",
+                    (tenant, agent_id, version, wait, reply.get("run_id")),
+                )
+
+    # --- HITL ----------------------------------------------------------------------------
+
+    async def _reviews_of(self, tenant: str, handle: RuntimeHandle) -> list[dict[str, Any]]:
+        try:
+            status, body = await call(
+                handle.url, "GET", "/operator/reviews", token=handle.operator_token()
+            )
+        except RuntimeUnavailableError:
+            return []
+        if status != 200 or not isinstance(body, Mapping):
+            return []
+        return [dict(i) for i in body.get("items") or [] if isinstance(i, Mapping)]
+
+    async def reviews(self, principal: Principal) -> list[dict[str, Any]]:
+        tenant = principal.tenant_id
+        names: dict[str, str] = {}
+        out: list[dict[str, Any]] = []
+        decisions = self._decisions(tenant)
+        for handle in self._supervisor.running(tenant):
+            if handle.agent_id not in names:
+                names[handle.agent_id] = str(self._agents.agent(tenant, handle.agent_id)["name"])
+            for item in await self._reviews_of(tenant, handle):
+                decided = decisions.get(str(item.get("review_id")))
+                status = str(item.get("status") or "pending").lower()
+                out.append(
+                    {
+                        "review_id": item.get("review_id"),
+                        "tenant_id": tenant,
+                        "agent_id": handle.agent_id,
+                        "agent_version": handle.version,
+                        "agent_name": names[handle.agent_id],
+                        "run_id": item.get("run_id"),
+                        "kind": item.get("kind"),
+                        "reason": "tool_approval",
+                        "trigger_condition": "tool_approval",
+                        "context_summary": f"Tool '{item.get('tool_name')}' requires approval",
+                        "status": status,
+                        "requested_at": item.get("requested_at"),
+                        "expires_at": item.get("expires_at"),
+                        "resolved_at": item.get("decided_at"),
+                        "resolved_by": decided[0] if decided else None,
+                        "decision_reason": decided[1] if decided else None,
+                    }
+                )
+        out.sort(key=lambda r: str(r.get("requested_at") or ""), reverse=True)
+        return out
+
+    def _decisions(self, tenant: str) -> dict[str, tuple[str, str | None]]:
+        with self._db.connect() as db:
+            rows = db.execute(
+                "SELECT review_id, decided_by, reason FROM hitl_decisions WHERE tenant_id = ?",
+                (tenant,),
+            ).fetchall()
+        return {r[0]: (r[1], r[2]) for r in rows}
+
+    async def decide(
+        self, principal: Principal, review_id: str, approve: bool, reason: str | None
+    ) -> dict[str, Any]:
+        tenant = principal.tenant_id
+        for handle in self._supervisor.running(tenant):  # only THIS tenant's runtimes
+            items = await self._reviews_of(tenant, handle)
+            match = next((i for i in items if i.get("review_id") == review_id), None)
+            if match is None:
+                continue
+            try:
+                status, _ = await call(
+                    handle.url,
+                    "POST",
+                    f"/operator/reviews/{review_id}/decision",
+                    token=handle.operator_token(),
+                    body={"decision": "approved" if approve else "rejected"},
+                )
+            except RuntimeUnavailableError:
+                raise _unavailable() from None
+            if status == 409:
+                raise conflict("review_already_decided")
+            if status != 200:
+                raise _unavailable()
+            self._record_decision(tenant, review_id, handle, principal, approve, reason)
+            outcome = await self._resume_after_decision(tenant, handle, review_id)
+            self._audit.write(
+                "hitl.decision.recorded",
+                tenant_id=tenant,
+                actor=principal.user_id,
+                result="success",
+                agent_id=handle.agent_id,
+                review_id=review_id,
+                decision="approved" if approve else "rejected",
+                resumed=outcome,
+            )
+            reviews = [r for r in await self.reviews(principal) if r["review_id"] == review_id]
+            return reviews[0] if reviews else {"review_id": review_id}
+        raise not_found()  # unknown OR another tenant's review: identical answer
+
+    def _record_decision(
+        self,
+        tenant: str,
+        review_id: str,
+        handle: RuntimeHandle,
+        principal: Principal,
+        approve: bool,
+        reason: str | None,
+    ) -> None:
+        with self._db.transaction() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO hitl_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    tenant,
+                    review_id,
+                    handle.agent_id,
+                    handle.version,
+                    principal.email,
+                    "approved" if approve else "rejected",
+                    (reason or "")[:500] or None,
+                    now_iso(),
+                ),
+            )
+
+    async def _resume_after_decision(
+        self, tenant: str, handle: RuntimeHandle, review_id: str
+    ) -> str:
+        """Legacy approve-then-resume. A normal run resumes on its own runtime; a delegated
+        specialist run is resumed only by its parent orchestrator (status call), so every
+        open parent wait of the tenant is retried (each resumes at most once)."""
+        try:
+            status, _ = await call(
+                handle.url,
+                "POST",
+                f"/approvals/{review_id}/resume",
+                token=handle.agent_token(),
+            )
+        except RuntimeUnavailableError:
+            return "runtime_unavailable"
+        if status in (200, 202):
+            return "resumed"
+        resumed = []
+        for wait in self._open_waits(tenant):
+            parent = self._supervisor.handle(tenant, wait["agent_id"], wait["version"])
+            if parent is None:
+                continue
+            try:
+                parent_status, _ = await call(
+                    parent.url,
+                    "POST",
+                    f"/approvals/{wait['wait_id']}/resume",
+                    token=parent.agent_token(),
+                )
+            except RuntimeUnavailableError:
+                continue
+            if parent_status in (200, 202):
+                self._close_wait(tenant, str(wait["wait_id"]))
+                resumed.append(wait["wait_id"])
+        return "parent_resumed" if resumed else "awaiting_parent"
+
+    def _open_waits(self, tenant: str) -> list[dict[str, Any]]:
+        with self._db.connect() as db:
+            rows = db.execute(
+                "SELECT agent_id, version, wait_id FROM parent_waits WHERE tenant_id = ? AND "
+                "status = 'open'",
+                (tenant,),
+            ).fetchall()
+        return [{"agent_id": r[0], "version": int(r[1]), "wait_id": r[2]} for r in rows]
+
+    def _close_wait(self, tenant: str, wait_id: str) -> None:
+        with self._db.transaction() as db:
+            db.execute(
+                "UPDATE parent_waits SET status = 'resumed' WHERE tenant_id = ? AND wait_id = ?",
+                (tenant, wait_id),
+            )
+
+    # --- runs ------------------------------------------------------------------------------
+
+    async def runs(self, principal: Principal, agent_id: str) -> list[dict[str, Any]]:
+        tenant = principal.tenant_id
+        self._agents.agent(tenant, agent_id)  # 404 for unknown / foreign
+        out: list[dict[str, Any]] = []
+        for handle in self._supervisor.running(tenant):
+            if handle.agent_id != agent_id:
+                continue
+            try:
+                status, body = await call(
+                    handle.url, "GET", "/operator/runs", token=handle.operator_token()
+                )
+            except RuntimeUnavailableError:
+                continue
+            if status != 200 or not isinstance(body, Mapping):
+                continue
+            for item in body.get("items") or []:
+                if isinstance(item, Mapping):
+                    out.append(_run_record(tenant, agent_id, handle.version, item))
+        out.sort(key=lambda r: r["started_at"] or "", reverse=True)
+        return out
+
+
+def _ms_between(start: Any, end: Any) -> int | None:
+    try:
+        return max(
+            0,
+            int(
+                (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() * 1000
+            ),
+        )
+    except (TypeError, ValueError):
+        return None
+
+
+def _run_record(
+    tenant: str, agent_id: str, version: int, item: Mapping[str, Any]
+) -> dict[str, Any]:
+    events = [e for e in item.get("events") or [] if isinstance(e, Mapping)]
+    started = item.get("started_at")
+    status = _RUN_STATUS.get(str(item.get("status")), "RUNNING")
+    if (
+        any(e.get("event_type") == "human.approval.requested" for e in events)
+        and status == "RUNNING"
+    ):
+        status = "HITL_PENDING"
+    raw_links = item.get("lineage")
+    links: Mapping[str, Any] = raw_links if isinstance(raw_links, Mapping) else {}
+    lineage = {
+        "root_run_id": links.get("root_run_id"),
+        "parent_run_id": links.get("parent_run_id"),
+    }
+    activity = []
+    steps = []
+    for index, event in enumerate(events):
+        code = event.get("reason_code")
+        kind = str(event.get("event_type"))
+        failed = event.get("result") in ("error", "denied")
+        activity.append(
+            {
+                "level": "ERROR"
+                if event.get("result") == "error"
+                else "WARNING"
+                if failed
+                else "INFO",
+                "message": kind + (f" ({code})" if code else ""),
+                "occurred_at": event.get("at"),
+                "elapsed_ms": _ms_between(started, event.get("at")),
+            }
+        )
+        if kind.startswith(("tool.", "agent.delegation.", "agent.orchestration.")):
+            steps.append(
+                {
+                    "step_id": f"s{index}",
+                    "name": kind,
+                    "component": kind.split(".")[0]
+                    if not kind.startswith("agent.")
+                    else "delegation",
+                    "status": "FAILED" if failed else "SUCCESS",
+                    "start_offset_ms": _ms_between(started, event.get("at")) or 0,
+                    "duration_ms": None,
+                    "model_id": None,
+                    "input_tokens": None,
+                    "output_tokens": None,
+                    "cost_usd": None,
+                    "retry_count": None,
+                    "error": None,
+                    "rag": None,
+                }
+            )
+    return {
+        "run_id": item.get("run_id"),
+        "agent_id": agent_id,
+        "tenant_id": tenant,
+        "version": version,
+        "trigger": "MANUAL",
+        "status": status,
+        "started_at": started,
+        "duration_ms": _ms_between(started, item.get("updated_at")),
+        "cost_usd": None,
+        "schedule_expression": None,
+        "activity": activity,
+        "steps": steps,
+        "spans": [],
+        "ragas_scores": None,
+        "error_category": None,
+        "is_seed_data": False,
+        "lineage": lineage,
+    }
+
+
+def summary(records: list[dict[str, Any]], window_days: int) -> dict[str, Any]:
+    total = len(records)
+    successes = sum(1 for r in records if r["status"] == "SUCCESS")
+    errors = sum(1 for r in records if r["status"] == "FAILED")
+    durations = [r["duration_ms"] for r in records if r["duration_ms"] is not None]
+    return {
+        "window_days": window_days,
+        "total_runs": total,
+        "success_rate": (successes / total) if total else None,
+        "avg_latency_ms": (sum(durations) / len(durations)) if durations else None,
+        "error_count": errors,
+        "total_tokens": 0,
+        "estimated_cost_usd": 0.0,
+    }
+
+
+def ensure_schema(db: FactoryDatabase) -> None:
+    with db.connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS parent_waits (
+                tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
+                wait_id TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, wait_id)
+            );
+            """
+        )

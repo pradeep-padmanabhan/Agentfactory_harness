@@ -80,6 +80,12 @@ def chat_response(result: LoopResult, session_id: str) -> JSONResponse:
         "approval_status": "pending" if pending else None,
         "status": result.status.value,
         "error_code": result.error_code,
+        "usage": {
+            "input_tokens": result.usage.input_tokens,
+            "output_tokens": result.usage.output_tokens,
+            "cost_usd": result.usage.cost_usd,
+            "steps": result.usage.steps,
+        },
     }
     return JSONResponse(body, status_code=202 if pending else 200)
 
@@ -87,8 +93,16 @@ def chat_response(result: LoopResult, session_id: str) -> JSONResponse:
 def _summaries(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Run summaries from audit events: ids, codes, timestamps and counters only (R30)."""
     runs: dict[str, dict[str, Any]] = {}
+    lineage: dict[str, dict[str, Any]] = {}
     for event in events:
         attributes = event.get("attributes") or {}
+        child = attributes.get("child_run_id")
+        if isinstance(child, str) and isinstance(attributes.get("root_run_id"), str):
+            lineage[child] = {
+                "root_run_id": attributes.get("root_run_id"),
+                "parent_run_id": attributes.get("parent_run_id"),
+                "delegation_key": attributes.get("delegation_key"),
+            }
         run_id = attributes.get("run_id")
         if not isinstance(run_id, str):
             resource = event.get("resource")
@@ -117,6 +131,9 @@ def _summaries(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         )
         if event.get("event_type") == "agent.invoked" and isinstance(attributes.get("status"), str):
             run["status"] = attributes["status"]
+    for run_id, links in lineage.items():
+        if run_id in runs:
+            runs[run_id]["lineage"] = links
     return runs
 
 
@@ -304,6 +321,8 @@ def create_app(
                     "status": r.status,
                     "expires_at": r.expires_at,
                     "claimed": r.claimed,
+                    "requested_at": r.requested_at,
+                    "decided_at": r.decided_at,
                 }
                 for r in items
             ]

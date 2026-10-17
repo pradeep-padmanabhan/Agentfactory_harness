@@ -703,7 +703,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.6.0"
+version = "0.6.1"
 source = { editable = "../packages/providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -732,7 +732,7 @@ dev = [
 
 [[package]]
 name = "panasa-runtime-api"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

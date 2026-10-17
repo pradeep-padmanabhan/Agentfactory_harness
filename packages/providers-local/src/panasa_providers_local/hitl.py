@@ -36,6 +36,8 @@ class ReviewSummary:
     status: str
     expires_at: str
     claimed: bool
+    requested_at: str | None = None
+    decided_at: str | None = None
 
 
 class SqliteHITLProvider:
@@ -183,7 +185,7 @@ class SqliteHITLProvider:
         def work() -> list[ReviewSummary]:
             with self._db.transaction() as db:
                 rows = db.execute(
-                    f"SELECT {self._COLUMNS}, run_id, tool_name FROM reviews "
+                    f"SELECT {self._COLUMNS}, run_id, tool_name, requested_at FROM reviews "
                     "WHERE tenant_id = ? AND agent_id = ? ORDER BY requested_at",
                     (tenant_id, agent_id),
                 ).fetchall()
@@ -196,6 +198,8 @@ class SqliteHITLProvider:
                         status=self._effective(db, tuple(r)).status.value,
                         expires_at=str(r[4]),
                         claimed=bool(r[6]),
+                        requested_at=str(r[9]),
+                        decided_at=None if r[5] is None else str(r[5]),
                     )
                     for r in rows
                 ]

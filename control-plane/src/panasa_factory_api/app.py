@@ -1,0 +1,668 @@
+"""Factory API (``/api/v1``): legacy-compatible shapes for the existing UI, for SINGLE_AGENT
+(``standard``) and ORCHESTRATOR_AGENT (``orchestrator``). LOCAL development/test only.
+
+Authorization (decision 3, 2026-10-17):
+- read (agents, versions, deployments, runs, HITL list, platform): admin, developer,
+  analyst, auditor;
+- write (create, update, deprecate, clone, validate, deploy, rollback, HITL decisions):
+  admin, developer;
+- playground execution: admin, developer, analyst (auditors are read-only);
+- connector registry and audit log: admin.
+Tenant and role ALWAYS come from the current account (``X-Tenant-Id`` is ignored).
+"""
+
+import asyncio
+import base64
+import contextlib
+import hashlib
+import hmac
+import json
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import Annotated, Any, Final
+
+from fastapi import FastAPI, Header, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from panasa_runtime_core.config.catalog import ToolRegistryStatus, ToolRisk
+from pydantic import BaseModel, ConfigDict, Field
+
+from panasa_factory_api import __version__
+from panasa_factory_api.accounts import (
+    ROLE_READ,
+    ROLE_WRITE,
+    LocalAccountStore,
+    LocalAuthService,
+    Principal,
+)
+from panasa_factory_api.agents import AgentService
+from panasa_factory_api.audit import FactoryAudit
+from panasa_factory_api.catalog import ModelCatalog
+from panasa_factory_api.db import FactoryDatabase
+from panasa_factory_api.deployer import Deployer
+from panasa_factory_api.errors import (
+    ApiError,
+    FieldError,
+    ValidationFailedError,
+    forbidden,
+    install_error_handlers,
+    not_found,
+    not_implemented,
+    unauthorized,
+)
+from panasa_factory_api.local_auth import InvalidTokenError, Role, TokenCodec, load_or_create_key
+from panasa_factory_api.proxies import Proxies, ensure_schema, summary
+from panasa_factory_api.registry import ConnectorRegistry
+from panasa_factory_api.settings import FactorySettings, load_settings
+from panasa_factory_api.supervisor import Supervisor
+
+AuthHeader = Annotated[str | None, Header()]
+ROLE_PLAYGROUND: Final = frozenset({Role.ADMIN, Role.DEVELOPER, Role.ANALYST})
+ROLE_ADMIN: Final = frozenset({Role.ADMIN})
+MAX_BODY_BYTES: Final = 512 * 1024
+LOGIN_WINDOW_SECONDS: Final = 15 * 60
+LOGIN_MAX_FAILURES: Final = 5
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    refresh_token: str = Field(min_length=1, max_length=2048)
+
+
+@dataclass
+class Services:
+    settings: FactorySettings
+    db: FactoryDatabase
+    auth: LocalAuthService
+    accounts: LocalAccountStore
+    registry: ConnectorRegistry
+    agents: AgentService
+    supervisor: Supervisor
+    deployer: Deployer
+    proxies: Proxies
+    audit: FactoryAudit
+    cursor_key: bytes
+
+
+def build_services(env: Mapping[str, str]) -> Services:
+    settings = load_settings(env)
+    db = FactoryDatabase(settings.database)
+    key = load_or_create_key(settings.token_key)
+    accounts = LocalAccountStore(settings.accounts_database, env)
+    audit = FactoryAudit(settings.audit_file)
+    registry = ConnectorRegistry(db)
+    agents = AgentService(db, registry, ModelCatalog(settings.catalog_file), audit)
+    supervisor = Supervisor(settings, db)
+    ensure_schema(db)
+    return Services(
+        settings=settings,
+        db=db,
+        auth=LocalAuthService(accounts, TokenCodec(key, env)),
+        accounts=accounts,
+        registry=registry,
+        agents=agents,
+        supervisor=supervisor,
+        deployer=Deployer(settings, db, agents, supervisor, audit),
+        proxies=Proxies(db, agents, supervisor, audit),
+        audit=audit,
+        cursor_key=hashlib.sha256(b"panasa-factory-cursor:" + key).digest(),
+    )
+
+
+def _field_errors(errors: list[FieldError]) -> ValidationFailedError:
+    return ValidationFailedError(errors)
+
+
+def create_app(services: Services, *, restore: bool = True) -> FastAPI:
+    s = services
+    failures: dict[str, list[float]] = {}
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        s.registry.seed()
+        if restore:
+            await asyncio.to_thread(s.deployer.restore)
+        yield
+
+    app = FastAPI(
+        title="Panasa Agent Factory",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    install_error_handlers(app)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(s.settings.cors_origins),  # exact local UI origins, never "*"
+        allow_credentials=False,  # bearer tokens only; no cookies
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Tenant-Id"],
+        max_age=600,
+    )
+
+    @app.middleware("http")
+    async def bounded_body(request: Request, call_next: Callable[[Request], Awaitable[Any]]) -> Any:
+        length = request.headers.get("content-length")
+        if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
+            return JSONResponse({"detail": "Request too large"}, status_code=413)
+        return await call_next(request)
+
+    def principal(authorization: str | None, allowed: frozenset[Role]) -> Principal:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise unauthorized()
+        try:
+            who = s.auth.authenticate(authorization.removeprefix("Bearer ").strip())
+        except InvalidTokenError:
+            raise unauthorized() from None
+        if who.role not in allowed:
+            raise forbidden()
+        return who
+
+    async def json_body(request: Request, *, required: bool = True) -> dict[str, Any]:
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            raise ApiError(413, "Request too large")
+        if not raw:
+            if required:
+                raise _field_errors([FieldError("body", "a JSON object is required", "required")])
+            return {}
+        try:
+            document = json.loads(raw)
+        except ValueError:
+            raise _field_errors([FieldError("body", "invalid JSON", "invalid_json")]) from None
+        if not isinstance(document, dict):
+            raise _field_errors([FieldError("body", "must be an object", "invalid_type")])
+        return document
+
+    # --- auth ----------------------------------------------------------------------------
+
+    @app.post("/api/v1/auth/login")
+    async def login(body: LoginRequest, request: Request) -> dict[str, Any]:
+        client = request.client.host if request.client else "unknown"
+        key = f"{body.email.lower()}|{client}"
+        now = time.monotonic()
+        recent = [t for t in failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+        if len(recent) >= LOGIN_MAX_FAILURES:
+            raise ApiError(429, "Too many attempts")
+        pair = await asyncio.to_thread(s.auth.login, body.email, body.password)
+        if pair is None:
+            failures[key] = [*recent, now]
+            s.audit.write("factory.login.failed", tenant_id="-", actor="-", result="denied")
+            raise ApiError(401, "Incorrect email or password")  # FC-12: one answer for all
+        failures.pop(key, None)
+        who = s.auth.authenticate(pair.access_token)
+        s.audit.write(
+            "factory.login.succeeded", tenant_id=who.tenant_id, actor=who.user_id, result="success"
+        )
+        return {
+            "access_token": pair.access_token,
+            "refresh_token": pair.refresh_token,
+            "expires_in": pair.expires_in,
+        }
+
+    @app.post("/api/v1/auth/refresh")
+    async def refresh(body: RefreshRequest) -> dict[str, Any]:
+        try:
+            pair = s.auth.refresh(body.refresh_token)
+        except InvalidTokenError:
+            raise unauthorized() from None
+        return {
+            "access_token": pair.access_token,
+            "refresh_token": pair.refresh_token,
+            "expires_in": pair.expires_in,
+        }
+
+    @app.get("/api/v1/auth/me")
+    async def me(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return {
+            "id": who.user_id,
+            "email": who.email,
+            "role": who.role.value,
+            "tenant_id": who.tenant_id,
+            "is_active": True,
+        }
+
+    # --- agents --------------------------------------------------------------------------
+
+    def _cursor(offset: int) -> str:
+        raw = str(offset).encode()
+        sig = hmac.new(s.cursor_key, raw, hashlib.sha256).digest()[:16]
+        return base64.urlsafe_b64encode(raw + b"." + sig).decode().rstrip("=")
+
+    def _offset(cursor: str | None) -> int:
+        if not cursor:
+            return 0
+        try:
+            raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+            number, sig = raw.split(b".", 1)
+            expected = hmac.new(s.cursor_key, number, hashlib.sha256).digest()[:16]
+            if not hmac.compare_digest(sig, expected):
+                raise ValueError
+            return int(number)
+        except ValueError:
+            raise _field_errors([FieldError("cursor", "invalid cursor", "invalid_value")]) from None
+
+    @app.post("/api/v1/agents", status_code=201)
+    async def create_agent(request: Request, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return s.agents.create(who, await json_body(request))
+
+    @app.get("/api/v1/agents")
+    async def list_agents(
+        authorization: AuthHeader = None,
+        status: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        items, following = s.agents.list_agents(who.tenant_id, status, limit, _offset(cursor))
+        return {"items": items, "next_cursor": None if following is None else _cursor(following)}
+
+    @app.get("/api/v1/agents/{agent_id}")
+    async def get_agent(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return s.agents.detail(who.tenant_id, agent_id)
+
+    @app.put("/api/v1/agents/{agent_id}")
+    async def update_agent(
+        agent_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return s.agents.update(who, agent_id, await json_body(request))
+
+    @app.delete("/api/v1/agents/{agent_id}")
+    async def delete_agent(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return s.agents.deprecate(who, agent_id)
+
+    @app.post("/api/v1/agents/{agent_id}/clone", status_code=201)
+    async def clone_agent(
+        agent_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        body = await json_body(request)
+        return s.agents.clone(who, agent_id, body.get("name"))
+
+    @app.get("/api/v1/agents/{agent_id}/versions")
+    async def versions(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return {"items": s.agents.versions(who.tenant_id, agent_id)}
+
+    @app.get("/api/v1/agents/{agent_id}/versions/{version}")
+    async def version(
+        agent_id: str, version: int, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        row = s.agents.version(who.tenant_id, agent_id, version)
+        return {
+            "agent_id": agent_id,
+            "version": row["version"],
+            "version_status": row["version_status"],
+            "change_description": row["change_description"],
+            "changed_by": row["changed_by"],
+            "created_at": row["created_at"],
+            "configuration": row["configuration"],
+            "definition_hash": row["definition_hash"],
+            "validated": row["validated_hash"] == row["definition_hash"],
+            "deployment_result": row["deployment_result"],
+            "rolled_back_from_version": row["rolled_back_from_version"],
+            "specialist_pins": [
+                {"agent_id": p.agent_id, "version": p.version, "definition_hash": p.definition_hash}
+                for p in s.agents.pins(who.tenant_id, agent_id, version)
+            ],
+        }
+
+    @app.get("/api/v1/agents/{agent_id}/versions/{version}/diff")
+    async def diff(agent_id: str, version: int, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return s.agents.diff(who.tenant_id, agent_id, version)
+
+    @app.post("/api/v1/agents/{agent_id}/rollback")
+    async def rollback(
+        agent_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        body = await json_body(request)
+        return s.agents.rollback(who, agent_id, body.get("target_version"), body.get("reason"))
+
+    @app.post("/api/v1/agents/{agent_id}/generate-iac")
+    async def generate_iac(
+        agent_id: str, authorization: AuthHeader = None, validation_mode: str = "local"
+    ) -> Any:
+        who = principal(authorization, ROLE_WRITE)
+        if validation_mode != "local":
+            raise forbidden()  # panasa_vpc / customer_vpc are disabled locally
+        passed, response = s.agents.validate(who, agent_id)
+        if not passed:
+            return JSONResponse({"detail": response["validation_report"]}, status_code=422)
+        return response
+
+    @app.get("/api/v1/agents/{agent_id}/iac/status")
+    async def iac_status(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return s.agents.iac_status(who.tenant_id, agent_id)
+
+    @app.post("/api/v1/agents/{agent_id}/deploy")
+    async def deploy(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return s.deployer.deploy(who, agent_id)
+
+    @app.get("/api/v1/agents/{agent_id}/deployments")
+    async def deployments(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        s.agents.agent(who.tenant_id, agent_id)
+        return {"items": s.deployer.records(who.tenant_id, agent_id)}
+
+    @app.get("/api/v1/deployments/{deployment_id}")
+    async def deployment(deployment_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        record = s.deployer.record(who.tenant_id, deployment_id)
+        if record is None:
+            raise not_found()
+        return record
+
+    @app.post("/api/v1/agents/{agent_id}/deployments/{deployment_id}/approve")
+    async def approve_deployment(
+        agent_id: str, deployment_id: str, authorization: AuthHeader = None
+    ) -> Any:
+        principal(authorization, ROLE_WRITE)
+        raise ApiError(409, "manual_approval_not_used")  # F1/R06: no manual gate
+
+    for path in (
+        "/api/v1/agents/{agent_id}/credentials/rotate",
+        "/api/v1/agents/{agent_id}/credentials/revoke",
+        "/api/v1/agents/{agent_id}/integration/reveal-api-key",
+    ):
+
+        @app.post(path)
+        async def credentials(agent_id: str, authorization: AuthHeader = None) -> Any:
+            principal(authorization, ROLE_WRITE)
+            raise not_implemented()  # local runtime credentials never leave through the API
+
+    # --- playground ----------------------------------------------------------------------
+
+    @app.post("/api/v1/agents/{agent_id}/playground")
+    async def playground(
+        agent_id: str, request: Request, authorization: AuthHeader = None, mock: bool = False
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_PLAYGROUND)
+        return await s.proxies.playground(who, agent_id, await json_body(request), mock)
+
+    # --- runs ----------------------------------------------------------------------------
+
+    @app.get("/api/v1/agents/{agent_id}/runs/summary")
+    async def runs_summary(
+        agent_id: str,
+        authorization: AuthHeader = None,
+        window_days: Annotated[int, Query(ge=1, le=90)] = 7,
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return summary(await s.proxies.runs(who, agent_id), window_days)
+
+    @app.get("/api/v1/agents/{agent_id}/runs")
+    async def runs(
+        agent_id: str,
+        authorization: AuthHeader = None,
+        status_filter: str | None = None,
+        trigger: str | None = None,
+        version: int | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        records = await s.proxies.runs(who, agent_id)
+        records = [
+            r
+            for r in records
+            if (status_filter is None or r["status"] == status_filter)
+            and (trigger is None or r["trigger"] == trigger)
+            and (version is None or r["version"] == version)
+        ]
+        return {"items": records[:limit]}
+
+    @app.get("/api/v1/agents/{agent_id}/runs/{run_id}")
+    async def run(agent_id: str, run_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        for record in await s.proxies.runs(who, agent_id):
+            if record["run_id"] == run_id:
+                return record
+        raise not_found()
+
+    @app.get("/api/v1/agents/{agent_id}/runs/{run_id}/logs")
+    async def run_logs(
+        agent_id: str, run_id: str, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        s.agents.agent(who.tenant_id, agent_id)
+        return {"lines": []}  # runtime logs stay in the runtime (codes via /runs)
+
+    @app.post("/api/v1/agents/{agent_id}/runs/seed-demo")
+    async def seed_demo(agent_id: str, authorization: AuthHeader = None) -> Any:
+        principal(authorization, ROLE_WRITE)
+        raise forbidden()  # never synthesize run history
+
+    # --- HITL ----------------------------------------------------------------------------
+
+    @app.get("/api/v1/hitl/reviews")
+    async def hitl_reviews(
+        authorization: AuthHeader = None, review_status: str | None = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        items = await s.proxies.reviews(who)
+        if review_status is not None:
+            items = [i for i in items if i["status"] == review_status]
+        return {"items": items}
+
+    @app.get("/api/v1/hitl/reviews/{review_id}")
+    async def hitl_review(review_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        for item in await s.proxies.reviews(who):
+            if item["review_id"] == review_id:
+                return item
+        raise not_found()
+
+    @app.post("/api/v1/hitl/reviews/{review_id}/approve")
+    async def hitl_approve(
+        review_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        body = await json_body(request, required=False)  # FC-10: the UI sends no body
+        reason = body.get("decision_reason") or body.get("reason")
+        return await s.proxies.decide(who, review_id, True, _reason(reason))
+
+    @app.post("/api/v1/hitl/reviews/{review_id}/reject")
+    async def hitl_reject(
+        review_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        body = await json_body(request, required=False)
+        reason = body.get("reason") or body.get("decision_reason")
+        return await s.proxies.decide(who, review_id, False, _reason(reason))
+
+    @app.post("/api/v1/hitl/reviews/{review_id}/request-info")
+    async def hitl_request_info(review_id: str, authorization: AuthHeader = None) -> Any:
+        principal(authorization, ROLE_WRITE)
+        raise not_implemented()
+
+    @app.post("/api/v1/hitl/reviews")
+    async def hitl_create(authorization: AuthHeader = None) -> Any:
+        principal(authorization, ROLE_WRITE)
+        raise not_implemented()  # reviews are created only by the Harness
+
+    # --- platform and lists ----------------------------------------------------------------
+
+    @app.get("/api/v1/platform/health")
+    async def health(authorization: AuthHeader = None) -> dict[str, Any]:
+        principal(authorization, ROLE_READ)
+        services = {
+            "database": "ok",
+            "cache": "disabled",
+            "storage": "ok",
+            "model_router": "ok",
+            "observability": "disabled",
+        }
+        try:
+            s.agents.list_agents("__health__", None, 1, 0)
+        except Exception:
+            services["database"] = "error"
+        try:
+            ModelCatalog(s.settings.catalog_file).routes()
+        except Exception:
+            services["model_router"] = "error"
+        degraded = any(v == "error" for v in services.values())
+        return {
+            "status": "degraded" if degraded else "ok",
+            "version": __version__,
+            "mode": "prototype",
+            "services": services,
+        }
+
+    @app.get("/api/v1/platform/models")
+    async def models(authorization: AuthHeader = None) -> dict[str, Any]:
+        principal(authorization, ROLE_READ)
+        return {"models": ModelCatalog(s.settings.catalog_file).models()}
+
+    @app.get("/api/v1/connectors")
+    async def connectors(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return {"items": s.registry.list_connectors(who.tenant_id)}
+
+    @app.get("/api/v1/connectors/{connector_id}")
+    async def connector(connector_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        for item in s.registry.list_connectors(who.tenant_id):
+            if item["connector_id"] == connector_id:
+                return item
+        raise not_found()
+
+    @app.get("/api/v1/platform/guardrail-policies")
+    async def guardrail_policies(authorization: AuthHeader = None) -> dict[str, Any]:
+        principal(authorization, ROLE_READ)
+        return {
+            "items": [
+                {
+                    "policy_id": "local-rules",
+                    "name": "Local rules",
+                    "description": "Local rules guardrail (development)",
+                    "status": "active",
+                }
+            ]
+        }
+
+    for list_path in (
+        "/api/v1/platform/knowledge-bases",
+        "/api/v1/platform/skills",
+        "/api/v1/platform/prompts",
+        "/api/v1/projects",
+    ):
+
+        @app.get(list_path)
+        async def empty_list(authorization: AuthHeader = None) -> dict[str, Any]:
+            principal(authorization, ROLE_READ)
+            return {"items": []}
+
+    for unsupported in (
+        "/api/v1/connectors",
+        "/api/v1/platform/knowledge-bases",
+        "/api/v1/platform/skills",
+        "/api/v1/platform/prompts",
+        "/api/v1/platform/guardrail-policies",
+        "/api/v1/projects",
+        "/api/v1/platform/task-planner/analyze-architecture",
+    ):
+
+        @app.post(unsupported)
+        async def unsupported_write(authorization: AuthHeader = None) -> Any:
+            principal(authorization, ROLE_READ)
+            raise not_implemented()
+
+    # --- admin ---------------------------------------------------------------------------
+
+    @app.get("/api/v1/admin/connector-operations")
+    async def connector_operations(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        return {"items": s.registry.list_operations(who.tenant_id)}
+
+    @app.post("/api/v1/admin/connector-operations", status_code=201)
+    async def register_operation(
+        request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        body = await json_body(request)
+        connector_id, risk = body.get("connector_id"), body.get("risk_level")
+        if not isinstance(connector_id, str) or risk not in {r.value for r in ToolRisk}:
+            raise _field_errors(
+                [FieldError("body", "connector_id and risk_level are required", "required")]
+            )
+        try:
+            result = s.registry.register(who.tenant_id, connector_id, ToolRisk(risk), who.email)
+        except ValueError as error:
+            raise _field_errors([FieldError("connector_id", "refused", str(error))]) from None
+        s.audit.write(
+            "connector.operation.approved",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            connector_id=connector_id,
+            risk=str(risk),
+        )
+        return result
+
+    @app.post("/api/v1/admin/connector-operations/{connector_id}/status")
+    async def operation_status(
+        connector_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        body = await json_body(request)
+        value = body.get("status")
+        if value not in {v.value for v in ToolRegistryStatus}:
+            raise _field_errors(
+                [FieldError("status", "APPROVED, DEPRECATED or REJECTED", "invalid")]
+            )
+        if not s.registry.set_status(
+            who.tenant_id, connector_id, ToolRegistryStatus(value), who.email
+        ):
+            raise not_found()  # the global catalog cannot be changed by a tenant
+        s.audit.write(
+            "connector.operation.status_changed",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            connector_id=connector_id,
+            status=str(value),
+        )
+        return {"connector_id": connector_id, "status": value}
+
+    @app.get("/api/v1/admin/audit-log")
+    async def audit_log(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        items = [
+            {
+                "occurred_at": e["occurred_at"],
+                "actor": e["actor"],
+                "event_type": e["event_type"],
+                "agent_id": e.get("agent_id"),
+                "summary": e["result"],
+            }
+            for e in s.audit.events(who.tenant_id)
+        ]
+        return {"items": list(reversed(items))}
+
+    return app
+
+
+def _reason(value: Any) -> str | None:
+    return value[:500] if isinstance(value, str) and value.strip() else None
+
+
+def create_app_from_env(env: Mapping[str, str]) -> FastAPI:
+    return create_app(build_services(env))
