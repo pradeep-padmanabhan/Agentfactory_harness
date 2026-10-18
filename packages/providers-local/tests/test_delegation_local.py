@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from agent_harness.delegation_issuer import DelegationIssuer
+from agent_harness.delegation_issuer import DelegationIssuer, ParentRun
 from agent_harness.delegation_receiver import DelegationReceiver
 from agent_harness.runtime import HarnessDependencies, start_delegation_issuer_runtime
+from panasa_model_gateway.tree_ledger import TreeSpendLedger
 from panasa_runtime_core.config import (
     AgentDefinition,
     DefinitionArtifact,
@@ -182,6 +183,7 @@ def _pin_env(data: Path, artifact: DefinitionArtifact) -> dict[str, str]:
         AGENT_DEFINITION_VERSION=str(artifact.version),
         AGENT_DEFINITION_HASH=artifact.definition_hash,
         PANASA_ALLOW_PIN_ONLY="true",
+        PANASA_TREE_LEDGER_FILE=str(data.parent / "tree_spend.sqlite"),  # G-O1: shared
     )
 
 
@@ -249,6 +251,15 @@ class LocalPair:
             self.receiver,
         )
 
+    async def begin(self, cap_usd: float | None = 1.0) -> ParentRun:
+        """The issuer-only parent opens its run tree in the shared ledger first, exactly
+        as a root orchestrator does in ``prepare`` (G-O1)."""
+        parent = await self.issuer.begin(_initiator())
+        await TreeSpendLedger(self.spec_data.parent / "tree_spend.sqlite").open_tree(
+            parent.run_ref, cap_usd
+        )
+        return parent
+
     def audit(self, data: Path) -> list[dict[str, Any]]:
         path = data / "audit.jsonl"
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -266,7 +277,7 @@ def _initiator() -> SecurityContext:
 
 async def test_local_mock_delegation_end_to_end_without_aws(tmp_path: Path) -> None:
     pair = await LocalPair().start(tmp_path)
-    parent = await pair.issuer.begin(_initiator())
+    parent = await pair.begin()
     request = DelegationRequest(input="What is the status of order 42?", input_trust="user")
     outcome = await pair.issuer.delegate(parent, "specialist-local", request)
     assert outcome.result.status is DelegationStatus.COMPLETED
@@ -288,9 +299,45 @@ async def test_local_mock_delegation_end_to_end_without_aws(tmp_path: Path) -> N
     assert not {m.split(".")[0] for m in sys.modules} & set(_BLOCKED)
 
 
+async def test_g_o1_specialist_charges_the_shared_tree_ledger(tmp_path: Path) -> None:
+    pair = await LocalPair().start(tmp_path)
+    parent = await pair.begin(cap_usd=1.0)
+    request = DelegationRequest(input="What is the status of order 42?", input_trust="user")
+    outcome = await pair.issuer.delegate(parent, "specialist-local", request)
+    assert outcome.result.status is DelegationStatus.COMPLETED
+    summary = await TreeSpendLedger(tmp_path / "tree_spend.sqlite").summary(parent.run_ref)
+    assert summary is not None and summary.attempts == 1
+    assert summary.settled_usd == pytest.approx(outcome.result.usage.cost_usd)
+    assert summary.held_usd == 0 and summary.uncertain_usd == 0
+    assert parent.run_ref not in summary.by_run  # charged under the specialist's own run
+
+
+async def test_g_o1_unopened_tree_fails_closed_without_a_model_call(tmp_path: Path) -> None:
+    pair = await LocalPair().start(tmp_path)
+    parent = await pair.issuer.begin(_initiator())  # the tree was never opened
+    outcome = await pair.issuer.delegate(
+        parent, "specialist-local", DelegationRequest(input="q", input_trust="user")
+    )
+    assert outcome.result.status is DelegationStatus.FAILED
+    assert outcome.result.usage.cost_usd == 0
+    summary = await TreeSpendLedger(tmp_path / "tree_spend.sqlite").summary(parent.run_ref)
+    assert summary is None
+
+
+async def test_g_o1_exhausted_tree_refuses_the_specialist_call(tmp_path: Path) -> None:
+    pair = await LocalPair().start(tmp_path)
+    parent = await pair.begin(cap_usd=1e-9)  # below one call's worst case
+    outcome = await pair.issuer.delegate(
+        parent, "specialist-local", DelegationRequest(input="q", input_trust="user")
+    )
+    assert outcome.result.status is DelegationStatus.FAILED
+    summary = await TreeSpendLedger(tmp_path / "tree_spend.sqlite").summary(parent.run_ref)
+    assert summary is not None and summary.attempts == 0 and summary.committed_usd == 0
+
+
 async def test_restart_never_re_executes_or_re_admits(tmp_path: Path) -> None:
     pair = await LocalPair().start(tmp_path)
-    parent = await pair.issuer.begin(_initiator())
+    parent = await pair.begin()
     request = DelegationRequest(input="What is the status of order 42?", input_trust="user")
     sent: list[bytes] = []
     original = pair.transport._deliver
@@ -315,7 +362,7 @@ async def test_restart_never_re_executes_or_re_admits(tmp_path: Path) -> None:
 async def test_revoked_specialist_approval_is_refused_before_sending(tmp_path: Path) -> None:
     pair = await LocalPair().start(tmp_path)
     await pair.orch_registry.revoke(TENANT, "specialist-local", 1)
-    parent = await pair.issuer.begin(_initiator())
+    parent = await pair.begin()
     outcome = await pair.issuer.delegate(
         parent, "specialist-local", DelegationRequest(input="q", input_trust="user")
     )

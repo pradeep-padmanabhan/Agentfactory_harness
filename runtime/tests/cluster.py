@@ -191,6 +191,7 @@ class Cluster:
                 "PANASA_RECOVERY_INTERVAL_SECONDS": "1",
                 "PANASA_RUNTIME_PORT": str(self.ports[agent_id]),
                 "PANASA_EGRESS_GUARD_FILE": str(self.egress_file),
+                "PANASA_TREE_LEDGER_FILE": str(self.root / "tree_spend.sqlite"),
             }
         )
         env.update(self.extra_env.get(agent_id, {}))
