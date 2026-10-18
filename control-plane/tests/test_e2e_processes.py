@@ -198,6 +198,105 @@ async def test_orchestrator_needs_explicit_acceptance_and_exact_pins(f: Factory)
     assert delegated and delegated[0]["lineage"]["root_run_id"] == reply["run_id"]
 
 
+def _event_count(f: Factory, agent: str, event_type: str) -> int:
+    folder = f.services.settings.runtimes_dir / "tenant-a" / agent
+    return sum(
+        line.count(f'"event_type":"{event_type}"')
+        for path in folder.rglob("audit.jsonl")
+        for line in path.read_text(encoding="utf-8").splitlines()
+    )
+
+
+def _tool_invocations(f: Factory, agent: str) -> int:
+    return _event_count(f, agent, "tool.invoked")
+
+
+async def test_high_risk_delegation_needs_all_four_authorities(f: Factory) -> None:
+    """D13-11 end to end: parent grant (admin) + specialist acceptance (admin, the
+    specialist's own new version) + the initiator's VERIFIED runtime scope (granted to one
+    account by another admin) + the specialist's own HITL approval. Any role alone, and
+    any missing piece, is refused."""
+    specialist = await _standard(
+        f,
+        "Payments",
+        tool_instances=[{"connector_id": "lookup"}, {"connector_id": "wire_transfer"}],
+    )
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+    body = wizard_body("Coordinator", tool_instances=[])
+    body["agent_type"] = "orchestrator"
+    body["configuration"]["orchestration"] = {
+        "sub_agents": [
+            {
+                "agent_id": specialist,
+                "capability_description": "makes payments",
+                "grant": {"max_risk": "HIGH"},
+            }
+        ],
+        "execution_mode": "sequential",
+    }
+    assert (await f.call("dev", "POST", "/api/v1/agents", body))[0] == 403  # parent grant
+    status, created = await f.call("admin", "POST", "/api/v1/agents", body)
+    assert status == 201, created
+    orchestrator = created["agent_id"]
+
+    _, detail = await f.call("dev", "GET", f"/api/v1/agents/{specialist}")
+    acceptance = {
+        **detail["configuration"],
+        "delegation_acceptance": [
+            {
+                "orchestrator_agent_id": orchestrator,
+                "max_risk": "HIGH",
+                "accept_delegated_subjects": True,
+            }
+        ],
+    }
+    change = {"configuration": acceptance, "change_description": "accept HIGH"}
+    assert (await f.call("dev", "PUT", f"/api/v1/agents/{specialist}", change))[0] == 403
+    status, accepted = await f.call("admin", "PUT", f"/api/v1/agents/{specialist}", change)
+    assert status == 200 and accepted["version"] == 2  # a new immutable specialist version
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+    # The developer may re-pin explicitly: the HIGH policy itself is unchanged.
+    resaved = await _update(f, orchestrator, "pin the accepting specialist version")
+    assert resaved["warnings"] == []
+    record = await _deploy(f, orchestrator)
+    assert record["status"] == "ACTIVE", (record["failure_reason"], record["failed_stage"], _log(f))
+
+    # Roles alone never authorise HIGH-risk execution: no reviews, no tool call.
+    for who in ("dev", "admin", "analyst"):
+        refused = await _play(f, orchestrator, TRANSFER, who=who)
+        # The delegation itself runs, but with MEDIUM authority the HIGH operation is not
+        # part of the specialist's effective operations: it is never offered or executed.
+        assert refused["run_status"] == "SUCCESS", (who, refused)
+        assert "(completed)" in refused["message"]  # a text answer: the tool was not offered
+    assert _event_count(f, specialist, "agent.delegation.received") == 3
+    assert _tool_invocations(f, specialist) == 0
+    _, reviews = await f.call("dev", "GET", "/api/v1/hitl/reviews")
+    assert reviews["items"] == []
+
+    path = "/api/v1/admin/accounts/usr-dev/runtime-scopes"
+    status, _ = await f.call("admin", "PUT", path, {"scopes": ["agent:delegate_high_risk"]})
+    assert status == 200
+    paused = await _play(f, orchestrator, TRANSFER, who="dev")
+    assert paused["run_status"] == "HITL_PENDING", paused  # the specialist's own HITL
+    assert _tool_invocations(f, specialist) == 0  # nothing runs before approval
+    _, reviews = await f.call("dev", "GET", "/api/v1/hitl/reviews")
+    [review] = [r for r in reviews["items"] if r["agent_id"] == specialist]
+    status, decided = await f.call(
+        "admin", "POST", f"/api/v1/hitl/reviews/{review['review_id']}/approve"
+    )
+    assert status == 200 and decided["status"] == "approved", decided
+    _, runs = await f.call("dev", "GET", f"/api/v1/agents/{orchestrator}/runs")
+    by_id = {r["run_id"]: r for r in runs["items"]}
+    assert by_id[paused["run_id"]]["status"] == "SUCCESS", by_id[paused["run_id"]]
+    assert _tool_invocations(f, specialist) == 1  # exactly once, after approval
+
+    # Revoking the scope takes effect at once.
+    assert (await f.call("admin", "PUT", path, {"scopes": []}))[0] == 200
+    again = await _play(f, orchestrator, TRANSFER, who="dev")
+    assert again["run_status"] != "HITL_PENDING"
+    assert _tool_invocations(f, specialist) == 1
+
+
 async def test_restart_adopts_runtimes_and_recovers_a_crashed_one(
     f: Factory, tmp_path: Path
 ) -> None:

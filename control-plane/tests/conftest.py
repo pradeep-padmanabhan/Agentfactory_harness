@@ -123,7 +123,8 @@ async def make_factory(root: Path, **extra: str) -> Factory:
     with sqlite3.connect(services.settings.accounts_database) as db:
         for name, (tenant, role) in USERS.items():
             db.execute(
-                "INSERT OR IGNORE INTO accounts VALUES (?, ?, ?, ?, ?, 1, '2026-10-17')",
+                "INSERT OR IGNORE INTO accounts (user_id, tenant_id, email, role, password_hash, "
+                "active, created_at) VALUES (?, ?, ?, ?, ?, 1, '2026-10-17')",
                 (f"usr-{name}", tenant, f"{name}@{tenant}.test", role.value, _password_hash()),
             )
     codec = services.auth._codec  # the real codec: tokens are bound to the accounts above
