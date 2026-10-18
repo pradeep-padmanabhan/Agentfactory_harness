@@ -27,6 +27,7 @@ from typing import Any, Final
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
+from panasa_factory_api import runtime_principal
 from panasa_factory_api.db import FactoryDatabase
 from panasa_factory_api.settings import TEST_ACTIVATION_VALUE, FactorySettings
 
@@ -124,7 +125,19 @@ class RuntimeHandle:
         return f"http://127.0.0.1:{self.port}"
 
     def agent_token(self) -> str:
+        """The runtime's local service credential (resume after a HITL decision)."""
         return (self.data_dir / "developer_token").read_text(encoding="utf-8").strip()
+
+    def principal_token(self, tenant_id: str, user_id: str, scopes: tuple[str, ...]) -> str:
+        """D13-11: the VERIFIED Factory user, with only the runtime scopes on their account
+        record, for one call to this runtime (60 s, single use)."""
+        return runtime_principal.mint(
+            self.data_dir / runtime_principal.KEY_FILE,
+            tenant_id=tenant_id,
+            agent_id=self.agent_id,
+            user_id=user_id,
+            scopes=scopes,
+        )
 
     def operator_token(self) -> str:
         return (self.data_dir / "operator_token").read_text(encoding="utf-8").strip()
@@ -174,6 +187,7 @@ class Supervisor:
             target.mkdir(parents=True, exist_ok=True)
             (target / f"{artifact['version']}.json").write_text(document, encoding="utf-8")
         shutil.copyfile(self._settings.catalog_file, data / "catalog.json")
+        runtime_principal.ensure_key(data)
         for name in ("developer_token", "operator_token"):
             if not (data / name).exists():
                 (data / name).write_text(_token(), encoding="utf-8")
@@ -198,6 +212,10 @@ class Supervisor:
                 "PANASA_RUNTIME_PORT": str(port),
                 "PANASA_RECOVERY_INTERVAL_SECONDS": "2",
                 "PANASA_EGRESS_GUARD_FILE": str(self._settings.data_dir / "egress_attempts.log"),
+                # G-O1: every runtime of a tenant shares one run-tree spend ledger.
+                "PANASA_TREE_LEDGER_FILE": str(
+                    self._settings.tenants_dir / spec.tenant_id / "tree_spend.sqlite"
+                ),
             }
         )
         if self._settings.run_timeout_seconds:

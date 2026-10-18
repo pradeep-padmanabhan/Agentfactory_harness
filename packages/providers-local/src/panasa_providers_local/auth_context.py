@@ -3,17 +3,30 @@
 Authentication: the local developer holds a random bearer token stored in the local data
 directory (created on first use, never in source or logs). ``authenticate`` compares it
 in constant time and returns ``None`` on any failure (fail closed, R39). The runner
-authenticates every command through it; there is no other principal locally.
+authenticates every command through it.
+
+Factory principal tokens (D13-11, development only): the local Factory presents its
+VERIFIED user for one call, signed with this runtime's ``factory_principal_key`` (written
+by the Factory supervisor). Format ``fp1.<b64url claims>.<b64url HMAC-SHA256>``; claims
+``t`` tenant, ``a`` agent, ``u`` user, ``s`` scopes, ``iat``/``exp`` (≤ 120 s), ``n``
+single-use nonce. Only scopes in ``FACTORY_PRINCIPAL_SCOPES`` are accepted; any other
+scope, a wrong tenant or agent, an expired, replayed or tampered token → ``None``.
 
 Context: advisory only (draft.10 X10-1). It proposes the request's optional untrusted items
 in order within ``max_untrusted_chars`` and reports the rest; Core
 ``assemble_model_context`` still builds the model context.
 """
 
+import base64
 import contextlib
+import hashlib
 import hmac
+import json
 import os
+import re
 import secrets
+import threading
+import time
 from pathlib import Path
 from typing import Final
 
@@ -48,6 +61,33 @@ def local_token(path: Path) -> str:
 
 
 ENV_DEVELOPER_SCOPES: Final = "PANASA_LOCAL_DEVELOPER_SCOPES"
+FACTORY_PRINCIPAL_PREFIX: Final = "fp1."
+FACTORY_PRINCIPAL_KEY_FILE: Final = "factory_principal_key"
+FACTORY_PRINCIPAL_SCOPES: Final = frozenset({"agent:delegate_high_risk"})
+_MAX_TOKEN_LIFETIME: Final = 120
+_CLOCK_SKEW: Final = 5
+_USER_ID: Final = re.compile(r"^usr-[a-z0-9_-]{1,64}$")
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+class _NonceCache:
+    """Process-local single-use guard for Factory principal tokens (they live ≤ 120 s)."""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def first_use(self, nonce: str, expires_at: float, now: float) -> bool:
+        with self._lock:
+            for key in [k for k, exp in self._seen.items() if exp < now]:
+                del self._seen[key]
+            if nonce in self._seen:
+                return False
+            self._seen[nonce] = expires_at
+            return True
 
 
 class LocalDeveloperAuthenticator:
@@ -61,13 +101,61 @@ class LocalDeveloperAuthenticator:
         self._token_file = token_file
         self._owner = (tenant_id, agent_id)
         self._scopes = scopes
+        self._nonces = _NonceCache()
+
+    def _factory_principal(self, token: str, agent: AgentIdentity) -> SecurityContext | None:
+        key_file = self._token_file.parent / FACTORY_PRINCIPAL_KEY_FILE
+        if not key_file.exists():
+            return None
+        key = key_file.read_text(encoding="utf-8").strip().encode()
+        body = token[len(FACTORY_PRINCIPAL_PREFIX) :]
+        payload, _, signature = body.partition(".")
+        if not payload or not signature:
+            return None
+        expected = hmac.new(
+            key, (FACTORY_PRINCIPAL_PREFIX + payload).encode(), hashlib.sha256
+        ).digest()
+        if not hmac.compare_digest(_unb64(signature), expected):
+            return None
+        claims = json.loads(_unb64(payload))
+        now = time.time()
+        user, scopes = claims.get("u"), claims.get("s")
+        issued, expires, nonce = claims.get("iat"), claims.get("exp"), claims.get("n")
+        if (
+            (claims.get("t"), claims.get("a")) != self._owner
+            or (agent.tenant_id, agent.agent_id) != self._owner
+            or not isinstance(user, str)
+            or not _USER_ID.fullmatch(user)
+            or not isinstance(scopes, list)
+            or not set(scopes) <= FACTORY_PRINCIPAL_SCOPES
+            or not isinstance(issued, int)
+            or not isinstance(expires, int)
+            or not isinstance(nonce, str)
+            or not 16 <= len(nonce) <= 64
+            or issued > now + _CLOCK_SKEW
+            or expires <= now
+            or expires - issued > _MAX_TOKEN_LIFETIME
+            or not self._nonces.first_use(nonce, float(expires), now)
+        ):
+            return None
+        return SecurityContext.issue(
+            tenant_id=agent.tenant_id,
+            agent_id=agent.agent_id,
+            principal_id=user,
+            principal_type=PrincipalType.JWT,
+            authenticated_at=utc_now(),
+            scopes=tuple(sorted(set(scopes))),
+            subject=Subject(subject_id=user, source=SubjectSource.AUTHENTICATED),
+        )
 
     async def authenticate(
         self, credentials: Credentials, agent: AgentIdentity
     ) -> SecurityContext | None:
         try:
-            expected = local_token(self._token_file)
             provided = credentials.token.get_secret_value()
+            if provided.startswith(FACTORY_PRINCIPAL_PREFIX):
+                return self._factory_principal(provided, agent)
+            expected = local_token(self._token_file)
             owned = (agent.tenant_id, agent.agent_id) == self._owner
             if not owned or not hmac.compare_digest(provided, expected):
                 return None

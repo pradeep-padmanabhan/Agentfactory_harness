@@ -263,7 +263,15 @@ def _acceptance(cfg: Mapping[str, Any], errors: list[FieldError]) -> None:
             )
             continue
         seen.add(orchestrator)
-        if entry.get("max_risk", "MEDIUM") not in _RISKS:
+        if entry.get("max_risk", "MEDIUM") == "DESTRUCTIVE":
+            errors.append(
+                FieldError(
+                    f"{field}.max_risk",
+                    "DESTRUCTIVE operations are never delegable",
+                    "destructive_not_delegable",
+                )
+            )
+        elif entry.get("max_risk", "MEDIUM") not in _RISKS:
             errors.append(FieldError(f"{field}.max_risk", "LOW, MEDIUM or HIGH", "invalid_value"))
         if not isinstance(entry.get("accept_delegated_subjects", False), bool):
             errors.append(

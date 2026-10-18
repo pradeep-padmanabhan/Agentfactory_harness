@@ -653,7 +653,7 @@ dev = [
 
 [[package]]
 name = "panasa-langgraph-adapter"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "../packages/langgraph-adapter" }
 dependencies = [
     { name = "langgraph" },
@@ -703,7 +703,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "../packages/providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -732,7 +732,7 @@ dev = [
 
 [[package]]
 name = "panasa-runtime-api"
-version = "0.2.1"
+version = "0.2.2"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

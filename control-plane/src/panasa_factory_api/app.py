@@ -40,6 +40,7 @@ from panasa_factory_api.agents import AgentService
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.catalog import ModelCatalog
 from panasa_factory_api.db import FactoryDatabase
+from panasa_factory_api.delegation_policy import RUNTIME_SCOPES
 from panasa_factory_api.deployer import Deployer
 from panasa_factory_api.errors import (
     ApiError,
@@ -641,6 +642,71 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             status=str(value),
         )
         return {"connector_id": connector_id, "status": value}
+
+    @app.get("/api/v1/admin/accounts")
+    async def accounts_list(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        return {
+            "items": [
+                {
+                    "user_id": a.user_id,
+                    "email": a.email,
+                    "role": a.role.value,
+                    "active": a.active,
+                    "runtime_scopes": list(a.runtime_scopes),
+                }
+                for a in s.accounts.in_tenant(who.tenant_id)
+            ]
+        }
+
+    @app.put("/api/v1/admin/accounts/{user_id}/runtime-scopes")
+    async def account_runtime_scopes(
+        user_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        """D13-11: a tenant admin grants or revokes runtime scopes for ANOTHER account in
+        the same tenant. No role implies a runtime scope; self-grants are refused."""
+        who = principal(authorization, ROLE_ADMIN)
+        target = s.accounts.get(user_id)
+        if target is None or target.tenant_id != who.tenant_id:
+            raise not_found()
+        body = await json_body(request)
+        scopes = body.get("scopes")
+        if not isinstance(scopes, list) or not all(isinstance(x, str) for x in scopes):
+            raise _field_errors([FieldError("scopes", "must be a list of strings", "invalid")])
+        unknown = sorted(set(scopes) - RUNTIME_SCOPES)
+        if unknown:
+            raise _field_errors(
+                [FieldError("scopes", "unknown runtime scope", "unknown_runtime_scope")]
+            )
+        if target.user_id == who.user_id and set(scopes) != set(target.runtime_scopes):
+            s.audit.write(
+                "account.runtime_scopes.refused",
+                tenant_id=who.tenant_id,
+                actor=who.user_id,
+                result="denied",
+                target_user=target.user_id,
+                reason_code="self_grant_refused",
+            )
+            raise ApiError(
+                403,
+                [
+                    {
+                        "field": "user_id",
+                        "message": "an admin cannot change their own runtime scopes",
+                        "code": "self_grant_refused",
+                    }
+                ],
+            )
+        s.accounts.set_runtime_scopes(target.user_id, tuple(scopes))
+        s.audit.write(
+            "account.runtime_scopes.changed",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            target_user=target.user_id,
+            runtime_scopes=",".join(sorted(set(scopes))) or "none",
+        )
+        return {"user_id": target.user_id, "runtime_scopes": sorted(set(scopes))}
 
     @app.get("/api/v1/admin/audit-log")
     async def audit_log(authorization: AuthHeader = None) -> dict[str, Any]:

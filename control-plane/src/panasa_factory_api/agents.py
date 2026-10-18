@@ -44,6 +44,7 @@ from panasa_factory_api.accounts import Principal
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.catalog import ModelCatalog
 from panasa_factory_api.db import FactoryDatabase
+from panasa_factory_api.delegation_policy import HIGH_RISK_SCOPE, high_policy
 from panasa_factory_api.errors import (
     ApiError,
     FieldError,
@@ -52,6 +53,7 @@ from panasa_factory_api.errors import (
     not_found,
 )
 from panasa_factory_api.legacy_config import normalise_configuration, projection_input
+from panasa_factory_api.local_auth import Role
 from panasa_factory_api.registry import ConnectorRegistry, FactoryResolver
 
 ROLES: Final = ("standard", "orchestrator")
@@ -429,6 +431,12 @@ class AgentService:
             ]
         if orchestration_settings is not None:
             data["capabilities"]["orchestration"] = orchestration_settings
+            if any(
+                (s.get("grant") or {}).get("max_risk") == "HIGH"
+                for s in orchestration_settings["specialists"]
+            ):
+                # D13-11: HIGH authority comes only from this VERIFIED runtime scope.
+                data["identity"]["high_risk_initiator_scopes"] = [HIGH_RISK_SCOPE]
         try:
             definition = AgentDefinition.model_validate(data)
         except ValidationError as error:
@@ -551,6 +559,18 @@ class AgentService:
                 errors.append(FieldError(f"{field}.agent_id", "listed twice", "duplicate"))
                 continue
             seen.add(specialist_id)
+            if (
+                isinstance(ref.get("grant"), Mapping)
+                and ref["grant"].get("max_risk") == "DESTRUCTIVE"
+            ):
+                errors.append(
+                    FieldError(
+                        f"{field}.grant.max_risk",
+                        "DESTRUCTIVE operations are never delegable",
+                        "destructive_not_delegable",
+                    )
+                )
+                continue
             pin = self._pin(
                 db, tenant_id, agent_id, specialist_id, position, ref, field, errors, warnings
             )
@@ -742,6 +762,7 @@ class AgentService:
             )
             if errors or built is None:
                 raise ValidationFailedError(errors)
+            policy = self._policy_change(principal, agent_id, str(role), frozenset(), built)
             created = now_iso()
             db.execute(
                 "INSERT INTO agents VALUES (?, ?, ?, ?, ?, ?, 'DRAFT', 1, NULL, ?, ?, ?, ?, ?)",
@@ -771,6 +792,7 @@ class AgentService:
             version=1,
             role=str(role),
         )
+        self._audit_policy(principal, agent_id, 1, policy)
         return {
             "agent_id": agent_id,
             "version": 1,
@@ -778,6 +800,59 @@ class AgentService:
             "created_at": created,
             "warnings": [w.as_dict() for w in built.warnings],
         }
+
+    def _policy_change(
+        self,
+        principal: Principal,
+        agent_id: str,
+        role: str,
+        previous: frozenset[str],
+        built: BuiltVersion,
+    ) -> frozenset[str] | None:
+        """D13-11: configuring or changing HIGH delegation policy is a tenant-admin decision.
+        Returns the new policy when it changed (for the audit), ``None`` when unchanged.
+        A developer's save that leaves the HIGH policy untouched is allowed."""
+        policy = high_policy(role, built.configuration)
+        if policy == previous:
+            return None
+        if principal.role is not Role.ADMIN:
+            self._audit.write(
+                "delegation_policy.refused",
+                tenant_id=principal.tenant_id,
+                actor=principal.user_id,
+                result="denied",
+                agent_id=agent_id,
+                reason_code="delegation_policy_requires_admin",
+            )
+            raise ApiError(
+                403,
+                [
+                    {
+                        "field": "delegation_acceptance"
+                        if role == "standard"
+                        else "orchestration.sub_agents",
+                        "message": "only a tenant admin can configure or change HIGH-risk "
+                        "delegation policy",
+                        "code": "delegation_policy_requires_admin",
+                    }
+                ],
+            )
+        return policy
+
+    def _audit_policy(
+        self, principal: Principal, agent_id: str, version: int, policy: frozenset[str] | None
+    ) -> None:
+        if policy is None:
+            return
+        self._audit.write(
+            "delegation_policy.changed",
+            tenant_id=principal.tenant_id,
+            actor=principal.user_id,
+            result="success",
+            agent_id=agent_id,
+            version=version,
+            high_risk=",".join(sorted(policy))[:128] or "none",
+        )
 
     def update(
         self, principal: Principal, agent_id: str, body: Mapping[str, Any]
@@ -816,6 +891,13 @@ class AgentService:
             if errors or built is None:
                 raise ValidationFailedError(errors)
             current = self._version_row(db, principal.tenant_id, agent_id, version - 1)
+            policy = self._policy_change(
+                principal,
+                agent_id,
+                agent["agent_type"],
+                high_policy(agent["agent_type"], current["configuration"]),
+                built,
+            )
             if built.config_hash == current["config_hash"]:  # FC-7: no-op save
                 return {
                     "agent_id": agent_id,
@@ -860,6 +942,7 @@ class AgentService:
             agent_id=agent_id,
             version=version,
         )
+        self._audit_policy(principal, agent_id, version, policy)
         return {
             "agent_id": agent_id,
             "version": version,

@@ -110,7 +110,11 @@ class Proxies:
                 handle.url,
                 "POST",
                 "/chat",
-                token=handle.agent_token(),
+                # D13-11: the run is started by THIS verified user, with only the runtime
+                # scopes on their account record (never a role, never a caller value).
+                token=handle.principal_token(
+                    principal.tenant_id, principal.user_id, principal.runtime_scopes
+                ),
                 body={"message": message, "session_id": runtime_session},
             )
         except RuntimeUnavailableError:
@@ -128,6 +132,7 @@ class Proxies:
             run_status == "SUCCESS" and "blocked" in str(reply.get("error_code") or "")
         )
         self._remember(principal.tenant_id, agent_id, handle.version, reply)
+        self._record_initiator(principal, agent_id, handle.version, reply.get("run_id"))
         return {
             "session_id": session,
             "blocked": blocked,
@@ -158,6 +163,38 @@ class Proxies:
                 "routing_note": _PLAYGROUND_NOTE,
             },
         }
+
+    def _record_initiator(
+        self, principal: Principal, agent_id: str, version: int, run_id: Any
+    ) -> None:
+        """D13-11: a run started from the playground belongs to its verified user; a later
+        resume (after any reviewer's decision) is made as that user, never as another."""
+        if not isinstance(run_id, str) or not run_id:
+            return
+        with self._db.transaction() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO playground_runs VALUES (?, ?, ?, ?, ?)",
+                (principal.tenant_id, agent_id, version, run_id, principal.user_id),
+            )
+
+    def _initiator(self, tenant: str, run_id: Any) -> str | None:
+        if not isinstance(run_id, str):
+            return None
+        with self._db.connect() as db:
+            row = db.execute(
+                "SELECT user_id FROM playground_runs WHERE tenant_id = ? AND run_id = ?",
+                (tenant, run_id),
+            ).fetchone()
+        return None if row is None else str(row[0])
+
+    def _resume_token(self, tenant: str, handle: RuntimeHandle, run_id: Any) -> str:
+        """The initiating user (no runtime scopes: a resume never re-derives or widens
+        authority); a run the Factory did not start resumes with the runtime's service
+        credential, as before."""
+        user = self._initiator(tenant, run_id)
+        if user is None:
+            return handle.agent_token()
+        return handle.principal_token(tenant, user, ())
 
     def _remember(self, tenant: str, agent_id: str, version: int, reply: Mapping[str, Any]) -> None:
         """Orchestrator runs paused on specialists: their wait id, so a later specialist
@@ -249,7 +286,9 @@ class Proxies:
             if status != 200:
                 raise _unavailable()
             self._record_decision(tenant, review_id, handle, principal, approve, reason)
-            outcome = await self._resume_after_decision(tenant, handle, review_id)
+            outcome = await self._resume_after_decision(
+                tenant, handle, review_id, match.get("run_id")
+            )
             self._audit.write(
                 "hitl.decision.recorded",
                 tenant_id=tenant,
@@ -289,7 +328,7 @@ class Proxies:
             )
 
     async def _resume_after_decision(
-        self, tenant: str, handle: RuntimeHandle, review_id: str
+        self, tenant: str, handle: RuntimeHandle, review_id: str, run_id: Any = None
     ) -> str:
         """Legacy approve-then-resume. A normal run resumes on its own runtime; a delegated
         specialist run is resumed only by its parent orchestrator (status call), so every
@@ -299,7 +338,7 @@ class Proxies:
                 handle.url,
                 "POST",
                 f"/approvals/{review_id}/resume",
-                token=handle.agent_token(),
+                token=self._resume_token(tenant, handle, run_id),
             )
         except RuntimeUnavailableError:
             return "runtime_unavailable"
@@ -315,7 +354,7 @@ class Proxies:
                     parent.url,
                     "POST",
                     f"/approvals/{wait['wait_id']}/resume",
-                    token=parent.agent_token(),
+                    token=self._resume_token(tenant, parent, wait["run_id"]),
                 )
             except RuntimeUnavailableError:
                 continue
@@ -327,11 +366,13 @@ class Proxies:
     def _open_waits(self, tenant: str) -> list[dict[str, Any]]:
         with self._db.connect() as db:
             rows = db.execute(
-                "SELECT agent_id, version, wait_id FROM parent_waits WHERE tenant_id = ? AND "
-                "status = 'open'",
+                "SELECT agent_id, version, wait_id, run_id FROM parent_waits WHERE "
+                "tenant_id = ? AND status = 'open'",
                 (tenant,),
             ).fetchall()
-        return [{"agent_id": r[0], "version": int(r[1]), "wait_id": r[2]} for r in rows]
+        return [
+            {"agent_id": r[0], "version": int(r[1]), "wait_id": r[2], "run_id": r[3]} for r in rows
+        ]
 
     def _close_wait(self, tenant: str, wait_id: str) -> None:
         with self._db.transaction() as db:
@@ -476,6 +517,11 @@ def ensure_schema(db: FactoryDatabase) -> None:
                 tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
                 wait_id TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL,
                 PRIMARY KEY (tenant_id, wait_id)
+            );
+            CREATE TABLE IF NOT EXISTS playground_runs (
+                tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
+                run_id TEXT NOT NULL, user_id TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, run_id)
             );
             """
         )
