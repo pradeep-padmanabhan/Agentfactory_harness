@@ -22,6 +22,13 @@ Per ``complete(request)``:
 7. Success: settle the ledger to the actual cost; map tool uses back to Harness names. An
    unusable reply (unknown tool name, non-object input) raises the Harness
    ``ModelReplyRejectedError`` carrying the usage, so the Harness accounts it once.
+
+G-O1 (run-tree cap): a request whose options carry ``tree_ref`` (the ROOT run's H-5
+reference) also holds its worst case in the shared ``TreeSpendLedger`` BEFORE the call, in
+the same attempt as the run ledger, and is reconciled with it (settle, release, uncertain).
+A ``tree_ref`` without a tree ledger, or naming a tree that was never opened, is refused.
+Only the root opens its tree (``open_tree``), with ``tree_ref`` equal to its own run
+reference.
 """
 
 import asyncio
@@ -55,6 +62,7 @@ from panasa_model_gateway.conversation import build_turns, split_system, tool_sp
 from panasa_model_gateway.errors import GatewayError, GatewayReason, ProviderError
 from panasa_model_gateway.ledger import SpendLedger
 from panasa_model_gateway.tool_names import ToolNameMap
+from panasa_model_gateway.tree_ledger import TreeSpendLedger
 
 DEFAULT_TIMEOUT_S: Final = 60.0
 MAX_TIMEOUT_S: Final = 120.0
@@ -68,6 +76,7 @@ Sleep = Callable[[float], Awaitable[None]]
 @dataclass(frozen=True, slots=True)
 class _Selection:
     run_ref: str
+    tree_ref: str | None
     primary: ModelRoute
     fallback: ModelRoute | None
     pin: str
@@ -120,6 +129,7 @@ class ModelGatewayService:
         adapters: Mapping[str, ModelProviderAdapter],
         *,
         ledger: SpendLedger | None = None,
+        tree_ledger: TreeSpendLedger | None = None,
         local_test_only: bool = True,
         sleep: Sleep = asyncio.sleep,
         rng: random.Random | None = None,
@@ -128,12 +138,15 @@ class ModelGatewayService:
             adapter = adapters.get(route.adapter.value)
             if adapter is None or adapter.kind != route.adapter.value:
                 raise ConfigurationError("model catalog route has no matching adapter")
-        if not local_test_only and (catalog.has_mock_routes or ledger is not None):
-            # A mock route or the local spend ledger exists only for local testing.
+        if not local_test_only and (
+            catalog.has_mock_routes or ledger is not None or tree_ledger is not None
+        ):
+            # A mock route or a local (SQLite) ledger exists only for local testing.
             raise ConfigurationError("local test model configuration is not production-grade")
         self._catalog = catalog
         self._adapters = dict(adapters)
         self._ledger = ledger
+        self._tree = tree_ledger
         self._local_test_only = local_test_only
         self._sleep = sleep
         self._rng = rng or random.Random()
@@ -159,6 +172,15 @@ class ModelGatewayService:
             if route is not None:
                 worst = max(worst, (await self._prepare(request, selection, route)).worst_usd)
         return worst
+
+    async def open_tree(self, tree_ref: str, cap_usd: float | None) -> None:
+        """G-O1: the root run opens its tree before any delegation (Harness
+        ``TreeCappingGateway``). Idempotent for the same cap."""
+        if not isinstance(tree_ref, str) or not RUN_REF_PATTERN.fullmatch(tree_ref):
+            raise _invalid()
+        if self._tree is None:
+            raise GatewayError(GatewayReason.TREE_LEDGER_UNAVAILABLE)
+        await self._tree.open_tree(tree_ref, cap_usd)
 
     async def complete(self, request: ModelRequest) -> ModelReply:
         selection = self._select(request)
@@ -192,6 +214,12 @@ class ModelGatewayService:
             raise _invalid()
         if not isinstance(run_ref, str) or not RUN_REF_PATTERN.fullmatch(run_ref):
             raise _invalid()
+        tree_ref = options.get("tree_ref")
+        if tree_ref is not None:
+            if not isinstance(tree_ref, str) or not RUN_REF_PATTERN.fullmatch(tree_ref):
+                raise _invalid()
+            if self._tree is None:  # a tree call is never run uncapped
+                raise GatewayError(GatewayReason.TREE_LEDGER_UNAVAILABLE)
         primary = self._route(model_id, options)
         fallback_id = options.get("fallback_model")
         fallback = None
@@ -203,7 +231,7 @@ class ModelGatewayService:
         requested_pin = options.get("model_pin")
         if requested_pin is not None and requested_pin != pin:
             raise GatewayError(GatewayReason.PIN_MISMATCH)
-        return _Selection(run_ref, primary, fallback, pin, options)
+        return _Selection(run_ref, tree_ref, primary, fallback, pin, options)
 
     def _route(self, model_id: str, options: Mapping[str, Any]) -> ModelRoute:
         route = self._catalog.route(model_id)
@@ -294,10 +322,23 @@ class ModelGatewayService:
     ) -> ModelReply:
         adapter = self._adapters[route.adapter.value]
         attempt_id = f"{selection.run_ref}.attempt.{uuid.uuid4().hex}"
-        if self._ledger is not None:
-            await self._ledger.hold(
-                attempt_id, selection.run_ref, route.model_id, prepared.worst_usd
+        if selection.tree_ref is not None and self._tree is not None:
+            await self._tree.hold(  # G-O1: the tree cap is checked first, atomically
+                attempt_id,
+                selection.tree_ref,
+                selection.run_ref,
+                route.model_id,
+                prepared.worst_usd,
             )
+        if self._ledger is not None:
+            try:
+                await self._ledger.hold(
+                    attempt_id, selection.run_ref, route.model_id, prepared.worst_usd
+                )
+            except BaseException:
+                if self._tree is not None:  # nothing was sent: the tree hold is released
+                    await self._tree.release(attempt_id)
+                raise
         try:
             result = await asyncio.wait_for(adapter.invoke(prepared.call), prepared.call.timeout_s)
         except TimeoutError:
@@ -333,6 +374,8 @@ class ModelGatewayService:
         cost = route.cost_usd(result.input_tokens, result.output_tokens)
         if self._ledger is not None:
             await self._ledger.settle(attempt_id, cost)
+        if self._tree is not None:
+            await self._tree.settle(attempt_id, cost)
         usage = UsageRecord(
             input_tokens=result.input_tokens, output_tokens=result.output_tokens, cost_usd=cost
         )
@@ -363,10 +406,14 @@ class ModelGatewayService:
     async def _uncertain(self, attempt_id: str) -> None:
         if self._ledger is not None:
             await self._ledger.mark_uncertain(attempt_id)
+        if self._tree is not None:  # a no-op for an attempt outside any tree
+            await self._tree.mark_uncertain(attempt_id)
 
     async def _release(self, attempt_id: str) -> None:
         if self._ledger is not None:
             await self._ledger.release(attempt_id)
+        if self._tree is not None:
+            await self._tree.release(attempt_id)
 
 
 __all__ = ["ModelGatewayService"]

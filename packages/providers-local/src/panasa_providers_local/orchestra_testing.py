@@ -65,6 +65,8 @@ def _env(data: Path, artifact: DefinitionArtifact, **extra: str) -> dict[str, st
         "AGENT_DEFINITION_VERSION": str(artifact.version),
         "AGENT_DEFINITION_HASH": artifact.definition_hash,
         "PANASA_ALLOW_PIN_ONLY": "true",
+        # G-O1: the parent and every specialist share one run-tree ledger.
+        "PANASA_TREE_LEDGER_FILE": str(data.parent / "tree_spend.sqlite"),
         **extra,
     }
 

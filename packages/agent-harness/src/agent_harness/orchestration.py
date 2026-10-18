@@ -119,6 +119,7 @@ from agent_harness.controls import (
     RunControls,
     render_context,
 )
+from agent_harness.delegated_run import TREE_REF_DATA_KEY
 from agent_harness.delegation_issuer import DelegationIssuer, ParentContext
 from agent_harness.errors import HarnessStartupError
 from agent_harness.execution import (
@@ -126,6 +127,7 @@ from agent_harness.execution import (
     HarnessExecutionLoop,
     _add_usage,
     _model_options,
+    _tree_ref,
 )
 from agent_harness.loop import (
     LoopResult,
@@ -133,6 +135,7 @@ from agent_harness.loop import (
     ModelGateway,
     ModelReply,
     ModelReplyRejectedError,
+    TreeCappingGateway,
 )
 from agent_harness.resume_refusal import (
     ResumeRefusalReason,
@@ -413,6 +416,14 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             state.execution.run_id,
             TreeBudget.from_limits(settings.limits, orch.started_at),
         )
+        if isinstance(self._model, TreeCappingGateway):
+            # G-O1: the gateway's shared cap is opened before any delegation, keyed by this
+            # (root) run's own ledger reference; idempotent on a re-run after a crash.
+            run_ref = data.get("run_ref")
+            if not isinstance(run_ref, str):
+                raise InternalError()
+            await self._model.open_tree(run_ref, settings.limits.tree_cost_budget_usd)
+            data[TREE_REF_DATA_KEY] = run_ref
         return StepResult(data=data, next="route")
 
     async def _route_orchestration(
@@ -604,7 +615,9 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             raise InternalError()
         pin = data.get("model_pin")
         request = ModelRequest.build(
-            messages, tools=tools, options=_model_options(ctx.definition, run_ref, max_tokens, pin)
+            messages,
+            tools=tools,
+            options=_model_options(ctx.definition, run_ref, max_tokens, pin, _tree_ref(data)),
         )
         estimate = await self._estimate(request, controls)
         # The slice is this call's worst case, so charging an interrupted attempt in full

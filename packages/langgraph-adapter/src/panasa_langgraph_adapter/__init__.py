@@ -5,6 +5,6 @@ checkpoint contracts keep every byte of state (P4-D9)."""
 
 from panasa_langgraph_adapter.engine import LangGraphEngine, LangGraphEngineFactory
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = ["LangGraphEngine", "LangGraphEngineFactory", "__version__"]

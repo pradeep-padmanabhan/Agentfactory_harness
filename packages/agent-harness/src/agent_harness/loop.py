@@ -88,6 +88,17 @@ class CostEstimatingGateway(Protocol):
     async def estimate_max_cost(self, request: ModelRequest) -> float | None: ...
 
 
+@runtime_checkable
+class TreeCappingGateway(Protocol):
+    """Optional (G-O1): a gateway that caps a whole run tree in one shared store. The
+    ROOT run opens its tree (``tree_ref`` = its own ledger reference) before any
+    delegation; every model call of the tree (parent routing/synthesis, specialists,
+    retries) then carries ``tree_ref`` and holds against the one cap. ``cap_usd=None``
+    records the tree without a USD cap. Idempotent for the same cap."""
+
+    async def open_tree(self, tree_ref: str, cap_usd: float | None) -> None: ...
+
+
 class LoopRequest(CoreModel):
     """A new run. There is no ``run_id``: the Harness generates it (H-5) and returns it in
     ``LoopResult``. Supplying one is refused (unknown field)."""

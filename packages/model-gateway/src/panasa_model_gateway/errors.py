@@ -22,6 +22,9 @@ class GatewayReason(StrEnum):
     NOT_FOUND = "model_not_found"
     CREDENTIALS_UNAVAILABLE = "model_credentials_unavailable"
     LONG_TERM_KEYS_REFUSED = "long_term_aws_keys_refused"
+    TREE_LEDGER_UNAVAILABLE = "model_tree_ledger_unavailable"
+    TREE_UNKNOWN = "model_tree_unknown"
+    TREE_CAP_CONFLICT = "model_tree_cap_conflict"
 
 
 RETRYABLE_REASONS = frozenset(

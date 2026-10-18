@@ -7,7 +7,8 @@
   (correction 10).
 
 Both modes use the local spend ledger as an ADDITIONAL limit; the Harness quota remains
-authoritative (correction 2).
+authoritative (correction 2). The run-tree ledger (G-O1) caps a whole delegation tree in
+one store shared by the parent and its specialists.
 """
 
 import importlib
@@ -21,6 +22,7 @@ from panasa_model_gateway.errors import CatalogError
 from panasa_model_gateway.ledger import SpendLedger
 from panasa_model_gateway.mock import MockAdapter
 from panasa_model_gateway.service import ModelGatewayService
+from panasa_model_gateway.tree_ledger import TreeSpendLedger
 
 from panasa_providers_local.settings import LocalSettings
 
@@ -58,5 +60,11 @@ def build_model_gateway(
         allocation_usd=settings.budget_usd,
         run_cap_usd=settings.run_budget_usd,
     )
-    gateway = ModelGatewayService(catalog, adapters, ledger=ledger, local_test_only=True)
+    gateway = ModelGatewayService(
+        catalog,
+        adapters,
+        ledger=ledger,
+        tree_ledger=TreeSpendLedger(settings.tree_ledger),
+        local_test_only=True,
+    )
     return gateway, ledger

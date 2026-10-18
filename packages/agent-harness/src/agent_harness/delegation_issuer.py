@@ -128,6 +128,12 @@ class ParentRun:
     def initiator(self) -> InitiatorAuthority:
         return self._parent.initiator
 
+    @property
+    def run_ref(self) -> str:
+        """The parent's H-5 ledger reference: the ``tree_ref`` it opens in a tree-capping
+        gateway (G-O1). A MAC of identifiers, not a secret."""
+        return self._parent.run_ref
+
 
 class DelegationIssuer:
     def __init__(

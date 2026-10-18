@@ -7,6 +7,10 @@
 | ``PANASA_MODEL_CATALOG_FILE`` | route catalog (``panasa-model-gateway``) | required |
 | ``PANASA_MODEL_BUDGET_USD`` | local spend allocation | ``20`` |
 | ``PANASA_MODEL_RUN_BUDGET_USD`` | local per-run cap | ``0.50`` |
+| ``PANASA_TREE_LEDGER_FILE`` | run-tree ledger (G-O1) | ``<data>/tree_spend.sqlite`` |
+
+The run-tree ledger must be the SAME file for a parent and all its specialists (one per
+tenant); otherwise a specialist's model calls fail closed (``model_tree_unknown``).
 
 ``PANASA_DEPLOYMENT_TARGET`` must be ``local`` and ``RUNTIME_ENVIRONMENT`` must not be
 ``production``: the local providers refuse to build otherwise (correction 8).
@@ -25,6 +29,7 @@ ENV_DEFINITIONS_DIR: Final = "PANASA_DEFINITIONS_DIR"
 ENV_CATALOG: Final = "PANASA_MODEL_CATALOG_FILE"
 ENV_BUDGET: Final = "PANASA_MODEL_BUDGET_USD"
 ENV_RUN_BUDGET: Final = "PANASA_MODEL_RUN_BUDGET_USD"
+ENV_TREE_LEDGER: Final = "PANASA_TREE_LEDGER_FILE"
 DEFAULT_BUDGET_USD: Final = 20.0
 DEFAULT_RUN_BUDGET_USD: Final = 0.50
 _AWS_INFRASTRUCTURE: Final = (
@@ -42,6 +47,7 @@ class LocalSettings:
     budget_usd: float
     run_budget_usd: float
     model_mode: str
+    tree_ledger_file: Path | None = None
 
     @property
     def database(self) -> Path:
@@ -50,6 +56,12 @@ class LocalSettings:
     @property
     def ledger(self) -> Path:
         return self.data_dir / "spend.sqlite"
+
+    @property
+    def tree_ledger(self) -> Path:
+        """G-O1: a parent and its specialists must share this file, or a specialist's
+        model calls fail closed (``model_tree_unknown``)."""
+        return self.tree_ledger_file or self.data_dir / "tree_spend.sqlite"
 
 
 def _amount(env: Mapping[str, str], name: str, default: float, problems: list[str]) -> float:
@@ -96,4 +108,5 @@ def load_local_settings(env: Mapping[str, str]) -> LocalSettings:
         budget_usd=budget,
         run_budget_usd=run_budget,
         model_mode=mode,
+        tree_ledger_file=Path(env[ENV_TREE_LEDGER]) if env.get(ENV_TREE_LEDGER) else None,
     )

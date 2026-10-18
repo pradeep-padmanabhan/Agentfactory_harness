@@ -21,6 +21,8 @@ from panasa_runtime_core.contracts.delegation import (
 )
 from panasa_runtime_core.contracts.lineage import RunLineage, SpecialistPin
 
+from agent_harness.run_identity import RUN_REF_PATTERN
+
 DELEGATION_DATA_KEY: Final = "delegation"
 _RISK: Final = {"LOW": ToolRisk.LOW, "MEDIUM": ToolRisk.MEDIUM, "HIGH": ToolRisk.HIGH}
 _GRANT_TOKEN: Final = object()
@@ -42,6 +44,7 @@ class DelegatedRunGrant:
         "_envelope",
         "_lineage",
         "_principal",
+        "_root_run_ref",
     )
     _audience: SpecialistPin
     _authority: EffectiveAuthority
@@ -49,6 +52,7 @@ class DelegatedRunGrant:
     _envelope: EnvelopeSlice
     _lineage: RunLineage
     _principal: str
+    _root_run_ref: str
 
     def __init__(
         self, token: object, verified: VerifiedDelegation, authority: EffectiveAuthority
@@ -65,6 +69,7 @@ class DelegatedRunGrant:
             ("_envelope", claims.envelope),
             ("_lineage", claims.lineage),
             ("_principal", service_principal(claims.issuer)),
+            ("_root_run_ref", claims.root_run_ref),
         ):
             object.__setattr__(self, name, value)
 
@@ -104,6 +109,9 @@ class DelegatedRunGrant:
             "max_risk": self._authority.max_risk,
             "allow_review_pause": self._authority.allow_review_pause,
             "envelope": self._envelope.model_dump(mode="json"),
+            # G-O1: the tree this run's model calls are capped by (from the verified
+            # assertion, never from request input).
+            "root_run_ref": self._root_run_ref,
         }
 
     @property
@@ -142,6 +150,32 @@ def envelope_from_data(data: Mapping[str, Any]) -> EnvelopeSlice | None:
     return EnvelopeSlice.model_validate(stored["envelope"])
 
 
+TREE_REF_DATA_KEY: Final = "tree_ref"
+
+
+def tree_ref_from_data(data: Mapping[str, Any]) -> str | None:
+    """G-O1: the run tree a run's model calls hold against. A root orchestrator stores
+    its own ledger reference under ``tree_ref`` when it opens its tree; a delegated run
+    uses the ``root_run_ref`` of its verified assertion; a standalone run has none.
+    Malformed data raises ``ValueError`` (callers fail closed)."""
+    own = data.get(TREE_REF_DATA_KEY)
+    if own is not None:
+        if not isinstance(own, str) or not RUN_REF_PATTERN.fullmatch(own):
+            raise ValueError("malformed tree reference")
+        return own
+    if DELEGATION_DATA_KEY not in data:
+        return None
+    stored = data[DELEGATION_DATA_KEY]
+    if not isinstance(stored, Mapping):
+        raise ValueError("malformed delegation data")
+    root = stored.get("root_run_ref")
+    if root is None:  # a delegated run checkpointed before G-O1
+        return None
+    if not isinstance(root, str) or not RUN_REF_PATTERN.fullmatch(root):
+        raise ValueError("malformed tree reference")
+    return root
+
+
 def permits(authority: EffectiveAuthority, op: ExposedOperation) -> bool:
     """Defence in depth at every step: listed, never DESTRUCTIVE, within the risk ceiling,
     and an approval-gated operation only when review pauses are allowed."""
@@ -155,9 +189,11 @@ def permits(authority: EffectiveAuthority, op: ExposedOperation) -> bool:
 
 __all__ = [
     "DELEGATION_DATA_KEY",
+    "TREE_REF_DATA_KEY",
     "DelegatedRunGrant",
     "authority_from_data",
     "envelope_from_data",
     "permits",
     "service_principal",
+    "tree_ref_from_data",
 ]

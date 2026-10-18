@@ -129,6 +129,7 @@ from agent_harness.delegated_run import (
     envelope_from_data,
     permits,
     service_principal,
+    tree_ref_from_data,
 )
 from agent_harness.errors import ActivationRefusedError, RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
@@ -172,12 +173,17 @@ _PRINCIPAL_RUNTIME: Final = "agent-runtime"
 
 
 def _model_options(
-    definition: VerifiedDefinition, run_ref: str, max_tokens: int, pin: Any
+    definition: VerifiedDefinition,
+    run_ref: str,
+    max_tokens: int,
+    pin: Any,
+    tree_ref: str | None = None,
 ) -> dict[str, Any]:
     """H-2: the definition's model selection travels with every request; the gateway never
     picks a model on its own. ``model_pin`` (correction 3) is present after the first call.
     ``run_ref`` (H-5) is the run's internal spend-ledger reference, bound to tenant, agent
-    and run; it is for the gateway's local ledger only and never reaches a provider."""
+    and run; it is for the gateway's local ledger only and never reaches a provider.
+    ``tree_ref`` (G-O1) is the ROOT run's reference for the gateway's whole-tree cap."""
     model = definition.definition.model
     options: dict[str, Any] = {
         "run_ref": run_ref,
@@ -196,7 +202,16 @@ def _model_options(
         options["retry_count"] = model.retry_count
     if isinstance(pin, str):
         options["model_pin"] = pin
+    if tree_ref is not None:
+        options["tree_ref"] = tree_ref
     return options
+
+
+def _tree_ref(data: Mapping[str, Any]) -> str | None:
+    try:
+        return tree_ref_from_data(data)
+    except ValueError:
+        raise InternalError() from None  # never run a tree call uncapped
 
 
 def _usage_of(stored: Any) -> RunUsage:
@@ -792,7 +807,7 @@ class HarnessExecutionLoop:
         request = ModelRequest.build(
             messages,
             tools=specs,
-            options=_model_options(definition, run_ref, max_tokens, pin),
+            options=_model_options(definition, run_ref, max_tokens, pin, _tree_ref(state.data)),
         )
         estimate = await self._estimate(request, controls)
         reservation = await controls.reserve(estimate)  # fails closed before any model call
