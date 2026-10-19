@@ -642,3 +642,28 @@ Implementation: `P0_PHASE6_STAGE_C_IMPLEMENTATION.md`.
 | D13-11 | Factory-created orchestrators cannot delegate HIGH-risk work: initiator scopes (`high_risk_initiator_scopes`) are not configurable through the Factory | Architecture decision: map Factory roles to runtime initiator scopes |
 | D13-12 | Superseded runtimes are retained indefinitely; a pinned specialist is restarted when a new orchestrator version pins it | Define a retention/reclaim policy before production |
 | D13-13 | The local recovery sweep authenticates as the local developer | Production requires a dedicated recovery principal |
+
+### Phase 6 gap closure — G-O1, D13-11, runtime lifecycle, recovery identity (2026-10-18)
+
+Brief: "Phase 1 Gap Closure and Capability Review". Implementation:
+`P0_PHASE6_GAP_CLOSURE.md`; capability matrix: `P0_PHASE6_CAPABILITY_GAP_MATRIX.md`; UI change
+request: `P0_PHASE6_UI_CHANGE_REQUEST.md`.
+
+| ID | Decision |
+|---|---|
+| D12-10 (resolved) | G-O1: Model Gateway `TreeSpendLedger` holds every attempt of a run tree against one cap keyed by the root run's H-5 reference; shared per tenant (`PANASA_TREE_LEDGER_FILE`); local only (refused in production) |
+| D14-1 | Only the root run opens its tree, in `prepare`, before any delegation; `cap = tree_cost_budget_usd` (`None` = accounting only). Specialists take the tree from the verified assertion's `root_run_ref` |
+| D13-11 (resolved) | HIGH delegation = admin-configured parent grant + admin-configured specialist acceptance (own new version) + VERIFIED initiator scope `agent:delegate_high_risk` + specialist HITL. No role implies the scope; it is granted per account by another admin |
+| D14-2 | The local Factory presents the verified user to a runtime with a 60 s single-use HMAC principal token (per-runtime key); paused runs resume as their initiating user with no scopes. Production: customer OIDC (deferred) |
+| D13-13 (resolved) | draft.14 recovery principal: OPERATOR with exactly `run:recover` for one tenant/agent; continues a crashed run as its checkpointed initiator (no scopes), verified by the subject binding; audited `recovered_by` |
+| D13-12 (resolved) | Reference-aware retention: deployments never stop other runtimes; unchanged specs are never restarted; a needed specialist restart is refused while mid-step (`specialist_busy`); admin reclaim stops only runtimes with no retention reason, data kept |
+| D14-3 | Reclaim is explicit (admin endpoint), not scheduled |
+
+#### Conflicts and open decisions (recorded, not silently resolved)
+
+| ID | Conflict | Proposed handling |
+|---|---|---|
+| D14-4 | Step 6 brief truncated after "Retrieval and" | Provide the remainder before RAG implementation |
+| D14-5 | No local malware scanner for KB ingestion (R69 check 1) | Refuse-by-default, or approve a scanner dependency |
+| D14-6 | Local embeddings: stdlib feature hashing is not semantic | Accept for LOCAL_MOCK, or approve a local embedding model dependency |
+| D14-7 | Citations need a field in the Core chat response | Core draft.15 `citations[]` (source_ref, score) |

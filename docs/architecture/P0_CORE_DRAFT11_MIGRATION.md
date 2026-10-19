@@ -110,3 +110,15 @@ in `P0_PHASE6_ORCHESTRATOR_GRAPH.md`.
 - `DelegationLedger.abandon_stale` and `DelegationReason.SPECIALIST_INTERRUPTED`.
 - New audit event type `agent.orchestration.model_attempt_charged`.
 - Contract kits extended; both local ledgers pass them.
+
+## 10. Core 0.8.0 — contract 1.0.0-draft.14 (recovery identity, 2026-10-18)
+
+- `OperatorScope.RUN_RECOVER = "run:recover"`: the recovery principal's ONLY scope.
+- `is_recovery_principal(context, tenant_id, agent_id)` and
+  `recovered_initiator_context(recovery, initiator, *, tenant_id, agent_id, now)` in
+  `contracts.delegation`: the rebuilt context carries the checkpointed initiator with NO
+  scopes; callers must verify it against the run's subject binding.
+- Harness 0.13.0: `OrchestratorExecutionLoop.recover` accepts the recovery principal and
+  audits `recovered_by`. Every other path still refuses operators.
+- Adapter authors: a production recovery worker must authenticate a dedicated workload
+  identity that yields exactly this context shape.
