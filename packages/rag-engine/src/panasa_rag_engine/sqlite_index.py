@@ -74,17 +74,24 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunk_fts USING fts5(content, tokenize='porte
 
 _DOC_FILTER: Final = (
     "d.tenant_id = c.tenant_id AND d.document_id = c.document_id AND d.version = c.doc_version "
-    "AND c.tenant_id = ? AND c.kb_id = ? AND d.status = 'ACTIVE' AND (d.acl_open = 1 OR EXISTS ("
+    "AND c.tenant_id = ? AND {kb} = ? AND d.status = 'ACTIVE' AND (d.acl_open = 1 OR EXISTS ("
     "SELECT 1 FROM document_acl a WHERE a.tenant_id = d.tenant_id AND a.document_id = "
     "d.document_id AND ((a.kind = 'principal' AND a.value IN ({ids})) OR (a.kind = 'scope' "
     "AND a.value IN ({scopes})))))"
 )
 
 
-def _filter(requester: Requester, kb_id: str) -> tuple[str, list[Any]]:
+def _filter(requester: Requester, kb_id: str, *, by_ref: bool = False) -> tuple[str, list[Any]]:
+    """``by_ref``: the query selects chunks by reference, so the planner must use the
+    unique (tenant, chunk_ref) index rather than scan the KB (``+`` only disables the kb_id
+    index for that comparison; the filter itself is identical)."""
     ids = list(requester.identities()) or ["\x00"]
     scopes = sorted(requester.scopes) or ["\x00"]
-    clause = _DOC_FILTER.format(ids=",".join("?" * len(ids)), scopes=",".join("?" * len(scopes)))
+    clause = _DOC_FILTER.format(
+        kb="+c.kb_id" if by_ref else "c.kb_id",
+        ids=",".join("?" * len(ids)),
+        scopes=",".join("?" * len(scopes)),
+    )
     return clause, [requester.tenant_id, kb_id, *ids, *scopes]
 
 
@@ -559,7 +566,7 @@ class SqliteKnowledgeIndex:
         ordinal, section, content)."""
         if not refs:
             return {}
-        clause, params = _filter(requester, kb_id)
+        clause, params = _filter(requester, kb_id, by_ref=True)
         marks = ",".join("?" * len(refs))
         with self._db() as db:
             rows = db.execute(

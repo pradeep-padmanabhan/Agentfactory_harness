@@ -613,7 +613,7 @@ dev = [
 
 [[package]]
 name = "panasa-langgraph-adapter"
-version = "0.3.5"
+version = "0.3.6"
 source = { editable = "." }
 dependencies = [
     { name = "langgraph" },
@@ -673,7 +673,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.10.1"
+version = "0.10.2"
 source = { editable = "../providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -704,7 +704,7 @@ dev = [
 
 [[package]]
 name = "panasa-rag-engine"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "../rag-engine" }
 dependencies = [
     { name = "panasa-agent-runtime-core" },

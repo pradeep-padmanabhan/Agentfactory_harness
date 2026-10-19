@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-factory-api"
-version = "0.4.1"
+version = "0.4.2"
 description = "Panasa Agent Factory control plane (W3): legacy-compatible Factory API for SINGLE_AGENT and ORCHESTRATOR_AGENT. LOCAL_MOCK only in this milestone."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -15,7 +15,7 @@ requires-python = ">=3.12,<3.13"
 # The Factory imports Runtime Core contracts only, never the Harness (import-boundary test).
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
-    "panasa-rag-engine==0.2.0",
+    "panasa-rag-engine==0.2.1",
     "fastapi==0.141.1",
     "starlette==1.6.0",
     "uvicorn==0.52.4",
