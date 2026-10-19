@@ -284,7 +284,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-runtime-core"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "../packages/runtime-core" }
 dependencies = [
     { name = "pydantic" },
@@ -303,12 +303,13 @@ dev = [
 
 [[package]]
 name = "panasa-factory-api"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "panasa-agent-runtime-core" },
+    { name = "panasa-rag-engine" },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -326,6 +327,7 @@ requires-dist = [
     { name = "cryptography", specifier = "==50.0.0" },
     { name = "fastapi", specifier = "==0.141.1" },
     { name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" },
+    { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
     { name = "starlette", specifier = "==1.6.0" },
     { name = "uvicorn", specifier = "==0.52.4" },
 ]
@@ -336,6 +338,25 @@ dev = [
     { name = "pytest", specifier = "==9.1.1" },
     { name = "pytest-asyncio", specifier = "==1.4.0" },
     { name = "ruff", specifier = "==0.16.10" },
+]
+
+[[package]]
+name = "panasa-rag-engine"
+version = "0.2.0"
+source = { editable = "../packages/rag-engine" }
+dependencies = [
+    { name = "panasa-agent-runtime-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "ruff", specifier = ">=0.8" },
 ]
 
 [[package]]

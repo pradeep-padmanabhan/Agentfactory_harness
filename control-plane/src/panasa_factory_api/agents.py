@@ -52,6 +52,7 @@ from panasa_factory_api.errors import (
     conflict,
     not_found,
 )
+from panasa_factory_api.knowledge import KnowledgeService
 from panasa_factory_api.legacy_config import normalise_configuration, projection_input
 from panasa_factory_api.local_auth import Role
 from panasa_factory_api.registry import ConnectorRegistry, FactoryResolver
@@ -125,11 +126,13 @@ class AgentService:
         registry: ConnectorRegistry,
         catalog: ModelCatalog,
         audit: FactoryAudit,
+        knowledge: KnowledgeService | None = None,
     ) -> None:
         self._db = db
         self._registry = registry
         self._catalog = catalog
         self._audit = audit
+        self._knowledge = knowledge
 
     # --- reads (tenant-scoped) ----------------------------------------------------------
 
@@ -290,14 +293,31 @@ class AgentService:
             return None
         if isinstance(cfg.get("model_id"), str) and not self._catalog.has(cfg["model_id"]):
             errors.append(FieldError("model_id", "no route in the model catalog", "unknown_model"))
-        if cfg.get("kb_id") or cfg.get("knowledge_base"):
-            errors.append(
-                FieldError(
-                    "kb_id" if cfg.get("kb_id") else "knowledge_base",
-                    "no knowledge base is available in this tenant",
-                    "unknown_knowledge_base",
-                )
+        kb_ref = cfg.get("kb_id") or (
+            cfg["knowledge_base"].get("kb_id")
+            if isinstance(cfg.get("knowledge_base"), Mapping)
+            and cfg["knowledge_base"].get("enabled", True)
+            else None
+        )
+        if kb_ref or (cfg.get("knowledge_base") and not cfg.get("kb_id")):
+            # Step 6.11: the KB must exist in THIS tenant and grant this agent (save time;
+            # re-checked at activation and on every retrieval).
+            code = (
+                self._knowledge.usable_by(tenant_id, str(kb_ref), agent_id)
+                if self._knowledge is not None and isinstance(kb_ref, str) and kb_ref
+                else "unknown_knowledge_base"
             )
+            if code is not None:
+                messages = {
+                    "unknown_knowledge_base": "no such knowledge base in this tenant",
+                    "knowledge_base_not_granted": "this agent may not use the knowledge base",
+                    "knowledge_base_reindex_required": "the knowledge base must be reindexed",
+                }
+                errors.append(
+                    FieldError(
+                        "kb_id" if cfg.get("kb_id") else "knowledge_base", messages[code], code
+                    )
+                )
         if cfg.get("skills") or cfg.get("skill_ids") or cfg.get("mcp_servers") or cfg.get("tools"):
             for key in ("skills", "skill_ids", "mcp_servers", "tools"):
                 if cfg.get(key):
@@ -391,7 +411,7 @@ class AgentService:
                     agent_type="standard",  # role is applied below with explicit pins
                 ),
                 source,
-                FactoryResolver(self._registry, tenant_id),
+                FactoryResolver(self._registry, tenant_id, self._kb_exists),
                 ProjectionOptions(
                     delegation_for_legacy=DelegationMode.DISABLED,
                     grandfathered_legacy=False,
@@ -1170,6 +1190,40 @@ class AgentService:
             (tenant_id, agent_id, version),
         ).fetchall()
         return [Pin(r[0], int(r[1]), r[2], int(r[3])) for r in rows]
+
+    def _kb_exists(self, tenant_id: str, kb_id: str) -> bool:
+        return self._knowledge is not None and self._knowledge.get(tenant_id, kb_id) is not None
+
+    def kb_activation_problem(
+        self, tenant_id: str, agent_id: str, artifact: Mapping[str, Any]
+    ) -> str | None:
+        """Step 6.11: at ACTIVATION the selected KB must still exist in this tenant, grant
+        this agent and be READY (it may have changed since the version was saved)."""
+        rag = (artifact.get("definition") or {}).get("capabilities", {}).get("rag")
+        if not isinstance(rag, Mapping):
+            return None
+        kb_id = (rag.get("knowledge_base") or {}).get("kb_id")
+        if self._knowledge is None or not isinstance(kb_id, str):
+            return "unknown_knowledge_base"
+        return self._knowledge.usable_by(tenant_id, kb_id, agent_id)
+
+    def kb_references(self, tenant_id: str, kb_id: str) -> list[str]:
+        """Non-deprecated agents whose current or live version selects this KB."""
+        found: set[str] = set()
+        with self._db.connect() as db:
+            rows = db.execute(
+                "SELECT a.agent_id, v.configuration FROM agents a JOIN agent_versions v ON "
+                "v.tenant_id = a.tenant_id AND v.agent_id = a.agent_id AND v.version IN "
+                "(a.current_version, a.live_version) WHERE a.tenant_id = ? AND a.status != "
+                "'DEPRECATED'",
+                (tenant_id,),
+            ).fetchall()
+        for agent_id, raw in rows:
+            cfg = json.loads(raw)
+            kb = cfg.get("knowledge_base") if isinstance(cfg.get("knowledge_base"), dict) else {}
+            if kb_id in (cfg.get("kb_id"), (kb or {}).get("kb_id")):
+                found.add(agent_id)
+        return sorted(found)
 
     def iac_status(self, tenant_id: str, agent_id: str) -> dict[str, Any]:
         with self._db.connect() as db:

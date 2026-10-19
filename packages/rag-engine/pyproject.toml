@@ -1,7 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
 [project]
 name = "panasa-rag-engine"
-version = "0.1.0"
-requires-python = ">=3.11"
+version = "0.2.0"
+description = "Panasa RAG engine (Step 6): ingestion security, chunking, permission-filtered hybrid retrieval, reranking, evidence selection and retrieval metrics."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Runtime Core + the standard library only. No model framework, vector database or
+# scanner dependency: semantic embedding/reranking models and the malware scanner are
+# adapters behind interfaces, installed only after review (Step 6 §7).
+dependencies = [
+    "panasa-agent-runtime-core==0.9.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_rag_engine"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

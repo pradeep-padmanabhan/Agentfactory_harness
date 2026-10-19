@@ -21,7 +21,7 @@ Nothing here holds or returns a ``StepContext``, ``SubjectBinder``, key ring or
 from enum import StrEnum
 from typing import Annotated, Protocol, runtime_checkable
 
-from panasa_runtime_core.contracts import SecurityContext, ToolCall, UsageRecord
+from panasa_runtime_core.contracts import Citation, SecurityContext, ToolCall, UsageRecord
 from panasa_runtime_core.contracts.common import (
     CoreModel,
     FrozenJsonValue,
@@ -131,6 +131,12 @@ class LoopResult(CoreModel):
     review_id: ReviewId | None = None
     error_code: ReasonCode | None = None
     usage: RunUsage = Field(default_factory=RunUsage)
+    citations: tuple[Citation, ...] = ()
+    """draft.15: KB evidence actually supplied to the model, re-checked against the
+    caller's permissions; empty for non-RAG answers."""
+    evidence_status: str | None = None
+    """draft.15: ``evidence``, ``insufficient_evidence`` or ``no_knowledge_base`` when the
+    definition retrieves from a KB; ``None`` otherwise."""
 
 
 @runtime_checkable

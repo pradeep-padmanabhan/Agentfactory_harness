@@ -18,6 +18,7 @@ from pydantic import (
 
 from panasa_runtime_core.contracts.common import (
     CoreModel,
+    Frozen,
     FrozenJsonValue,
     ReviewId,
     RunId,
@@ -67,6 +68,26 @@ class ErrorInfo(CoreModel):
         return cls(code=fallback.code, safe_message=fallback.safe_message, retryable=False)
 
 
+class Citation(CoreModel):
+    """draft.15 (Step 6): one piece of KB evidence that was ACTUALLY supplied to the model
+    for this answer, re-checked against the caller's permissions at response time. An
+    evidence reference, not a guarantee that the answer is correct. Opaque tenant-scoped
+    ids only: never storage paths, URIs, credentials or unauthorised metadata."""
+
+    citation_id: Annotated[str, StringConstraints(pattern=r"^c[1-9][0-9]{0,2}$")]
+    kb_id: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    document_id: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    document_title: Annotated[str, StringConstraints(max_length=256)] | None = None
+    chunk_ref: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    location: (
+        Annotated[dict[str, Annotated[str, StringConstraints(max_length=256)] | int], Frozen] | None
+    ) = Field(default=None, max_length=8)
+    score: float | None = None
+
+
+MAX_CITATIONS = 50
+
+
 class AgentResponse(CoreModel):
     run_id: RunId
     session_id: SessionId
@@ -76,6 +97,8 @@ class AgentResponse(CoreModel):
     pending: PendingRun | None = None
     usage: Usage = Field(default_factory=Usage)
     error: ErrorInfo | None = None
+    citations: tuple[Citation, ...] = Field(default=(), max_length=MAX_CITATIONS)
+    """draft.15: optional; empty for every non-RAG answer (existing consumers unaffected)."""
 
     @model_validator(mode="after")
     def _status_rules(self) -> Self:

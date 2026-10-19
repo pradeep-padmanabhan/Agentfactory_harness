@@ -263,6 +263,9 @@ class Deployer:
                 or row["definition_hash"] != definition_hash
             ):
                 raise DeployFailedError("VALIDATING", "validation_stale")
+            kb_problem = self._agents.kb_activation_problem(tenant, agent_id, row["artifact"])
+            if kb_problem is not None:
+                raise DeployFailedError("VALIDATING", kb_problem)
             artifacts = [json.dumps(row["artifact"])]
             endpoints: list[tuple[str, str]] = []
             if agent["agent_type"] == "orchestrator":

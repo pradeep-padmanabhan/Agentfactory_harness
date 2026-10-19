@@ -8,9 +8,11 @@ MB-4); no AWS account, credentials or network is involved for LOCAL_MOCK (correc
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final
 
 from agent_harness.composition import ProviderBundle, ProviderRegistration
+from panasa_rag_engine.retrieval import RetrievalService
 from panasa_runtime_core import CONTRACT_VERSION
 from panasa_runtime_core.config import FileDefinitionSource
 from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor
@@ -28,6 +30,7 @@ from panasa_providers_local.hitl import SqliteHITLProvider
 from panasa_providers_local.keys import LocalKeyFile
 from panasa_providers_local.memory import SqliteMemoryProvider
 from panasa_providers_local.quota import SqliteQuotaProvider
+from panasa_providers_local.rag import ENV_KB_STORE, local_retrieval_service
 from panasa_providers_local.settings import LocalSettings, load_local_settings
 from panasa_providers_local.state import SqlitePayloadStore, SqliteStateProvider
 from panasa_providers_local.telemetry import LocalTelemetry
@@ -67,6 +70,8 @@ class LocalProviders:
     keys: LocalKeyFile
     authenticator: LocalDeveloperAuthenticator
     context: LocalContextProvider
+    rag: RetrievalService | None = None
+    """Step 6: bound only when the Factory provisioned a tenant KB store."""
 
 
 def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
@@ -94,6 +99,7 @@ def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
             tuple(s for s in env.get(ENV_DEVELOPER_SCOPES, "").split(",") if s),
         ),
         context=LocalContextProvider(),
+        rag=local_retrieval_service(Path(env[ENV_KB_STORE])) if env.get(ENV_KB_STORE) else None,
     )
 
 
@@ -110,6 +116,8 @@ def bundle_of(providers: LocalProviders) -> ProviderBundle:
         CapabilityName.AUTHENTICATION: providers.authenticator,
         CapabilityName.CONTEXT: providers.context,
     }
+    if providers.rag is not None:
+        capabilities[CapabilityName.RAG] = providers.rag
     return ProviderBundle(
         definition_source=FileDefinitionSource(providers.settings.definitions_dir),
         key_store=providers.keys,

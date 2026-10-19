@@ -52,6 +52,7 @@ from panasa_runtime_core.contracts import (
     RAGQuery,
     ReconcileOutcome,
     ReservationId,
+    RetrievalOptions,
     SecurityContext,
     SubjectSource,
     ToolCall,
@@ -76,6 +77,11 @@ from panasa_runtime_core.registry import CapabilityName, ResolvedCapabilities
 from pydantic import PositiveInt
 
 REFUSAL_TEXT: Final = "This request cannot be processed."
+INSUFFICIENT_EVIDENCE_TEXT: Final = (
+    "I could not find enough information in the knowledge base to answer this question."
+)
+"""draft.15: the fixed answer when the definition requires KB evidence and none survived
+retrieval and the context guardrail. No model call is made; nothing is cited."""
 """Legacy parity: the fixed text returned when a guardrail blocks (legacy guardrail.py)."""
 MAX_CONTEXT_CHARS: Final = 96_000
 """Total untrusted optional context (memory + retrieved + plan) kept for one run (draft.9
@@ -92,6 +98,15 @@ _LABELS: Final = {
     ),
 }
 PLAN_LABEL: Final = _LABELS[ContentTrust.UNTRUSTED_PLAN]
+
+
+class Evidence(NamedTuple):
+    """draft.15: retrieved chunks (untrusted) and their provenance keyed by source_ref."""
+
+    segments: tuple[ContextSegment, ...]
+    provenance: dict[str, dict[str, Any]]
+    status: str | None
+
 
 AuditFn = Callable[[AuditEventType, str, AuditResult, dict[str, str | int]], Awaitable[None]]
 MetricFn = Callable[[str, float, dict[str, str]], None]
@@ -415,26 +430,69 @@ class RunControls:
             raise MemoryProviderError() from None
 
     async def retrieve(self, query: str) -> list[ContextSegment]:
+        return list((await self.retrieve_evidence(query)).segments)
+
+    async def retrieve_evidence(self, query: str) -> "Evidence":
+        """KB retrieval for the VERIFIED definition's knowledge base, with the caller's
+        verified security context (draft.15: the definition's retrieval options travel
+        with the query). Returns the chunks as untrusted segments plus their provenance
+        (ids only) for citations. Audited ``kb.retrieval`` (ids, status, counts)."""
         rag = self._definition.definition.capabilities.rag
         if rag is None:
-            return []
+            return Evidence((), {}, None)
         if not self._caps.is_bound(CapabilityName.RAG):
             raise RAGError()
+        options = RetrievalOptions(
+            candidate_limit=max(rag.candidate_limit, rag.top_k),
+            hybrid=rag.hybrid_mode,
+            fusion_weight=rag.fusion_weight,
+            rerank=rag.reranking_enabled,
+            min_score=rag.filter_threshold,
+            max_evidence_chars=rag.max_evidence_chars,
+        )
         try:
             result = await self._caps.rag.retrieve(
-                RAGQuery(knowledge_base=rag.knowledge_base, query=query[:10_000], top_k=rag.top_k),
+                RAGQuery(
+                    knowledge_base=rag.knowledge_base,
+                    query=query[:10_000],
+                    top_k=rag.top_k,
+                    options=options,
+                ),
                 self._sc,
             )
         except PanasaRuntimeError:
             raise
         except Exception:
             raise RAGError() from None
-        return [
+        await self._audit(
+            AuditEventType.KB_RETRIEVAL,
+            "kb.retrieve",
+            AuditResult.SUCCESS,
+            {
+                "run_id": self._run_id,
+                "kb_id": rag.knowledge_base.kb_id,
+                "reason_code": result.evidence_status,
+                "chunks": len(result.chunks),
+            },
+        )
+        provenance: dict[str, dict[str, Any]] = {}
+        for chunk in result.chunks:
+            if chunk.document_id and chunk.chunk_ref:
+                provenance[chunk.source_ref] = {
+                    "kb_id": chunk.kb_id or rag.knowledge_base.kb_id,
+                    "document_id": chunk.document_id,
+                    "document_title": chunk.document_title,
+                    "chunk_ref": chunk.chunk_ref,
+                    "location": dict(chunk.location) if chunk.location else None,
+                    "score": chunk.score,
+                }
+        segments = tuple(
             ContextSegment(
                 trust=ContentTrust.UNTRUSTED_RETRIEVED, content=c.content, source_ref=c.source_ref
             )
             for c in result.chunks
-        ]
+        )
+        return Evidence(segments, provenance, result.evidence_status)
 
     # --- planning (advisory) ------------------------------------------------------------
 

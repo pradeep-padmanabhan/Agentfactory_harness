@@ -105,6 +105,9 @@ class AuditEventType(StrEnum):
     ids, reason code (rule index, no_route, llm, round_robin cursor). Never the input."""
     ORCHESTRATION_RECOVERED = "agent.orchestration.recovered"
     ORCHESTRATION_MODEL_ATTEMPT_CHARGED = "agent.orchestration.model_attempt_charged"
+    KB_RETRIEVAL = "kb.retrieval"
+    """draft.15: a knowledge-base retrieval for a run (kb id, evidence status, counts and
+    chunk references only; never content)."""
     """draft.13 (D12-6): a parent model attempt interrupted by a crash, charged in full."""
     """draft.12: a crashed orchestrator run was continued from its last checkpoint."""
 

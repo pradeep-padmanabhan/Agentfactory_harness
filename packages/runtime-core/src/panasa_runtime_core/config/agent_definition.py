@@ -178,6 +178,10 @@ class MemorySettings(CoreModel):
 
 
 class RAGSettings(CoreModel):
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset(
+        {"candidate_limit", "require_evidence", "max_evidence_chars"}
+    )
+
     knowledge_base: KnowledgeBaseRef
     top_k: int = Field(default=5, ge=1, le=50)
     reranking_enabled: bool = True
@@ -185,6 +189,14 @@ class RAGSettings(CoreModel):
     fusion_weight: float = Field(default=0.5, ge=0.0, le=1.0)
     reranker_model: ModelId | None = None
     filter_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    # draft.15 (hash-neutral at default)
+    candidate_limit: int = Field(default=30, ge=1, le=200)
+    """Candidates per retriever before fusion and reranking. The effective limit is
+    ``max(candidate_limit, top_k)`` (no validator: existing definitions stay valid)."""
+    require_evidence: bool = False
+    """No authorised evidence → a fixed insufficient-evidence answer, no model call."""
+    max_evidence_chars: int = Field(default=12_000, ge=500, le=200_000)
+    """Total characters of evidence supplied to the model."""
 
 
 class ToolBinding(CoreModel):

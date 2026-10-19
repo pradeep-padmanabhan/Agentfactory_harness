@@ -86,6 +86,9 @@ def chat_response(result: LoopResult, session_id: str) -> JSONResponse:
             "cost_usd": result.usage.cost_usd,
             "steps": result.usage.steps,
         },
+        # draft.15 (Step 6): optional; empty for every non-RAG answer.
+        "citations": [c.model_dump(mode="json") for c in result.citations],
+        "evidence_status": result.evidence_status,
     }
     return JSONResponse(body, status_code=202 if pending else 200)
 

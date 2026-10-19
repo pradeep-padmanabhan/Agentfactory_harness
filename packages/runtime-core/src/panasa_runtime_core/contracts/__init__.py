@@ -99,7 +99,13 @@ from panasa_runtime_core.contracts.quota import (
     UsageRecord,
     reconcile_outcome,
 )
-from panasa_runtime_core.contracts.rag import RAGProvider, RAGQuery, RetrievalResult, RetrievedChunk
+from panasa_runtime_core.contracts.rag import (
+    RAGProvider,
+    RAGQuery,
+    RetrievalOptions,
+    RetrievalResult,
+    RetrievedChunk,
+)
 from panasa_runtime_core.contracts.recovery import (
     FailureContext,
     RecoveryAction,
@@ -110,6 +116,7 @@ from panasa_runtime_core.contracts.references import GuardrailRef, KnowledgeBase
 from panasa_runtime_core.contracts.requests import AgentRequest
 from panasa_runtime_core.contracts.responses import (
     AgentResponse,
+    Citation,
     ErrorInfo,
     PendingKind,
     PendingRun,
@@ -168,6 +175,7 @@ __all__ = [
     "BudgetReservation",
     "Checkpoint",
     "CheckpointConflictError",
+    "Citation",
     "ContentTrust",
     "ContextOverflowError",
     "ContextPreparationError",
@@ -235,6 +243,7 @@ __all__ = [
     "ReservationId",
     "ResumeOutcome",
     "ResumeResult",
+    "RetrievalOptions",
     "RetrievalResult",
     "RetrievedChunk",
     "ReviewDecision",

@@ -457,6 +457,9 @@ def _knowledge_base(
             "fusion_weight",
             "reranker_model",
             "filter_threshold",
+            "candidate_limit",  # draft.15 (Step 6)
+            "require_evidence",
+            "max_evidence_chars",
         ):
             if kb.get(key) is not None:
                 rag[key] = kb[key]

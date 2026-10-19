@@ -52,6 +52,7 @@ from panasa_factory_api.errors import (
     not_implemented,
     unauthorized,
 )
+from panasa_factory_api.knowledge import KnowledgeService
 from panasa_factory_api.local_auth import InvalidTokenError, Role, TokenCodec, load_or_create_key
 from panasa_factory_api.proxies import Proxies, ensure_schema, summary
 from panasa_factory_api.registry import ConnectorRegistry
@@ -89,6 +90,7 @@ class Services:
     deployer: Deployer
     proxies: Proxies
     audit: FactoryAudit
+    knowledge: KnowledgeService
     cursor_key: bytes
 
 
@@ -99,7 +101,8 @@ def build_services(env: Mapping[str, str]) -> Services:
     accounts = LocalAccountStore(settings.accounts_database, env)
     audit = FactoryAudit(settings.audit_file)
     registry = ConnectorRegistry(db)
-    agents = AgentService(db, registry, ModelCatalog(settings.catalog_file), audit)
+    knowledge = KnowledgeService(settings.tenants_dir, db, audit, env)
+    agents = AgentService(db, registry, ModelCatalog(settings.catalog_file), audit, knowledge)
     supervisor = Supervisor(settings, db)
     ensure_schema(db)
     return Services(
@@ -113,6 +116,7 @@ def build_services(env: Mapping[str, str]) -> Services:
         deployer=Deployer(settings, db, agents, supervisor, audit),
         proxies=Proxies(db, agents, supervisor, audit),
         audit=audit,
+        knowledge=knowledge,
         cursor_key=hashlib.sha256(b"panasa-factory-cursor:" + key).digest(),
     )
 
@@ -560,7 +564,6 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         }
 
     for list_path in (
-        "/api/v1/platform/knowledge-bases",
         "/api/v1/platform/skills",
         "/api/v1/platform/prompts",
         "/api/v1/projects",
@@ -573,7 +576,6 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     for unsupported in (
         "/api/v1/connectors",
-        "/api/v1/platform/knowledge-bases",
         "/api/v1/platform/skills",
         "/api/v1/platform/prompts",
         "/api/v1/platform/guardrail-policies",
@@ -585,6 +587,95 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         async def unsupported_write(authorization: AuthHeader = None) -> Any:
             principal(authorization, ROLE_READ)
             raise not_implemented()
+
+    # --- knowledge bases (Step 6.1) -------------------------------------------------------
+
+    kb_base = "/api/v1/platform/knowledge-bases"
+
+    @app.get(kb_base)
+    async def kb_list(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return {"items": s.knowledge.list_records(who.tenant_id)}
+
+    @app.post(kb_base, status_code=201)
+    async def kb_create(request: Request, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return s.knowledge.create(who, await json_body(request))
+
+    @app.get(kb_base + "/{kb_id}")
+    async def kb_get(kb_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return s.knowledge.record(who.tenant_id, kb_id)
+
+    @app.delete(kb_base + "/{kb_id}", status_code=204)
+    async def kb_delete(kb_id: str, authorization: AuthHeader = None) -> None:
+        who = principal(authorization, ROLE_ADMIN)
+        s.knowledge.delete(who, kb_id, s.agents.kb_references(who.tenant_id, kb_id))
+
+    @app.put(kb_base + "/{kb_id}/configuration")
+    async def kb_configure(
+        kb_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return s.knowledge.configure(who, kb_id, await json_body(request))
+
+    @app.post(kb_base + "/{kb_id}/reindex")
+    async def kb_reindex(kb_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return await s.knowledge.reindex(who, kb_id)
+
+    @app.put(kb_base + "/{kb_id}/access")
+    async def kb_access(
+        kb_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        return s.knowledge.set_access(who, kb_id, await json_body(request))
+
+    @app.get(kb_base + "/{kb_id}/documents")
+    async def kb_documents(kb_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
+        who = principal(authorization, ROLE_READ)
+        return {"items": s.knowledge.documents(who.tenant_id, kb_id)}
+
+    @app.post(kb_base + "/{kb_id}/documents", status_code=201)
+    async def kb_upload(
+        kb_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return await s.knowledge.upload(who, kb_id, await json_body(request))
+
+    @app.put(kb_base + "/{kb_id}/documents/{document_id}")
+    async def kb_replace(
+        kb_id: str, document_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_WRITE)
+        return await s.knowledge.upload(who, kb_id, await json_body(request), document_id)
+
+    @app.delete(kb_base + "/{kb_id}/documents/{document_id}", status_code=204)
+    async def kb_delete_document(
+        kb_id: str, document_id: str, authorization: AuthHeader = None
+    ) -> None:
+        who = principal(authorization, ROLE_WRITE)
+        s.knowledge.delete_document(who, kb_id, document_id)
+
+    @app.put(kb_base + "/{kb_id}/documents/{document_id}/access")
+    async def kb_document_access(
+        kb_id: str, document_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        who = principal(authorization, ROLE_ADMIN)
+        return s.knowledge.set_document_access(who, kb_id, document_id, await json_body(request))
+
+    for s3_path in (kb_base + "/{kb_id}/presigned-upload", kb_base + "/{kb_id}/validate-s3"):
+
+        @app.post(s3_path)
+        async def kb_s3_unavailable(kb_id: str, authorization: AuthHeader = None) -> Any:
+            principal(authorization, ROLE_WRITE)
+            raise ApiError(
+                409,
+                {
+                    "error": "s3_not_configured",
+                    "message": "S3 sources are not available locally; upload documents instead.",
+                },
+            )
 
     # --- admin ---------------------------------------------------------------------------
 

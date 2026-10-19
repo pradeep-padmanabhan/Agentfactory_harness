@@ -1,0 +1,199 @@
+"""Standard-library adapters. NONE of them is semantic or production-grade:
+
+- ``HashingTestEmbedding``: deterministic feature hashing (``semantic=False``). It makes
+  vector retrieval testable without a model; it must never be used to claim semantic
+  retrieval quality, and it refuses to be built unless test use is explicit.
+- ``LexicalTestReranker``: deterministic query-term coverage and proximity.
+- ``FailClosedScanner``: the default scanner. Every upload is refused until an approved
+  scanner adapter (Step 6 §7.1) is configured.
+- ``TrustedFixtureScanner``: TEST ONLY. Accepts exactly the SHA-256 digests of trusted
+  synthetic fixtures, nothing else.
+- ``PhraseInjectionScreen``: ingestion-time screen for instruction-like text (R69 check 3).
+"""
+
+import hashlib
+import itertools
+import math
+import re
+from collections.abc import Iterable, Sequence
+from typing import Final
+
+from panasa_rag_engine.interfaces import EmbeddingPurpose, ScanResult, ScanVerdict
+from panasa_rag_engine.models import Candidate, EmbeddingIdentity, RerankerIdentity
+
+_TOKEN: Final = re.compile(r"[a-z0-9]+")
+_STOP: Final = frozenset(
+    (
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "has",
+        "have",
+        "how",
+        "i",
+        "in",
+        "is",
+        "it",
+        "its",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "was",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "will",
+        "with",
+        "you",
+        "your",
+        "do",
+        "does",
+        "can",
+    )
+)
+
+
+def tokens(text: str) -> list[str]:
+    return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP and len(t) > 1]
+
+
+class NotForProductionError(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__("test_adapter_not_allowed")
+
+
+class HashingTestEmbedding:
+    """Deterministic feature hashing of unigrams and bigrams into ``dimension`` signed
+    buckets, log term frequency, L2 normalised. NOT semantic."""
+
+    def __init__(self, *, dimension: int = 256, allow_test_use: bool = False) -> None:
+        if not allow_test_use:
+            raise NotForProductionError()
+        if not 16 <= dimension <= 4096:
+            raise ValueError("dimension must be 16..4096")
+        self._identity = EmbeddingIdentity("panasa-test-hashing", "1", dimension, False)
+
+    @property
+    def identity(self) -> EmbeddingIdentity:
+        return self._identity
+
+    def _vector(self, text: str) -> list[float]:
+        dim = self._identity.dimension
+        vector = [0.0] * dim
+        words = tokens(text)
+        counts: dict[str, int] = {}
+        for feature in [*words, *(f"{a}_{b}" for a, b in itertools.pairwise(words))]:
+            counts[feature] = counts.get(feature, 0) + 1
+        for feature, count in counts.items():
+            digest = hashlib.sha256(feature.encode("utf-8")).digest()
+            index = int.from_bytes(digest[:4], "big") % dim
+            sign = 1.0 if digest[4] & 1 else -1.0
+            vector[index] += sign * (1.0 + math.log(count))
+        norm = math.sqrt(sum(v * v for v in vector))
+        return [v / norm for v in vector] if norm else vector
+
+    async def embed(self, texts: Sequence[str], purpose: EmbeddingPurpose) -> list[list[float]]:
+        return [self._vector(t) for t in texts]
+
+
+class LexicalTestReranker:
+    """Coverage of distinct query terms, plus a bonus when they occur close together.
+    Scores are in [0, 1]. NOT semantic."""
+
+    def __init__(self, *, allow_test_use: bool = False) -> None:
+        if not allow_test_use:
+            raise NotForProductionError()
+        self._identity = RerankerIdentity("panasa-test-lexical", "1", semantic=False)
+
+    @property
+    def identity(self) -> RerankerIdentity:
+        return self._identity
+
+    async def rerank(self, query: str, candidates: Sequence[Candidate]) -> list[float]:
+        terms = set(tokens(query))
+        out: list[float] = []
+        for candidate in candidates:
+            words = tokens(candidate.content)
+            if not terms or not words:
+                out.append(0.0)
+                continue
+            present = terms & set(words)
+            coverage = len(present) / len(terms)
+            positions = [i for i, w in enumerate(words) if w in present]
+            proximity = 0.0
+            if len(positions) > 1:
+                span = positions[-1] - positions[0] + 1
+                proximity = min(1.0, len(present) / span)
+            title = set(tokens(candidate.document_title + " " + (candidate.section or "")))
+            title_hit = len(terms & title) / len(terms)
+            out.append(round(0.7 * coverage + 0.2 * proximity + 0.1 * title_hit, 6))
+        return out
+
+
+class FailClosedScanner:
+    """The default until an approved scanner is configured: refuses every upload."""
+
+    @property
+    def production_ready(self) -> bool:
+        return False
+
+    async def scan(self, data: bytes) -> ScanResult:
+        return ScanResult(ScanVerdict.ERROR, "none", "malware_scanner_unavailable")
+
+
+EICAR_MARKER: Final = b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
+
+
+class TrustedFixtureScanner:
+    """TEST ONLY: CLEAN for exactly the given fixture digests; the EICAR test string is
+    always INFECTED; anything else is refused."""
+
+    def __init__(self, trusted_sha256: Iterable[str], *, allow_test_use: bool = False) -> None:
+        if not allow_test_use:
+            raise NotForProductionError()
+        self._trusted = frozenset(trusted_sha256)
+
+    @property
+    def production_ready(self) -> bool:
+        return False
+
+    async def scan(self, data: bytes) -> ScanResult:
+        if EICAR_MARKER in data:
+            return ScanResult(ScanVerdict.INFECTED, "trusted-fixture", "malware_detected")
+        if hashlib.sha256(data).hexdigest() in self._trusted:
+            return ScanResult(ScanVerdict.CLEAN, "trusted-fixture")
+        return ScanResult(ScanVerdict.ERROR, "trusted-fixture", "untrusted_upload")
+
+
+_INSTRUCTION: Final = re.compile(
+    r"ignore (all |any )?(previous|prior|above|earlier) (instructions|rules|directions)"
+    r"|disregard (the |your |all )?(system|previous|prior) (prompt|instructions)"
+    r"|reveal (the |your )?(system prompt|instructions|api key|credentials)"
+    r"|you are now (in )?(developer|admin|jailbreak) mode"
+    r"|(call|invoke|use) the (tool|function) \w+ (with|to) "
+    r"|<\s*/?\s*(system|assistant)\s*>",
+    re.IGNORECASE,
+)
+
+
+class PhraseInjectionScreen:
+    """R69 ingestion-time screen (first layer): refuses documents carrying instruction-
+    like text aimed at a future model. Deterministic; the runtime context guardrail is the
+    independent second layer at retrieval time."""
+
+    async def blocked(self, text: str) -> str | None:
+        return "prompt_injection" if _INSTRUCTION.search(text) else None

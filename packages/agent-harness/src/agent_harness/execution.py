@@ -36,6 +36,7 @@ from panasa_runtime_core.contracts import (
     AuditResult,
     AuditSink,
     Checkpoint,
+    Citation,
     ContentTrust,
     ExecutionSettings,
     ExecutionState,
@@ -61,6 +62,7 @@ from panasa_runtime_core.contracts.delegation import (
     EnvelopeSlice,
     effective_deadline,
 )
+from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.errors import (
     AuthorizationError,
@@ -109,6 +111,7 @@ from agent_harness.boundaries import (
     paused_seconds,
 )
 from agent_harness.controls import (
+    INSUFFICIENT_EVIDENCE_TEXT,
     MAX_CONTEXT_CHARS,
     REFUSAL_TEXT,
     QuotaSafety,
@@ -212,6 +215,11 @@ def _tree_ref(data: Mapping[str, Any]) -> str | None:
         return tree_ref_from_data(data)
     except ValueError:
         raise InternalError() from None  # never run a tree call uncapped
+
+
+def _evidence_status(data: Mapping[str, Any]) -> str | None:
+    value = data.get("evidence_status")
+    return value if isinstance(value, str) else None
 
 
 def _usage_of(stored: Any) -> RunUsage:
@@ -706,7 +714,8 @@ class HarnessExecutionLoop:
             return StepResult(data=data, next=END)  # no model, tool, memory or RAG call
         message = guarded.text
         messages[-1] = {"role": "user", "content": message}
-        segments = [*await controls.recall(message), *await controls.retrieve(message)]
+        evidence = await controls.retrieve_evidence(message)
+        segments = [*await controls.recall(message), *evidence.segments]
         kept = []
         for segment in segments:
             checked = await controls.guard_context(
@@ -741,6 +750,26 @@ class HarnessExecutionLoop:
         )
         controls.report_dropped(assembled.dropped)
         data["context_segments"] = segments_to_data(assembled.segments)
+        rag = ctx.definition.definition.capabilities.rag
+        if rag is not None:
+            # draft.15: cite exactly the retrieved chunks that are IN the model context
+            # (passed the context guardrail and were not dropped); memory is never evidence.
+            supplied = [
+                s.source_ref
+                for s in assembled.segments
+                if s.trust is ContentTrust.UNTRUSTED_RETRIEVED and s.source_ref is not None
+            ]
+            data["citations"] = [
+                evidence.provenance[ref] for ref in supplied if ref in evidence.provenance
+            ]
+            status = evidence.status or "insufficient_evidence"
+            if not supplied and status == "evidence":
+                status = "insufficient_evidence"  # every chunk was blocked or dropped
+            data["evidence_status"] = status
+            if rag.require_evidence and not supplied:
+                data["final"] = INSUFFICIENT_EVIDENCE_TEXT
+                data["citations"] = []
+                return StepResult(data=data, next=END)  # no model call without evidence
         return StepResult(data=data, next="model")
 
     @staticmethod
@@ -1142,6 +1171,38 @@ class HarnessExecutionLoop:
             ),
         )
 
+    async def _citations(
+        self,
+        capabilities: ResolvedCapabilities,
+        sc: SecurityContext,
+        definition: VerifiedDefinition,
+        data: Mapping[str, Any],
+    ) -> tuple[Citation, ...]:
+        """draft.15: the cited evidence, RE-CHECKED against the caller's permissions now (a
+        document deleted or revoked during the run is not cited). A provider that cannot
+        verify gets no citations (fail closed)."""
+        rag = definition.definition.capabilities.rag
+        stored = data.get("citations")
+        if rag is None or not isinstance(stored, list) or not stored:
+            return ()
+        provider = capabilities.rag if capabilities.is_bound(CapabilityName.RAG) else None
+        if not isinstance(provider, CitationVerifier):
+            return ()
+        refs = tuple(str(c.get("chunk_ref")) for c in stored if isinstance(c, Mapping))
+        try:
+            allowed = await provider.authorised_refs(rag.knowledge_base, refs, sc)
+        except Exception:
+            return ()
+        out: list[Citation] = []
+        for item in stored:
+            if not isinstance(item, Mapping) or item.get("chunk_ref") not in allowed:
+                continue
+            try:
+                out.append(Citation(citation_id=f"c{len(out) + 1}", **dict(item)))
+            except ValueError:
+                continue
+        return tuple(out)
+
     async def _finish(
         self,
         capabilities: ResolvedCapabilities,
@@ -1162,7 +1223,12 @@ class HarnessExecutionLoop:
                 else LoopStatus.COMPLETED
             )
             result = LoopResult(
-                run_id=run_id, status=status, response=state.data.get("final"), usage=usage
+                run_id=run_id,
+                status=status,
+                response=state.data.get("final"),
+                usage=usage,
+                citations=await self._citations(capabilities, sc, definition, state.data),
+                evidence_status=_evidence_status(state.data),
             )
         elif outcome.status is EngineStatus.INTERRUPTED and outcome.interrupt is not None:
             result = LoopResult(

@@ -254,6 +254,10 @@ class Supervisor:
                 "PANASA_TREE_LEDGER_FILE": str(
                     self._settings.tenants_dir / spec.tenant_id / "tree_spend.sqlite"
                 ),
+                # Step 6: the tenant's knowledge index (read by the runtime's RAG provider).
+                "PANASA_KB_STORE_FILE": str(
+                    self._settings.tenants_dir / spec.tenant_id / "kb.sqlite"
+                ),
             }
         )
         if self._settings.run_timeout_seconds:

@@ -11,7 +11,7 @@
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -221,12 +221,24 @@ class ConnectorRegistry:
 class FactoryResolver:
     """``CatalogResolver`` bound to the caller's tenant (never another tenant)."""
 
-    def __init__(self, registry: ConnectorRegistry, tenant_id: str) -> None:
+    def __init__(
+        self,
+        registry: ConnectorRegistry,
+        tenant_id: str,
+        knowledge_bases: Callable[[str, str], bool] | None = None,
+    ) -> None:
         self._registry = registry
         self._tenant = tenant_id
+        self._knowledge_bases = knowledge_bases
 
     def resolve_knowledge_base(self, tenant_id: str, kb_id: str) -> KnowledgeBaseRef | None:
-        return None  # no knowledge bases exist locally: always refused, never dropped
+        """Step 6: a KB of THIS tenant that exists (agent access is checked by the caller,
+        which knows the agent). Unknown and other-tenant KBs are both ``None``."""
+        if tenant_id != self._tenant or self._knowledge_bases is None:
+            return None
+        if not self._knowledge_bases(tenant_id, kb_id):
+            return None
+        return KnowledgeBaseRef(kb_id=kb_id, provider_kb_ref=f"local:{kb_id}")
 
     def resolve_guardrail_policy(self, tenant_id: str, policy_id: str) -> GuardrailRef | None:
         return LOCAL_RULES if policy_id == LOCAL_RULES.policy_id else None

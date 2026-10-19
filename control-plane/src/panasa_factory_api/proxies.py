@@ -141,6 +141,10 @@ class Proxies:
             "run_id": reply.get("run_id"),
             "approval_review_id": reply.get("approval_review_id"),
             "overrides_applied": False,
+            # Step 6 (draft.15): KB evidence actually supplied to the model, re-checked
+            # against the caller's permissions by the runtime; empty for non-RAG answers.
+            "citations": _citations(reply.get("citations")),
+            "evidence_status": reply.get("evidence_status"),
             "metrics": {
                 "latency": {
                     "guardrail_ms": 0,
@@ -157,7 +161,9 @@ class Proxies:
                 "estimated_cost_usd": usage.get("cost_usd"),
                 "guardrail_decisions": [],
                 "tool_calls": [],
-                "kb_retrievals": None,
+                "kb_retrievals": len(_citations(reply.get("citations")))
+                if reply.get("evidence_status") is not None
+                else None,
                 "memory": {"session_entries": 0, "long_term_entries_used": 0},
                 "routing_decision": None,
                 "routing_note": _PLAYGROUND_NOTE,
@@ -507,6 +513,23 @@ def summary(records: list[dict[str, Any]], window_days: int) -> dict[str, Any]:
         "total_tokens": 0,
         "estimated_cost_usd": 0.0,
     }
+
+
+_CITATION_KEYS: Final = frozenset(
+    {"citation_id", "kb_id", "document_id", "document_title", "chunk_ref", "location", "score"}
+)
+
+
+def _citations(raw: Any) -> list[dict[str, Any]]:
+    """Only the documented citation fields pass through (never anything else a runtime
+    might add)."""
+    if not isinstance(raw, list):
+        return []
+    return [
+        {k: v for k, v in item.items() if k in _CITATION_KEYS}
+        for item in raw[:50]
+        if isinstance(item, Mapping)
+    ]
 
 
 def ensure_schema(db: FactoryDatabase) -> None:
