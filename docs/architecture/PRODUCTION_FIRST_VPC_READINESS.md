@@ -1,0 +1,342 @@
+# Production-first VPC readiness
+
+**Status:** review and design only. **No technology change has been made.** Stopped for architecture review, as the decision requires.
+
+**Date:** 2026-10-19. **Baseline:** branch `p0/runtime-delegation-slice` at `c924cfb`.
+
+**Unchanged constraints:**
+- H-6 enabled; O1 open.
+- The legacy and UI repositories are untouched.
+- Nothing pushed or merged.
+
+**Decision being implemented:** "Mandatory Production-First Architecture Decision". Build once and deploy to local development, the Panasa dev/test VPC, the Panasa production VPC and customer-owned VPCs. Only configuration, provisioning, credentials, endpoints, model deployment choices and capacity may differ.
+
+## 1. Consequences for work already reported
+
+| Earlier claim | Status under this decision |
+|---|---|
+| Step 6 RAG "verified locally" (SQLite index, hashing test embedding, lexical test reranker, mock model) | **Not production-equivalent RAG validation.** It remains valid as unit and integration evidence for authorisation, provenance, citations, ingestion refusals and Harness wiring. Acceptance must be repeated on PostgreSQL + pgvector with reviewed semantic models (§9) |
+| Step 6 evaluation (failed quality thresholds; all safety checks passed) | Stands as the non-semantic baseline. Quality acceptance moves to the production-equivalent stack |
+| Step 6 benchmark (exact vector scan: p95 ≈ 1.2 s at 10,000 documents / 14,495 chunks) | Confirms the scan does not scale. pgvector HNSW replaces it (§4.4). The 100,000-document run is in progress and is reported as evidence only |
+| G-O1, D13-11, recovery identity, retention (SQLite stores) | Logic and contracts stand. The stores need PostgreSQL implementations of the same interfaces (§3) |
+
+## 2. Technology baseline
+
+| Concern | Production technology (all environments) | Local equivalent (Docker Compose) | Notes |
+|---|---|---|---|
+| Relational persistence | **PostgreSQL** (16 or 17) | `postgres` container (same major version, same extensions) | Managed in a VPC (e.g. Aurora PostgreSQL / RDS / Cloud SQL) or self-hosted; the application is identical |
+| Vector search | **pgvector, HNSW** | Same image with pgvector | One embedding model per index; dimension fixed per column |
+| Lexical search | **PostgreSQL full-text search** (`tsvector`, GIN) | Same | Replaces SQLite FTS5 |
+| Hybrid retrieval | Reciprocal-rank fusion over the two SQL candidate sets | Same | The RAG engine's fusion code is reused |
+| Schema migrations | **One migration set** for every environment | Applied at container start | Tool decision §6 (Alembic candidate) |
+| DB driver | Async driver | Same | `asyncpg` 0.31.0 is in the local cache (review §6) |
+| Object storage (large payloads, uploads) | S3-compatible API (S3 / customer object store) | MinIO container | Decision D16-3: PostgreSQL `bytea` vs object storage for checkpoint payloads |
+| Malware scanning | **ClamAV** (`clamd`, INSTREAM over a socket) | `clamav` container with a local signature mirror | Required before indexing; fail closed |
+| Embeddings | Reviewed semantic model (§6) behind `EmbeddingProvider` | Same model, as a container or in-process from a mounted model volume | No fake embeddings in acceptance |
+| Reranking | Reviewed cross-encoder behind `Reranker` | Same | A metered external reranker goes through the Model Gateway |
+| LLM | Customer-approved model behind the Model Gateway (Bedrock or another adapter) | Decision D16-5: a local model server vs the mock | The mock stays for unit tests only |
+| Orchestration | Harness + LangGraph adapter (unchanged) | Same | Tracing stays off |
+| RAG quality evaluation | **RAGAS** (optional, reviewed) + deterministic metrics | Same | RAGAS needs an evaluator LLM, via the Model Gateway |
+| Identity | OIDC (customer IdP) for people; workload identity for services | A local OIDC provider container (e.g. Keycloak, under review) or the existing local codec in development | Local auth stays refused in production |
+| Secrets | Secret manager (AWS Secrets Manager / Vault / customer KMS) | Docker secrets / `.env` outside source control | Never in source |
+| Keys and signing | KMS-backed subject-key ring and delegation signer | Local key files (development only) | KMS signer already exists (`providers-aws/kms_signing.py`) |
+| Observability | OpenTelemetry exporter → customer collector | OTel collector container (optional) | Same redaction rules |
+| Containers and infrastructure | Versioned images (scanned, SBOM, signed) + versioned IaC | Docker Compose | Compose is not production orchestration; ECS/EKS/Kubernetes manifests come from the same images |
+
+## 3. Portability gap matrix
+
+**Classification:**
+- **P** = production-capable as-is.
+- **U** = unit/local-test only (keep, never used for acceptance).
+- **R** = requires a production implementation behind the SAME interface.
+- **D** = design decision needed.
+
+### 3.1 Runtime execution path
+
+| Component | Current implementation | Class | Target | Interface preserved |
+|---|---|---|---|---|
+| Core contracts, definition model, validation | `runtime-core` | **P** | – | – |
+| Harness (loops, controls, delegation, budgets, recovery, citations, timings) | `agent-harness` | **P** | – | – |
+| LangGraph adapter | `langgraph-adapter` | **P** (pending MPL-2.0 legal sign-off and image scan) | – | – |
+| Runtime HTTP API | `runtime/app.py` | **P** | – | – |
+| Runtime composition | `runtime/composition.py` builds only the local provider family | **R** | Provider-family selection by configuration (`local` / `postgres` / `aws`) | Composition only |
+| State store + payload store (checkpoints, CAS) | SQLite (`providers-local/state.py`) | **R** | PostgreSQL: CAS by `UPDATE … WHERE sequence = $expected`; payloads per D16-3 | `StateProvider`, `PayloadStore` (+ Core kits) |
+| HITL provider | SQLite | **R** | PostgreSQL conditional updates (single use, expiry) | `HITLProvider` |
+| Quota provider | SQLite | **R** | PostgreSQL transaction with `SELECT … FOR UPDATE` on the budget row; idempotent reservation rows | `QuotaProvider` |
+| Memory provider | SQLite | **R** | PostgreSQL (tenant/agent/subject/session keys, TTL purge job) | `MemoryProvider` |
+| Delegation ledger, nonce cache, issuer registry | SQLite | **R** | PostgreSQL (unique constraints for single-use nonces and keys) | Core delegation protocols (+ kits) |
+| Run-tree budget ledger, specialist waits, round-robin cursor | SQLite | **R** | PostgreSQL | `TreeBudgetLedger`, `SpecialistWaitStore`, `RoundRobinCursor` |
+| Audit sink | JSONL file | **R** | PostgreSQL append-only table (no UPDATE/DELETE grant, hash chain) + optional WORM export | `AuditSink` |
+| Reconciliation recovery queue, alerts | JSONL | **R** | PostgreSQL table + alert adapter (SNS / webhook / pager) | Harness protocols |
+| Telemetry | Local logger | **R** | OTel exporter | `TelemetryProvider` |
+| Guardrails | Deterministic rules (`RulesGuardrailProvider`) | **U** + **R** | Reviewed production classifier (e.g. a local ONNX model or a cloud guardrail); rules kept as an additional layer | `GuardrailProvider` |
+| Tools | Synthetic local executors | **U** + **R** | HTTP executor with connection-time SSRF validation; per-connector credentials from the secret manager | `ToolProvider` |
+| Authentication (runtime) | Local developer token; Factory principal tokens (HMAC) | **U** | OIDC/JWT validation (customer IdP); the Factory forwards the user's token or uses token exchange | `Authenticator` |
+| Subject key ring, delegation signer | Local key files, Ed25519 file key | **U** + **R** | KMS-backed signer (exists for AWS) / Vault transit | `SubjectKeyRing`, `DelegationSigner` |
+| Activation source | File definitions + pin-only | **U** + **R** | DynamoDB adapter exists (AWS). Decision D16-1: PostgreSQL activation table as the neutral default | Activation protocols |
+| Recovery principal | In-process local context | **R** | Workload identity of the recovery worker → same `run:recover` context shape | Core draft.14 contract |
+
+### 3.2 Model Gateway
+
+| Component | Current implementation | Class | Target | Interface preserved |
+|---|---|---|---|---|
+| Gateway service, catalog, retries, pricing, pinning | `model-gateway` | **P** | – | – |
+| Mock adapter | `mock.py` | **U** | – | `ModelProviderAdapter` |
+| Bedrock adapter | `providers-aws` | **P** (AWS) | Further adapters per customer model choice | `ModelProviderAdapter` |
+| Spend ledger | SQLite, refused in production by design | **U** | Production spend is the Harness quota provider (PostgreSQL) | – |
+| Run-tree ledger (G-O1) | SQLite, refused in production | **R** | PostgreSQL implementation of `TreeSpendLedger` (same transaction rules) | Gateway constructor parameter |
+
+### 3.3 RAG engine
+
+| Component | Current implementation | Class | Target | Interface preserved |
+|---|---|---|---|---|
+| Retrieval pipeline (authorise, retrieve, fuse, rerank, select, insufficient evidence) | `retrieval.py` | **P** (logic) | – | `RAGProvider`, `CitationVerifier` |
+| Knowledge index | `SqliteKnowledgeIndex` (concrete class used directly) | **R** | Extract a `KnowledgeIndex` protocol from the current methods; PostgreSQL + pgvector HNSW + `tsvector` implementation (§4) | New protocol, same method set |
+| Ingestion pipeline (validation, scan, screen, chunk, embed, activate) | `ingestion.py` | **P** (logic) | Runs against the protocol | – |
+| Chunking, fusion, metrics | | **P** | – | – |
+| Hashing embedding, lexical reranker, trusted-fixture scanner | `adapters.py` | **U** | Reviewed semantic embedding + cross-encoder; `ClamdScanner` | `EmbeddingProvider`, `Reranker`, `MalwareScanner` |
+| Phrase injection screen | `adapters.py` | **P** (first layer) | May add a classifier | `ContentScreen` |
+| Evaluation | Deterministic metrics + extractive faithfulness | **P** / **U** | + RAGAS (optional, reviewed) | – |
+
+### 3.4 Factory (control plane)
+
+| Component | Current implementation | Class | Target | Interface preserved |
+|---|---|---|---|---|
+| Factory API (routes, contracts, policy, KB API) | `control-plane` | **P** | – | API unchanged |
+| Factory database, accounts | SQLite | **R** | PostgreSQL, same tables, migrations | Data access layer |
+| Local auth (scrypt + HMAC codec) | `local_auth.py` | **U** | OIDC; roles and runtime scopes from IdP groups or the Factory account mapping | `principal()` dependency |
+| Supervisor (spawns runtime processes) | `supervisor.py` | **U** | A deployment adapter: ECS/EKS/Kubernetes API applying versioned manifests of the SAME runtime image, with pins and env | Deployer → supervisor interface |
+| Egress guard | Development-only file | **U** | Network policy / security groups (default deny) | – |
+
+### 3.5 Classification summary
+
+| Class | Components |
+|---|---|
+| **P** | Contracts, Harness, LangGraph adapter, Runtime API, Gateway service, RAG logic, Factory API |
+| **R** | Every SQLite/JSONL store (about 15 tables' worth), the knowledge index, the tree ledger, telemetry, the activation source, tools, auth, keys, the supervisor |
+| **U** | Mocks and test adapters (kept for unit tests) |
+
+## 4. PostgreSQL + pgvector migration design
+
+### 4.1 Principles
+
+- **One schema and one migration set** for every environment. Applied by a migration job before the services start; services never create tables at runtime (today's SQLite `CREATE TABLE IF NOT EXISTS` goes away).
+- **The same queries everywhere.** No SQLite dialect branches.
+- **New implementations sit beside the SQLite ones,** behind the existing protocols, and must pass the same Core contract kits. The SQLite implementations stay for fast unit tests.
+
+### 4.2 Tenancy and authorisation (defence in depth)
+
+Two layers, both mandatory:
+
+1. **Application layer (unchanged):** every query carries `tenant_id`, plus KB, document status and document-ACL predicates in the WHERE clause, so candidates are filtered before ranking.
+2. **Database layer (new):** Row-Level Security on every tenant table.
+   - Policy: `USING (tenant_id = current_setting('app.tenant_id'))`.
+   - The service sets `SET LOCAL app.tenant_id` in each transaction from the VERIFIED security context.
+   - Service roles have no `BYPASSRLS`.
+   - Migration and maintenance roles are separate.
+
+**Isolation options (D16-2):**
+- Shared tables + RLS (recommended, Panasa multi-tenant VPC);
+- schema per tenant;
+- database per tenant (a common choice in single-customer VPCs).
+
+The code is the same in all three; only provisioning differs.
+
+**Least privilege per service:**
+
+| Service | Access |
+|---|---|
+| Factory | KB administration and agent registry tables |
+| Runtime | Its run-state tables plus SELECT on the KB index |
+| Recovery worker | Run-state tables only |
+| Migration role | DDL only |
+
+### 4.3 Store mapping (semantics preserved)
+
+| Store | PostgreSQL design |
+|---|---|
+| Checkpoints | `runs(tenant_id, agent_id, run_id, sequence, definition_hash, payload_ref, …)`; CAS by `UPDATE … SET sequence = sequence + 1 … WHERE sequence = $expected RETURNING`; claim with `FOR UPDATE SKIP LOCKED` for recovery leases |
+| HITL | `reviews` with status transitions as conditional updates (`WHERE status = 'PENDING' AND expires_at > now()`) |
+| Quota | `budgets(tenant, agent, period)` + `reservations(reservation_id PK)`; reserve in one transaction with `SELECT … FOR UPDATE` |
+| Delegation | `delegations(key PK)`, `nonces(nonce PK, expires_at)` (unique insert = single use), purge job |
+| Trees (Harness and G-O1) | `trees`, `tree_slices`, `tree_attempts(attempt_id PK)`; holds checked inside the same transaction (`SELECT SUM … FOR UPDATE` on the tree row) |
+| Audit | `audit_events` insert-only (no UPDATE/DELETE privilege), per-tenant hash chain, partitioned by month |
+| Factory | Same tables as the SQLite schema with real types (`timestamptz`, `jsonb`), foreign keys and constraints |
+
+### 4.4 Knowledge index on pgvector
+
+```sql
+CREATE TABLE kb_chunks (
+  tenant_id text NOT NULL, kb_id text NOT NULL, document_id text NOT NULL,
+  doc_version int NOT NULL, ordinal int NOT NULL, chunk_ref text NOT NULL,
+  section text, content text NOT NULL,
+  content_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
+  embedding vector(384) NOT NULL,          -- dimension of the KB's embedding model
+  PRIMARY KEY (tenant_id, chunk_ref)
+);
+CREATE INDEX ON kb_chunks USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+CREATE INDEX ON kb_chunks USING gin (content_tsv);
+CREATE INDEX ON kb_chunks (tenant_id, kb_id, document_id);
+```
+
+**Model changes:**
+- A different embedding model or dimension uses a new table/column per `(model, dimension)`.
+- The KB is `REINDEX_REQUIRED` until it is rebuilt; the current behaviour is preserved.
+
+**Filtered approximate search: an important correctness point.**
+- HNSW returns nearest neighbours **before** the WHERE filter is applied. A restrictive tenant/KB/ACL filter can therefore return fewer than `k` authorised candidates.
+- Unauthorised rows are still never returned (the filter is in the same query and enforced by RLS), but recall can drop.
+
+Mitigations, to be evaluated:
+- pgvector ≥ 0.8 iterative index scans (`SET hnsw.iterative_scan = relaxed_order`, `hnsw.max_scan_tuples`);
+- partial or partitioned indexes per tenant (or per large KB);
+- `ef_search` tuning;
+- an exact fallback below a size threshold.
+
+Acceptance requires recall measured **with** realistic ACL filters (§9).
+
+**Hybrid query:**
+- Two CTEs (vector top-N, lexical top-N), both with the same tenant/KB/status/ACL predicates.
+- RRF in SQL or in the existing `fuse()`; the existing deterministic tie-break is kept.
+
+**BM25 statistics:** `ts_rank` is per-row, so there are no cross-tenant corpus statistics, which removes the FTS5 shared-statistics issue.
+
+## 5. Production-equivalent Docker Compose (definition, not yet created)
+
+| Service | Image (pinned by digest after review) | Purpose |
+|---|---|---|
+| `postgres` | PostgreSQL 16/17 with pgvector ≥ 0.8 | All stores and the KB index |
+| `migrate` | The Factory/runtime image, migration command | Applies the single migration set, then exits |
+| `clamav` | ClamAV with `freshclam` from a configured mirror | INSTREAM scanning on a private network |
+| `minio` | S3-compatible object storage (if D16-3 chooses objects) | Uploads, large payloads |
+| `embedder` | ONNX Runtime model server or in-process (D16-4) | Reviewed embedding and reranker models from a mounted, checksum-verified volume |
+| `factory` | Factory image | Control plane |
+| `runtime-*` | ONE runtime image, started per pinned agent version by the local deployment adapter | Execution |
+| `model` | D16-5: local OpenAI-compatible model server, or the mock for non-acceptance runs | LLM |
+| `otel-collector` | Optional | Telemetry |
+| `idp` | Optional local OIDC provider | Identity |
+
+**Network:**
+- A private Compose network; only the Factory and runtime ports are published.
+- Egress is denied except to configured endpoints (mirrors the VPC security groups).
+- Secrets come from Docker secrets or an untracked `.env`.
+
+**Current machine:** Docker Desktop and Compose v5.1.3 are installed, but **the Docker engine is not running**, and image pulls need network approval (PyPI was unreachable earlier, while the npm registry was reachable).
+
+## 6. Dependency reviews (decisions needed; nothing installed)
+
+| Dependency | License | Offline | Resources | Status here | Recommendation |
+|---|---|---|---|---|---|
+| PostgreSQL 16/17 | PostgreSQL License | Yes | Small/medium | Image not present | Approve |
+| pgvector ≥ 0.8 | PostgreSQL License | Yes | Memory for HNSW (about `n × dim × 4 B × ~1.5`) | Image not present | Approve (iterative scans needed) |
+| `asyncpg` 0.31.0 | Apache-2.0 | Yes | – | **In the local uv cache** | Review OSV and pin |
+| `psycopg` 3 (alternative) | LGPL-3.0 | Yes | – | Not cached | Only if `asyncpg` is rejected |
+| Alembic 1.19.1 + SQLAlchemy 2.0.52 (migrations only) | MIT | Yes | – | **Cached** | Review: use for migrations, keep plain SQL queries |
+| ClamAV (`clamd`) | GPL-2.0 (separate container; stdlib socket adapter, nothing linked) | Yes, with a signature mirror | About 1–1.5 GB RAM | Not present | Approve with a signature-freshness alarm |
+| Embedding: `BAAI/bge-small-en-v1.5` (MIT, 384-d) or `all-MiniLM-L6-v2` (Apache-2.0) | as listed | Yes (weights on a volume) | CPU, about 100 MB | Weights not present | Choose one; pin the checksum |
+| Reranker: `cross-encoder/ms-marco-MiniLM-L-6-v2` | Apache-2.0 | Yes | CPU | Not present | Approve |
+| Model runtime: `onnxruntime` 1.20.1 (MIT), `tokenizers` 0.23.1 (Apache-2.0), `numpy` 2.4.6 (BSD) | as listed | Yes | – | **Cached** | OSV check, then pin |
+| RAGAS | Apache-2.0 | Partly (needs an evaluator LLM and embeddings) | Heavy dependency tree (LangChain components) | Not cached | Review the dependency tree; run in a separate evaluation environment, not in the runtime image |
+| Local LLM server (D16-5), e.g. vLLM / llama.cpp server | Apache-2.0 / MIT | Yes | GPU or a large CPU budget | Not present | Decide whether local acceptance needs a real model |
+
+## 7. Deployment differences
+
+| Aspect | Local (Compose) | Panasa dev/test VPC | Panasa production VPC | Customer VPC |
+|---|---|---|---|---|
+| Images | Same | Same (from the registry, signed) | Same | Same, mirrored into the customer registry, verified by digest |
+| Schema / migrations | Same | Same | Same | Same |
+| PostgreSQL | Container | Managed or self-hosted | Managed HA + PITR | Customer-managed or self-hosted |
+| Tenancy | Shared + RLS | Shared + RLS | Shared + RLS | Often DB-per-customer (D16-2) |
+| Identity | Local IdP or the local codec (dev only) | Panasa IdP | Panasa IdP | Customer IdP (OIDC) |
+| Service identity | Compose service accounts | Workload identity (IRSA / pod identity) | Same | Customer workload identity |
+| Secrets | Docker secrets / untracked `.env` | Secret manager | Secret manager | Customer secret manager / KMS |
+| Malware scanning | ClamAV container | ClamAV service | ClamAV service | ClamAV or a customer scanner adapter |
+| Models | Reviewed embedding/reranker; LLM per D16-5 | Configured endpoints | Configured endpoints | Customer-approved endpoints only |
+| Egress | Denied except configured | Security groups | Security groups | Customer policy (default deny) |
+| Observability | Optional collector | Panasa collector | Panasa collector | Customer collector (never Panasa) |
+| Deployment adapter | Local process/container adapter | Kubernetes/ECS adapter | Same | Same (customer pipeline) |
+
+Only the right-hand columns' configuration values change. Code, queries, contracts and agent definitions are identical.
+
+## 8. Infrastructure diagram
+
+```mermaid
+flowchart LR
+  user[User / UI] -->|OIDC| factory[Factory API]
+  factory -->|deploy pinned version| runtime[Agent runtime(s)\nHarness + LangGraph adapter]
+  factory --> pg[(PostgreSQL\n+ pgvector + FTS\nRLS per tenant)]
+  factory -->|uploads| scan[ClamAV]
+  scan -->|clean only| factory
+  factory -->|chunks + embeddings| pg
+  runtime -->|state, HITL, quota, audit,\ndelegation, trees| pg
+  runtime -->|retrieval (filtered in SQL)| pg
+  runtime --> emb[Embedding + reranker\nmodels]
+  runtime --> gw[Model Gateway]
+  gw --> llm[(Approved LLM endpoint)]
+  runtime -->|signed delegation| runtime2[Specialist runtime]
+  runtime --> otel[OTel collector\n(customer-owned)]
+  subgraph VPC [Panasa or customer VPC — default-deny egress]
+    factory
+    runtime
+    runtime2
+    pg
+    scan
+    emb
+    gw
+    otel
+  end
+```
+
+## 9. Security requirements and acceptance tests (production-equivalent stack)
+
+### 9.1 Security requirements
+
+| Requirement | Enforcement |
+|---|---|
+| Tenant isolation | App predicates **and** RLS. Cross-tenant tests at the API, the SQL and retrieval |
+| Document-level authorisation | ACL predicates in candidate SQL; citations re-checked at response time |
+| Harness enforcement mandatory | No path to retrieval, tools or models except through the Harness (existing import-boundary tests) |
+| Workload identity, least privilege | Separate DB roles per service; no superuser at runtime; no `BYPASSRLS` |
+| No hardcoded credentials | Secret scanning in CI; configuration only from env/secret manager |
+| Malware scan before indexing | `ClamdScanner`, fail closed |
+| Audit, HITL, checkpoints, budgets, recovery preserved | Contract kits against the PostgreSQL implementations |
+
+### 9.2 Acceptance tests
+
+All against Compose with real PostgreSQL + pgvector, ClamAV and the reviewed models:
+
+1. **Contract kits:** every Core contract kit (state CAS, HITL single use, quota atomicity, delegation single use, tree budget, memory scope, audit) against every PostgreSQL implementation.
+2. **RLS:** connecting as each service role with the wrong `app.tenant_id` returns nothing; direct SQL without the setting returns nothing; the service roles cannot `UPDATE`/`DELETE` audit rows.
+3. **Ingestion:** EICAR is refused by real ClamAV; a ClamAV outage fails closed; injection documents are refused; nothing reaches `kb_chunks`.
+4. **Retrieval:** filtered HNSW recall with realistic ACL selectivity (with and without iterative scans) against exact search on the same rows; zero unauthorised rows in any candidate set; hybrid results deterministic.
+5. **Evaluation:** dataset v1 thresholds with the semantic models (and RAGAS where approved); cross-tenant and ACL leakage 0.
+6. **End to end, both engines:** the existing Factory → runtime → Harness → RAG → Gateway scenarios (single agent, orchestrator with a KB specialist, HITL across restarts, G-O1 tree cap, D13-11 HIGH-risk delegation, crash recovery with the recovery principal) re-run with PostgreSQL providers.
+7. **Concurrency and recovery:** concurrent CAS, quota and tree holds across processes; kill/restart of runtimes and the database during runs (no double execution, no lost holds).
+8. **Performance:** realistic chunk counts (e.g. 1 M chunks); p50/p95/p99 per stage with real models, documented hardware; 2–3 s compliance claimed only from these runs.
+9. **Portability:** the same images and migrations deployed to a second environment profile (Panasa dev VPC) with only configuration changes, verified by an image-digest and migration-version check.
+
+## 10. Migration plan (incremental; interfaces preserved; nothing discarded)
+
+| Stage | Work | Exit criteria |
+|---|---|---|
+| M0 | Approvals: §6 dependencies, D16-1..6; start the Docker engine; image-pull and network permission | Decisions recorded |
+| M1 | Compose environment (PostgreSQL + pgvector, migration job), migration set for the existing tables, a `providers-postgres` package (or a `postgres` family in `providers-local`, D16-6) implementing state, HITL, quota, memory, delegation, trees, waits, cursor, audit | All Core kits pass on PostgreSQL; the SQLite kits still pass |
+| M2 | Runtime/Factory composition selects the provider family by configuration; Factory DB on PostgreSQL; RLS and roles | Factory and runtime suites pass on both families; RLS tests |
+| M3 | `KnowledgeIndex` protocol extracted; pgvector + FTS implementation; `ClamdScanner`; reviewed embedding/reranker adapters | RAG suites pass on pgvector; filtered-recall tests |
+| M4 | Production-equivalent acceptance (§9) on both engines; evaluation with semantic models (+ RAGAS if approved) | Thresholds met or documented gaps; Step 6 re-validated |
+| M5 | Deployment adapter for ECS/EKS/Kubernetes; IaC; OIDC; workload identity; secret manager; OTel | Same images and migrations in the Panasa dev VPC |
+
+The SQLite implementations remain as unit-test providers throughout; nothing working is discarded.
+
+## 11. Conflicts and decisions needed
+
+| ID | Item | Options |
+|---|---|---|
+| D16-1 | Earlier production plans (`P0_PRODUCTION_PROVIDER_PLANS.md`) map stores to DynamoDB/S3, and a DynamoDB activation adapter exists | PostgreSQL as the neutral default for every store; keep the DynamoDB activation adapter as an optional AWS adapter, or retire it |
+| D16-2 | Tenancy model | Shared + RLS (recommended for Panasa VPCs) / schema per tenant / DB per tenant (customer VPCs) |
+| D16-3 | Checkpoint payloads and uploads | PostgreSQL `bytea`/TOAST (simplest, one dependency) vs S3-compatible object storage (MinIO locally) |
+| D16-4 | Embedding/reranker hosting | In-process ONNX in the runtime image vs a separate model-server container |
+| D16-5 | LLM for local production-equivalent acceptance | A local model server (resource cost) vs a configured customer endpoint in the Panasa dev VPC; the mock never counts as acceptance |
+| D16-6 | Package layout | New `providers-postgres` package vs a `postgres` family inside the existing providers |
+| D16-7 | Migration tool | Alembic (cached) vs plain versioned SQL files with a small runner |
+| D16-8 | Environment readiness | Start the Docker engine; approve image pulls (PostgreSQL/pgvector, ClamAV, MinIO, model weights) |
