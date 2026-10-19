@@ -279,3 +279,26 @@ def test_the_tree_ledger_is_never_production_grade(tmp_path: Path) -> None:
             tree_ledger=tree_book(tmp_path),
             local_test_only=False,
         )
+
+
+def test_only_a_production_ready_tree_ledger_is_accepted_in_production(tmp_path: Path) -> None:
+    """With a production-only catalog (no mock route) the SQLite ledger is still refused,
+    and a ledger that declares itself production-ready (the PostgreSQL one) is accepted."""
+    from tests.helpers import FakeBedrock, paid_route
+
+    paid = catalog(paid_route())
+    with pytest.raises(ConfigurationError):
+        ModelGatewayService(
+            paid, {"bedrock": FakeBedrock()}, tree_ledger=tree_book(tmp_path), local_test_only=False
+        )
+
+    class ProductionLedger:
+        production_ready = True
+
+    service = ModelGatewayService(
+        paid,
+        {"bedrock": FakeBedrock()},
+        tree_ledger=ProductionLedger(),  # type: ignore[arg-type]
+        local_test_only=False,
+    )
+    assert not service.local_test_only

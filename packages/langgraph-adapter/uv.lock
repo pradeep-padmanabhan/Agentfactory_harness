@@ -650,7 +650,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.3.3"
+version = "0.4.0"
 source = { editable = "../model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -673,7 +673,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "../providers-local" }
 dependencies = [
     { name = "cryptography" },

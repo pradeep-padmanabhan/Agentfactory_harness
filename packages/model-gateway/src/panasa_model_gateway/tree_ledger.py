@@ -29,9 +29,11 @@ Rules:
   each agent's own quota, by the Harness. The run's spend-ledger row and its tree row
   describe the same attempt id; neither feeds the agent quota.
 
-SQLite (stdlib), one short transaction per operation. Shared by every runtime process of
-one tenant (``PANASA_TREE_LEDGER_FILE``). Local development only: the gateway refuses it in
-production; a production store adapter is a separate, later deliverable.
+``TreeLedger`` is the interface the gateway uses. ``TreeSpendLedger`` (SQLite, stdlib, one
+short transaction per operation, shared by every runtime process of one tenant through
+``PANASA_TREE_LEDGER_FILE``) is local development only (``production_ready`` False: the
+gateway refuses it in production). The production implementation is
+``panasa_providers_postgres.PgTreeSpendLedger`` (D16-C).
 """
 
 import asyncio
@@ -42,7 +44,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol, runtime_checkable
 
 from panasa_runtime_core.errors import BudgetExceededError
 
@@ -91,6 +93,28 @@ class TreeSummary:
         return max(0.0, self.cap_usd - self.committed_usd)
 
 
+@runtime_checkable
+class TreeLedger(Protocol):
+    @property
+    def production_ready(self) -> bool: ...
+
+    async def open_tree(self, tree_ref: str, cap_usd: float | None) -> None: ...
+
+    async def hold(
+        self, attempt_id: str, tree_ref: str, run_ref: str, model_id: str, worst_usd: float
+    ) -> None: ...
+
+    async def settle(self, attempt_id: str, actual_usd: float) -> bool: ...
+
+    async def release(self, attempt_id: str) -> bool: ...
+
+    async def mark_uncertain(self, attempt_id: str) -> bool: ...
+
+    async def resolve_uncertain(self, attempt_id: str, actual_usd: float) -> bool: ...
+
+    async def summary(self, tree_ref: str) -> TreeSummary | None: ...
+
+
 def _committed(db: sqlite3.Connection, tree_ref: str) -> float:
     row = db.execute(
         "SELECT COALESCE(SUM(CASE WHEN state='settled' THEN actual_usd "
@@ -102,6 +126,8 @@ def _committed(db: sqlite3.Connection, tree_ref: str) -> float:
 
 
 class TreeSpendLedger:
+    production_ready = False
+
     def __init__(self, path: str | Path) -> None:
         self._path = str(path)
         with self._db() as db:
@@ -263,4 +289,4 @@ class TreeSpendLedger:
         return await asyncio.to_thread(self._summary, tree_ref)
 
 
-__all__ = ["TreeSpendLedger", "TreeSummary"]
+__all__ = ["TreeLedger", "TreeSpendLedger", "TreeSummary"]

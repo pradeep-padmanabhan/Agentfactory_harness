@@ -696,7 +696,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.3.3"
+version = "0.4.0"
 source = { editable = "../packages/model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -719,7 +719,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "../packages/providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -761,6 +761,7 @@ source = { editable = "../packages/providers-postgres" }
 dependencies = [
     { name = "asyncpg" },
     { name = "panasa-agent-runtime-core" },
+    { name = "panasa-model-gateway" },
     { name = "panasa-rag-engine" },
 ]
 
@@ -768,6 +769,7 @@ dependencies = [
 requires-dist = [
     { name = "asyncpg", specifier = "==0.31.0" },
     { name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" },
+    { name = "panasa-model-gateway", editable = "../packages/model-gateway" },
     { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
 ]
 
@@ -800,7 +802,7 @@ dev = [
 
 [[package]]
 name = "panasa-runtime-api"
-version = "0.4.3"
+version = "0.4.4"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

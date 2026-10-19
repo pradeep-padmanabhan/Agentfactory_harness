@@ -62,7 +62,7 @@ from panasa_model_gateway.conversation import build_turns, split_system, tool_sp
 from panasa_model_gateway.errors import GatewayError, GatewayReason, ProviderError
 from panasa_model_gateway.ledger import SpendLedger
 from panasa_model_gateway.tool_names import ToolNameMap
-from panasa_model_gateway.tree_ledger import TreeSpendLedger
+from panasa_model_gateway.tree_ledger import TreeLedger
 
 DEFAULT_TIMEOUT_S: Final = 60.0
 MAX_TIMEOUT_S: Final = 120.0
@@ -129,7 +129,7 @@ class ModelGatewayService:
         adapters: Mapping[str, ModelProviderAdapter],
         *,
         ledger: SpendLedger | None = None,
-        tree_ledger: TreeSpendLedger | None = None,
+        tree_ledger: TreeLedger | None = None,
         local_test_only: bool = True,
         sleep: Sleep = asyncio.sleep,
         rng: random.Random | None = None,
@@ -139,7 +139,9 @@ class ModelGatewayService:
             if adapter is None or adapter.kind != route.adapter.value:
                 raise ConfigurationError("model catalog route has no matching adapter")
         if not local_test_only and (
-            catalog.has_mock_routes or ledger is not None or tree_ledger is not None
+            catalog.has_mock_routes
+            or ledger is not None
+            or (tree_ledger is not None and not tree_ledger.production_ready)
         ):
             # A mock route or a local (SQLite) ledger exists only for local testing.
             raise ConfigurationError("local test model configuration is not production-grade")
