@@ -1,0 +1,167 @@
+{
+ "pgvector/pgvector:0.8.7-pg17-bookworm@sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d (rejected)": {
+  "scanner": "anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1",
+  "db_built": "2026-10-19T06:39:15Z",
+  "platform": "linux/amd64",
+  "counts": {
+   "Negligible": 125,
+   "High": 121,
+   "Critical": 26,
+   "Medium": 143,
+   "Low": 45
+  },
+  "critical": [
+   {
+    "id": "CVE-2025-7458",
+    "package": "libsqlite3-0",
+    "fix": "wont-fix"
+   },
+   {
+    "id": "CVE-2026-12087",
+    "package": "libperl5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-12087",
+    "package": "perl",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-12087",
+    "package": "perl-base",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-12087",
+    "package": "perl-modules-5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-13221",
+    "package": "libperl5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-13221",
+    "package": "perl",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-13221",
+    "package": "perl-base",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-13221",
+    "package": "perl-modules-5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-42496",
+    "package": "libperl5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-42496",
+    "package": "perl",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-42496",
+    "package": "perl-base",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-42496",
+    "package": "perl-modules-5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-5450",
+    "package": "libc-bin",
+    "fix": "wont-fix"
+   },
+   {
+    "id": "CVE-2026-5450",
+    "package": "libc-l10n",
+    "fix": "wont-fix"
+   },
+   {
+    "id": "CVE-2026-5450",
+    "package": "libc6",
+    "fix": "wont-fix"
+   },
+   {
+    "id": "CVE-2026-5450",
+    "package": "locales",
+    "fix": "wont-fix"
+   },
+   {
+    "id": "CVE-2026-57433",
+    "package": "libperl5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-57433",
+    "package": "perl",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-57433",
+    "package": "perl-base",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-57433",
+    "package": "perl-modules-5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-6653",
+    "package": "libxml2",
+    "fix": "wont-fix"
+   },
+   {
+    "id": "CVE-2026-8376",
+    "package": "libperl5.36",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-8376",
+    "package": "perl",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-8376",
+    "package": "perl-base",
+    "fix": "fixed"
+   },
+   {
+    "id": "CVE-2026-8376",
+    "package": "perl-modules-5.36",
+    "fix": "fixed"
+   }
+  ],
+  "postgres_or_pgvector_findings": []
+ },
+ "pgvector/pgvector:0.8.7-pg17-trixie@sha256:7a7e9f22015b67edb4bef5c59daeebcd7e74bfa570df6ce60ae01237c8648a84 (selected)": {
+  "scanner": "anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1",
+  "db_built": "2026-10-19T06:39:15Z",
+  "platform": "linux/amd64",
+  "counts": {
+   "Negligible": 104,
+   "High": 86,
+   "Critical": 1,
+   "Medium": 86,
+   "Low": 33
+  },
+  "critical": [
+   {
+    "id": "CVE-2026-6653",
+    "package": "libxml2",
+    "fix": "wont-fix"
+   }
+  ],
+  "postgres_or_pgvector_findings": []
+ }
+}

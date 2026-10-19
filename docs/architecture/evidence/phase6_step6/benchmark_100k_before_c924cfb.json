@@ -1,0 +1,64 @@
+{
+ "documents": 100000,
+ "chunks": 145267,
+ "index_bytes": 558555136,
+ "build_seconds": 8027.5,
+ "queries": 200,
+ "concurrency": 4,
+ "throughput_qps": 0.1,
+ "latency_ms": {
+  "candidate_load": {
+   "p50": 990.38,
+   "p95": 2130.85,
+   "p99": 2491.35
+  },
+  "evidence_selection": {
+   "p50": 0.08,
+   "p95": 0.21,
+   "p99": 0.31
+  },
+  "lexical_retrieval": {
+   "p50": 1318.12,
+   "p95": 2862.94,
+   "p99": 3336.8
+  },
+  "query_embedding": {
+   "p50": 0.1,
+   "p95": 0.21,
+   "p99": 0.37
+  },
+  "rerank": {
+   "p50": 1.67,
+   "p95": 4.6,
+   "p99": 9.61
+  },
+  "retrieval_total": {
+   "p50": 6105.22,
+   "p95": 13456.12,
+   "p99": 37563.93
+  },
+  "vector_retrieval": {
+   "p50": 3814.21,
+   "p95": 8274.23,
+   "p99": 20882.26
+  },
+  "wall_per_query": {
+   "p50": 6105.32,
+   "p95": 13456.3,
+   "p99": 37564.09
+  }
+ },
+ "embedding": {
+  "model": "panasa-test-hashing",
+  "dimension": 256,
+  "semantic": false
+ },
+ "reranker": "panasa-test-lexical (not semantic)",
+ "vector_search": "exact cosine scan over authorised rows (math.sumprod), no ANN index",
+ "hardware": {
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "cpus": 8,
+  "python": "3.12.13"
+ }
+}

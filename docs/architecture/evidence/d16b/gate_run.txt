@@ -1,0 +1,24 @@
+runtime-core: 1515 passed in 9.01s
+rag-engine: 29 passed in 3.12s
+agent-harness: 517 passed in 17.45s
+model-gateway: 108 passed in 4.97s
+providers-local: 96 passed in 22.30s
+providers-aws: 170 passed, 3 skipped in 60.58s (0:01:00)
+langgraph-adapter: 42 passed in 10.07s
+../runtime: 32 passed in 313.34s (0:05:13)
+../control-plane: 112 passed in 276.40s (0:04:36)
+providers-postgres: 66 passed in 27.16s
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=450 outbound_attempts=0 | 517 passed in 35.05s
+ALL GATES PASSED
+harness-on-langgraph TRACING=on: panasa_lg_guard: engine=langgraph tracing=on graph_invocations=91 outbound_attempts=0 | 242 failed, 275 passed in 42.94s
+GATE FAILED: harness on langgraph tracing-on
+FAILED tests/security/test_a43_decisions.py::test_every_replica_sees_a_revocation_on_its_next_run
+FAILED tests/security/test_a43_decisions.py::test_resume_of_the_active_version_rechecks_activation
+FAILED tests/security/test_a43_decisions.py::test_sensitive_tool_action_rechecks_activation_just_before_execution
+FAILED tests/security/test_a43_decisions.py::test_delegated_user_without_delegation_policy_fails_closed
+FAILED tests/security/test_a43_decisions.py::test_delegated_user_with_customer_approved_delegation_is_scoped
+FAILED tests/security/test_a43_decisions.py::test_session_memory_is_bound_to_the_session
+FAILED tests/security/test_a43_decisions.py::test_every_model_request_carries_the_token_bound
+FAILED tests/security/test_a43_decisions.py::test_reply_beyond_the_token_bound_fails_after_accounting
+FAILED tests/security/test_a43_decisions.py::test_cost_above_the_hold_is_reported
+FAILED tests/security/test_a43_decisions.py::test_persistent_reconcile_failure_keeps_hold_records_and_alerts

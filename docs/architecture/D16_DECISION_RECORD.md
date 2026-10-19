@@ -1,6 +1,15 @@
 # D16 decision record: production-first PostgreSQL + pgvector
 
-**Gate D16-A: proposed wording for sign-off.** Nothing in this document has been implemented. No image has been pulled and no dependency installed.
+**Gate D16-A: reviewed 2026-10-19** ("D16-B Authorization and Revised Architecture Decisions").
+
+| Decision | Outcome |
+|---|---|
+| D16-1, D16-5, D16-6, D16-7 | APPROVED |
+| D16-2, D16-8 | CONDITIONALLY APPROVED (conditions listed in the authorization) |
+| D16-3 | REVISED: original uploads go to a pluggable private object store; PostgreSQL keeps metadata, chunks, embeddings, indexing state and permissions |
+| D16-4 | REVISED: separately deployable inference workers are the preferred baseline, subject to review |
+
+**Sequence correction:** durable production-equivalent storage for the state used in D16-C workflows (authorisation, run-tree budgets, HITL, delegation, recovery) is required before D16-C is declared complete. Implementation status: `D16B_POSTGRES_FOUNDATION.md`.
 
 **Date:** 2026-10-19. **Baseline:** branch `p0/runtime-delegation-slice` at `e279717`.
 

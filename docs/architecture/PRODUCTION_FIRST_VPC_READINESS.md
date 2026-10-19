@@ -492,3 +492,18 @@ Only these values differ between environments. Code, schema, contracts and agent
 | 10k "after" | After `c924cfb` | Archived | Historical SQLite baseline |
 | 100k | Before the `c924cfb` fix | Running (80,000 documents indexed at 6,219 s) | Historical only; not comparable |
 | A–E | – | Planned (D16-D, controlled conditions per `D16_DECISION_RECORD.md` §3) | – |
+
+## 19. Status after Gate D16-B (2026-10-19)
+
+Details: `D16B_POSTGRES_FOUNDATION.md`. Maturity levels are defined in §0.1.
+
+| Component | Before D16-B | After D16-B | Next |
+|---|---|---|---|
+| Relational foundation (roles, RLS, migrations, backup/restore) | – | **PET**: real container, real roles, forced RLS, checksummed migrations, backup/restore and restart tests | D16-E managed vs self-managed review |
+| RAG knowledge index | LT (SQLite) | **PET (partial)**: PostgreSQL index with DB-enforced tenant + document ACL, exact vector search, PostgreSQL full-text search, atomic activation, deletion with object tombstones; both engines read it through the runtime role | D16-C: HNSW + exact fallback, Factory ingestion on PostgreSQL, ClamAV |
+| Original document storage | Stored in SQLite | Interface (`DocumentStore`) + local file store (**LT**, not production-ready) | D16-C: private, encrypted S3-compatible provider |
+| Run state, HITL, quota, delegation, run-tree budgets, audit, recovery | LT (SQLite/JSONL) | Unchanged (LT) | **Required before D16-C completes** (authorisation correction) |
+| Embeddings / reranking | LT (test adapters) | Unchanged | D16-D |
+| Everything else in §12 | LT | Unchanged | Roadmap §17 |
+
+**No component is production-validated (PV).** The D16-C security acceptance gate stays open: the both-engine PostgreSQL tests are marked PARTIAL until the stores in the fourth row are production-equivalent.

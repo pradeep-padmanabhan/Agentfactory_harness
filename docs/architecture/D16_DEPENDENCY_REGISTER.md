@@ -1,0 +1,76 @@
+# D16 dependency register
+
+**Last updated:** 2026-10-19 (Gate D16-B).
+
+Every major library, model, database or service is reviewed here before it is used, against the 10 criteria of the dependency policy:
+- maturity;
+- vulnerabilities;
+- license;
+- private-VPC support;
+- offline operation;
+- resources;
+- operations and recovery;
+- pinning and upgrades;
+- contract compatibility;
+- maintainability.
+
+**Status values:**
+- **IN USE**: reviewed and used.
+- **APPROVED, NOT INSTALLED**: reviewed, not yet used.
+- **PENDING REVIEW**: not reviewed; must not be installed.
+- **REJECTED**.
+
+## 1. In use (Gate D16-B)
+
+### 1.1 PostgreSQL + pgvector container image
+
+| Criterion | Review |
+|---|---|
+| Identity | `pgvector/pgvector:0.8.7-pg17-trixie@sha256:7a7e9f22015b67edb4bef5c59daeebcd7e74bfa570df6ce60ae01237c8648a84`, linux/amd64, image created 2026-10-01 |
+| Versions (verified inside the running database) | PostgreSQL **17.11** (Debian 17.11-1.pgdg13+2); pgvector **0.8.7**; pg_stat_statements 1.11; Debian **13.7**; OpenSSL 3.5.7; libxml2 2.9.14 (`2.12.7+dfsg+really2.9.14-2.1+deb13u3`) |
+| Maturity / maintenance | PostgreSQL 17 is a supported major (community support to 2029-11). pgvector is actively maintained (0.8.x series). The image is the pgvector project's official build on the official `postgres` image |
+| License | PostgreSQL License (PostgreSQL, pgvector) and Debian packages (various OSS licenses). Redistribution inside a customer VPC: permitted |
+| Vulnerabilities | Grype v0.120.1 (database built 2026-10-19). **No finding in PostgreSQL or pgvector.** Base OS: 1 Critical, 86 High, 86 Medium, 33 Low, 104 Negligible. The single Critical is CVE-2026-6653 (libxml2 use-after-free in `xmlParseInternalSubset`, denial of service, Debian "won't fix"); it is reachable only by an authenticated database user able to parse XML in SQL. See `evidence/d16b/image_scan_summary.json` |
+| Comparison | The Debian 12 variant of the same release (`…0.8.7-pg17-bookworm@sha256:ac0853…`) had 26 Critical and 121 High findings, including Perl criticals with fixes available but not applied. **Rejected** |
+| Private VPC / offline | Yes: no outbound connections; images are mirrored to the customer registry by digest |
+| Resources | Default sizing for local use. HNSW memory sizing comes at D16-C/D |
+| Operations | `pg_isready` health check; persistent named volume; data checksums on; SCRAM-SHA-256; logical backup/restore and restart tested (D16B §5) |
+| Pinning / upgrades | Pinned by digest. Upgrades are a new review, a new digest and the full gate. Managed services use their own patched builds with the same major version and extension version |
+| **Decision needed** | Local integration only. Before any VPC use, choose one: (a) a managed PostgreSQL service (the provider patches the OS); (b) a Panasa-rebuilt image with current Debian security updates and a scan gate; (c) formal acceptance of CVE-2026-6653 with the mitigations above |
+
+### 1.2 `asyncpg` 0.31.0
+
+| Criterion | Review |
+|---|---|
+| Identity | `asyncpg==0.31.0`, wheel `cp312-cp312-win_amd64`, SHA-256 `72d6bdcbc93d608a1158f17932de2321f68b1a967a13e014998db87a72ed3186` (pinned in `uv.lock`) |
+| License | Apache-2.0 |
+| Vulnerabilities | OSV query 2026-10-19: none |
+| Native code | Compiled Cython extension. Installed from the pinned wheel only (hash-verified by uv). Fetched online once because the local cache held only a Python 3.11 build |
+| Maturity | Widely used, maintained by MagicStack. Supports PostgreSQL 17, SCRAM, TLS and binary protocol |
+| Private VPC / offline | Yes. Mirrored to the customer's package index or baked into images |
+| Contract compatibility | Used only inside `panasa-providers-postgres`; no Core or Harness contract change |
+| Not used | The `pgvector` Python package. Vectors are sent as `'[…]'::extensions.vector` text, so no extra dependency is needed |
+
+### 1.3 Review tooling (not shipped)
+
+| Item | Use |
+|---|---|
+| `anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1` (Apache-2.0) | Image vulnerability scans. Not part of any product image. `docker scout` was not used (it requires a Docker login) |
+
+## 2. Approved direction, not installed
+
+| Dependency | Gate | Status |
+|---|---|---|
+| ClamAV container image | D16-C | PENDING REVIEW (exact digest, signature-mirror plan, GPL-2.0 as a separate process) |
+| Private object storage (S3-compatible) for original documents (D16-3) | D16-C | PENDING DECISION: AWS S3 / customer object storage in VPCs. Local equivalent candidates: MinIO (AGPL-3.0, license review needed), SeaweedFS (Apache-2.0), Garage (AGPL-3.0). The S3 client is `boto3` (already used by `providers-aws`) |
+| Embedding and reranker models plus inference workers (D16-4 revised: separately deployable workers preferred) | D16-D | PENDING REVIEW |
+| `onnxruntime`, `tokenizers`, `numpy` | D16-D | PENDING REVIEW |
+| RAGAS (optional offline evaluation adapter) | D16-D | PENDING REVIEW |
+
+## 3. Rejected
+
+| Item | Reason |
+|---|---|
+| Alembic + SQLAlchemy + Mako + greenlet | D16-7: plain SQL migrations; no ORM is used |
+| `pgvector/pgvector:0.8.7-pg17-bookworm` | More critical base-OS findings than the trixie variant (§1.1) |
+| `docker scout` | Requires a Docker Hub login |
