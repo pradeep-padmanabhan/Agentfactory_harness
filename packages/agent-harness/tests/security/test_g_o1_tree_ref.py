@@ -10,6 +10,8 @@ import json
 from typing import Any
 
 import pytest
+from panasa_runtime_core.contracts import ToolCall
+
 from agent_harness.delegated_run import (
     DELEGATION_DATA_KEY,
     TREE_REF_DATA_KEY,
@@ -17,8 +19,6 @@ from agent_harness.delegated_run import (
 )
 from agent_harness.loop import LoopStatus, ModelReply, TreeCappingGateway
 from agent_harness.run_identity import RUN_REF_PATTERN
-from panasa_runtime_core.contracts import ToolCall
-
 from tests.loop_fixtures import ScriptedModel
 from tests.orchestration_fixtures import Orchestra
 

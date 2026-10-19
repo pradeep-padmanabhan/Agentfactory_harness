@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from panasa_factory_api.supervisor import RuntimeWork
 from tests.conftest import Factory, make_factory, wizard_body
 
 TRANSFER = '#tool wire_transfer {"amount": 10}'
@@ -295,6 +296,119 @@ async def test_high_risk_delegation_needs_all_four_authorities(f: Factory) -> No
     again = await _play(f, orchestrator, TRANSFER, who="dev")
     assert again["run_status"] != "HITL_PENDING"
     assert _tool_invocations(f, specialist) == 1
+
+
+def _retention(items: list[dict[str, Any]], agent: str, version: int) -> dict[str, Any]:
+    return next(i for i in items if (i["agent_id"], i["version"]) == (agent, version))
+
+
+def _pid(f: Factory, agent: str, version: int) -> int:
+    with f.services.db.connect() as db:
+        row = db.execute(
+            "SELECT pid FROM runtimes WHERE agent_id = ? AND version = ?", (agent, version)
+        ).fetchone()
+    return int(row[0])
+
+
+async def test_superseded_runtimes_are_kept_while_referenced_then_reclaimed(f: Factory) -> None:
+    """Step 4: a newer deployment never terminates a runtime; reference-aware reclaim
+    stops only a superseded version with no pin, run or review, and keeps its data."""
+    agent = await _standard(
+        f,
+        "Payments",
+        tool_instances=[{"connector_id": "lookup"}, {"connector_id": "wire_transfer"}],
+    )
+    assert (await _deploy(f, agent))["status"] == "ACTIVE"
+    paused = await _play(f, agent, TRANSFER)  # v1 now holds a pending human review
+    assert paused["run_status"] == "HITL_PENDING"
+    await _update(f, agent, "warmer", temperature=0.6)
+    assert (await _deploy(f, agent))["status"] == "ACTIVE"  # v2 live
+
+    assert (await f.call("dev", "GET", "/api/v1/admin/runtimes"))[0] == 403
+    _, retention = await f.call("admin", "GET", "/api/v1/admin/runtimes")
+    v1 = _retention(retention["items"], agent, 1)
+    assert v1["retained"] and v1["reasons"] == ["pending_reviews"]
+    assert _retention(retention["items"], agent, 2)["reasons"] == ["live_version"]
+    _, reclaimed = await f.call("admin", "POST", "/api/v1/admin/runtimes/reclaim")
+    assert reclaimed == {"reclaimed": []}  # the pending review keeps v1 serving
+
+    review = paused["approval_review_id"]
+    status, decided = await f.call("admin", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert status == 200 and decided["status"] == "approved"  # resumed on v1
+    _, retention = await f.call("admin", "GET", "/api/v1/admin/runtimes")
+    assert not _retention(retention["items"], agent, 1)["retained"]
+    _, reclaimed = await f.call("admin", "POST", "/api/v1/admin/runtimes/reclaim")
+    assert reclaimed == {"reclaimed": [{"agent_id": agent, "version": 1}]}
+    assert f.services.supervisor.handle("tenant-a", agent, 1) is None
+    assert f.services.supervisor.data_dir("tenant-a", agent, 1).exists()  # data kept
+    assert (await _play(f, agent, "What is the status of order 42?"))["run_status"] == "SUCCESS"
+    events = [e["event_type"] for e in f.services.audit.events("tenant-a")]
+    assert "runtime.reclaimed" in events
+
+
+async def test_pinned_specialists_are_never_restarted_reclaimed_or_repinned(f: Factory) -> None:
+    specialist = await _standard(f, "Orders")
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+    body = wizard_body("Coordinator", tool_instances=[])
+    body["agent_type"] = "orchestrator"
+    body["configuration"]["orchestration"] = {
+        "sub_agents": [{"agent_id": specialist, "capability_description": "orders"}],
+        "execution_mode": "sequential",
+    }
+    status, created = await f.call("dev", "POST", "/api/v1/agents", body)
+    assert status == 201, created
+    orchestrator = created["agent_id"]
+    await _update(
+        f,
+        specialist,
+        "accept the coordinator",
+        delegation_acceptance=[
+            {
+                "orchestrator_agent_id": orchestrator,
+                "max_risk": "MEDIUM",
+                "accept_delegated_subjects": True,
+            }
+        ],
+    )
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"  # specialist v2
+    await _update(f, orchestrator, "pin v2")
+    record = await _deploy(f, orchestrator)
+    assert record["status"] == "ACTIVE", (record["failure_reason"], _log(f))
+    pid = _pid(f, specialist, 2)
+
+    # Deploying something else never restarts a running specialist.
+    other = await _standard(f, "Billing")
+    assert (await _deploy(f, other))["status"] == "ACTIVE"
+    assert _pid(f, specialist, 2) == pid
+
+    # A new orchestrator version must be approved by the specialist runtime (a restart);
+    # while the specialist is mid-step that restart is refused and nothing changes.
+    await _update(f, orchestrator, "warmer", temperature=0.6)
+    real_work = f.services.supervisor.work
+    f.services.supervisor.work = lambda handle: RuntimeWork(1, 0, 0)  # type: ignore[method-assign]
+    busy = await _deploy(f, orchestrator)
+    f.services.supervisor.work = real_work  # type: ignore[method-assign]
+    assert (busy["status"], busy["failure_reason"]) == ("FAILED", "specialist_busy")
+    assert _pid(f, specialist, 2) == pid  # not interrupted
+    assert (await _play(f, orchestrator, "order 42?"))["run_status"] == "SUCCESS"  # old live
+    assert (await _deploy(f, orchestrator))["status"] == "ACTIVE"  # idle: approved, restarted
+
+    # A newer specialist version is deployed; the orchestrator keeps its exact pin.
+    await _update(f, specialist, "cooler", temperature=0.1)
+    assert (await _deploy(f, specialist))["status"] == "ACTIVE"  # specialist v3 live
+    _, live = await f.call("dev", "GET", f"/api/v1/agents/{orchestrator}")
+    _, version = await f.call(
+        "dev", "GET", f"/api/v1/agents/{orchestrator}/versions/{live['agent']['live_version']}"
+    )
+    assert version["specialist_pins"][0]["version"] == 2  # never silently repinned
+    _, retention = await f.call("admin", "GET", "/api/v1/admin/runtimes")
+    v2 = _retention(retention["items"], specialist, 2)
+    assert v2["retained"] and any(r.startswith("pinned_by:") for r in v2["reasons"])
+    _, reclaimed = await f.call("admin", "POST", "/api/v1/admin/runtimes/reclaim")
+    kept = {(i["agent_id"], i["version"]) for i in reclaimed["reclaimed"]}
+    assert (specialist, 2) not in kept and (specialist, 1) in kept  # v1: nothing references it
+    reply = await _play(f, orchestrator, "What is the status of order 42?")
+    assert reply["run_status"] == "SUCCESS" and "mock answer" in reply["message"]
 
 
 async def test_restart_adopts_runtimes_and_recovers_a_crashed_one(

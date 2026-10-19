@@ -5,6 +5,10 @@ deployer's role: definitions, catalog, credentials, public-key trust files and p
 endpoint maps. Processes are hard-killed (``Popen.kill``) to simulate crashes.
 """
 
+import base64
+import hashlib
+import hmac
+import secrets
 import contextlib
 import json
 import os
@@ -37,6 +41,10 @@ ORCHESTRATOR = "orchestrator-local"
 HIGH_SCOPE = "payments:approve"
 ENGINE_FACTORIES = {"local": "LocalTestEngineFactory", "langgraph": "LangGraphEngineFactory"}
 _KEEP = ("PATH", "SYSTEMROOT", "SYSTEMDRIVE", "TEMP", "TMP", "USERPROFILE", "WINDIR", "HOME")
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
 def free_port() -> int:
@@ -282,6 +290,32 @@ class Cluster:
             {"message": message, "session_id": session},
             self.token(agent_id),
         )
+
+    def user_token(self, agent_id: str, user_id: str, scopes: tuple[str, ...] = ()) -> str:
+        """A Factory principal token (D13-11 format) for a VERIFIED Factory user; the key
+        file is what the Factory supervisor provisions in the runtime's data directory."""
+        key_file = self.data(agent_id) / "factory_principal_key"
+        if not key_file.exists():
+            key_file.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+        now = int(time.time())
+        claims = {
+            "t": TENANT,
+            "a": agent_id,
+            "u": user_id,
+            "s": sorted(scopes),
+            "iat": now,
+            "exp": now + 60,
+            "n": secrets.token_urlsafe(16),
+        }
+        payload = _b64(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode())
+        key = key_file.read_text(encoding="utf-8").strip().encode()
+        signature = hmac.new(key, f"fp1.{payload}".encode(), hashlib.sha256).digest()
+        return f"fp1.{payload}.{_b64(signature)}"
+
+    def user_chat(self, agent_id: str, message: str, user_id: str) -> tuple[int, Any]:
+        url = self.procs[agent_id].url
+        body = {"message": message, "session_id": "s-user"}
+        return self.request(url, "POST", "/chat", body, self.user_token(agent_id, user_id))
 
     def resume(self, agent_id: str, review_id: str) -> tuple[int, Any]:
         url = self.procs[agent_id].url

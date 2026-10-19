@@ -59,6 +59,34 @@ def test_parent_crash_after_a_delegation_is_recovered_without_re_execution(
     assert finished  # the recovered run completed
 
 
+def test_a_factory_users_run_is_recovered_by_the_recovery_principal(cluster: Cluster) -> None:
+    """Step 4: a run started by a VERIFIED Factory user (not the local developer) is bound
+    to that user's subject. After a hard parent crash, the runtime's least-privilege
+    recovery principal continues it as that same subject; nothing is re-executed."""
+    cluster.deploy_orchestra(
+        [specialist_definition("orders-local"), specialist_definition("billing-local")]
+    )
+    cluster.start("orders-local")
+    cluster.start("billing-local")
+    cluster.start(ORCHESTRATOR, PANASA_FAULT_INJECTION="exit_after_delegations:1")
+    with contextlib.suppress(Exception):
+        cluster.user_chat(ORCHESTRATOR, "What is the status of order 42?", "usr-alice")
+    assert cluster.wait_exit(ORCHESTRATOR) == 86
+    cluster.start(ORCHESTRATOR)
+    assert wait_for(
+        lambda: bool(cluster.types(ORCHESTRATOR, "agent.orchestration.recovered")), LEASE_WAIT
+    ), cluster.log(ORCHESTRATOR)
+    assert wait_for(lambda: cluster.invoked("billing-local") == 1, 30)
+    assert cluster.invoked("orders-local") == 1
+    recovered = next(
+        e
+        for e in cluster.audit(ORCHESTRATOR)
+        if e["event_type"] == "agent.orchestration.recovered"
+    )
+    assert recovered["attributes"]["recovered_by"] == f"recovery:{ORCHESTRATOR}"
+    assert recovered["principal_id"] == "usr-alice"  # the run's own initiator, unchanged
+
+
 def test_a_specialist_dying_mid_run_is_reported_never_hung(cluster: Cluster) -> None:
     cluster.deploy_orchestra([specialist_definition("orders-local")])
     cluster.start("orders-local", PANASA_FAULT_INJECTION="exit_on_model_call:1")
