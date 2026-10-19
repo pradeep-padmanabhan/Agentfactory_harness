@@ -217,6 +217,35 @@ def _tree_ref(data: Mapping[str, Any]) -> str | None:
         raise InternalError() from None  # never run a tree call uncapped
 
 
+STAGE_DATA_KEY: Final = "stage_ms"
+
+
+def _timed(result: StepResult, state: RunState, controls: RunControls) -> StepResult:
+    """Step 6.10: add this step's stage timings to the run's running totals (numbers only,
+    checkpointed with the run so resumes keep counting)."""
+    if not controls.stage_ms:
+        return result
+    totals = dict(_stage_ms(state.data))
+    for stage, ms in controls.stage_ms.items():
+        totals[stage] = round(totals.get(stage, 0.0) + ms, 3)
+    return StepResult(
+        data={**dict(result.data), STAGE_DATA_KEY: totals},
+        next=result.next,
+        interrupt=result.interrupt,
+    )
+
+
+def _stage_ms(data: Mapping[str, Any]) -> dict[str, float]:
+    stored = data.get(STAGE_DATA_KEY)
+    if not isinstance(stored, Mapping):
+        return {}
+    return {
+        str(k): float(v)
+        for k, v in stored.items()
+        if isinstance(k, str) and isinstance(v, int | float) and not isinstance(v, bool)
+    }
+
+
 def _evidence_status(data: Mapping[str, Any]) -> str | None:
     value = data.get("evidence_status")
     return value if isinstance(value, str) else None
@@ -568,15 +597,18 @@ class HarnessExecutionLoop:
         audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
 
         async def prepare_step(ctx: StepContext, state: RunState) -> StepResult:
-            return await self._prepare_step(ctx, state, self._controls(capabilities, ctx, state))
+            controls = self._controls(capabilities, ctx, state)
+            return _timed(await self._prepare_step(ctx, state, controls), state, controls)
 
         async def model_step(ctx: StepContext, state: RunState) -> StepResult:
-            return await self._model_step(ctx, state, self._controls(capabilities, ctx, state))
+            controls = self._controls(capabilities, ctx, state)
+            return _timed(await self._model_step(ctx, state, controls), state, controls)
 
         async def tools_step(ctx: StepContext, state: RunState) -> StepResult:
-            return await self._tools_step(
-                ctx, state, tools, hitl, audit, self._controls(capabilities, ctx, state)
-            )
+            controls = self._controls(capabilities, ctx, state)
+            with controls.timed("tools"):
+                result = await self._tools_step(ctx, state, tools, hitl, audit, controls)
+            return _timed(result, state, controls)
 
         now = self._runtime.now
         return {
@@ -707,24 +739,29 @@ class HarnessExecutionLoop:
         user = messages[-1] if messages else None
         if not isinstance(user, Mapping) or not isinstance(user.get("content"), str):
             raise InternalError()
-        guarded = await controls.guard_input(user["content"])
+        with controls.timed("input_controls"):
+            guarded = await controls.guard_input(user["content"])
         if guarded.blocked:
             data["final"] = REFUSAL_TEXT
             data["blocked"] = "input"
             return StepResult(data=data, next=END)  # no model, tool, memory or RAG call
         message = guarded.text
         messages[-1] = {"role": "user", "content": message}
-        evidence = await controls.retrieve_evidence(message)
-        segments = [*await controls.recall(message), *evidence.segments]
+        with controls.timed("retrieval"):
+            evidence = await controls.retrieve_evidence(message)
+        with controls.timed("memory"):
+            recalled = await controls.recall(message)
+        segments = [*recalled, *evidence.segments]
         kept = []
-        for segment in segments:
-            checked = await controls.guard_context(
-                segment.content, segment.trust, segment.source_ref
-            )
-            if not checked.blocked:
-                kept.append(segment.model_copy(update={"content": checked.text}))
-            else:
-                controls.metric("context.items_blocked", 1.0, reason_code="guardrail_blocked")
+        with controls.timed("context_controls"):
+            for segment in segments:
+                checked = await controls.guard_context(
+                    segment.content, segment.trust, segment.source_ref
+                )
+                if not checked.blocked:
+                    kept.append(segment.model_copy(update={"content": checked.text}))
+                else:
+                    controls.metric("context.items_blocked", 1.0, reason_code="guardrail_blocked")
         exposed = tuple(
             name
             for name, op in self._permitted(ctx.definition, state.data).items()
@@ -741,13 +778,14 @@ class HarnessExecutionLoop:
         data["messages"] = messages
         # Mandatory content (system prompt, user turn) is never dropped: if it alone exceeds
         # the total limit, ContextOverflowError fails the run safely (no compaction).
-        assembled = assemble_model_context(
-            system_prompt=ctx.definition.definition.prompt.system_prompt,
-            user_message=message,
-            optional=kept,
-            max_untrusted_chars=MAX_CONTEXT_CHARS,
-            max_context_chars=self._runtime.model_context_max_chars,
-        )
+        with controls.timed("context_assembly"):
+            assembled = assemble_model_context(
+                system_prompt=ctx.definition.definition.prompt.system_prompt,
+                user_message=message,
+                optional=kept,
+                max_untrusted_chars=MAX_CONTEXT_CHARS,
+                max_context_chars=self._runtime.model_context_max_chars,
+            )
         controls.report_dropped(assembled.dropped)
         data["context_segments"] = segments_to_data(assembled.segments)
         rag = ctx.definition.definition.capabilities.rag
@@ -841,7 +879,8 @@ class HarnessExecutionLoop:
         estimate = await self._estimate(request, controls)
         reservation = await controls.reserve(estimate)  # fails closed before any model call
         try:
-            reply = await self._model.complete(request)
+            with controls.timed("model"):
+                reply = await self._model.complete(request)
         except ModelBillingUncertainError:
             await controls.hold_uncertain(reservation)  # never released automatically
             raise
@@ -889,7 +928,8 @@ class HarnessExecutionLoop:
             assistant["tool_calls"] = [_call_json(c) for c in reply.tool_calls]
         data["messages"] = [*_messages(state.data), assistant]
         if not reply.tool_calls:
-            guarded = await controls.guard_output(reply.text or "")
+            with controls.timed("output_controls"):
+                guarded = await controls.guard_output(reply.text or "")
             data["pending"] = []
             if guarded.blocked:
                 data["final"] = REFUSAL_TEXT  # legacy parity; nothing remembered
@@ -1229,6 +1269,7 @@ class HarnessExecutionLoop:
                 usage=usage,
                 citations=await self._citations(capabilities, sc, definition, state.data),
                 evidence_status=_evidence_status(state.data),
+                stage_ms=_stage_ms(state.data),
             )
         elif outcome.status is EngineStatus.INTERRUPTED and outcome.interrupt is not None:
             result = LoopResult(

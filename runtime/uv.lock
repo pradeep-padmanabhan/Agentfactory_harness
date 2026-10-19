@@ -611,7 +611,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-harness"
-version = "0.14.0"
+version = "0.15.0"
 source = { editable = "../packages/agent-harness" }
 dependencies = [
     { name = "cryptography" },
@@ -653,7 +653,7 @@ dev = [
 
 [[package]]
 name = "panasa-langgraph-adapter"
-version = "0.3.4"
+version = "0.3.5"
 source = { editable = "../packages/langgraph-adapter" }
 dependencies = [
     { name = "langgraph" },
@@ -680,7 +680,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.3.2"
+version = "0.3.3"
 source = { editable = "../packages/model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -703,7 +703,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "../packages/providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -753,7 +753,7 @@ dev = [
 
 [[package]]
 name = "panasa-runtime-api"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

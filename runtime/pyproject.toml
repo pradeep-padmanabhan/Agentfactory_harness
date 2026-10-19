@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-runtime-api"
-version = "0.4.0"
+version = "0.4.1"
 description = "Panasa Generic Agent Runtime HTTP API (W2): /chat, approvals, delegations, operator API. LOCAL composition only in this milestone; production refuses local providers."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -14,9 +14,9 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
     "panasa-rag-engine==0.2.0",
-    "panasa-agent-harness==0.14.0",
-    "panasa-model-gateway==0.3.2",
-    "panasa-providers-local==0.10.0",
+    "panasa-agent-harness==0.15.0",
+    "panasa-model-gateway==0.3.3",
+    "panasa-providers-local==0.10.1",
     "fastapi==0.141.1",
     "starlette==1.6.0",
     "uvicorn==0.52.4",

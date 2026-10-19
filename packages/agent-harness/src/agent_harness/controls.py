@@ -16,8 +16,9 @@ Failure behaviour (approved D43-1..D43-3, D43-8):
 
 import contextlib
 import json
+import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from typing import Any, Final, NamedTuple, Protocol, runtime_checkable
 
 from panasa_runtime_core.config import VerifiedDefinition
@@ -210,6 +211,8 @@ class RunControls:
         quota_safety: QuotaSafety | None = None,
     ) -> None:
         self._quota_safety = quota_safety or QuotaSafety()
+        self.stage_ms: dict[str, float] = {}
+        """Step 6.10: milliseconds spent per stage in THIS step (numbers only)."""
         self._caps = capabilities
         self._sc = security_context
         self._definition = definition
@@ -230,6 +233,18 @@ class RunControls:
     ) -> None:
         """Write one audit event for this run (ids and codes only)."""
         await self._audit(event_type, action, result, attributes)
+
+    @contextlib.contextmanager
+    def timed(self, stage: str) -> Iterator[None]:
+        """Step 6.10: time one stage (accumulated per step; emitted as the metric
+        ``stage.<stage>.ms``). Stage names are fixed identifiers, never content."""
+        started = time.perf_counter()
+        try:
+            yield
+        finally:
+            elapsed = round((time.perf_counter() - started) * 1000, 3)
+            self.stage_ms[stage] = round(self.stage_ms.get(stage, 0.0) + elapsed, 3)
+            self.metric(f"stage.{stage}.ms", elapsed)
 
     def metric(self, name: str, value: float, **attributes: str) -> None:
         """Safe telemetry: names and allow-listed codes only (Core redaction applies)."""

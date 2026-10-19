@@ -146,12 +146,7 @@ class Proxies:
             "citations": _citations(reply.get("citations")),
             "evidence_status": reply.get("evidence_status"),
             "metrics": {
-                "latency": {
-                    "guardrail_ms": 0,
-                    "retrieval_ms": 0,
-                    "llm_ms": 0,
-                    "total_ms": total_ms,
-                },
+                "latency": _latency(reply.get("stage_ms"), total_ms),
                 "tokens": {
                     "input_tokens": usage.get("input_tokens"),
                     "output_tokens": usage.get("output_tokens"),
@@ -512,6 +507,26 @@ def summary(records: list[dict[str, Any]], window_days: int) -> dict[str, Any]:
         "error_count": errors,
         "total_tokens": 0,
         "estimated_cost_usd": 0.0,
+    }
+
+
+def _latency(raw: Any, total_ms: int) -> dict[str, Any]:
+    """Legacy UI latency fields from the runtime's Harness stage timings (Step 6.10)."""
+    stages = raw if isinstance(raw, Mapping) else {}
+
+    def ms(*names: str) -> int:
+        return round(sum(float(stages[n]) for n in names if isinstance(stages.get(n), int | float)))
+
+    return {
+        "guardrail_ms": ms("input_controls", "context_controls", "output_controls"),
+        "retrieval_ms": ms("retrieval", "memory"),
+        "llm_ms": ms("model"),
+        "total_ms": total_ms,
+        "stages_ms": {
+            str(k): round(float(v), 3)
+            for k, v in stages.items()
+            if isinstance(v, int | float) and not isinstance(v, bool)
+        },
     }
 
 

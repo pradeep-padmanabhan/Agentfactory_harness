@@ -137,6 +137,9 @@ class LoopResult(CoreModel):
     evidence_status: str | None = None
     """draft.15: ``evidence``, ``insufficient_evidence`` or ``no_knowledge_base`` when the
     definition retrieves from a KB; ``None`` otherwise."""
+    stage_ms: dict[str, float] = Field(default_factory=dict)
+    """Step 6.10: milliseconds per Harness stage for this run (input_controls, memory,
+    retrieval, context_controls, context_assembly, model, output_controls, tools)."""
 
 
 @runtime_checkable
