@@ -6,12 +6,12 @@ endpoint maps. Processes are hard-killed (``Popen.kill``) to simulate crashes.
 """
 
 import base64
+import contextlib
 import hashlib
 import hmac
-import secrets
-import contextlib
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys

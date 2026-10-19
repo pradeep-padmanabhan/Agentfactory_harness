@@ -79,9 +79,7 @@ def test_a_factory_users_run_is_recovered_by_the_recovery_principal(cluster: Clu
     assert wait_for(lambda: cluster.invoked("billing-local") == 1, 30)
     assert cluster.invoked("orders-local") == 1
     recovered = next(
-        e
-        for e in cluster.audit(ORCHESTRATOR)
-        if e["event_type"] == "agent.orchestration.recovered"
+        e for e in cluster.audit(ORCHESTRATOR) if e["event_type"] == "agent.orchestration.recovered"
     )
     assert recovered["attributes"]["recovered_by"] == f"recovery:{ORCHESTRATOR}"
     assert recovered["principal_id"] == "usr-alice"  # the run's own initiator, unchanged

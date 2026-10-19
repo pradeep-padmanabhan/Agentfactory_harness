@@ -66,6 +66,7 @@ APPROVED_ADDITIONS = {
     "agent.orchestration.routed",  # draft.12 (orchestrator graph, 2026-10-16)
     "agent.orchestration.recovered",  # draft.12
     "agent.orchestration.model_attempt_charged",  # draft.13
+    "kb.retrieval",  # draft.15 (Step 6)
 }
 
 
