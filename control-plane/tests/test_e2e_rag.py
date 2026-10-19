@@ -88,6 +88,10 @@ async def test_single_agent_answers_with_authorised_citations(f: Factory) -> Non
         "score",
     }
     assert reply["metrics"]["kb_retrievals"] == len(reply["citations"])
+    stages = reply["metrics"]["latency"]["stages_ms"]
+    assert {"input_controls", "retrieval", "context_controls", "context_assembly", "model"} <= set(
+        stages
+    )
     assert "kb.retrieval" in _audit_types(f, agent)
 
     # Document ACL: only the permitted principal ever sees the restricted document.

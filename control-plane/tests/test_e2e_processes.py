@@ -87,12 +87,10 @@ async def test_single_agent_lifecycle_playground_hitl_and_versions(f: Factory) -
     answer = await _play(f, agent, "What is the status of order 42?", who="analyst")
     assert answer["run_status"] == "SUCCESS" and answer["message"]
     assert answer["metrics"]["kb_retrievals"] is None
-    assert set(answer["metrics"]["latency"]) == {
-        "guardrail_ms",
-        "retrieval_ms",
-        "llm_ms",
-        "total_ms",
-    }
+    latency = answer["metrics"]["latency"]
+    assert set(latency) == {"guardrail_ms", "retrieval_ms", "llm_ms", "total_ms", "stages_ms"}
+    assert {"input_controls", "model", "output_controls"} <= set(latency["stages_ms"])
+    assert all(isinstance(v, int) for k, v in latency.items() if k != "stages_ms")
 
     paused = await _play(f, agent, TRANSFER)
     assert paused["run_status"] == "HITL_PENDING" and "HITL Reviews" in paused["message"]

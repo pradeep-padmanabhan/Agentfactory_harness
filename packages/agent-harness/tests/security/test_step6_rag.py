@@ -186,3 +186,21 @@ async def test_memory_is_never_cited_as_evidence() -> None:
     await d.loop.start(d.request("remember this"), make_ctx(**JWT))  # type: ignore[union-attr]
     second = await d.loop.start(d.request("and now?"), make_ctx(**JWT))  # type: ignore[union-attr]
     assert second.citations == () and second.evidence_status == "insufficient_evidence"
+
+
+async def test_stage_timings_are_reported_per_run() -> None:
+    d = await deploy("answer")
+    d.rag.add("tenant-a", "agent-a", "kb-1", chunk(1, "one"))
+    result = await d.loop.start(d.request("q"), make_ctx(**JWT))
+    assert {
+        "input_controls",
+        "retrieval",
+        "memory",
+        "context_controls",
+        "context_assembly",
+        "model",
+        "output_controls",
+    } <= set(result.stage_ms)
+    assert all(v >= 0 for v in result.stage_ms.values())
+    metrics = {name for name, _, _ in d.telemetry.metrics}
+    assert {"stage.model.ms", "stage.retrieval.ms"} <= metrics
