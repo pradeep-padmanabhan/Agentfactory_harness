@@ -67,8 +67,24 @@ _STOP: Final = frozenset(
 )
 
 
+def _stem(word: str) -> str:
+    """Light suffix stripping so "takes"/"take" and "requested"/"request" match, in line
+    with the porter stemming of the lexical (FTS5) index. Deterministic, not linguistic."""
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 5 and word.endswith("ing"):
+        return word[:-3]
+    if len(word) > 4 and word.endswith("ed"):
+        return word[:-2]
+    if len(word) > 4 and word.endswith("es") and word[-3] in "sxzh":
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
 def tokens(text: str) -> list[str]:
-    return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP and len(t) > 1]
+    return [_stem(t) for t in _TOKEN.findall(text.lower()) if t not in _STOP and len(t) > 1]
 
 
 class NotForProductionError(RuntimeError):
