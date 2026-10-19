@@ -47,7 +47,10 @@ async def security_catalog(db: ProvisionedDatabase) -> list[tuple[str, ...]]:
             "FROM pg_policies WHERE schemaname = 'panasa' ORDER BY 1, 2"
         )
         forced = await ops.fetch(
-            "SELECT relname, relrowsecurity, relforcerowsecurity, relacl::text FROM pg_class "
+            "SELECT relname, relrowsecurity, relforcerowsecurity, "
+            # NULL relacl means the default (owner only); pg_dump omits an explicit
+            # default ACL, so compare the EFFECTIVE privileges.
+            "coalesce(relacl, acldefault('r', relowner))::text FROM pg_class "
             "WHERE relnamespace = 'panasa'::regnamespace AND relkind = 'r' ORDER BY 1"
         )
     finally:
@@ -58,7 +61,7 @@ async def security_catalog(db: ProvisionedDatabase) -> list[tuple[str, ...]]:
 async def alice_and_bob(db: ProvisionedDatabase, kb_id: str) -> tuple[int, int]:
     from panasa_providers_postgres.knowledge_index import PgKnowledgeIndex
 
-    runtime = PgKnowledgeIndex(settings=db.settings("panasa_runtime"))
+    runtime = PgKnowledgeIndex(settings=await db.tenant_settings(TENANT_A, "runtime"))
     try:
         alice = await runtime.vector(requester(principal="usr-alice"), kb_id, unit(1, 1, 1, 1), 50)
         bob = await runtime.vector(requester(principal="usr-bob"), kb_id, unit(1, 1, 1, 1), 50)
@@ -119,7 +122,7 @@ async def test_backup_and_restore_preserve_data_and_security(tmp_path: Path) -> 
             restored.name,
             stdin=provision,
         )
-        factory = await restored.connection("panasa_factory")
+        factory = await restored.tenant_connection(TENANT_A, "factory")
         try:
             assert await verify_schema(factory) == len(bundled())
         finally:
@@ -144,7 +147,7 @@ async def test_data_survives_a_database_restart(tmp_path: Path) -> None:
         await asyncio.to_thread(compose, "up", "-d", "--wait", "postgres")
         assert await counts(db) == before
         async with scoped(
-            await db.pool("panasa_runtime"), TenantScope(TENANT_A, ("usr-alice",))
+            await db.tenant_pool(TENANT_A, "runtime"), TenantScope(TENANT_A, ("usr-alice",))
         ) as c:
             assert await c.fetchval("SELECT count(*) FROM panasa.kb_chunks") > 0
         assert seeded.kbs

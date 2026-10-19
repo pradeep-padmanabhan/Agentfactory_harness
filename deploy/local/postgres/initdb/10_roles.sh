@@ -5,22 +5,32 @@
 # (IaC / the database administrator); services never create roles. Passwords are read from
 # mounted secret files with psql's \set backtick substitution: never on a command line,
 # never in an environment variable, never logged.
+#
+# Tenant isolation (D16-C decision 1): services NEVER log in as a shared role. Each tenant
+# gets its own LOGIN roles (one per workload kind), created by panasa_provisioner and bound
+# to exactly one tenant in the protected panasa.tenant_roles mapping. panasa_factory and
+# panasa_runtime are NOLOGIN groups that only carry table privileges; tenant roles inherit
+# those privileges but can never SET ROLE to them.
 set -euo pipefail
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
 \set migrator_pw `cat /run/secrets/pg_migrator`
-\set factory_pw `cat /run/secrets/pg_factory`
-\set runtime_pw `cat /run/secrets/pg_runtime`
+\set provisioner_pw `cat /run/secrets/pg_provisioner`
 \set ops_pw `cat /run/secrets/pg_ops`
 
 -- Migration role: owns the panasa schema and its objects; used ONLY by the migration job.
 CREATE ROLE panasa_migrator LOGIN PASSWORD :'migrator_pw'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2;
--- Application roles: no DDL, no ownership, subject to row-level security.
-CREATE ROLE panasa_factory LOGIN PASSWORD :'factory_pw'
-    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 40;
-CREATE ROLE panasa_runtime LOGIN PASSWORD :'runtime_pw'
-    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 80;
+-- Privilege groups (no login, no password).
+CREATE ROLE panasa_factory NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE panasa_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+-- Tenant provisioning (an administrative workload, never a service): creates tenant login
+-- roles and registers them. It can administer only the roles it creates (PostgreSQL 16+
+-- CREATEROLE semantics) and cannot grant BYPASSRLS, SUPERUSER or REPLICATION.
+CREATE ROLE panasa_provisioner LOGIN PASSWORD :'provisioner_pw'
+    NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2;
+GRANT panasa_factory TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+GRANT panasa_runtime TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 -- Administrative role: read-only backup and audit (pg_read_all_data + BYPASSRLS so a
 -- logical backup is complete). It cannot write, create or own anything.
 CREATE ROLE panasa_ops LOGIN PASSWORD :'ops_pw'
@@ -28,15 +38,9 @@ CREATE ROLE panasa_ops LOGIN PASSWORD :'ops_pw'
 GRANT pg_read_all_data TO panasa_ops;
 
 \unset migrator_pw
-\unset factory_pw
-\unset runtime_pw
+\unset provisioner_pw
 \unset ops_pw
 
--- Bounded sessions for the application roles.
-ALTER ROLE panasa_factory SET statement_timeout = '60s';
-ALTER ROLE panasa_factory SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE panasa_runtime SET statement_timeout = '10s';
-ALTER ROLE panasa_runtime SET idle_in_transaction_session_timeout = '15s';
 ALTER ROLE panasa_ops SET default_transaction_read_only = on;
 
 -- Database-level privileges and extensions: 20_provision_database.sql (also used to

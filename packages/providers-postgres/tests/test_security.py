@@ -12,6 +12,7 @@ import pytest
 
 from panasa_providers_postgres.connection import TenantScope, create_pool, scoped
 from panasa_providers_postgres.knowledge_index import PgKnowledgeIndex, vector_literal
+from panasa_providers_postgres.tenancy import Workload
 from tests.conftest import ProvisionedDatabase
 from tests.seed import (
     DOCUMENTS,
@@ -63,8 +64,11 @@ async def test_every_tenant_table_has_row_level_security_enabled_and_forced(
         )
     finally:
         await connection.close()
-    assert {r["relname"] for r in rows} == set(TENANT_TABLES)
-    for row in rows:
+    # tenant_roles (the protected role→tenant mapping) is reachable by no application
+    # role at all (checked in test_tenant_isolation.py); every DATA table has forced RLS.
+    data = [r for r in rows if r["relname"] != "tenant_roles"]
+    assert {r["relname"] for r in data} == set(TENANT_TABLES)
+    for row in data:
         assert row["relrowsecurity"] and row["relforcerowsecurity"], row["relname"]
 
 
@@ -91,7 +95,7 @@ async def test_role_attributes_are_least_privilege(database: ProvisionedDatabase
     assert [r["tableowner"] for r in owners] == ["panasa_migrator"]
 
 
-@pytest.mark.parametrize("role", ["panasa_factory", "panasa_runtime"])
+@pytest.mark.parametrize("workload", ["factory", "runtime"])
 @pytest.mark.parametrize(
     "statement",
     [
@@ -106,9 +110,9 @@ async def test_role_attributes_are_least_privilege(database: ProvisionedDatabase
     ],
 )
 async def test_application_roles_cannot_change_schema_or_security(
-    database: ProvisionedDatabase, role: str, statement: str
+    database: ProvisionedDatabase, workload: Workload, statement: str
 ) -> None:
-    connection = await database.connection(role)
+    connection = await database.tenant_connection(TENANT_A, workload)
     try:
         with pytest.raises(asyncpg.PostgresError):
             await connection.execute(statement)
@@ -133,7 +137,7 @@ async def test_application_roles_cannot_change_schema_or_security(
 async def test_the_runtime_role_is_read_only_and_never_sees_documents(
     database: ProvisionedDatabase, seeded: Seeded, statement: str
 ) -> None:
-    async with scoped(await database.pool("panasa_runtime"), TenantScope(TENANT_A)) as db:
+    async with scoped(await database.tenant_pool(TENANT_A, "runtime"), TenantScope(TENANT_A)) as db:
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
             await db.execute(statement)
 
@@ -170,11 +174,11 @@ async def test_the_administrative_role_is_read_only(
 # --- tenant context ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("role", ["panasa_factory", "panasa_runtime"])
+@pytest.mark.parametrize("workload", ["factory", "runtime"])
 async def test_no_tenant_context_sees_no_rows(
-    database: ProvisionedDatabase, seeded: Seeded, role: str
+    database: ProvisionedDatabase, seeded: Seeded, workload: Workload
 ) -> None:
-    connection = await database.connection(role)
+    connection = await database.tenant_connection(TENANT_A, workload)
     try:
         assert await connection.fetchval("SELECT count(*) FROM panasa.kb_chunks") == 0
         assert await connection.fetchval("SELECT count(*) FROM panasa.knowledge_bases") == 0
@@ -191,7 +195,7 @@ async def test_no_tenant_context_sees_no_rows(
 async def test_a_tenant_cannot_read_change_or_insert_another_tenants_rows(
     database: ProvisionedDatabase, seeded: Seeded
 ) -> None:
-    async with scoped(await database.pool("panasa_factory"), TenantScope(TENANT_A)) as db:
+    async with scoped(await database.tenant_pool(TENANT_A, "factory"), TenantScope(TENANT_A)) as db:
         assert (
             await db.fetchval(
                 "SELECT count(*) FROM panasa.kb_chunks WHERE tenant_id = $1", TENANT_B
@@ -209,14 +213,18 @@ async def test_a_tenant_cannot_read_change_or_insert_another_tenants_rows(
             == "DELETE 0"
         )
     with pytest.raises(asyncpg.InsufficientPrivilegeError, match="row-level security"):
-        async with scoped(await database.pool("panasa_factory"), TenantScope(TENANT_A)) as db:
+        async with scoped(
+            await database.tenant_pool(TENANT_A, "factory"), TenantScope(TENANT_A)
+        ) as db:
             await db.execute(
                 "UPDATE panasa.kb_documents SET tenant_id = $1 WHERE document_id = $2",
                 TENANT_B,
                 seeded.documents["a_open"],
             )
     with pytest.raises(asyncpg.InsufficientPrivilegeError, match="row-level security"):
-        async with scoped(await database.pool("panasa_factory"), TenantScope(TENANT_A)) as db:
+        async with scoped(
+            await database.tenant_pool(TENANT_A, "factory"), TenantScope(TENANT_A)
+        ) as db:
             await db.execute(
                 "INSERT INTO panasa.kb_object_tombstones (tenant_id, object_key) VALUES ($1, 'k')",
                 TENANT_B,
@@ -245,7 +253,7 @@ async def test_the_database_alone_enforces_document_acls_for_the_runtime(
 ) -> None:
     """No application predicate at all: raw SELECT under the runtime role."""
     scope = TenantScope(TENANT_A, principals, scopes)
-    async with scoped(await database.pool("panasa_runtime"), scope) as db:
+    async with scoped(await database.tenant_pool(TENANT_A, "runtime"), scope) as db:
         assert await visible_documents(db) == doc_ids(seeded, *expected)
 
 
@@ -296,7 +304,10 @@ async def test_a_pooled_connection_never_carries_a_tenant_context(
     database: ProvisionedDatabase, seeded: Seeded
 ) -> None:
     pool = await create_pool(
-        database.settings("panasa_runtime"), application_name="pool-test", min_size=1, max_size=1
+        await database.tenant_settings(TENANT_A, "runtime"),
+        application_name="pool-test",
+        min_size=1,
+        max_size=1,
     )
     try:
         async with scoped(pool, TenantScope(TENANT_A, ("usr-alice",))) as db:
@@ -319,7 +330,8 @@ async def test_a_pooled_connection_never_carries_a_tenant_context(
 
         results = await asyncio.gather(*(read(t) for t in [TENANT_A, TENANT_B] * 20))
         for tenant, seen in zip([TENANT_A, TENANT_B] * 20, results, strict=True):
-            assert seen == {tenant}
+            # Tenant A's credential: its own rows only; asking for B yields nothing.
+            assert seen == ({tenant} if tenant == TENANT_A else set())
     finally:
         await pool.close()
 
@@ -358,7 +370,7 @@ async def test_deletion_removes_chunks_from_both_indexes_and_the_original(
     refs += await seeded.runtime.lexical(bob, kb_a, ["refund", "receipts"], 50)
     assert all(document_id not in ref for ref in refs)
     assert stored_objects(tmp_path) == objects_before - 1
-    async with scoped(await database.pool("panasa_factory"), TenantScope(TENANT_A)) as db:
+    async with scoped(await database.tenant_pool(TENANT_A, "factory"), TenantScope(TENANT_A)) as db:
         assert (
             await db.fetchval(
                 "SELECT count(*) FROM panasa.kb_chunks WHERE document_id = $1", document_id
@@ -391,9 +403,11 @@ async def test_failed_object_deletion_is_retried_until_confirmed(
         async def delete(self, tenant_id: str, key: str) -> None:
             raise OSError("object store unavailable")
 
-    broken = PgKnowledgeIndex(pool=await database.pool("panasa_factory"), documents=Failing())
+    broken = PgKnowledgeIndex(
+        pool=await database.tenant_pool(TENANT_A, "factory"), documents=Failing()
+    )
     assert await broken.delete_document(TENANT_A, seeded.documents["a_finance"])
-    async with scoped(await database.pool("panasa_factory"), TenantScope(TENANT_A)) as db:
+    async with scoped(await database.tenant_pool(TENANT_A, "factory"), TenantScope(TENANT_A)) as db:
         row = await db.fetchrow("SELECT object_key, attempts FROM panasa.kb_object_tombstones")
     assert row is not None and row["attempts"] == 1
     assert await seeded.factory.purge_deleted_objects(TENANT_A) == 1
@@ -455,14 +469,14 @@ async def test_negative_control_without_the_policy_the_acl_leaks(tmp_path: Path)
     try:
         seeded = await seed(db, tmp_path)
         scope = TenantScope(TENANT_A, ("usr-bob",))
-        async with scoped(await db.pool("panasa_runtime"), scope) as conn:
+        async with scoped(await db.tenant_pool(TENANT_A, "runtime"), scope) as conn:
             assert await visible_documents(conn) == doc_ids(seeded, "a_open")
         owner = await db.connection("panasa_migrator")
         try:
             await owner.execute("DROP POLICY runtime_document_access ON panasa.kb_chunks")
         finally:
             await owner.close()
-        async with scoped(await db.pool("panasa_runtime"), scope) as conn:
+        async with scoped(await db.tenant_pool(TENANT_A, "runtime"), scope) as conn:
             assert doc_ids(seeded, "a_alice") <= await visible_documents(conn)
     finally:
         await drop_database(db)

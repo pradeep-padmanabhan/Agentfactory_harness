@@ -100,7 +100,7 @@ async def test_a_failing_migration_leaves_no_partial_state(
     )
     connection = await fresh_database.connection("panasa_migrator")
     try:
-        with pytest.raises(MigrationError, match="0003_broken failed"):
+        with pytest.raises(MigrationError, match=f"{broken.version:04d}_broken failed"):
             await migrate(connection, [*release, broken])
         exists = await connection.fetchval("SELECT to_regclass('panasa.half_done') IS NOT NULL")
         locks = await connection.fetchval(
@@ -125,8 +125,8 @@ async def test_service_start_refuses_an_unmigrated_database(
 
 
 async def test_service_roles_can_verify_but_not_migrate(database: ProvisionedDatabase) -> None:
-    for role in ("panasa_factory", "panasa_runtime"):
-        connection = await database.connection(role)
+    for workload in ("factory", "runtime"):
+        connection = await database.tenant_connection("tenant-a", workload)  # type: ignore[arg-type]
         try:
             assert await verify_schema(connection) == len(bundled())
             with pytest.raises(MigrationError):

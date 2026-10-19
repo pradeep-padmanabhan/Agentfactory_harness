@@ -23,6 +23,7 @@ from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.knowledge_index import PgKnowledgeIndex
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.tenancy import TenantCredential, provision
 from panasa_rag_engine.adapters import (
     HashingTestEmbedding,
     LocalFileDocumentStore,
@@ -48,7 +49,7 @@ DOCS: Final = {
 SECRET_OF: Final = {
     "postgres": "pg_bootstrap",
     "panasa_migrator": "pg_migrator",
-    "panasa_factory": "pg_factory",
+    "panasa_provisioner": "pg_provisioner",
 }
 
 
@@ -62,6 +63,26 @@ def settings(user: str, database: str) -> DatabaseSettings:
         password=password,
         sslmode="disable",
     )
+
+
+_CREDENTIALS: dict[str, TenantCredential] = {}
+
+
+async def tenant_settings(name: str, workload: str) -> DatabaseSettings:
+    """The tenant's OWN login role (D16-C decision 1), bound in this database."""
+    provisioner = await connect(settings("panasa_provisioner", name), application_name="test")
+    try:
+        known = _CREDENTIALS.get(workload)
+        credential = await provision(
+            provisioner,
+            TENANT,
+            workload,  # type: ignore[arg-type]
+            password=None if known is None else known.password,
+        )
+    finally:
+        await provisioner.close()
+    _CREDENTIALS[workload] = credential
+    return settings("postgres", name).with_user(credential.role, credential.password)
 
 
 async def _provision(name: str, objects: Path) -> tuple[str, dict[str, str]]:
@@ -82,7 +103,7 @@ async def _provision(name: str, objects: Path) -> tuple[str, dict[str, str]]:
     finally:
         await migrator.close()
     factory = PgKnowledgeIndex(
-        settings("panasa_factory", name), documents=LocalFileDocumentStore(objects)
+        await tenant_settings(name, "factory"), documents=LocalFileDocumentStore(objects)
     )
     try:
         embedder = HashingTestEmbedding(allow_test_use=True)
@@ -115,7 +136,7 @@ async def _provision(name: str, objects: Path) -> tuple[str, dict[str, str]]:
 
 async def _set_access(name: str, objects: Path, document_id: str, access: DocumentAccess) -> None:
     factory = PgKnowledgeIndex(
-        settings("panasa_factory", name), documents=LocalFileDocumentStore(objects)
+        await tenant_settings(name, "factory"), documents=LocalFileDocumentStore(objects)
     )
     try:
         assert await factory.set_document_access(TENANT, document_id, access)
@@ -129,6 +150,13 @@ async def _drop(name: str) -> None:
         await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
     finally:
         await admin.close()
+    provisioner = await connect(settings("panasa_provisioner", "panasa"), application_name="test")
+    try:
+        for credential in _CREDENTIALS.values():
+            await provisioner.execute(f"DROP ROLE IF EXISTS {credential.role}")
+    finally:
+        await provisioner.close()
+    _CREDENTIALS.clear()
 
 
 def kb_definition(kb_id: str) -> AgentDefinition:
@@ -146,6 +174,9 @@ def world(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[dict[str, 
     name = "panasa_rt_" + secrets.token_hex(6)
     objects = tmp_path / "objects"
     kb_id, ids = asyncio.run(_provision(name, objects))
+    runtime = asyncio.run(tenant_settings(name, "runtime"))
+    secret = tmp_path / "runtime_db_password"  # only THIS tenant's runtime credential
+    secret.write_text(runtime.password, encoding="utf-8")
     cluster = Cluster(tmp_path / "cluster", engine=request.param)
     cluster.deploy_standard(kb_definition(kb_id))
     cluster.extra_env[AGENT] = {
@@ -153,8 +184,8 @@ def world(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[dict[str, 
         "PANASA_DB_HOST": "127.0.0.1",
         "PANASA_DB_PORT": str(PORT),
         "PANASA_DB_NAME": name,
-        "PANASA_DB_USER": "panasa_runtime",
-        "PANASA_DB_PASSWORD_FILE": str(SECRETS / "pg_runtime"),
+        "PANASA_DB_USER": runtime.user,
+        "PANASA_DB_PASSWORD_FILE": str(secret),
         "PANASA_DB_SSLMODE": "disable",
     }
     try:

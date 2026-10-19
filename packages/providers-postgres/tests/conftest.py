@@ -3,7 +3,8 @@
 The tests run against the REAL PostgreSQL + pgvector container (``deploy/local``), never
 SQLite. Each session provisions an ISOLATED database with the same provisioning file the
 container uses at first start, applies the real migrations with the migration role and
-connects as the real application roles. If the database is not reachable the tests FAIL
+connects as TENANT-BOUND login roles created by the real provisioner (D16-C decision 1).
+If the database is not reachable the tests FAIL
 (production-equivalent evidence is mandatory, not optional).
 """
 
@@ -19,6 +20,7 @@ import pytest
 from panasa_providers_postgres.connection import connect, create_pool
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.tenancy import TenantCredential, Workload, provision
 
 REPO: Final = Path(__file__).resolve().parents[3]
 LOCAL: Final = REPO / "deploy" / "local"
@@ -29,10 +31,13 @@ PORT: Final = int(os.environ.get("PANASA_PG_PORT", "55432"))
 SECRET_OF: Final = {
     "postgres": "pg_bootstrap",
     "panasa_migrator": "pg_migrator",
-    "panasa_factory": "pg_factory",
-    "panasa_runtime": "pg_runtime",
+    "panasa_provisioner": "pg_provisioner",
     "panasa_ops": "pg_ops",
 }
+# Tenant role passwords generated in this test process (roles are cluster-wide and reused
+# across the isolated test databases; never written anywhere).
+_PASSWORDS: dict[tuple[str, str], str] = {}
+CREATED_ROLES: set[str] = set()
 
 
 def role_settings(user: str, database: str) -> DatabaseSettings:
@@ -56,6 +61,39 @@ class ProvisionedDatabase:
                 self.settings(user), application_name=f"test-{user}", min_size=1, max_size=max_size
             )
         return self.pools[user]
+
+    async def tenant(self, tenant_id: str, workload: Workload) -> TenantCredential:
+        """Provision (once per process) and bind the tenant's login role in THIS database."""
+        provisioner = await self.connection("panasa_provisioner")
+        try:
+            credential = await provision(
+                provisioner, tenant_id, workload, password=_PASSWORDS.get((tenant_id, workload))
+            )
+        finally:
+            await provisioner.close()
+        _PASSWORDS[(tenant_id, workload)] = credential.password
+        CREATED_ROLES.add(credential.role)
+        return credential
+
+    async def tenant_settings(self, tenant_id: str, workload: Workload) -> DatabaseSettings:
+        credential = await self.tenant(tenant_id, workload)
+        return self.settings("panasa_ops").with_user(credential.role, credential.password)
+
+    async def tenant_pool(self, tenant_id: str, workload: Workload, *, max_size: int = 5) -> Any:
+        key = f"{tenant_id}/{workload}"
+        if key not in self.pools:
+            self.pools[key] = await create_pool(
+                await self.tenant_settings(tenant_id, workload),
+                application_name=f"test-{workload}",
+                min_size=1,
+                max_size=max_size,
+            )
+        return self.pools[key]
+
+    async def tenant_connection(self, tenant_id: str, workload: Workload) -> Any:
+        return await connect(
+            await self.tenant_settings(tenant_id, workload), application_name=f"test-{workload}"
+        )
 
     async def connection(self, user: str) -> Any:
         return await connect(self.settings(user), application_name=f"test-{user}")
@@ -110,6 +148,19 @@ async def fresh_database() -> AsyncIterator[ProvisionedDatabase]:
     db = await create_database(migrated=False)
     yield db
     await drop_database(db)
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def drop_tenant_roles() -> AsyncIterator[None]:
+    yield
+    provisioner = await connect(
+        role_settings("panasa_provisioner", "panasa"), application_name="test-cleanup"
+    )
+    try:
+        for role in sorted(CREATED_ROLES):
+            await provisioner.execute(f"DROP ROLE IF EXISTS {role}")
+    finally:
+        await provisioner.close()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

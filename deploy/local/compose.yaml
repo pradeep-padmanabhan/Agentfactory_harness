@@ -37,8 +37,7 @@ services:
     secrets:
       - pg_bootstrap
       - pg_migrator
-      - pg_factory
-      - pg_runtime
+      - pg_provisioner
       - pg_ops
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -67,10 +66,8 @@ secrets:
     file: ./secrets/pg_bootstrap
   pg_migrator:
     file: ./secrets/pg_migrator
-  pg_factory:
-    file: ./secrets/pg_factory
-  pg_runtime:
-    file: ./secrets/pg_runtime
+  pg_provisioner:
+    file: ./secrets/pg_provisioner
   pg_ops:
     file: ./secrets/pg_ops
 

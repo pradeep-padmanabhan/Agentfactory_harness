@@ -10,7 +10,7 @@ import os
 import secrets
 from pathlib import Path
 
-ROLES = ("pg_bootstrap", "pg_migrator", "pg_factory", "pg_runtime", "pg_ops")
+ROLES = ("pg_bootstrap", "pg_migrator", "pg_provisioner", "pg_ops")
 
 
 def main() -> None:

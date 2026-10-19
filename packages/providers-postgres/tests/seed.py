@@ -60,8 +60,8 @@ def requester(
 
 @dataclass
 class Seeded:
-    factory: PgKnowledgeIndex
-    runtime: PgKnowledgeIndex
+    factories: dict[str, PgKnowledgeIndex]
+    runtimes: dict[str, PgKnowledgeIndex]
     store: LocalFileDocumentStore
     kbs: dict[str, str]
     documents: dict[str, str]
@@ -69,14 +69,29 @@ class Seeded:
     def kb(self, tenant: str) -> str:
         return self.kbs[tenant]
 
+    @property
+    def factory(self) -> PgKnowledgeIndex:
+        """Tenant A's Factory index (each tenant has its own credential and index)."""
+        return self.factories[TENANT_A]
+
+    @property
+    def runtime(self) -> PgKnowledgeIndex:
+        return self.runtimes[TENANT_A]
+
 
 async def seed(db: ProvisionedDatabase, root: Path) -> Seeded:
     store = LocalFileDocumentStore(root)
-    factory = PgKnowledgeIndex(pool=await db.pool("panasa_factory"), documents=store)
-    runtime = PgKnowledgeIndex(pool=await db.pool("panasa_runtime", max_size=8))
+    factories = {
+        t: PgKnowledgeIndex(pool=await db.tenant_pool(t, "factory"), documents=store)
+        for t in (TENANT_A, TENANT_B)
+    }
+    runtimes = {
+        t: PgKnowledgeIndex(pool=await db.tenant_pool(t, "runtime", max_size=8))
+        for t in (TENANT_A, TENANT_B)
+    }
     kbs = {
         tenant: (
-            await factory.create_kb(
+            await factories[tenant].create_kb(
                 tenant, "Policies", EMBEDDING, CHUNKING, frozenset({ALL_AGENTS})
             )
         ).kb_id
@@ -84,8 +99,8 @@ async def seed(db: ProvisionedDatabase, root: Path) -> Seeded:
     }
     documents: dict[str, str] = {}
     for key, (tenant, access, texts) in DOCUMENTS.items():
-        await activate(factory, tenant, kbs[tenant], key, access, texts, documents)
-    return Seeded(factory, runtime, store, kbs, documents)
+        await activate(factories[tenant], tenant, kbs[tenant], key, access, texts, documents)
+    return Seeded(factories, runtimes, store, kbs, documents)
 
 
 async def activate(

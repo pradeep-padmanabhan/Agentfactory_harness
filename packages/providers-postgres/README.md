@@ -8,15 +8,17 @@ PostgreSQL providers for the Panasa Agent Factory (decisions D16-1, D16-2, D16-6
 | `connection` | Role-specific pools; `scoped()` runs one transaction with transaction-local tenant, principal and scope settings for row-level security |
 | `migrations` | Forward-only, checksummed SQL migrations with an advisory lock; `verify_schema` at service start |
 | `knowledge_index` | `PgKnowledgeIndex`: the RAG engine's `KnowledgeIndex` (exact vector search, PostgreSQL full-text search, atomic activation, deletion with object tombstones) |
+| `tenancy` | Tenant role provisioning, binding and removal |
 | `cli` | `panasa-db migrate | verify | status` (run with the migration role) |
 
-**Roles:**
+**Roles** (tenant isolation: `docs/architecture/D16C_TENANT_ISOLATION.md`):
 
 | Role | Purpose |
 |---|---|
-| `panasa_migrator` | Schema owner, migrations only |
-| `panasa_factory` | KB administration and ingestion |
-| `panasa_runtime` | Read-only retrieval, with a restrictive document-access policy |
+| `panasa_migrator` | Schema owner, migrations only; reads no tenant rows |
+| `panasa_factory`, `panasa_runtime` | NOLOGIN privilege groups |
+| `pt_<hash>_factory`, `pt_<hash>_runtime` | Per-tenant login roles (inherit a group, cannot `SET ROLE` to it), bound to one tenant in the protected `panasa.tenant_roles` mapping; row-level security follows the authenticated login |
+| `panasa_provisioner` | Creates and binds tenant roles (`tenancy.provision`); administrative only |
 | `panasa_ops` | Read-only backup and audit |
 
 **Local environment and tests:** see `deploy/local/compose.yaml` and `docs/architecture/D16B_POSTGRES_FOUNDATION.md`.

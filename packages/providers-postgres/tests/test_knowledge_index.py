@@ -103,9 +103,10 @@ class PgStack:
 @pytest.fixture
 async def stack(database: ProvisionedDatabase, tmp_path: Path) -> PgStack:
     factory = PgKnowledgeIndex(
-        pool=await database.pool("panasa_factory"), documents=LocalFileDocumentStore(tmp_path)
+        pool=await database.tenant_pool(TENANT, "factory"),
+        documents=LocalFileDocumentStore(tmp_path),
     )
-    runtime = PgKnowledgeIndex(pool=await database.pool("panasa_runtime"))
+    runtime = PgKnowledgeIndex(pool=await database.tenant_pool(TENANT, "runtime"))
     return PgStack(factory, runtime)
 
 
