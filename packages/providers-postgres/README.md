@@ -9,6 +9,10 @@ PostgreSQL providers for the Panasa Agent Factory (decisions D16-1, D16-2, D16-6
 | `migrations` | Forward-only, checksummed SQL migrations with an advisory lock; `verify_schema` at service start |
 | `knowledge_index` | `PgKnowledgeIndex`: the RAG engine's `KnowledgeIndex` (exact vector search, PostgreSQL full-text search, atomic activation, deletion with object tombstones) |
 | `tenancy` | Tenant role provisioning, binding and removal |
+| `pools` | `TenantPools`: each tenant's transactions run on a pool that logs in with that tenant's own role (`SingleTenantPools` for a runtime) |
+| `runtime_stores` | `PgStateProvider`, `PgPayloadStore`, `PgHITLProvider`, `PgQuotaProvider`, `PgMemoryProvider` |
+| `coordination_stores` | `PgNonceCache`, `PgDelegationLedger`, `PgAgentRegistry`, `PgTreeBudgetLedger`, `PgSpecialistWaitStore`, `PgRoundRobinCursor` |
+| `audit_stores` | `PgAuditSink` (append-only, hash-chained through a definer function; `verify_chain`), `PgReconciliationRecovery`, `PgAlerts` |
 | `cli` | `panasa-db migrate | verify | status` (run with the migration role) |
 
 **Roles** (tenant isolation: `docs/architecture/D16C_TENANT_ISOLATION.md`):

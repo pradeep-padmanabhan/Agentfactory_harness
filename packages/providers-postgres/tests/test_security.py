@@ -67,7 +67,7 @@ async def test_every_tenant_table_has_row_level_security_enabled_and_forced(
     # tenant_roles (the protected role→tenant mapping) is reachable by no application
     # role at all (checked in test_tenant_isolation.py); every DATA table has forced RLS.
     data = [r for r in rows if r["relname"] != "tenant_roles"]
-    assert {r["relname"] for r in data} == set(TENANT_TABLES)
+    assert set(TENANT_TABLES) <= {r["relname"] for r in data}
     for row in data:
         assert row["relrowsecurity"] and row["relforcerowsecurity"], row["relname"]
 

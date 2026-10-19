@@ -26,7 +26,103 @@ WORKLOADS: tuple[Workload, ...] = ("factory", "runtime")
 async def seeded(
     database: ProvisionedDatabase, tmp_path_factory: pytest.TempPathFactory
 ) -> AsyncIterator[Seeded]:
-    yield await seed(database, tmp_path_factory.mktemp("isolation"))
+    seeded = await seed(database, tmp_path_factory.mktemp("isolation"))
+    await seed_runtime_stores(database, TENANT_B)
+    yield seeded
+
+
+async def seed_runtime_stores(database: ProvisionedDatabase, tenant: str) -> None:
+    """Tenant B rows in EVERY runtime store, written through tenant B's own credential."""
+    from panasa_runtime_core.contracts import (
+        AuditEvent,
+        AuditEventType,
+        AuditResult,
+        HITLRequest,
+        MemoryKind,
+        MemoryWrite,
+        QuotaLimits,
+        ReviewKind,
+    )
+    from panasa_runtime_core.contracts.memory import MemoryScope
+    from panasa_runtime_core.testing.builders import NOW, make_call, make_ctx
+
+    from panasa_providers_postgres.audit_stores import PgAlerts, PgAuditSink
+    from panasa_providers_postgres.coordination_stores import PgNonceCache, PgRoundRobinCursor
+    from panasa_providers_postgres.pools import StaticTenantPools
+    from panasa_providers_postgres.runtime_stores import (
+        PgHITLProvider,
+        PgMemoryProvider,
+        PgQuotaProvider,
+    )
+
+    pools = StaticTenantPools(
+        {tenant: await database.tenant_settings(tenant, "runtime")}, application_name="seed"
+    )
+    ctx = make_ctx(tenant_id=tenant)
+    try:
+        await PgHITLProvider(pools, tenant, ctx.agent_id).request_review(
+            HITLRequest(
+                security_context=ctx,
+                run_id="run-b",
+                kind=ReviewKind.TOOL_APPROVAL,
+                trigger_code="tool_risk",
+                tool_call=make_call(),
+            )
+        )
+        await PgMemoryProvider(pools).save(
+            MemoryWrite(
+                scope=MemoryScope.from_security_context(ctx),
+                kind=MemoryKind.PERSISTENT,
+                session_id="s-b",
+                content="tenant b private memory",
+            )
+        )
+        await PgQuotaProvider(pools).reserve(ctx, QuotaLimits(), reservation_id="r-b", amount_usd=1)
+        await PgNonceCache(pools).remember(tenant, "nonce-b", NOW.replace(year=2099))
+        await PgRoundRobinCursor(pools).advance(tenant, ctx.agent_id, "run-b", 2)
+        await PgAlerts(pools, tenant).raise_alert("seeded", {"run": "run-b"})
+        sink = PgAuditSink(pools)
+        await sink.write(
+            AuditEvent(
+                event_id="evt-b",
+                timestamp=NOW,
+                tenant_id=tenant,
+                agent_id=ctx.agent_id,
+                event_type=AuditEventType.KB_RETRIEVAL,
+                principal_id="usr-b",
+                action="retrieve",
+                resource="kb-b",
+                result=AuditResult.SUCCESS,
+            )
+        )
+        assert sink.failed_writes == 0
+    finally:
+        await pools.close()
+
+
+RUNTIME_STORE_TABLES = (
+    "reviews",
+    "memory_items",
+    "quota_reservations",
+    "delegation_nonces",
+    "round_robin_cursors",
+    "alerts",
+    "audit_events",
+)
+
+
+async def test_tenant_b_runtime_stores_really_have_data(
+    database: ProvisionedDatabase, seeded: Seeded
+) -> None:
+    ops = await database.connection("panasa_ops")
+    try:
+        for table in RUNTIME_STORE_TABLES:
+            count = await ops.fetchval(
+                f"SELECT count(*) FROM panasa.{table} WHERE tenant_id = $1", TENANT_B
+            )
+            assert count > 0, table
+    finally:
+        await ops.close()
 
 
 async def tenant_b_rows(database: ProvisionedDatabase) -> dict[str, int]:
@@ -74,9 +170,24 @@ async def test_tenant_b_really_has_data(database: ProvisionedDatabase, seeded: S
     assert all(n > 0 for n in (await tenant_b_rows(database)).values())
 
 
+async def readable_tenant_tables(attacker: Any) -> list[str]:
+    """EVERY table with a tenant_id that this credential may SELECT (catalog-driven, so new
+    stores are covered automatically)."""
+    rows = await attacker.fetch(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "JOIN pg_attribute a ON a.attrelid = c.oid WHERE n.nspname = 'panasa' AND "
+        "c.relkind = 'r' AND a.attname = 'tenant_id' AND "
+        "has_table_privilege(c.oid, 'SELECT') ORDER BY 1"
+    )
+    return [str(r["relname"]) for r in rows]
+
+
 @attackers
 async def test_spoofing_the_tenant_setting_reveals_nothing(attacker: Any) -> None:
-    for table in READABLE[attacker.workload]:
+    tables = await readable_tenant_tables(attacker)
+    assert set(READABLE[attacker.workload]) <= set(tables)
+    assert "tenant_roles" not in tables and "audit_chain_heads" not in tables
+    for table in tables:
         for setting in (TENANT_B, TENANT_A, "", None):
             async with attacker.transaction():
                 if setting is not None:

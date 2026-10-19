@@ -8,6 +8,7 @@ If the database is not reachable the tests FAIL
 (production-equivalent evidence is mandatory, not optional).
 """
 
+import asyncio
 import os
 import secrets
 from collections.abc import AsyncIterator
@@ -51,6 +52,8 @@ def role_settings(user: str, database: str) -> DatabaseSettings:
 class ProvisionedDatabase:
     name: str
     pools: dict[str, Any] = field(default_factory=dict)
+    bound: dict[tuple[str, str], TenantCredential] = field(default_factory=dict)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def settings(self, user: str) -> DatabaseSettings:
         return role_settings(user, self.name)
@@ -64,13 +67,21 @@ class ProvisionedDatabase:
 
     async def tenant(self, tenant_id: str, workload: Workload) -> TenantCredential:
         """Provision (once per process) and bind the tenant's login role in THIS database."""
-        provisioner = await self.connection("panasa_provisioner")
-        try:
-            credential = await provision(
-                provisioner, tenant_id, workload, password=_PASSWORDS.get((tenant_id, workload))
-            )
-        finally:
-            await provisioner.close()
+        async with self.lock:
+            known = self.bound.get((tenant_id, workload))
+            if known is not None:
+                return known
+            provisioner = await self.connection("panasa_provisioner")
+            try:
+                credential = await provision(
+                    provisioner,
+                    tenant_id,
+                    workload,
+                    password=_PASSWORDS.get((tenant_id, workload)),
+                )
+            finally:
+                await provisioner.close()
+            self.bound[(tenant_id, workload)] = credential
         _PASSWORDS[(tenant_id, workload)] = credential.password
         CREATED_ROLES.add(credential.role)
         return credential

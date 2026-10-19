@@ -1,0 +1,647 @@
+"""PostgreSQL durable runtime stores (D16-C C1): state and payloads, HITL, quota, memory.
+
+Same semantics as the local SQLite providers, which are the specification:
+
+* ``PgStateProvider``: compare-and-set checkpoints (``SELECT … FOR UPDATE``); create races
+  have a single winner (primary key).
+* ``PgHITLProvider``: expiry evaluated on read with the Core early margin and LATCHED;
+  first human decision on a valid pending review only; ``claim_resume`` single winner.
+* ``PgQuotaProvider``: the authoritative budget; reservations atomic (tenant/agent spend row
+  locked) and idempotent per reservation id; reconciliation counts the full cost once.
+* ``PgMemoryProvider``: partitioned by tenant, agent and subject; session-filtered; expired
+  items never returned.
+
+Another tenant's or agent's data is refused exactly like an unknown id (no oracle). Every
+transaction runs on the requesting tenant's OWN pool (``TenantPools``)."""
+
+import time
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from panasa_runtime_core.contracts import (
+    BudgetReservation,
+    Checkpoint,
+    CheckpointConflictError,
+    HITLRequest,
+    MemoryItem,
+    MemoryKind,
+    MemoryQuery,
+    MemoryResult,
+    MemoryWrite,
+    PendingReview,
+    QuotaDecision,
+    QuotaLimits,
+    QuotaOutcome,
+    ReconcileOutcome,
+    ReviewDecision,
+    ReviewKind,
+    ReviewStatus,
+    SecurityContext,
+    UsageRecord,
+    is_expired,
+    reconcile_outcome,
+    utc_now,
+)
+
+from panasa_providers_postgres.pools import TenantPools, UnknownTenantError, tenant_tx
+
+
+def _utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+# --- state -------------------------------------------------------------------------------
+
+
+class PgStateProvider:
+    def __init__(self, pools: TenantPools) -> None:
+        self._pools = pools
+
+    async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
+        key = (checkpoint.tenant_id, checkpoint.agent_id, checkpoint.run_id)
+        try:
+            async with tenant_tx(self._pools, checkpoint.tenant_id) as db:
+                if expected_sequence is None:
+                    if checkpoint.sequence != 0:
+                        raise CheckpointConflictError()
+                    inserted = await db.fetchval(
+                        "INSERT INTO panasa.checkpoints (tenant_id, agent_id, run_id, sequence, "
+                        "created_at, body) VALUES ($1, $2, $3, 0, $4, $5::jsonb) "
+                        "ON CONFLICT DO NOTHING RETURNING 1",
+                        *key,
+                        _utc(checkpoint.created_at),
+                        checkpoint.model_dump_json(),
+                    )
+                    if inserted is None:
+                        raise CheckpointConflictError()
+                    return
+                row = await db.fetchrow(
+                    "SELECT sequence FROM panasa.checkpoints WHERE tenant_id = $1 AND "
+                    "agent_id = $2 AND run_id = $3 FOR UPDATE",
+                    *key,
+                )
+                if (
+                    row is None
+                    or row["sequence"] != expected_sequence
+                    or checkpoint.sequence != expected_sequence + 1
+                ):
+                    raise CheckpointConflictError()
+                await db.execute(
+                    "UPDATE panasa.checkpoints SET sequence = $4, created_at = $5, "
+                    "body = $6::jsonb WHERE tenant_id = $1 AND agent_id = $2 AND run_id = $3",
+                    *key,
+                    checkpoint.sequence,
+                    _utc(checkpoint.created_at),
+                    checkpoint.model_dump_json(),
+                )
+        except UnknownTenantError:
+            raise CheckpointConflictError() from None
+
+    async def load(self, run_id: str, security_context: SecurityContext) -> Checkpoint:
+        try:
+            async with tenant_tx(self._pools, security_context.tenant_id) as db:
+                body = await db.fetchval(
+                    "SELECT body::text FROM panasa.checkpoints WHERE tenant_id = $1 AND "
+                    "agent_id = $2 AND run_id = $3",
+                    security_context.tenant_id,
+                    security_context.agent_id,
+                    run_id,
+                )
+        except UnknownTenantError:
+            body = None
+        if body is None:
+            raise LookupError("unknown checkpoint")
+        return Checkpoint.model_validate_json(body)
+
+    async def run_ids(self, tenant_id: str, agent_id: str, saved_before: datetime) -> list[str]:
+        """Recovery sweep: ids only; the Harness ``recover`` decides."""
+        async with tenant_tx(self._pools, tenant_id) as db:
+            rows = await db.fetch(
+                "SELECT run_id FROM panasa.checkpoints WHERE tenant_id = $1 AND agent_id = $2 "
+                "AND created_at < $3 ORDER BY run_id",
+                tenant_id,
+                agent_id,
+                _utc(saved_before),
+            )
+        return [str(r["run_id"]) for r in rows]
+
+
+class PgPayloadStore:
+    def __init__(self, pools: TenantPools) -> None:
+        self._pools = pools
+
+    async def put(
+        self, security_context: SecurityContext, run_id: str, sequence: int, payload: bytes
+    ) -> str:
+        ref = f"payloads/{run_id}/{sequence}"
+        try:
+            async with tenant_tx(self._pools, security_context.tenant_id) as db:
+                await db.execute(
+                    "INSERT INTO panasa.checkpoint_payloads (tenant_id, agent_id, ref, body) "
+                    "VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, agent_id, ref) "
+                    "DO UPDATE SET body = excluded.body",
+                    security_context.tenant_id,
+                    security_context.agent_id,
+                    ref,
+                    payload,
+                )
+        except UnknownTenantError:
+            raise LookupError("payload reference owned by another tenant or agent") from None
+        return ref
+
+    async def get(self, security_context: SecurityContext, payload_ref: str) -> bytes:
+        try:
+            async with tenant_tx(self._pools, security_context.tenant_id) as db:
+                body = await db.fetchval(
+                    "SELECT body FROM panasa.checkpoint_payloads WHERE tenant_id = $1 AND "
+                    "agent_id = $2 AND ref = $3",
+                    security_context.tenant_id,
+                    security_context.agent_id,
+                    payload_ref,
+                )
+        except UnknownTenantError:
+            body = None
+        if body is None:
+            raise LookupError("unknown payload")
+        return bytes(body)
+
+
+# --- HITL --------------------------------------------------------------------------------
+
+_REVIEW_COLUMNS = "review_id, kind, digest, status, expires_at, decided_at, claimed"
+
+
+class PgHITLProvider:
+    """``tenant_id``/``agent_id``: the runtime this provider serves (its reviewer API
+    decides that runtime's reviews only)."""
+
+    def __init__(
+        self,
+        pools: TenantPools,
+        tenant_id: str,
+        agent_id: str,
+        clock: Callable[[], datetime] = utc_now,
+    ) -> None:
+        self._pools = pools
+        self._tenant = tenant_id
+        self._agent = agent_id
+        self._clock = clock
+
+    async def request_review(self, request: HITLRequest) -> PendingReview:
+        now = self._clock()
+        expires = now + timedelta(hours=request.timeout_hours)
+        ctx = request.security_context
+        review_id = f"TAPR-{uuid.uuid4().hex[:16]}"
+        digest = request.tool_call_digest()
+        tool = request.tool_call.tool_name if request.tool_call is not None else None
+        async with tenant_tx(self._pools, ctx.tenant_id) as db:
+            await db.execute(
+                "INSERT INTO panasa.reviews (tenant_id, agent_id, review_id, run_id, kind, "
+                "tool_name, digest, status, requested_at, expires_at) VALUES ($1, $2, $3, $4, "
+                "$5, $6, $7, $8, $9, $10)",
+                ctx.tenant_id,
+                ctx.agent_id,
+                review_id,
+                request.run_id,
+                request.kind.value,
+                tool,
+                digest,
+                ReviewStatus.PENDING.value,
+                _utc(now),
+                _utc(expires),
+            )
+        return PendingReview(
+            review_id=review_id,
+            kind=request.kind,
+            requested_at=now,
+            expires_at=expires,
+            tool_call_digest=digest,
+        )
+
+    async def _effective(self, db: Any, tenant: str, agent: str, row: Any) -> ReviewDecision:
+        status = ReviewStatus(str(row["status"]))
+        decided = row["decided_at"]
+        if status in (ReviewStatus.PENDING, ReviewStatus.APPROVED) and not row["claimed"]:
+            now = self._clock()
+            if is_expired(row["expires_at"], now):
+                status, decided = ReviewStatus.TIMED_OUT, now
+                await db.execute(  # latch: expiry never reverts
+                    "UPDATE panasa.reviews SET status = $4, decided_at = $5 WHERE tenant_id = $1 "
+                    "AND agent_id = $2 AND review_id = $3",
+                    tenant,
+                    agent,
+                    row["review_id"],
+                    status.value,
+                    _utc(decided),
+                )
+        return ReviewDecision(
+            review_id=str(row["review_id"]),
+            kind=ReviewKind(str(row["kind"])),
+            status=status,
+            decided_at=decided,
+            tool_call_digest=row["digest"],
+        )
+
+    async def _locked(self, db: Any, tenant: str, agent: str, review_id: str) -> Any:
+        return await db.fetchrow(
+            f"SELECT {_REVIEW_COLUMNS} FROM panasa.reviews WHERE tenant_id = $1 AND "
+            "agent_id = $2 AND review_id = $3 FOR UPDATE",
+            tenant,
+            agent,
+            review_id,
+        )
+
+    async def get_decision(
+        self, review_id: str, security_context: SecurityContext
+    ) -> ReviewDecision:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        try:
+            async with tenant_tx(self._pools, tenant) as db:
+                row = await self._locked(db, tenant, agent, review_id)
+                if row is None:
+                    raise LookupError("unknown review")
+                return await self._effective(db, tenant, agent, row)
+        except UnknownTenantError:
+            raise LookupError("unknown review") from None
+
+    async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        try:
+            async with tenant_tx(self._pools, tenant) as db:
+                row = await self._locked(db, tenant, agent, review_id)
+                if row is None or row["claimed"]:
+                    return False
+                if (await self._effective(db, tenant, agent, row)).status is ReviewStatus.PENDING:
+                    return False
+                claimed = await db.fetchval(
+                    "UPDATE panasa.reviews SET claimed = true WHERE tenant_id = $1 AND "
+                    "agent_id = $2 AND review_id = $3 AND NOT claimed RETURNING 1",
+                    tenant,
+                    agent,
+                    review_id,
+                )
+                return claimed is not None
+        except UnknownTenantError:
+            return False
+
+    async def decide(self, review_id: str, status: ReviewStatus) -> bool:
+        """The reviewer API of THIS runtime: only the first decision on a pending, unexpired
+        review counts; anything else changes nothing."""
+        if status not in (ReviewStatus.APPROVED, ReviewStatus.REJECTED):
+            raise ValueError("a reviewer can only approve or reject")
+        async with tenant_tx(self._pools, self._tenant) as db:
+            row = await self._locked(db, self._tenant, self._agent, review_id)
+            if row is None or row["claimed"]:
+                return False
+            effective = await self._effective(db, self._tenant, self._agent, row)
+            if effective.status is not ReviewStatus.PENDING:
+                return False
+            updated = await db.fetchval(
+                "UPDATE panasa.reviews SET status = $4, decided_at = $5 WHERE tenant_id = $1 "
+                "AND agent_id = $2 AND review_id = $3 AND status = 'pending' RETURNING 1",
+                self._tenant,
+                self._agent,
+                review_id,
+                status.value,
+                _utc(self._clock()),
+            )
+            return updated is not None
+
+    async def run_id_of(self, review_id: str, tenant_id: str, agent_id: str) -> str | None:
+        try:
+            async with tenant_tx(self._pools, tenant_id) as db:
+                run_id = await db.fetchval(
+                    "SELECT run_id FROM panasa.reviews WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND review_id = $3",
+                    tenant_id,
+                    agent_id,
+                    review_id,
+                )
+        except UnknownTenantError:
+            return None
+        return None if run_id is None else str(run_id)
+
+
+# --- quota -------------------------------------------------------------------------------
+
+
+def _d(value: float | None) -> Decimal | None:
+    return None if value is None else Decimal(repr(float(value)))
+
+
+class PgQuotaProvider:
+    """Authoritative budget. The tenant/agent spend row is created on first use and LOCKED
+    by every check, reservation and reconciliation, so concurrent reservations across
+    processes never over-commit."""
+
+    def __init__(self, pools: TenantPools, clock: Callable[[], float] = time.time) -> None:
+        self._pools = pools
+        self._clock = clock
+
+    @staticmethod
+    async def _lock_spend(db: Any, tenant: str, agent: str) -> tuple[float, float]:
+        await db.execute(
+            "INSERT INTO panasa.quota_spend (tenant_id, agent_id) VALUES ($1, $2) "
+            "ON CONFLICT DO NOTHING",
+            tenant,
+            agent,
+        )
+        spent = await db.fetchval(
+            "SELECT spent_usd FROM panasa.quota_spend WHERE tenant_id = $1 AND agent_id = $2 "
+            "FOR UPDATE",
+            tenant,
+            agent,
+        )
+        held = await db.fetchval(
+            "SELECT COALESCE(SUM(reserved_usd), 0) FROM panasa.quota_reservations WHERE "
+            "tenant_id = $1 AND agent_id = $2 AND held",
+            tenant,
+            agent,
+        )
+        return float(spent), float(held)
+
+    async def check(self, security_context: SecurityContext, limits: QuotaLimits) -> QuotaDecision:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        now = self._clock()
+        async with tenant_tx(self._pools, tenant) as db:
+            spent, _ = await self._lock_spend(db, tenant, agent)
+            budget = limits.monthly_budget_usd
+            if budget is not None and spent >= budget:
+                return QuotaDecision(
+                    outcome=QuotaOutcome.BUDGET_EXCEEDED, reason_code="monthly_budget_exceeded"
+                )
+            for limit, window in (
+                (limits.rpm, f"m{int(now // 60)}"),
+                (limits.rpd, f"d{int(now // 86400)}"),
+            ):
+                if limit is None:
+                    continue
+                count = await db.fetchval(
+                    "INSERT INTO panasa.quota_requests (tenant_id, agent_id, time_window, count) "
+                    "VALUES ($1, $2, $3, 1) ON CONFLICT (tenant_id, agent_id, time_window) "
+                    "DO UPDATE SET count = panasa.quota_requests.count + 1 RETURNING count",
+                    tenant,
+                    agent,
+                    window,
+                )
+                if count > limit:
+                    return QuotaDecision(
+                        outcome=QuotaOutcome.RATE_LIMITED, reason_code="rate_limited"
+                    )
+            return QuotaDecision(outcome=QuotaOutcome.ALLOWED)
+
+    @staticmethod
+    async def _add(
+        db: Any,
+        tenant: str,
+        agent: str,
+        cost: float,
+        tokens_in: int,
+        tokens_out: int,
+        unpriced: int,
+        overrun: float,
+    ) -> None:
+        await db.execute(
+            "UPDATE panasa.quota_spend SET spent_usd = spent_usd + $3, "
+            "input_tokens = input_tokens + $4, output_tokens = output_tokens + $5, "
+            "unpriced_calls = unpriced_calls + $6, overrun_usd = overrun_usd + $7 "
+            "WHERE tenant_id = $1 AND agent_id = $2",
+            tenant,
+            agent,
+            _d(cost),
+            tokens_in,
+            tokens_out,
+            unpriced,
+            _d(overrun),
+        )
+
+    async def record_cost(self, security_context: SecurityContext, cost_usd: float | None) -> None:
+        if cost_usd is None:
+            return
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        async with tenant_tx(self._pools, tenant) as db:
+            await self._lock_spend(db, tenant, agent)
+            await self._add(db, tenant, agent, cost_usd, 0, 0, 0, 0.0)
+
+    async def reserve(
+        self,
+        security_context: SecurityContext,
+        limits: QuotaLimits,
+        *,
+        reservation_id: str,
+        amount_usd: float,
+    ) -> BudgetReservation:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        async with tenant_tx(self._pools, tenant) as db:
+            spent, held = await self._lock_spend(db, tenant, agent)
+            known = await db.fetchrow(
+                "SELECT outcome, reason_code, reserved_usd FROM panasa.quota_reservations "
+                "WHERE tenant_id = $1 AND agent_id = $2 AND reservation_id = $3",
+                tenant,
+                agent,
+                reservation_id,
+            )
+            if known is not None:  # idempotent
+                return BudgetReservation(
+                    reservation_id=reservation_id,
+                    outcome=QuotaOutcome(known["outcome"]),
+                    reason_code=known["reason_code"],
+                    reserved_usd=float(known["reserved_usd"] or 0),
+                )
+            budget = limits.monthly_budget_usd
+            if budget is not None and spent + held + amount_usd > budget:
+                decision = BudgetReservation(
+                    reservation_id=reservation_id,
+                    outcome=QuotaOutcome.BUDGET_EXCEEDED,
+                    reason_code="monthly_budget_exceeded",
+                )
+            else:
+                decision = BudgetReservation(
+                    reservation_id=reservation_id,
+                    outcome=QuotaOutcome.ALLOWED,
+                    reserved_usd=amount_usd,
+                )
+            await db.execute(
+                "INSERT INTO panasa.quota_reservations (tenant_id, agent_id, reservation_id, "
+                "outcome, reason_code, reserved_usd, held) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                tenant,
+                agent,
+                reservation_id,
+                decision.outcome.value,
+                decision.reason_code,
+                _d(decision.reserved_usd),
+                decision.outcome is QuotaOutcome.ALLOWED,
+            )
+            return decision
+
+    async def reconcile(
+        self, security_context: SecurityContext, *, reservation_id: str, usage: UsageRecord
+    ) -> ReconcileOutcome:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        async with tenant_tx(self._pools, tenant) as db:
+            await self._lock_spend(db, tenant, agent)
+            row = await db.fetchrow(
+                "SELECT reserved_usd, reconciled::text AS reconciled FROM "
+                "panasa.quota_reservations WHERE tenant_id = $1 AND agent_id = $2 AND "
+                "reservation_id = $3 FOR UPDATE",
+                tenant,
+                agent,
+                reservation_id,
+            )
+            if row is None:
+                raise LookupError("unknown reservation")
+            if row["reconciled"] is not None:  # idempotent: never counted twice
+                return ReconcileOutcome.model_validate_json(row["reconciled"]).model_copy(
+                    update={"applied": False}
+                )
+            reserved = 0.0 if row["reserved_usd"] is None else float(row["reserved_usd"])
+            outcome = reconcile_outcome(reserved, usage, applied=True)
+            await db.execute(
+                "UPDATE panasa.quota_reservations SET held = false, reconciled = $4::jsonb "
+                "WHERE tenant_id = $1 AND agent_id = $2 AND reservation_id = $3",
+                tenant,
+                agent,
+                reservation_id,
+                outcome.model_dump_json(),
+            )
+            await self._add(
+                db,
+                tenant,
+                agent,
+                usage.cost_usd or 0.0,
+                usage.input_tokens,
+                usage.output_tokens,
+                int(usage.cost_usd is None),
+                outcome.overrun_usd,
+            )
+            return outcome
+
+    async def release(self, security_context: SecurityContext, *, reservation_id: str) -> None:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        async with tenant_tx(self._pools, tenant) as db:
+            await db.execute(
+                "UPDATE panasa.quota_reservations SET held = false WHERE tenant_id = $1 AND "
+                "agent_id = $2 AND reservation_id = $3 AND reconciled IS NULL",
+                tenant,
+                agent,
+                reservation_id,
+            )
+
+    async def totals(self, tenant_id: str, agent_id: str) -> dict[str, float]:
+        async with tenant_tx(self._pools, tenant_id) as db:
+            row = await db.fetchrow(
+                "SELECT spent_usd, input_tokens, output_tokens, unpriced_calls, overrun_usd FROM "
+                "panasa.quota_spend WHERE tenant_id = $1 AND agent_id = $2",
+                tenant_id,
+                agent_id,
+            )
+            held = await db.fetchval(
+                "SELECT COALESCE(SUM(reserved_usd), 0) FROM panasa.quota_reservations WHERE "
+                "tenant_id = $1 AND agent_id = $2 AND held",
+                tenant_id,
+                agent_id,
+            )
+        values = row or {
+            "spent_usd": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "unpriced_calls": 0,
+            "overrun_usd": 0,
+        }
+        return {
+            "spent_usd": float(values["spent_usd"]),
+            "held_usd": float(held),
+            "input_tokens": float(values["input_tokens"]),
+            "output_tokens": float(values["output_tokens"]),
+            "unpriced_calls": float(values["unpriced_calls"]),
+            "overrun_usd": float(values["overrun_usd"]),
+        }
+
+
+# --- memory ------------------------------------------------------------------------------
+
+
+class PgMemoryProvider:
+    def __init__(self, pools: TenantPools, clock: Callable[[], datetime] = utc_now) -> None:
+        self._pools = pools
+        self._clock = clock
+
+    async def search(self, query: MemoryQuery) -> MemoryResult:
+        scope = query.scope
+        sql = (
+            "SELECT memory_id, kind, session_id, content, created_at, expires_at FROM "
+            "panasa.memory_items WHERE tenant_id = $1 AND agent_id = $2 AND subject_id = $3 "
+            "AND kind = $4 AND (expires_at IS NULL OR expires_at > $5)"
+        )
+        params: list[Any] = [
+            scope.tenant_id,
+            scope.agent_id,
+            scope.subject_id,
+            query.kind.value,
+            _utc(self._clock()),
+        ]
+        if query.kind is MemoryKind.SESSION:
+            sql += " AND session_id = $6 ORDER BY seq DESC LIMIT $7"
+            params += [query.session_id, query.limit]
+        else:
+            sql += " ORDER BY seq DESC LIMIT $6"
+            params.append(query.limit)
+        try:
+            async with tenant_tx(self._pools, scope.tenant_id) as db:
+                rows = await db.fetch(sql, *params)
+        except UnknownTenantError:
+            rows = []
+        items = [
+            MemoryItem(
+                memory_id=r["memory_id"],
+                kind=MemoryKind(r["kind"]),
+                session_id=r["session_id"],
+                content=r["content"],
+                created_at=r["created_at"],
+                expires_at=r["expires_at"],
+            )
+            for r in rows
+        ]
+        return MemoryResult(items=tuple(reversed(items)))
+
+    async def save(self, item: MemoryWrite) -> None:
+        scope = item.scope
+        now = self._clock()
+        expires = now + timedelta(days=item.ttl_days) if item.ttl_days else None
+        async with tenant_tx(self._pools, scope.tenant_id) as db:
+            await db.execute(
+                "INSERT INTO panasa.memory_items (tenant_id, agent_id, subject_id, memory_id, "
+                "kind, session_id, content, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, "
+                "$6, $7, $8, $9)",
+                scope.tenant_id,
+                scope.agent_id,
+                scope.subject_id,
+                f"m-{uuid.uuid4().hex[:16]}",
+                item.kind.value,
+                item.session_id,
+                item.content,
+                _utc(now),
+                None if expires is None else _utc(expires),
+            )
+
+    async def purge_expired(self, tenant_id: str) -> int:
+        """Retention job: delete expired items of one tenant."""
+        async with tenant_tx(self._pools, tenant_id) as db:
+            result = await db.execute(
+                "DELETE FROM panasa.memory_items WHERE tenant_id = $1 AND expires_at <= $2",
+                tenant_id,
+                _utc(self._clock()),
+            )
+        return int(result.split()[-1])
+
+
+__all__ = [
+    "PgHITLProvider",
+    "PgMemoryProvider",
+    "PgPayloadStore",
+    "PgQuotaProvider",
+    "PgStateProvider",
+]
