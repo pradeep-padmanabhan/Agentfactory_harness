@@ -571,7 +571,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-harness"
-version = "0.12.0"
+version = "0.13.0"
 source = { editable = "../agent-harness" }
 dependencies = [
     { name = "cryptography" },
@@ -594,7 +594,7 @@ dev = [
 
 [[package]]
 name = "panasa-agent-runtime-core"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "../runtime-core" }
 dependencies = [
     { name = "pydantic" },
@@ -613,7 +613,7 @@ dev = [
 
 [[package]]
 name = "panasa-langgraph-adapter"
-version = "0.3.2"
+version = "0.3.3"
 source = { editable = "." }
 dependencies = [
     { name = "langgraph" },
@@ -650,7 +650,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "../model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -673,7 +673,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "../providers-local" }
 dependencies = [
     { name = "cryptography" },

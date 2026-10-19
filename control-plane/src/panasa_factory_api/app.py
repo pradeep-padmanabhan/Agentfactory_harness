@@ -643,6 +643,19 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         )
         return {"connector_id": connector_id, "status": value}
 
+    @app.get("/api/v1/admin/runtimes")
+    async def runtimes_retention(authorization: AuthHeader = None) -> dict[str, Any]:
+        """Step 4: every running runtime and why it is retained (live, pinned, active
+        runs, pending reviews, open specialist waits, unreachable)."""
+        who = principal(authorization, ROLE_ADMIN)
+        return {"items": await asyncio.to_thread(s.deployer.retention, who.tenant_id)}
+
+    @app.post("/api/v1/admin/runtimes/reclaim")
+    async def runtimes_reclaim(authorization: AuthHeader = None) -> dict[str, Any]:
+        """Step 4: stop runtimes with NO retention reason; durable data is kept."""
+        who = principal(authorization, ROLE_ADMIN)
+        return await asyncio.to_thread(s.deployer.reclaim, who)
+
     @app.get("/api/v1/admin/accounts")
     async def accounts_list(authorization: AuthHeader = None) -> dict[str, Any]:
         who = principal(authorization, ROLE_ADMIN)

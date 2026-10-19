@@ -284,7 +284,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-runtime-core"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "../packages/runtime-core" }
 dependencies = [
     { name = "pydantic" },
@@ -303,7 +303,7 @@ dev = [
 
 [[package]]
 name = "panasa-factory-api"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },

@@ -172,6 +172,25 @@ class LocalDeveloperAuthenticator:
             return None
 
 
+def local_recovery_context(tenant_id: str, agent_id: str) -> SecurityContext:
+    """draft.14 RECOVERY principal of ONE local runtime: an OPERATOR whose only scope is
+    ``run:recover``, for this tenant/agent, used in-process by the runtime's own recovery
+    sweep. It is never issued over HTTP, never decides HITL, never starts or resumes a
+    run, and carries no user authority (the Harness continues a crashed run as its
+    checkpointed initiator, verified against the run's subject binding).
+
+    Production: a dedicated workload identity (e.g. a customer IAM role) authenticated by
+    the provider MUST yield exactly this shape; the local providers are refused there."""
+    return SecurityContext.issue(
+        tenant_id=tenant_id,
+        agent_id=agent_id,
+        principal_id=f"recovery:{agent_id}",
+        principal_type=PrincipalType.OPERATOR,
+        authenticated_at=utc_now(),
+        scopes=(OperatorScope.RUN_RECOVER.value,),
+    )
+
+
 LOCAL_OPERATOR: Final = "local-factory"
 OPERATOR_SCOPES: Final = (OperatorScope.HITL_DECIDE.value, OperatorScope.RUN_READ.value)
 

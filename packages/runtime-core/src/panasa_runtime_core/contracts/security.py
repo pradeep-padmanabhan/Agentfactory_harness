@@ -61,6 +61,11 @@ class OperatorScope(StrEnum):
     """draft.11: decide HUMAN reviews (never a specialist wait) for one tenant/agent."""
     RUN_READ = "run:read"
     """draft.11: read run summaries (ids, codes, counters) for one tenant/agent."""
+    RUN_RECOVER = "run:recover"
+    """draft.14: the RECOVERY principal. Continue an authorised existing run of one
+    tenant/agent after its process crashed, as that run's ORIGINAL initiator (rebuilt from
+    the checkpoint and verified against its subject binding). Granted ALONE: never with
+    ``hitl:decide`` or any other scope; never starts, resumes or decides anything."""
 
 
 OPERATOR_SCOPES: Final = frozenset(scope.value for scope in OperatorScope)

@@ -347,6 +347,16 @@ class Deployer:
                     )
                 )
         for specialist in specs:
+            if self._supervisor.serving(specialist):
+                continue  # already trusts this orchestrator pin: never restarted
+            handle = self._supervisor.handle(tenant, specialist.agent_id, specialist.version)
+            if handle is not None:
+                # A restart is needed to load the new approval. Paused runs and pending
+                # reviews are durable and survive it; a run in the middle of a step would be
+                # interrupted, so the deployment is refused (retry once it is idle).
+                work = self._supervisor.work(handle)
+                if work is None or work.running:
+                    raise DeployFailedError("DEPLOYING", "specialist_busy")
             try:
                 self._supervisor.start(specialist)
             except RuntimeStartError as error:
@@ -387,6 +397,88 @@ class Deployer:
                 "status = 'DEPLOYING'",
                 (now_iso(), tenant, agent_id),
             )
+
+    # --- reference-aware runtime retention (Step 4) ---------------------------------------
+
+    def retention(self, tenant: str) -> list[dict[str, Any]]:
+        """Every running runtime of the tenant and WHY it is kept. A runtime with no
+        reason is reclaimable. Pins are never changed here (never a silent repin)."""
+        with self._db.connect() as db:
+            agents = {
+                r[0]: (r[1], r[2], r[3])
+                for r in db.execute(
+                    "SELECT agent_id, live_version, current_version, status FROM agents "
+                    "WHERE tenant_id = ?",
+                    (tenant,),
+                ).fetchall()
+            }
+            pins = db.execute(
+                "SELECT orchestrator_id, orchestrator_version, specialist_id, "
+                "specialist_version FROM specialist_pins WHERE tenant_id = ?",
+                (tenant,),
+            ).fetchall()
+            waits = {
+                (r[0], int(r[1]))
+                for r in db.execute(
+                    "SELECT agent_id, version FROM parent_waits WHERE tenant_id = ? AND "
+                    "status = 'open'",
+                    (tenant,),
+                ).fetchall()
+            }
+        out = []
+        for handle in self._supervisor.running(tenant):
+            reasons: list[str] = []
+            live, current, status = agents.get(handle.agent_id, (None, None, None))
+            if live is not None and int(live) == handle.version:
+                reasons.append("live_version")
+            if status == "DEPLOYING" and current is not None and int(current) == handle.version:
+                reasons.append("deployment_in_progress")
+            for orch, orch_version, specialist, specialist_version in pins:
+                if (specialist, int(specialist_version)) != (handle.agent_id, handle.version):
+                    continue
+                o_live, o_current, o_status = agents.get(orch, (None, None, None))
+                if o_status != "DEPRECATED" and int(orch_version) in {
+                    int(v) for v in (o_live, o_current) if v is not None
+                }:
+                    reasons.append(f"pinned_by:{orch}@v{orch_version}")
+            if (handle.agent_id, handle.version) in waits:
+                reasons.append("open_specialist_wait")
+            work = self._supervisor.work(handle)
+            if work is None:
+                reasons.append("unreachable")  # fail safe: never reclaim what we cannot ask
+            else:
+                if work.running:
+                    reasons.append("active_runs")
+                if work.pending_review or work.pending_reviews:
+                    reasons.append("pending_reviews")
+            out.append(
+                {
+                    "agent_id": handle.agent_id,
+                    "version": handle.version,
+                    "retained": bool(reasons),
+                    "reasons": sorted(set(reasons)),
+                }
+            )
+        return out
+
+    def reclaim(self, principal: Principal) -> dict[str, Any]:
+        """Stop every running runtime with NO retention reason. Its durable data (state,
+        checkpoints, audit) is kept; it can be started again by a deployment."""
+        reclaimed = []
+        for item in self.retention(principal.tenant_id):
+            if item["retained"]:
+                continue
+            self._supervisor.stop(principal.tenant_id, item["agent_id"], item["version"])
+            reclaimed.append({"agent_id": item["agent_id"], "version": item["version"]})
+            self._audit.write(
+                "runtime.reclaimed",
+                tenant_id=principal.tenant_id,
+                actor=principal.user_id,
+                result="success",
+                agent_id=item["agent_id"],
+                version=item["version"],
+            )
+        return {"reclaimed": reclaimed}
 
     # --- Factory restart -----------------------------------------------------------------
 

@@ -51,8 +51,10 @@ from panasa_runtime_core.contracts.lineage import MAX_DELEGATION_DEPTH as MAX_DE
 from panasa_runtime_core.contracts.lineage import RunLineage as RunLineage
 from panasa_runtime_core.contracts.lineage import SpecialistPin as SpecialistPin
 from panasa_runtime_core.contracts.security import (
+    OperatorScope,
     PrincipalType,
     SecurityContext,
+    Subject,
     SubjectSource,
 )
 from panasa_runtime_core.contracts.tools import ToolName
@@ -98,6 +100,54 @@ class InitiatorAuthority(CoreModel):
         if self.principal_type is PrincipalType.OPERATOR:
             raise ValueError("operators never initiate agent runs")
         return self
+
+
+def is_recovery_principal(security_context: SecurityContext, tenant_id: str, agent_id: str) -> bool:
+    """draft.14: a least-privilege RECOVERY principal for exactly this tenant/agent: an
+    OPERATOR whose ONLY scope is ``run:recover``."""
+    return (
+        security_context.principal_type is PrincipalType.OPERATOR
+        and security_context.scopes == frozenset({OperatorScope.RUN_RECOVER.value})
+        and (security_context.tenant_id, security_context.agent_id) == (tenant_id, agent_id)
+    )
+
+
+def recovered_initiator_context(
+    recovery: SecurityContext,
+    initiator: "InitiatorAuthority",
+    *,
+    tenant_id: str,
+    agent_id: str,
+    now: datetime,
+) -> SecurityContext:
+    """draft.14: the context a crashed run continues under. It is rebuilt from the run's
+    CHECKPOINTED initiator (never from request input) for a verified recovery principal,
+    with NO scopes: the run keeps the authority recorded at start and gains nothing. The
+    caller MUST still verify it against the run's stored subject binding."""
+    from panasa_runtime_core.errors import AuthorizationError
+
+    if not is_recovery_principal(recovery, tenant_id, agent_id):
+        raise AuthorizationError()
+    subject = None
+    if initiator.subject_source is not SubjectSource.NONE:
+        subject = Subject(
+            subject_id=initiator.subject_id,
+            source=initiator.subject_source,
+            asserted_by=(
+                initiator.principal_id
+                if initiator.subject_source is SubjectSource.DELEGATED
+                else None
+            ),
+        )
+    return SecurityContext.issue(
+        tenant_id=tenant_id,
+        agent_id=agent_id,
+        principal_id=initiator.principal_id,
+        principal_type=initiator.principal_type,
+        authenticated_at=now,
+        scopes=(),
+        subject=subject,
+    )
 
 
 def derive_initiator_authority(

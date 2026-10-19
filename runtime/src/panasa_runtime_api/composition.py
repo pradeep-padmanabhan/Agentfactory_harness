@@ -25,7 +25,11 @@ from agent_harness.execution import HarnessExecutionLoop
 from agent_harness.orchestration import RECOVERY_MARGIN, OrchestratorExecutionLoop
 from agent_harness.resume_refusal import ResumeRefusedError
 from agent_harness.runtime import HarnessRuntime
-from panasa_providers_local.auth_context import LocalOperatorAuthenticator, local_token
+from panasa_providers_local.auth_context import (
+    LocalOperatorAuthenticator,
+    local_recovery_context,
+    local_token,
+)
 from panasa_providers_local.delegation import (
     LocalAgentRegistry,
     LocalDelegationSigner,
@@ -91,8 +95,9 @@ class RuntimeComposition:
         """Continue orchestrator runs whose process crashed (draft.12 ``recover``): only
         RUNNING, unpaused runs whose last checkpoint is older than the lease; claimed
         once by compare-and-set; never re-executes a specialist (same delegation keys).
-        LOCAL: the run's principal is the local developer, so the sweep authenticates as
-        it. A production sweep needs a customer recovery principal (recorded gap)."""
+        draft.14: the sweep acts as the runtime's least-privilege RECOVERY principal
+        (``run:recover`` only); the Harness continues each run as its checkpointed
+        initiator, whoever that was (local developer or a verified Factory user)."""
         loop = self.orchestrator
         if loop is None:
             return []
@@ -100,9 +105,7 @@ class RuntimeComposition:
         candidates = await self.providers.state.run_ids(
             self.tenant_id, self.agent_id, self.runtime.now() - lease
         )
-        context = await self.local_context()
-        if context is None:
-            return []
+        context = local_recovery_context(self.tenant_id, self.agent_id)
         done: list[str] = []
         for run_id in candidates:
             try:

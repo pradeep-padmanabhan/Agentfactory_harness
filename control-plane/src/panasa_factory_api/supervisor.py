@@ -9,6 +9,7 @@ key per tenant. Orchestrator runtimes get the private key file; specialists only
 PUBLIC key (trust file)."""
 
 import contextlib
+import hashlib
 import json
 import os
 import secrets
@@ -143,6 +144,43 @@ class RuntimeHandle:
         return (self.data_dir / "operator_token").read_text(encoding="utf-8").strip()
 
 
+SPEC_FILE: Final = "spec.sha256"
+TERMINAL_RUN_STATUSES: Final = frozenset({"completed", "failed", "cancelled"})
+"""Every other run summary status (running, pending_review, or unknown) keeps a runtime."""
+
+
+def spec_fingerprint(spec: "RuntimeSpec", engine: str) -> str:
+    """Everything a runtime is started from: a runtime already serving the same
+    fingerprint is never restarted (Step 4: no termination merely because something
+    else was deployed)."""
+    document = {
+        "tenant": spec.tenant_id,
+        "agent": spec.agent_id,
+        "version": spec.version,
+        "role": spec.role,
+        "hash": spec.definition_hash,
+        "artifacts": sorted(spec.artifacts),
+        "approved": sorted(spec.approved_orchestrators),
+        "endpoints": sorted(spec.specialist_endpoints),
+        "engine": engine,
+    }
+    raw = json.dumps(document, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeWork:
+    """What a runtime is still doing (from its operator API; ids and counts only)."""
+
+    running: int
+    pending_review: int
+    pending_reviews: int
+
+    @property
+    def active(self) -> bool:
+        return bool(self.running or self.pending_review or self.pending_reviews)
+
+
 class RuntimeStartError(RuntimeError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -242,6 +280,16 @@ class Supervisor:
         if spec.role == "orchestrator" and not self._settings.orchestrator_test_activation:
             raise RuntimeStartError("orchestration_not_available")  # H-6
         existing = self._row_port(spec)
+        fingerprint = spec_fingerprint(spec, self._settings.engine)
+        if not adopt and existing is not None and self.serving(spec, fingerprint):
+            # Already serving exactly this spec: never restarted merely because something
+            # else (a new orchestrator version, another agent) was deployed.
+            return RuntimeHandle(
+                spec.agent_id,
+                spec.version,
+                existing,
+                self.data_dir(spec.tenant_id, spec.agent_id, spec.version),
+            )
         if adopt and existing is not None:
             adopted = RuntimeHandle(
                 spec.agent_id,
@@ -278,12 +326,58 @@ class Supervisor:
             popen.kill()
             raise
         self._procs[(spec.agent_id, spec.version)] = popen
+        (data / SPEC_FILE).write_text(fingerprint, encoding="utf-8")
         with self._db.transaction() as db:
             db.execute(
                 "INSERT OR REPLACE INTO runtimes VALUES (?, ?, ?, ?, ?, 'running', ?)",
                 (spec.tenant_id, spec.agent_id, spec.version, port, str(data), popen.pid),
             )
         return handle
+
+    def serving(self, spec: RuntimeSpec, fingerprint: str | None = None) -> bool:
+        """The recorded runtime for this pin answers as exactly this pin AND was started
+        from the same spec."""
+        port = self._row_port(spec)
+        if port is None:
+            return False
+        data = self.data_dir(spec.tenant_id, spec.agent_id, spec.version)
+        try:
+            stored = (data / SPEC_FILE).read_text(encoding="utf-8").strip()
+        except OSError:
+            return False
+        if stored != (fingerprint or spec_fingerprint(spec, self._settings.engine)):
+            return False
+        try:
+            ready = ready_document(f"http://127.0.0.1:{port}")
+        except (OSError, urllib.error.URLError, ValueError):
+            return False
+        return ready is not None and (
+            ready.get("agent_id"),
+            ready.get("version"),
+            ready.get("definition_hash"),
+        ) == (spec.agent_id, spec.version, spec.definition_hash)
+
+    def work(self, handle: RuntimeHandle) -> RuntimeWork | None:
+        """Active runs and pending reviews of one runtime; ``None`` if it cannot be asked
+        (callers treat that as busy/retained: fail safe)."""
+        token = handle.operator_token()
+        try:
+            runs = _get_json(handle.url + "/operator/runs", token)
+            reviews = _get_json(handle.url + "/operator/reviews", token)
+        except (OSError, urllib.error.URLError, ValueError):
+            return None
+        statuses = [str(r.get("status")) for r in runs.get("items") or [] if isinstance(r, dict)]
+        return RuntimeWork(
+            running=sum(
+                1 for st in statuses if st not in TERMINAL_RUN_STATUSES and st != "pending_review"
+            ),
+            pending_review=statuses.count("pending_review"),
+            pending_reviews=sum(
+                1
+                for r in reviews.get("items") or []
+                if isinstance(r, dict) and str(r.get("status", "")).lower() == "pending"
+            ),
+        )
 
     def _row_port(self, spec: RuntimeSpec) -> int | None:
         with self._db.connect() as db:
@@ -372,6 +466,20 @@ class Supervisor:
                 popen.kill()
                 popen.wait(timeout=30)
             self._procs.pop((agent_id, version), None)
+
+
+def _get_json(url: str, token: str) -> dict[str, Any]:
+    if not url.startswith("http://127.0.0.1:"):
+        raise ValueError("runtimes are reached on loopback only")
+    request = urllib.request.Request(  # noqa: S310 - fixed loopback http (checked above)
+        url, headers={"Authorization": f"Bearer {token}"}
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=10) as response:
+        document = json.loads(response.read())
+    if not isinstance(document, dict):
+        raise ValueError("unexpected document")
+    return document
 
 
 def ready_document(url: str) -> dict[str, Any] | None:

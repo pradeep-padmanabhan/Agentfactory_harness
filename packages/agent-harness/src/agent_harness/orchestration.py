@@ -51,6 +51,7 @@ from panasa_runtime_core.contracts import (
     ContentTrust,
     ContextSegment,
     PauseKind,
+    PrincipalType,
     ReviewStatus,
     SecurityContext,
     ToolDefinition,
@@ -72,6 +73,8 @@ from panasa_runtime_core.contracts.delegation import (
     InitiatorAuthority,
     derive_initiator_authority,
     effective_deadline,
+    is_recovery_principal,
+    recovered_initiator_context,
 )
 from panasa_runtime_core.contracts.lineage import SpecialistPin
 from panasa_runtime_core.contracts.orchestration import RoundRobinCursor
@@ -1237,11 +1240,54 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             raise
         return await self._finish(capabilities, outcome, security_context, definition)
 
+    async def _recovered_context(self, run_id: RunId, recovery: SecurityContext) -> SecurityContext:
+        """draft.14: a RECOVERY principal (operator, ``run:recover`` only, this tenant/agent)
+        continues the run as its ORIGINAL initiator, rebuilt from the checkpoint with no
+        scopes. ``_load`` then verifies the rebuilt context against the run's stored subject
+        binding, so it can only ever be exactly the original subject."""
+        d = self._runtime.definition.definition
+        if not is_recovery_principal(recovery, d.tenant_id, d.agent_id):
+            raise AuthorizationError()
+        active = self._runtime.resolve_resume_capabilities(self._registry)
+        try:
+            checkpoint = await active.state.load(run_id, recovery)
+            state = run_state_from_payload(
+                await self._payloads.get(recovery, checkpoint.payload_ref)
+            )
+        except (LookupError, ValueError):
+            raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
+        if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):
+            raise AuthorizationError()
+        try:
+            initiator = _orch(state.data).initiator
+        except InternalError:
+            raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH) from None
+        return recovered_initiator_context(
+            recovery,
+            initiator,
+            tenant_id=d.tenant_id,
+            agent_id=d.agent_id,
+            now=self._runtime.now(),
+        )
+
     async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
         """Continue an orchestrator run whose process crashed mid-step (draft.12 engine
         ``recover``). Only after the lease (one engine call's timeout plus a margin) has
         passed since its last checkpoint; claimed exactly once. A re-run ``dispatch`` re-sends
-        the SAME delegation keys, so no specialist ever executes twice."""
+        the SAME delegation keys, so no specialist ever executes twice.
+
+        draft.14: the caller is either the run's own initiator or the runtime's
+        least-privilege RECOVERY principal (``run:recover`` only), which continues the run
+        as the checkpointed initiator; the audit records it as ``recovered_by``."""
+        recovered_by: str | None = None
+        if security_context.principal_type is PrincipalType.OPERATOR:
+            recovered_by = security_context.principal_id
+            try:
+                security_context = await self._recovered_context(run_id, security_context)
+            except AuthorizationError as error:
+                active = self._runtime.resolve_resume_capabilities(self._registry)
+                await self._refused(active, security_context, run_id, None, None, error)
+                raise
         ensure_agent_run_principal(security_context)
         active = self._runtime.resolve_resume_capabilities(self._registry)
         try:
@@ -1270,7 +1316,10 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             AuditEventType.ORCHESTRATION_RECOVERED,
             run_id,
             AuditResult.SUCCESS,
-            {"definition_version": str(definition.definition.version)},
+            {
+                "definition_version": str(definition.definition.version),
+                **({"recovered_by": recovered_by} if recovered_by else {}),
+            },
         )
         return await self._finish(capabilities, outcome, security_context, definition)
 
