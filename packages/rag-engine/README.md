@@ -8,10 +8,11 @@ The Panasa RAG engine: retrieval, ranking, reranking and evidence selection behi
 
 | Module | Purpose |
 |---|---|
-| `interfaces` | `EmbeddingProvider`, `Reranker`, `MalwareScanner`, `ContentScreen` |
+| `interfaces` | `EmbeddingProvider`, `Reranker`, `MalwareScanner`, `ContentScreen`, `DocumentStore` (original uploads, D16-3) |
+| `index` | The asynchronous `KnowledgeIndex` protocol (D16-6) and `AsyncSqliteIndex`. The production implementation is `panasa_providers_postgres.PgKnowledgeIndex` |
 | `chunking` | Deterministic, paragraph-aware chunks with overlap and Markdown sections |
 | `ingestion` | Type/size/structure checks, then the malware scan (**fails closed**), then the injection screen, then chunk, embed and activate |
-| `sqlite_index` | Tenant-scoped KBs, versioned documents and chunks, FTS5 + vectors; **authorisation inside every candidate query** |
+| `sqlite_index` | SQLite index (unit tests and historical benchmarks only, D16-1): tenant-scoped KBs, versioned documents and chunks, FTS5 + vectors; **authorisation inside every candidate query** |
 | `retrieval` | `RetrievalService` (`RAGProvider` + `CitationVerifier`): vector + BM25, weighted RRF, reranking, threshold, `top_k`, character budget, explicit insufficient evidence, per-stage traces |
 | `metrics` | Recall@K, Precision@K, MRR, nDCG@K, citation correctness, percentiles |
 | `evaluation` | Local evaluation over `evaluation/dataset_v1.json` |
@@ -24,6 +25,7 @@ The Panasa RAG engine: retrieval, ranking, reranking and evidence selection behi
 | `HashingTestEmbedding` | Deterministic feature hashing, `semantic=False` |
 | `LexicalTestReranker` | Term coverage and proximity, `semantic=False` |
 | `TrustedFixtureScanner` | Accepts only the digests of trusted synthetic fixtures |
+| `LocalFileDocumentStore` | Local directory `DocumentStore`, tenant-scoped keys, `production_ready=False` |
 
 Each one refuses to be built unless `allow_test_use=True` is passed. The default scanner, `FailClosedScanner`, refuses every upload.
 

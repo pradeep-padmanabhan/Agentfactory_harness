@@ -1,0 +1,188 @@
+"""Forward-only, checksummed schema migrations (D16-7).
+
+* Files ``migrations/NNNN_<name>.sql``, numbered contiguously from 0001.
+* Applied by the MIGRATION role only, as a one-shot job, never by a service.
+* ``pg_advisory_lock`` serialises concurrent runners (two jobs starting together apply each
+  migration once).
+* Each migration and its ledger row commit in ONE transaction: a failure leaves neither
+  objects nor a ledger row behind, and the runner stops.
+* A migration whose first line is ``-- panasa:no-transaction`` (e.g.
+  ``CREATE INDEX CONCURRENTLY``) must hold a single statement; it runs outside a transaction
+  and is recorded afterwards. A failure there needs operator action (documented).
+* The checksum of every applied migration is compared with the file on every run and at
+  every service start (``verify_schema``); a changed file or an unknown applied version
+  stops everything. Line endings are normalised before hashing.
+* Rollback = restore from backup or a new forward migration; there are no down migrations.
+"""
+
+import hashlib
+import re
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from importlib import resources
+from typing import Any, Final
+
+LOCK_KEY: Final = 0x50414E415341  # "PANASA"
+_NAME: Final = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
+NO_TRANSACTION: Final = "-- panasa:no-transaction"
+BOOTSTRAP: Final = """
+CREATE SCHEMA IF NOT EXISTS panasa;
+CREATE TABLE IF NOT EXISTS panasa.schema_migrations (
+    version integer PRIMARY KEY,
+    name text NOT NULL,
+    sha256 text NOT NULL,
+    applied_at timestamptz NOT NULL DEFAULT now(),
+    applied_by text NOT NULL DEFAULT current_user,
+    duration_ms integer NOT NULL
+);
+"""
+
+
+class MigrationError(RuntimeError):
+    pass
+
+
+class MigrationChecksumError(MigrationError):
+    pass
+
+
+class SchemaVersionError(MigrationError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Migration:
+    version: int
+    name: str
+    sql: str
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.sql.encode("utf-8")).hexdigest()
+
+    @property
+    def transactional(self) -> bool:
+        return not self.sql.lstrip().startswith(NO_TRANSACTION)
+
+
+def parse(files: Sequence[tuple[str, str]]) -> list[Migration]:
+    """(file name, text) pairs → ordered migrations; contiguous numbering is required."""
+    migrations: list[Migration] = []
+    for filename, text in files:
+        match = _NAME.fullmatch(filename)
+        if match is None:
+            raise MigrationError(f"invalid migration file name: {filename}")
+        migrations.append(
+            Migration(int(match.group(1)), match.group(2), text.replace("\r\n", "\n"))
+        )
+    migrations.sort(key=lambda m: m.version)
+    for expected, migration in enumerate(migrations, start=1):
+        if migration.version != expected:
+            raise MigrationError(f"migration numbering is not contiguous at {expected:04d}")
+    return migrations
+
+
+def bundled() -> list[Migration]:
+    root = resources.files("panasa_providers_postgres") / "migrations"
+    return parse(
+        [
+            (entry.name, entry.read_text(encoding="utf-8"))
+            for entry in root.iterdir()
+            if entry.name.endswith(".sql")
+        ]
+    )
+
+
+async def _applied(connection: Any) -> dict[int, tuple[str, str]]:
+    rows = await connection.fetch(
+        "SELECT version, name, sha256 FROM panasa.schema_migrations ORDER BY version"
+    )
+    return {int(r["version"]): (str(r["name"]), str(r["sha256"])) for r in rows}
+
+
+def _check(applied: dict[int, tuple[str, str]], migrations: Sequence[Migration]) -> None:
+    known = {m.version: m for m in migrations}
+    for version, (name, digest) in applied.items():
+        migration = known.get(version)
+        if migration is None:
+            raise SchemaVersionError(
+                f"database has migration {version:04d} that this release does not know"
+            )
+        if migration.sha256 != digest or migration.name != name:
+            raise MigrationChecksumError(f"applied migration {version:04d} has been modified")
+
+
+async def migrate(connection: Any, migrations: Sequence[Migration] | None = None) -> list[int]:
+    """Apply pending migrations; returns the versions applied by THIS call."""
+    migrations = bundled() if migrations is None else list(migrations)
+    await connection.execute("SELECT pg_advisory_lock($1)", LOCK_KEY)
+    try:
+        try:
+            await connection.execute(BOOTSTRAP)
+        except Exception as error:  # e.g. a service role: no CREATE on the database
+            raise MigrationError(f"migration bootstrap refused: {type(error).__name__}") from error
+        applied = await _applied(connection)
+        _check(applied, migrations)
+        done: list[int] = []
+        for migration in migrations:
+            if migration.version in applied:
+                continue
+            started = time.perf_counter()
+            try:
+                if migration.transactional:
+                    async with connection.transaction():
+                        await connection.execute("SET LOCAL lock_timeout = '10s'")
+                        await connection.execute(migration.sql)
+                        await _record(connection, migration, started)
+                else:
+                    await connection.execute(migration.sql)
+                    await _record(connection, migration, started)
+            except Exception as error:
+                raise MigrationError(
+                    f"migration {migration.version:04d}_{migration.name} failed: "
+                    f"{type(error).__name__}"
+                ) from error
+            done.append(migration.version)
+        return done
+    finally:
+        await connection.execute("SELECT pg_advisory_unlock($1)", LOCK_KEY)
+
+
+async def _record(connection: Any, migration: Migration, started: float) -> None:
+    await connection.execute(
+        "INSERT INTO panasa.schema_migrations (version, name, sha256, duration_ms) "
+        "VALUES ($1, $2, $3, $4)",
+        migration.version,
+        migration.name,
+        migration.sha256,
+        int((time.perf_counter() - started) * 1000),
+    )
+
+
+async def verify_schema(connection: Any, migrations: Sequence[Migration] | None = None) -> int:
+    """Service start-up check: the database schema is EXACTLY this release's migrations.
+    Returns the schema version; raises ``SchemaVersionError`` / ``MigrationChecksumError``."""
+    migrations = bundled() if migrations is None else list(migrations)
+    try:
+        applied = await _applied(connection)
+    except Exception as error:
+        raise SchemaVersionError("schema ledger not readable") from error
+    _check(applied, migrations)
+    if len(applied) != len(migrations):
+        raise SchemaVersionError(
+            f"schema version {len(applied):04d} != release version {len(migrations):04d}"
+        )
+    return len(applied)
+
+
+__all__ = [
+    "Migration",
+    "MigrationChecksumError",
+    "MigrationError",
+    "SchemaVersionError",
+    "bundled",
+    "migrate",
+    "parse",
+    "verify_schema",
+]

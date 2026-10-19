@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-local"
-version = "0.10.2"
+version = "0.11.0"
 description = "Panasa local developer providers (Phase 5): SQLite providers, LOCAL_MOCK / LOCAL_BEDROCK runner. Development and test only; refused in production."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -12,7 +12,7 @@ requires-python = ">=3.12,<3.13"
 # environment (tests/test_factory_and_isolation.py). LOCAL_BEDROCK: extra `bedrock`.
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
-    "panasa-rag-engine==0.2.1",
+    "panasa-rag-engine==0.3.0",
     "panasa-agent-harness==0.15.0",
     "panasa-model-gateway==0.3.3",
     # Ed25519 local delegation key (same pinned version the Harness already uses).
@@ -22,6 +22,8 @@ dependencies = [
 [project.optional-dependencies]
 # LOCAL_BEDROCK only. All Bedrock SDK access stays inside panasa-providers-aws.
 bedrock = ["panasa-providers-aws==0.3.9"]
+# PANASA_KB_BACKEND=postgres (D16): the production database knowledge index.
+postgres = ["panasa-providers-postgres==0.1.0"]
 
 [project.scripts]
 panasa-local = "panasa_providers_local.cli:main"
@@ -44,6 +46,7 @@ panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
 panasa-agent-harness = { path = "../agent-harness", editable = true }
 panasa-model-gateway = { path = "../model-gateway", editable = true }
 panasa-providers-aws = { path = "../providers-aws", editable = true }
+panasa-providers-postgres = { path = "../providers-postgres", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/panasa_providers_local"]
@@ -67,6 +70,8 @@ module = [
     "panasa_providers_aws.*",
     "panasa_langgraph_adapter",
     "panasa_langgraph_adapter.*",
+    "panasa_providers_postgres",
+    "panasa_providers_postgres.*",
 ]
 ignore_missing_imports = true
 

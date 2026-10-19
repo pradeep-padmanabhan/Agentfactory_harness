@@ -31,6 +31,7 @@ from panasa_runtime_core.contracts.references import KnowledgeBaseRef
 from panasa_runtime_core.errors import RAGError
 
 from panasa_rag_engine.adapters import tokens
+from panasa_rag_engine.index import KnowledgeIndex, as_async_index
 from panasa_rag_engine.interfaces import EmbeddingProvider, Reranker
 from panasa_rag_engine.models import Candidate, KnowledgeBaseStatus, Requester
 from panasa_rag_engine.sqlite_index import SqliteKnowledgeIndex
@@ -80,7 +81,7 @@ def fuse(
 class RetrievalService:
     def __init__(
         self,
-        index: SqliteKnowledgeIndex,
+        index: KnowledgeIndex | SqliteKnowledgeIndex,
         embedder: EmbeddingProvider,
         reranker: Reranker | None,
         *,
@@ -89,7 +90,7 @@ class RetrievalService:
         if reranker is not None and reranker.identity.metered:
             # A metered reranker must be invoked through the Model Gateway (tree budget).
             raise ValueError("metered rerankers must go through the model gateway")
-        self._index = index
+        self._index = as_async_index(index)
         self._embedder = embedder
         self._reranker = reranker
         self._on_trace = on_trace
@@ -110,7 +111,7 @@ class RetrievalService:
             trace.timings_ms[stage] = round((now - since) * 1000, 3)
             return now
 
-        kb = self._index.get_kb(requester.tenant_id, kb_id)
+        kb = await self._index.get_kb(requester.tenant_id, kb_id)
         if kb is None or not kb.allows_agent(requester.agent_id):
             return self._done(trace, "no_knowledge_base", (), started)
         if kb.status is not KnowledgeBaseStatus.READY or not kb.embedding.compatible(
@@ -120,19 +121,19 @@ class RetrievalService:
         mark = time.perf_counter()
         [vector] = await self._embedder.embed([query.query], "query")
         mark = lap("query_embedding", mark)
-        hits = self._index.vector(requester, kb_id, vector, options.candidate_limit)
+        hits = await self._index.vector(requester, kb_id, vector, options.candidate_limit)
         trace.vector_candidates = len(hits)
         mark = lap("vector_retrieval", mark)
         lexical: list[str] = []
         if options.hybrid:
-            lexical = self._index.lexical(
+            lexical = await self._index.lexical(
                 requester, kb_id, tokens(query.query), options.candidate_limit
             )
             trace.lexical_candidates = len(lexical)
             mark = lap("lexical_retrieval", mark)
         fused = fuse(hits, lexical, options.fusion_weight if options.hybrid else 1.0)
         fused = fused[: options.candidate_limit]
-        rows = self._index.load(requester, kb_id, [ref for ref, _ in fused])
+        rows = await self._index.load(requester, kb_id, [ref for ref, _ in fused])
         candidates = []
         vector_scores = dict(hits)
         for ref, score in fused:
@@ -222,7 +223,7 @@ class RetrievalService:
         """``CitationVerifier``: the subset of ``refs`` the caller may STILL see (tenant,
         agent KB access, document status and access), checked at response time."""
         requester = requester_of(security_context)
-        kb = self._index.get_kb(requester.tenant_id, knowledge_base.kb_id)
+        kb = await self._index.get_kb(requester.tenant_id, knowledge_base.kb_id)
         if kb is None or not kb.allows_agent(requester.agent_id):
             return frozenset()
-        return frozenset(self._index.authorised(requester, knowledge_base.kb_id, list(refs)))
+        return frozenset(await self._index.authorised(requester, knowledge_base.kb_id, list(refs)))

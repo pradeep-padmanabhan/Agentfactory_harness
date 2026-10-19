@@ -673,7 +673,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.10.2"
+version = "0.11.0"
 source = { editable = "../providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -690,9 +690,10 @@ requires-dist = [
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
     { name = "panasa-model-gateway", editable = "../model-gateway" },
     { name = "panasa-providers-aws", marker = "extra == 'bedrock'", editable = "../providers-aws" },
+    { name = "panasa-providers-postgres", marker = "extra == 'postgres'", editable = "../providers-postgres" },
     { name = "panasa-rag-engine", editable = "../rag-engine" },
 ]
-provides-extras = ["bedrock"]
+provides-extras = ["bedrock", "postgres"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -704,7 +705,7 @@ dev = [
 
 [[package]]
 name = "panasa-rag-engine"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "../rag-engine" }
 dependencies = [
     { name = "panasa-agent-runtime-core" },

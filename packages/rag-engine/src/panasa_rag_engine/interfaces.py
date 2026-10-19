@@ -63,3 +63,25 @@ class ContentScreen(Protocol):
     async def blocked(self, text: str) -> str | None:
         """A reason code if the text must not be indexed, else ``None``."""
         ...
+
+
+@runtime_checkable
+class DocumentStore(Protocol):
+    """Private storage for ORIGINAL uploaded documents (D16-3). PostgreSQL keeps metadata,
+    chunks, embeddings, indexing state and permissions; the original bytes live here.
+
+    Keys are opaque and never leave the engine. Implementations must be private (no public
+    URLs), encrypted at rest in production and scoped by tenant."""
+
+    @property
+    def production_ready(self) -> bool: ...
+
+    async def put(self, tenant_id: str, document_id: str, version: int, data: bytes) -> str:
+        """Store one version; returns its opaque key."""
+        ...
+
+    async def get(self, tenant_id: str, key: str) -> bytes | None: ...
+
+    async def delete(self, tenant_id: str, key: str) -> None:
+        """Idempotent."""
+        ...

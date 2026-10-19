@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-providers-postgres"
+version = "0.1.0"
+description = "Panasa PostgreSQL providers (D16): migrations, tenant-scoped connections with row-level security, and the pgvector knowledge index. Same code in local Docker, Panasa VPC and customer VPC."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "panasa-agent-runtime-core==0.9.0",
+    "panasa-rag-engine==0.3.0",
+    # Reviewed in docs/architecture/D16_DEPENDENCY_REGISTER.md (Apache-2.0, OSV clean).
+    "asyncpg==0.31.0",
+]
+
+[project.scripts]
+panasa-db = "panasa_providers_postgres.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+
+[tool.uv.sources]
+panasa-rag-engine = { path = "../rag-engine", editable = true }
+panasa-agent-runtime-core = { path = "../runtime-core", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_providers_postgres"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-ra --strict-markers"
+markers = [
+    "docker: drives the local Docker Compose environment (restart, backup, restore)",
+]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

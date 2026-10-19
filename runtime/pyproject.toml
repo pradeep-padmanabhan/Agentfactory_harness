@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-runtime-api"
-version = "0.4.2"
+version = "0.4.3"
 description = "Panasa Generic Agent Runtime HTTP API (W2): /chat, approvals, delegations, operator API. LOCAL composition only in this milestone; production refuses local providers."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -13,10 +13,10 @@ requires-python = ">=3.12,<3.13"
 # uvicorn[standard]. No httpx/requests/certifi in the base set.
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
-    "panasa-rag-engine==0.2.1",
+    "panasa-rag-engine==0.3.0",
     "panasa-agent-harness==0.15.0",
     "panasa-model-gateway==0.3.3",
-    "panasa-providers-local==0.10.2",
+    "panasa-providers-local==0.11.0",
     "fastapi==0.141.1",
     "starlette==1.6.0",
     "uvicorn==0.52.4",
@@ -26,6 +26,8 @@ dependencies = [
 # PANASA_ENGINE=langgraph. Fixed to the reviewed LangGraph set (MPL-2.0 legal confirmation
 # still required before customer distribution, L1).
 langgraph = ["panasa-langgraph-adapter==0.3.0"]
+# PANASA_KB_BACKEND=postgres (D16): the production database knowledge index.
+postgres = ["panasa-providers-local[postgres]==0.11.0"]
 
 [dependency-groups]
 dev = [
@@ -91,6 +93,7 @@ panasa-model-gateway = { path = "../packages/model-gateway", editable = true }
 panasa-providers-local = { path = "../packages/providers-local", editable = true }
 panasa-providers-aws = { path = "../packages/providers-aws", editable = true }
 panasa-langgraph-adapter = { path = "../packages/langgraph-adapter", editable = true }
+panasa-providers-postgres = { path = "../packages/providers-postgres", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/panasa_runtime_api"]

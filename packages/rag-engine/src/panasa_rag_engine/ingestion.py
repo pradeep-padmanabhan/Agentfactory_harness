@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from panasa_rag_engine.chunking import chunk_text
+from panasa_rag_engine.index import KnowledgeIndex, as_async_index
 from panasa_rag_engine.interfaces import (
     ContentScreen,
     EmbeddingProvider,
@@ -77,12 +78,12 @@ def validate(upload: Upload) -> tuple[str, str]:
 class IngestionPipeline:
     def __init__(
         self,
-        index: SqliteKnowledgeIndex,
+        index: KnowledgeIndex | SqliteKnowledgeIndex,
         embedder: EmbeddingProvider,
         scanner: MalwareScanner,
         screen: ContentScreen,
     ) -> None:
-        self._index = index
+        self._index = as_async_index(index)
         self._embedder = embedder
         self._scanner = scanner
         self._screen = screen
@@ -90,7 +91,7 @@ class IngestionPipeline:
     async def ingest(
         self, tenant_id: str, kb_id: str, upload: Upload, *, document_id: str | None = None
     ) -> Document:
-        kb = self._index.get_kb(tenant_id, kb_id)
+        kb = await self._index.get_kb(tenant_id, kb_id)
         if kb is None:
             raise LookupError("unknown knowledge base")  # callers answer non-disclosingly
         if not kb.embedding.compatible(self._embedder.identity):
@@ -101,7 +102,7 @@ class IngestionPipeline:
             media_type, text = validate(upload)
         except IngestionRefusedError as refused:
             if document_id is None:
-                rejected = self._index.begin_document(
+                rejected = await self._index.begin_document(
                     tenant_id,
                     kb_id,
                     title=title,
@@ -110,9 +111,9 @@ class IngestionPipeline:
                     size_bytes=len(upload.data),
                     access=upload.access,
                 )
-                self._index.reject_document(tenant_id, rejected.document_id, refused.code)
+                await self._index.reject_document(tenant_id, rejected.document_id, refused.code)
             raise
-        document = self._index.begin_document(
+        document = await self._index.begin_document(
             tenant_id,
             kb_id,
             title=title,
@@ -130,19 +131,19 @@ class IngestionPipeline:
             code = "malware_scan_failed" if scan is None else (scan.reason_code or "scan_refused")
             if scan is not None and scan.verdict is ScanVerdict.INFECTED:
                 code = "malware_detected"
-            self._index.reject_document(tenant_id, document.document_id, code)
+            await self._index.reject_document(tenant_id, document.document_id, code)
             raise IngestionRefusedError(code)
         blocked = await self._screen.blocked(text)
         if blocked is not None:
-            self._index.reject_document(tenant_id, document.document_id, blocked)
+            await self._index.reject_document(tenant_id, document.document_id, blocked)
             raise IngestionRefusedError(blocked)
         chunks = chunk_text(text, kb.chunking)
         if not chunks or len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
             code = "empty_document" if not chunks else "document_too_large"
-            self._index.reject_document(tenant_id, document.document_id, code)
+            await self._index.reject_document(tenant_id, document.document_id, code)
             raise IngestionRefusedError(code)
         vectors = await self._embedder.embed([c.text for c in chunks], "document")
-        return self._index.activate_document(
+        return await self._index.activate_document(
             tenant_id,
             kb_id,
             document.document_id,
@@ -160,19 +161,19 @@ class IngestionPipeline:
         """Re-chunk and re-embed every ACTIVE document from its stored text with the KB's
         CURRENT configuration (after an embedding or chunking change), then mark it READY.
         Documents are not re-scanned: they were accepted by the checks above."""
-        kb = self._index.get_kb(tenant_id, kb_id)
+        kb = await self._index.get_kb(tenant_id, kb_id)
         if kb is None:
             raise LookupError("unknown knowledge base")
         if not kb.embedding.compatible(self._embedder.identity):
             raise IngestionRefusedError("embedding_model_mismatch")
         count = 0
-        for document in self._index.documents(tenant_id, kb_id):
-            body = self._index.document_body(tenant_id, document.document_id)
+        for document in await self._index.documents(tenant_id, kb_id):
+            body = await self._index.document_body(tenant_id, document.document_id)
             if body is None:
                 continue
             chunks = chunk_text(body, kb.chunking)
             vectors = await self._embedder.embed([c.text for c in chunks], "document")
-            self._index.activate_document(
+            await self._index.activate_document(
                 tenant_id,
                 kb_id,
                 document.document_id,
@@ -187,5 +188,5 @@ class IngestionPipeline:
             )
             count += 1
         if kb.status is KnowledgeBaseStatus.REINDEX_REQUIRED:
-            self._index.mark_ready(tenant_id, kb_id)
+            await self._index.mark_ready(tenant_id, kb_id)
         return count

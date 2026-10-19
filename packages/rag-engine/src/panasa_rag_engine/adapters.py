@@ -11,9 +11,12 @@
 - ``PhraseInjectionScreen``: ingestion-time screen for instruction-like text (R69 check 3).
 """
 
+import asyncio
 import hashlib
 import itertools
 import math
+import os
+import pathlib
 import re
 from collections.abc import Iterable, Sequence
 from typing import Final
@@ -213,3 +216,60 @@ class PhraseInjectionScreen:
 
     async def blocked(self, text: str) -> str | None:
         return "prompt_injection" if _INSTRUCTION.search(text) else None
+
+
+_OBJECT_KEY: Final = re.compile(r"^t-[0-9a-f]{32}/doc-[0-9a-f]{16}/v[0-9]{1,9}$")
+
+
+class LocalFileDocumentStore:
+    """``DocumentStore`` on a local directory (unit tests and local development only;
+    ``production_ready`` is False). Production uses a private, encrypted, tenant-scoped
+    object store behind the same interface (D16-3).
+
+    The tenant directory is a hash of the tenant id, and every key is checked against the
+    CALLER's tenant: a key of another tenant is never read or deleted."""
+
+    production_ready = False
+
+    def __init__(self, root: "str | os.PathLike[str]") -> None:
+        self._root = pathlib.Path(root)
+        self._root.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _tenant_dir(tenant_id: str) -> str:
+        return "t-" + hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:32]
+
+    def _path(self, tenant_id: str, key: str) -> pathlib.Path | None:
+        if not _OBJECT_KEY.fullmatch(key) or not key.startswith(self._tenant_dir(tenant_id) + "/"):
+            return None
+        return self._root / key
+
+    async def put(self, tenant_id: str, document_id: str, version: int, data: bytes) -> str:
+        key = f"{self._tenant_dir(tenant_id)}/{document_id}/v{version}"
+        path = self._path(tenant_id, key)
+        if path is None:
+            raise ValueError("invalid document id")
+        await asyncio.to_thread(self._write, path, data)
+        return key
+
+    @staticmethod
+    def _write(path: pathlib.Path, data: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+
+    @staticmethod
+    def _read(path: pathlib.Path) -> bytes | None:
+        return path.read_bytes() if path.is_file() else None
+
+    async def get(self, tenant_id: str, key: str) -> bytes | None:
+        path = self._path(tenant_id, key)
+        if path is None:
+            return None
+        return await asyncio.to_thread(self._read, path)
+
+    async def delete(self, tenant_id: str, key: str) -> None:
+        path = self._path(tenant_id, key)
+        if path is not None:
+            await asyncio.to_thread(path.unlink, missing_ok=True)
