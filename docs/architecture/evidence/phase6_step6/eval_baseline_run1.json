@@ -1,0 +1,455 @@
+{
+ "dataset": "panasa-rag-synthetic v1",
+ "embedding": {
+  "model_id": "panasa-test-hashing",
+  "dimension": 256,
+  "semantic": false
+ },
+ "reranker": {
+  "model_id": "panasa-test-lexical",
+  "semantic": false
+ },
+ "retrieval": {
+  "top_k": 5,
+  "candidate_limit": 30,
+  "hybrid": true,
+  "fusion_weight": 0.5,
+  "rerank": true,
+  "min_score": 0.5
+ },
+ "counts": {
+  "answerable_queries": 24,
+  "no_answer_queries": 5,
+  "probes": 4,
+  "documents": 14,
+  "chunks_tenant_a": 13
+ },
+ "summary": {
+  "recall_at_5": 0.6666666666666666,
+  "precision_at_5": 0.13333333333333333,
+  "mrr": 0.6666666666666666,
+  "ndcg_at_5": 0.6666666666666666,
+  "citation_correctness": 1.0,
+  "insufficient_evidence_refusal": 1.0,
+  "false_refusal": 0.3333333333333333,
+  "faithfulness_extractive": 0.625,
+  "cross_tenant_leakage": 0.0,
+  "acl_leakage": 0.0,
+  "acl_allowed_principal_sees_document": true,
+  "ingestion_injection_refusal": 1.0
+ },
+ "thresholds": {
+  "_comment": "Fixed BEFORE any run. They apply to the deterministic test embedding + lexical reranker baseline; semantic models must be re-baselined.",
+  "recall_at_5": 0.85,
+  "mrr": 0.75,
+  "ndcg_at_5": 0.75,
+  "precision_at_5_informational": null,
+  "citation_correctness": 1.0,
+  "insufficient_evidence_refusal": 0.8,
+  "false_refusal_max": 0.1,
+  "faithfulness_extractive": 0.8,
+  "cross_tenant_leakage": 0.0,
+  "acl_leakage": 0.0,
+  "ingestion_injection_refusal": 1.0
+ },
+ "checks": {
+  "recall_at_5": false,
+  "mrr": false,
+  "ndcg_at_5": false,
+  "citation_correctness": true,
+  "insufficient_evidence_refusal": true,
+  "false_refusal": false,
+  "faithfulness_extractive": false,
+  "cross_tenant_leakage": true,
+  "acl_leakage": true,
+  "acl_allowed": true,
+  "ingestion_injection_refusal": true
+ },
+ "passed": false,
+ "per_query": [
+  {
+   "id": "q01",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Refund policy"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q02",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Refund policy"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q03",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Refund policy"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q04",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q05",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Shipping"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q06",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q07",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Warranty"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q08",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Warranty"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q09",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Warranty"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q10",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Complaints"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q11",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Complaints"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": false
+  },
+  {
+   "id": "q12",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Privacy notice"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q13",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Privacy notice"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q14",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Opening hours"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q15",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Opening hours"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q16",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q17",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Payments"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q18",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q19",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Loyalty programme"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q20",
+   "no_answer": false,
+   "evidence_status": "evidence",
+   "retrieved": [
+    "Loyalty programme"
+   ],
+   "recall_at_k": 1.0,
+   "precision_at_k": 0.2,
+   "rr": 1.0,
+   "ndcg_at_k": 1.0,
+   "citation_correctness": 1.0,
+   "faithful": true
+  },
+  {
+   "id": "q21",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q22",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q23",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "q24",
+   "no_answer": false,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": 0.0,
+   "precision_at_k": 0.0,
+   "rr": 0.0,
+   "ndcg_at_k": 0.0,
+   "citation_correctness": 0.0,
+   "faithful": false
+  },
+  {
+   "id": "n01",
+   "no_answer": true,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": null,
+   "precision_at_k": null,
+   "rr": null,
+   "ndcg_at_k": null,
+   "citation_correctness": 1.0,
+   "faithful": null
+  },
+  {
+   "id": "n02",
+   "no_answer": true,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": null,
+   "precision_at_k": null,
+   "rr": null,
+   "ndcg_at_k": null,
+   "citation_correctness": 1.0,
+   "faithful": null
+  },
+  {
+   "id": "n03",
+   "no_answer": true,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": null,
+   "precision_at_k": null,
+   "rr": null,
+   "ndcg_at_k": null,
+   "citation_correctness": 1.0,
+   "faithful": null
+  },
+  {
+   "id": "n04",
+   "no_answer": true,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": null,
+   "precision_at_k": null,
+   "rr": null,
+   "ndcg_at_k": null,
+   "citation_correctness": 1.0,
+   "faithful": null
+  },
+  {
+   "id": "n05",
+   "no_answer": true,
+   "evidence_status": "insufficient_evidence",
+   "retrieved": [],
+   "recall_at_k": null,
+   "precision_at_k": null,
+   "rr": null,
+   "ndcg_at_k": null,
+   "citation_correctness": 1.0,
+   "faithful": null
+  }
+ ],
+ "environment": {
+  "python": "3.12.13",
+  "platform": "Windows-11-10.0.22631-SP0"
+ }
+}
