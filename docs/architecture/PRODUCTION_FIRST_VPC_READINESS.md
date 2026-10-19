@@ -1,15 +1,50 @@
 # Production-first VPC readiness
 
-**Status:** review and design only. **No technology change has been made.** Stopped for architecture review, as the decision requires.
+**Status:** review and design only. **No technology change has been made.** Stopped for approval before any major architectural replacement.
 
-**Date:** 2026-10-19. **Baseline:** branch `p0/runtime-delegation-slice` at `c924cfb`.
+**Updated:** 2026-10-19. **Baseline:** branch `p0/runtime-delegation-slice` at `dfaf55d`.
+
+**Directives covered:**
+- "Mandatory Production-First Architecture Decision"
+- "D16 Production-First Implementation Authorization"
+- "Mandatory Production Architecture & Quality Gates"
+
+**Exact D16 decisions:** `D16_DECISION_RECORD.md`, awaiting sign-off.
 
 **Unchanged constraints:**
 - H-6 enabled; O1 open.
 - The legacy and UI repositories are untouched.
 - Nothing pushed or merged.
+- Phase 1 is **not** production-ready.
 
-**Decision being implemented:** "Mandatory Production-First Architecture Decision". Build once and deploy to local development, the Panasa dev/test VPC, the Panasa production VPC and customer-owned VPCs. Only configuration, provisioning, credentials, endpoints, model deployment choices and capacity may differ.
+## 0. Compliance summary
+
+### 0.1 Maturity levels used in this document
+
+| Level | Meaning |
+|---|---|
+| **I** (implemented) | The code exists |
+| **LT** (locally tested) | Tests pass using local implementations (SQLite, JSONL, mock model, test embeddings, local auth) |
+| **PET** (production-equivalent tested) | Tests pass on the production technologies in the local Docker environment (PostgreSQL + pgvector, ClamAV, reviewed semantic models, real model endpoint) |
+| **PV** (production-validated) | Tests pass in a Panasa or customer VPC deployment |
+
+**Current state:** no component is at PET or PV. The highest level anywhere is LT.
+
+### 0.2 Does the architecture comply?
+
+**Contracts and logic: largely yes.**
+- Execution contracts, the Harness controls, delegation, budgets, recovery and RAG logic sit behind provider interfaces. They do not need rewriting to move environments.
+- Both SINGLE_AGENT and ORCHESTRATOR_AGENT run on both execution engines.
+
+**Implementations: no.** The directive is not met yet because:
+1. Every durable store is SQLite or JSONL. This includes run state, HITL, quota, memory, delegation, run trees, audit, recovery, the Factory registry and accounts, and the RAG index.
+2. Guardrails, tools, authentication, key storage and the runtime launcher are development implementations.
+3. The RAG path runs on test embeddings and a test reranker, and production ingestion has no malware scanner.
+4. The evaluation capability is a module inside `rag-engine`, not a reusable engine, and has no RAGAS adapter.
+5. Encryption in transit between services is absent (loopback HTTP only), and the local stores are not encrypted at rest.
+6. No production-equivalent (PET) or deployed (PV) evidence exists.
+
+**Spec-only packages.** Ten packages contain specifications only, with no code: `context-engine`, `evaluation-engine`, `guardrail-engine`, `hitl`, `memory-engine`, `observability`, `planning-engine`, `recovery-engine`, `state-engine`, `tool-runtime`. Their functions are implemented inside the Harness and the provider packages (§12). Per the directive, **no placeholder code will be added to them** just to raise completion counts.
 
 ## 1. Consequences for work already reported
 
@@ -28,7 +63,7 @@
 | Vector search | **pgvector, HNSW** | Same image with pgvector | One embedding model per index; dimension fixed per column |
 | Lexical search | **PostgreSQL full-text search** (`tsvector`, GIN) | Same | Replaces SQLite FTS5 |
 | Hybrid retrieval | Reciprocal-rank fusion over the two SQL candidate sets | Same | The RAG engine's fusion code is reused |
-| Schema migrations | **One migration set** for every environment | Applied at container start | Tool decision §6 (Alembic candidate) |
+| Schema migrations | **One migration set** for every environment | Applied at container start | D16-7: plain versioned SQL + `asyncpg` runner (Alembic rejected) |
 | DB driver | Async driver | Same | `asyncpg` 0.31.0 is in the local cache (review §6) |
 | Object storage (large payloads, uploads) | S3-compatible API (S3 / customer object store) | MinIO container | Decision D16-3: PostgreSQL `bytea` vs object storage for checkpoint payloads |
 | Malware scanning | **ClamAV** (`clamd`, INSTREAM over a socket) | `clamav` container with a local signature mirror | Required before indexing; fail closed |
@@ -231,7 +266,7 @@ Acceptance requires recall measured **with** realistic ACL filters (§9).
 | pgvector ≥ 0.8 | PostgreSQL License | Yes | Memory for HNSW (about `n × dim × 4 B × ~1.5`) | Image not present | Approve (iterative scans needed) |
 | `asyncpg` 0.31.0 | Apache-2.0 | Yes | – | **In the local uv cache** | Review OSV and pin |
 | `psycopg` 3 (alternative) | LGPL-3.0 | Yes | – | Not cached | Only if `asyncpg` is rejected |
-| Alembic 1.19.1 + SQLAlchemy 2.0.52 (migrations only) | MIT | Yes | – | **Cached** | Review: use for migrations, keep plain SQL queries |
+| Alembic 1.19.1 + SQLAlchemy 2.0.52 (migrations only) | MIT | Yes | – | **Cached** | **Rejected** by D16-7 proposal (pulls SQLAlchemy, Mako and greenlet; no ORM in use) |
 | ClamAV (`clamd`) | GPL-2.0 (separate container; stdlib socket adapter, nothing linked) | Yes, with a signature mirror | About 1–1.5 GB RAM | Not present | Approve with a signature-freshness alarm |
 | Embedding: `BAAI/bge-small-en-v1.5` (MIT, 384-d) or `all-MiniLM-L6-v2` (Apache-2.0) | as listed | Yes (weights on a volume) | CPU, about 100 MB | Weights not present | Choose one; pin the checksum |
 | Reranker: `cross-encoder/ms-marco-MiniLM-L-6-v2` | Apache-2.0 | Yes | CPU | Not present | Approve |
@@ -330,6 +365,8 @@ The SQLite implementations remain as unit-test providers throughout; nothing wor
 
 ## 11. Conflicts and decisions needed
 
+The proposed wording for each item is in `D16_DECISION_RECORD.md`. The table below is the original problem statement.
+
 | ID | Item | Options |
 |---|---|---|
 | D16-1 | Earlier production plans (`P0_PRODUCTION_PROVIDER_PLANS.md`) map stores to DynamoDB/S3, and a DynamoDB activation adapter exists | PostgreSQL as the neutral default for every store; keep the DynamoDB activation adapter as an optional AWS adapter, or retire it |
@@ -338,5 +375,120 @@ The SQLite implementations remain as unit-test providers throughout; nothing wor
 | D16-4 | Embedding/reranker hosting | In-process ONNX in the runtime image vs a separate model-server container |
 | D16-5 | LLM for local production-equivalent acceptance | A local model server (resource cost) vs a configured customer endpoint in the Panasa dev VPC; the mock never counts as acceptance |
 | D16-6 | Package layout | New `providers-postgres` package vs a `postgres` family inside the existing providers |
-| D16-7 | Migration tool | Alembic (cached) vs plain versioned SQL files with a small runner |
+| D16-7 | Migration tool | Proposed: plain versioned SQL files with an `asyncpg` runner (see `D16_DECISION_RECORD.md`) |
 | D16-8 | Environment readiness | Start the Docker engine; approve image pulls (PostgreSQL/pgvector, ClamAV, MinIO, model weights) |
+
+## 12. Component responsibilities, trust boundaries and status
+
+Key to the status columns:
+- **Level:** I / LT / PET / PV (see §0.1).
+- **Prod-capable logic:** the code that must survive into production is already in place.
+- **Local/test parts:** what must be replaced or added behind the existing interface.
+
+| Module (directive §2) | Responsibility | Trust boundary | Where it is implemented | Level | Prod-capable logic | Local/test parts |
+|---|---|---|---|---|---|---|
+| Agent Harness + execution engines | Run loop, controls, budgets, checkpoints, delegation, recovery | Only path to models, tools, memory and RAG (import-boundary tests) | `agent-harness`, `langgraph-adapter` | LT (both engines) | Yes | LangGraph MPL-2.0 legal sign-off and image scan outstanding |
+| Single-agent and orchestrator | Routing, specialist delegation, signed delegation tokens, run-tree budgets | Runtime↔runtime: signed, audience-bound, single-use assertions; no credential forwarding | Harness `orchestration.py`, providers-local `orchestrator.py`/`http_delegation.py` | LT | Yes | Delegation over loopback HTTP only (no TLS, no service identity); local Ed25519 file key (KMS signer exists for AWS) |
+| Model Gateway | Catalog, pinning, retries, pricing, adapters | Runtime → model endpoint | `model-gateway`, `providers-aws/bedrock_adapter.py` | LT (Bedrock adapter tested against stubs) | Yes | SQLite spend and tree ledgers; mock adapter |
+| RAG Engine + KB | Ingestion, index, hybrid retrieval, citations | Factory (admin) → index ← runtime (read); document ACLs | `rag-engine`, Factory `knowledge.py`, providers-local `rag.py` | LT | Retrieval/ingestion logic yes | SQLite index, test embedding and reranker, no production malware scanner |
+| Evaluation Engine | Offline quality, safety and latency evaluation | Offline only, never in the request path | `rag-engine/evaluation.py`, `metrics.py` | LT | Metrics yes | Not a reusable engine; no generation-quality metrics with a judge; no RAGAS adapter; no version-regression store |
+| Guardrail Engine | Input/output/retrieved-content checks | Applied by the Harness before and after the model | providers-local `guardrails.py` (deterministic rules) | LT | Interface yes | Rules only; no reviewed classifier; prompt-injection resistance is pattern-based plus structural placement |
+| Context and Memory | Context assembly, session/persistent memory | Memory scoped by tenant/agent/subject | Harness context assembly; providers-local `memory.py` | LT | Assembly yes | SQLite memory store |
+| Tool Executor | Tool calls with risk levels, HITL for HIGH/DESTRUCTIVE | Runtime → external systems | Harness tool controls; providers-local `tools.py` (synthetic) | LT | Policy yes | No real HTTP executor, SSRF guard or per-connector secrets in this repository |
+| HITL | Approvals, single use, expiry, resume as initiator | Factory user → runtime resume | providers-local `hitl.py`, Harness | LT | Yes | SQLite store |
+| State and Recovery | Checkpoints, CAS, recovery leases, recovery principal | Recovery worker identity (`run:recover`) | providers-local `state.py`, Harness | LT | Yes | SQLite store; JSONL recovery queue |
+| Observability, audit, cost | Metrics, stage timings, audit events, spend | No customer data in telemetry | Harness telemetry, providers-local `audit.py`/`telemetry.py`, gateway pricing | LT | Event model yes | JSONL audit without tamper evidence (no hash chain); local logger; no OTel export |
+| Factory API / Agent Builder | Agent registry, versions, deploy, KB admin, accounts | User → Factory (local auth); Factory → runtime (principal tokens) | `control-plane` | LT | API contracts yes | SQLite registry; scrypt/HMAC local auth; process supervisor instead of a deployment adapter |
+| Runtime API | Chat, resume, admin | Caller → runtime | `runtime` | LT | Yes | Local auth; composition only builds the local provider family |
+
+## 13. Production technology stack and version policy
+
+| Item | Policy |
+|---|---|
+| Images | Pinned by digest; scanned, SBOM and signed before promotion; the same digest in every environment |
+| PostgreSQL | Major 17 (D16-8); minor upgrades follow the managed-service cadence; pgvector ≥ 0.8.0 |
+| Python dependencies | Exact pins in `uv.lock`; OSV check and license review before adding; upgrades in their own commits with the full gate |
+| Models | Pinned identity and version, with weights SHA-256 pinned. A change of embedding model forces `REINDEX_REQUIRED`; a change of LLM version goes through the Gateway catalog |
+| Contracts | Core contract version increments; additive and hash-neutral changes only, unless reviewed |
+| Schema | Forward-only migrations with checksums; services refuse to start on a schema mismatch |
+| New dependencies | Reviewed against the 10 criteria of the dependency policy (directive §7), recorded in `D16_DEPENDENCY_REGISTER.md` before installation |
+
+## 14. Local versus production configuration matrix
+
+Only these values differ between environments. Code, schema, contracts and agent definitions do not.
+
+| Setting | Local Docker | Panasa VPC | Customer VPC |
+|---|---|---|---|
+| `PANASA_KB_BACKEND` and other store selectors | `postgres` (`sqlite` for unit tests only) | `postgres` | `postgres` |
+| Database DSN / TLS | Compose service, TLS optional on the private network | Managed endpoint, `sslmode=verify-full` | Customer endpoint, `verify-full` |
+| Database credentials | Secret files generated outside source control | Secret manager, IAM auth where available | Customer secret manager |
+| Identity provider | Local codec (dev) or a local OIDC container | Panasa IdP | Customer IdP |
+| Signing keys | Local key files | KMS | Customer KMS |
+| Malware scanner endpoint | `clamav` container | ClamAV service | ClamAV or a customer scanner adapter |
+| Embedding/reranker model directory | Mounted volume | Mounted from image or volume | Customer-approved mirror |
+| Model endpoint | Real endpoint for acceptance; mock for functional tests | Bedrock / configured | Customer-approved only |
+| Telemetry exporter | Off or a local collector | Panasa collector | Customer collector |
+| Sizing | Docker limits | Autoscaling | Customer capacity plan |
+
+## 15. RAG and evaluation architecture
+
+**RAG.** Pipeline: ingestion (validate → ClamAV → injection screen → chunk → embed → atomic activate) into PostgreSQL. Retrieval then runs authorized exact/HNSW vector search plus full-text search → RRF fusion → reranker → threshold and budget → evidence. Citations are re-verified at finish.
+- Details: `D16_DECISION_RECORD.md` §2 and §4.4 of this document.
+- Deletion, revocation, versioned embeddings and reindexing are designed in.
+- Backup and recovery come from PostgreSQL itself (`pg_dump`, PITR on managed services).
+
+**Evaluation Engine (proposed, not built).**
+- **Location:** extract the existing `rag-engine` evaluation and metrics into `packages/evaluation-engine`. That package already exists as a specification and is where its spec puts this. The move happens only once there is real capability to put there.
+- **Datasets:** versioned (`dataset_v1.json`, …), with pre-registered thresholds stored next to each dataset. Thresholds are never lowered to pass.
+
+| Metric class | CI (deterministic, every run) | Offline (judge model, scheduled) |
+|---|---|---|
+| Retrieval | Recall@K, Precision@K, MRR, nDCG, ANN recall versus exact | – |
+| Safety | Cross-tenant/ACL leakage, injection refusal, citation correctness | Adversarial injection suites |
+| Answer quality | Extractive faithfulness, incorrect-refusal rate | Answer relevancy, faithfulness/groundedness, context precision/recall, unsupported-answer detection (RAGAS adapter, optional) |
+| Regression | Per model, prompt, embedding and index version, compared with the stored previous result | Same, with judge metrics |
+| Latency and cost | Stage timings (non-semantic runs labelled as such) | Real-model p50/p95/p99 and cost |
+
+- RAGAS is an optional adapter in a separate evaluation environment. It calls its judge model through the Model Gateway, and runs only after dependency review. It is never in the production request path.
+
+## 16. Security, latency and quality risks (unresolved)
+
+| Risk | Area | Status / mitigation |
+|---|---|---|
+| ANN filtering silently reduces recall for selective ACLs | Security/quality | Exact-search fallback and short-result detection (D16 §2.5); measured at D16-D |
+| Text already sent to the model cannot be recalled after revocation | Security | Documented residual; citations are revalidated at finish |
+| Guardrails are pattern-based only | Security | A reviewed classifier is needed; the structural trust boundary already exists |
+| No TLS or service identity on runtime↔runtime delegation | Security | Required before any multi-host deployment (mTLS or workload identity) |
+| Audit has no tamper evidence | Security | Insert-only PostgreSQL table with a hash chain (follow-on phase) |
+| Local stores not encrypted at rest | Security | PostgreSQL storage encryption / managed KMS; local Docker volume encryption is host-level |
+| Orchestrator makes sequential model calls (route → specialist → synthesis) | Latency | Highest risk to the 2–3 s p95 target. Options: rules/embedding routing for clear intents, skipping synthesis when one specialist answers, streaming. Measure first |
+| Authentication/authorization and orchestrator overhead not timed separately | Latency | Add runtime-API and delegation spans (small change) |
+| No CPU, memory or cost aggregation in benchmarks | Latency | `docker stats`, `pg_stat_*`, Gateway pricing at D16-D |
+| Recall@5 0.79 versus the 0.85 threshold; incorrect refusal about 21 % | Quality | Open; expected to need semantic embeddings and reranking; thresholds unchanged |
+| Synchronous SQLite index blocks the event loop | Latency | Async `KnowledgeIndex` (D16-6) |
+
+## 17. Prioritised roadmap and evidence required to close each gap
+
+| # | Work | Evidence that closes it |
+|---|---|---|
+| 1 | Finish the 100k SQLite benchmark (historical, pre-fix code) | Result file archived with conditions noted |
+| 2 | D16-A sign-off | Signed decision record and dependency register |
+| 3 | D16-B: Compose, roles, migrations | Migration, role-privilege, readiness, backup/restore and restart tests (PET) |
+| 4 | D16-C: pgvector index, ClamAV, RLS/ACL/HNSW security | All D16 §2.6 tests; RAG suites on both backends; both engines end to end (PET) |
+| 5 | Semantic embeddings | Dependency review; evaluation dataset v1 recall/MRR/nDCG with real embeddings (PET) |
+| 6 | Reranking | Same, with the reranker; incorrect-refusal rate measured |
+| 7 | Evaluation Engine + optional RAGAS | Engine package with CI deterministic metrics; RAGAS adapter run offline after review |
+| 8 | Real retrieval and model benchmarks | Benchmarks A–E; end-to-end p50/p95/p99 with a real model, per-stage timings, CPU/memory/cost |
+| 9 | Remaining stores to PostgreSQL (state, HITL, quota, memory, delegation, trees, audit, Factory) | Core contract kits pass on PostgreSQL; crash/recovery and concurrency tests (PET) |
+| 10 | Service identity and TLS, OIDC, KMS, OTel, deployment adapter | Security tests; deployment to the Panasa dev VPC from the same digests (PV) |
+| 11 | Reviewed guardrail classifier and real tool executor (SSRF, secrets) | Adversarial and SSRF test suites (PET, then PV) |
+| 12 | Acceptance review | All of the above. Production readiness is declared only after PV evidence |
+
+## 18. Benchmark evidence status
+
+| Run | Code | Status | Comparability |
+|---|---|---|---|
+| 10k "before" | Before the `c924cfb` fix, concurrent with a gate run | Archived | Historical only |
+| 10k "after" | After `c924cfb` | Archived | Historical SQLite baseline |
+| 100k | Before the `c924cfb` fix | Running (80,000 documents indexed at 6,219 s) | Historical only; not comparable |
+| A–E | – | Planned (D16-D, controlled conditions per `D16_DECISION_RECORD.md` §3) | – |
