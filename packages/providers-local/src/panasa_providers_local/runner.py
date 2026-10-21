@@ -203,7 +203,7 @@ class LocalRunner:
     composed: ComposedHarness
     providers: LocalProviders
     gateway: ModelGatewayService
-    ledger: SpendLedger
+    ledger: SpendLedger | None
     tenant_id: str
     agent_id: str
 
@@ -250,15 +250,21 @@ class LocalRunner:
         return await self.composed.loop.resume(run_id, review_id, await self.context())
 
     async def reviews(self) -> list[ReviewSummary]:
-        return await self.providers.hitl.list_reviews(self.tenant_id, self.agent_id)
+        reviews: list[ReviewSummary] = await self.providers.hitl.list_reviews(
+            self.tenant_id, self.agent_id
+        )
+        return reviews
 
     async def decide(self, review_id: str, approve: bool) -> bool:
         status = ReviewStatus.APPROVED if approve else ReviewStatus.REJECTED
-        return await self.providers.hitl.decide(review_id, status)
+        recorded: bool = await self.providers.hitl.decide(review_id, status)
+        return recorded
 
     async def spend(self) -> dict[str, Any]:
-        summary = await self.ledger.summary()
         quota = await self.providers.quota.totals(self.tenant_id, self.agent_id)
+        if self.ledger is None:  # PostgreSQL stores: the Harness quota is the spend record
+            return {"harness_quota": quota, "local_ledger": None}
+        summary = await self.ledger.summary()
         return {
             "harness_quota": quota,
             "local_ledger": {

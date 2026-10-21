@@ -41,6 +41,9 @@ class PgAuditSink:
         except Exception:
             self.failed_writes += 1
 
+    async def list_events(self, tenant_id: str) -> list[dict[str, Any]]:
+        return await self.events(tenant_id)
+
     async def events(self, tenant_id: str) -> list[dict[str, Any]]:
         async with tenant_tx(self._pools, tenant_id) as db:
             rows = await db.fetch(

@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
 from panasa_providers_postgres.connection import TenantScope, create_pool, scoped
+from panasa_providers_postgres.migrations import verify_schema
 from panasa_providers_postgres.settings import DatabaseSettings
 
 
@@ -37,8 +38,10 @@ class ResolvedTenantPools:
         application_name: str,
         min_size: int = 1,
         max_size: int = 10,
+        check_schema: bool = False,
     ) -> None:
         self._resolve = resolve
+        self._check_schema = check_schema
         self._args = {
             "application_name": application_name,
             "min_size": min_size,
@@ -56,8 +59,26 @@ class ResolvedTenantPools:
                 settings = await self._resolve(tenant_id)
                 if settings is None:
                     raise UnknownTenantError("unknown tenant")
-                self._pools[tenant_id] = await create_pool(settings, **self._args)  # type: ignore[arg-type]
+                pool = await create_pool(settings, **self._args)  # type: ignore[arg-type]
+                if self._check_schema:  # never run against a schema this release was not built for
+                    try:
+                        async with pool.acquire() as connection:
+                            await verify_schema(connection)
+                    except BaseException:
+                        await pool.close()
+                        raise
+                self._pools[tenant_id] = pool
             return self._pools[tenant_id]
+
+    def resolved(self, tenant_id: str) -> Any:
+        """The pool of a tenant whose credential was already resolved (``pool``)."""
+        existing = self._pools.get(tenant_id)
+        if existing is None:
+            raise UnknownTenantError("unknown tenant")
+        return existing
+
+    def tenants(self) -> list[str]:
+        return sorted(self._pools)
 
     async def close(self) -> None:
         for pool in self._pools.values():

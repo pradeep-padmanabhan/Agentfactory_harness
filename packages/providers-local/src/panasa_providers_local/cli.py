@@ -79,7 +79,7 @@ async def _execute(args: argparse.Namespace, env: Mapping[str, str]) -> Any:
         return {"review_id": args.review_id, "decision": args.command, "recorded": changed}
     if args.command == "spend":
         return await runner.spend()
-    return runner.providers.audit.events()[-args.tail :]
+    return (await runner.providers.stores.audit_events())[-args.tail :]
 
 
 def _preflight(env: Mapping[str, str], *, probe: bool) -> Any:

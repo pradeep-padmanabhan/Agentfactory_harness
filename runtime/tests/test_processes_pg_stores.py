@@ -1,0 +1,183 @@
+"""D16-C C4 (partial): REAL runtime processes, BOTH engines, with EVERY durable store on
+PostgreSQL through the tenant's own runtime login role: checkpoints, HITL, quota, memory,
+audit (hash-chained), delegation nonces and ledger, run-tree budgets, specialist waits,
+round-robin cursors and the Model Gateway's G-O1 tree ledger. No SQLite or JSONL store is
+created by any process (asserted).
+
+Still local: authentication, guardrails, tools, keys and the loopback delegation
+transport (C4 and the production-readiness list)."""
+
+import asyncio
+import contextlib
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from panasa_providers_local.runner import example_definition
+from panasa_providers_postgres.audit_stores import read_chain, verify_chain
+from panasa_providers_postgres.connection import connect
+
+from tests.cluster import ORCHESTRATOR, TENANT, specialist_definition
+from tests.pg_support import PgCluster, PgWorld, admin_settings
+from tests.test_processes_recovery import LEASE_WAIT, wait_for
+
+TRANSFER = '#tool wire_transfer {"amount": 10}'
+
+
+@pytest.fixture(params=["local", "langgraph"])
+def cluster(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[PgCluster]:
+    world = PgWorld(tmp_path / "db")
+    asyncio.run(world.create())
+    c = PgCluster(tmp_path / "cluster", world, engine=request.param)
+    try:
+        yield c
+    finally:
+        c.stop_all()
+        asyncio.run(world.drop())
+    assert not c.egress_attempts(), c.egress_attempts()
+    assert c.no_local_database(), sorted(str(p) for p in c.root.rglob("*.sqlite"))
+
+
+def _chain_valid(cluster: PgCluster) -> bool:
+    async def check() -> bool:
+        ops = await connect(
+            admin_settings("panasa_ops", cluster.world.name), application_name="test"
+        )
+        try:
+            rows, head = await read_chain(ops, TENANT)
+        finally:
+            await ops.close()
+        return bool(rows) and verify_chain(rows, head).valid
+
+    return asyncio.run(check())
+
+
+def _query(cluster: PgCluster, sql: str, *args: object) -> list[dict[str, object]]:
+    return asyncio.run(cluster.world.query(sql, *args))
+
+
+def test_hitl_exactly_once_across_a_crash_on_postgres(cluster: PgCluster) -> None:
+    cluster.deploy_standard(example_definition(TENANT, "agent-local"))
+    cluster.start("agent-local")
+    status, paused = cluster.chat("agent-local", TRANSFER)
+    assert status == 202 and paused["hitl_pending"], (paused, cluster.log("agent-local"))
+    cluster.kill("agent-local")
+    cluster.start("agent-local")
+    review = paused["approval_review_id"]
+    decided, _ = cluster.operator(
+        "agent-local", "POST", f"/operator/reviews/{review}/decision", {"decision": "approved"}
+    )
+    assert decided == 200
+    status, done = cluster.resume("agent-local", review)
+    assert status == 200 and done["status"] == "completed", done
+    assert done["run_id"] == paused["run_id"]
+    cluster.kill("agent-local")
+    cluster.start("agent-local")
+    assert cluster.resume("agent-local", review)[0] == 409
+    assert cluster.types("agent-local", "tool.invoked") == ["tool.invoked"]
+    rows = _query(cluster, "SELECT claimed FROM panasa.reviews WHERE review_id = $1", review)
+    assert rows == [{"claimed": True}]
+    assert _chain_valid(cluster)
+
+
+def _orchestra(cluster: PgCluster, **orchestration: object) -> None:
+    cluster.deploy_orchestra(
+        [specialist_definition("orders-local"), specialist_definition("billing-local")],
+        **orchestration,
+    )
+    cluster.approve_orchestra()
+
+
+def test_orchestrator_specialists_and_one_postgres_tree(cluster: PgCluster) -> None:
+    _orchestra(
+        cluster,
+        strategy="parallel",
+        aggregation={"mode": "summarize"},
+        limits={"tree_cost_budget_usd": 1.0},
+    )
+    for agent in ("orders-local", "billing-local", ORCHESTRATOR):
+        cluster.start(agent)
+    status, reply = cluster.chat(ORCHESTRATOR, "What is the status of order 42?")
+    assert status == 200 and reply["status"] == "completed", (reply, cluster.log(ORCHESTRATOR))
+    attempts = _query(
+        cluster,
+        "SELECT run_ref, state, actual_usd FROM panasa.model_tree_attempts WHERE tenant_id = $1",
+        TENANT,
+    )
+    assert len(attempts) == 3 and {a["state"] for a in attempts} == {"settled"}
+    assert len({a["run_ref"] for a in attempts}) == 3  # three runs, one tree
+    assert sum(float(str(a["actual_usd"])) for a in attempts) <= 1.0
+    ledger = _query(
+        cluster,
+        "SELECT agent_id, result IS NOT NULL AS done FROM panasa.delegation_ledger WHERE "
+        "tenant_id = $1 ORDER BY agent_id",
+        TENANT,
+    )
+    assert ledger == [
+        {"agent_id": "billing-local", "done": True},
+        {"agent_id": "orders-local", "done": True},
+    ]
+    nonces = _query(
+        cluster, "SELECT count(*) AS n FROM panasa.delegation_nonces WHERE tenant_id = $1", TENANT
+    )
+    assert int(str(nonces[0]["n"])) >= 2  # every delegation's nonce is durably single-use
+    assert _chain_valid(cluster)
+
+
+def test_the_postgres_tree_cap_refuses_before_any_model_call(cluster: PgCluster) -> None:
+    _orchestra(
+        cluster,
+        strategy="parallel",
+        aggregation={"mode": "summarize"},
+        limits={"tree_cost_budget_usd": 0.001},
+    )
+    for agent in ("orders-local", "billing-local", ORCHESTRATOR):
+        cluster.start(agent)
+    status, reply = cluster.chat(ORCHESTRATOR, "What is the status of order 42?")
+    assert status == 200 and reply["status"] == "failed", reply
+    assert reply["error_code"] == "budget_exceeded"
+    attempts = _query(cluster, "SELECT count(*) AS n FROM panasa.model_tree_attempts")
+    assert int(str(attempts[0]["n"])) == 0  # nothing held, so nothing sent
+
+
+def test_parent_crash_is_recovered_without_re_execution_on_postgres(cluster: PgCluster) -> None:
+    _orchestra(cluster)
+    cluster.start("orders-local")
+    cluster.start("billing-local")
+    cluster.start(ORCHESTRATOR, PANASA_FAULT_INJECTION="exit_after_delegations:1")
+    with contextlib.suppress(Exception):
+        cluster.chat(ORCHESTRATOR, "What is the status of order 42?")
+    assert cluster.wait_exit(ORCHESTRATOR) == 86
+    assert [cluster.invoked("orders-local"), cluster.invoked("billing-local")] == [1, 0]
+    cluster.start(ORCHESTRATOR)
+    assert wait_for(
+        lambda: bool(cluster.types(ORCHESTRATOR, "agent.orchestration.recovered")), LEASE_WAIT
+    ), cluster.log(ORCHESTRATOR)
+    assert wait_for(lambda: cluster.invoked("billing-local") == 1, 30)
+    assert cluster.invoked("orders-local") == 1  # never re-executed
+
+
+def test_specialist_hitl_survives_restarts_on_postgres(cluster: PgCluster) -> None:
+    cluster.deploy_orchestra(
+        [specialist_definition("payer-local", accept_risk="HIGH")],
+        grants={"payer-local": {"max_risk": "HIGH"}},
+    )
+    cluster.approve_orchestra()
+    cluster.start("payer-local")
+    cluster.start(ORCHESTRATOR)
+    status, paused = cluster.chat(ORCHESTRATOR, TRANSFER)
+    assert status == 202 and paused["approval_review_id"].startswith("SWAIT-"), paused
+    cluster.kill(ORCHESTRATOR)
+    cluster.kill("payer-local")
+    cluster.start("payer-local")
+    cluster.start(ORCHESTRATOR)
+    wait_id = paused["approval_review_id"]
+    assert cluster.resume(ORCHESTRATOR, wait_id)[0] == 409
+    _, reviews = cluster.operator("payer-local", "GET", "/operator/reviews")
+    [review] = [r for r in reviews["items"] if r["status"] == "pending"]
+    path = f"/operator/reviews/{review['review_id']}/decision"
+    assert cluster.operator("payer-local", "POST", path, {"decision": "approved"})[0] == 200
+    status, done = cluster.resume(ORCHESTRATOR, wait_id)
+    assert status == 200 and done["status"] == "completed", done
+    assert cluster.resume(ORCHESTRATOR, wait_id)[0] == 409
+    assert cluster.types("payer-local", "tool.invoked") == ["tool.invoked"]

@@ -22,9 +22,9 @@ from panasa_model_gateway.errors import CatalogError
 from panasa_model_gateway.ledger import SpendLedger
 from panasa_model_gateway.mock import MockAdapter
 from panasa_model_gateway.service import ModelGatewayService
-from panasa_model_gateway.tree_ledger import TreeSpendLedger
 
 from panasa_providers_local.settings import LocalSettings
+from panasa_providers_local.stores import model_tree_ledger, store_backend
 
 BEDROCK_ADAPTER_MODULE = "panasa_providers_aws.bedrock_adapter"
 
@@ -47,7 +47,10 @@ def _bedrock_adapter(env: Mapping[str, str]) -> ModelProviderAdapter:
 
 def build_model_gateway(
     settings: LocalSettings, env: Mapping[str, str]
-) -> tuple[ModelGatewayService, SpendLedger]:
+) -> tuple[ModelGatewayService, SpendLedger | None]:
+    """With ``PANASA_STORE_BACKEND=postgres`` the run-tree ledger is the tenant-bound
+    PostgreSQL ledger and the gateway's local per-run SQLite spend ledger is not used: the
+    authoritative spend control is the Harness quota store (also PostgreSQL)."""
     catalog = _catalog(settings)
     adapters: dict[str, ModelProviderAdapter] = {"mock": MockAdapter()}
     if settings.model_mode == "mock":
@@ -55,16 +58,20 @@ def build_model_gateway(
             raise ProviderConfigurationError(["catalog:paid_route_in_mock_mode"])
     else:
         adapters["bedrock"] = _bedrock_adapter(env)
-    ledger = SpendLedger(
-        settings.ledger,
-        allocation_usd=settings.budget_usd,
-        run_cap_usd=settings.run_budget_usd,
+    ledger = (
+        None
+        if store_backend(env) == "postgres"
+        else SpendLedger(
+            settings.ledger,
+            allocation_usd=settings.budget_usd,
+            run_cap_usd=settings.run_budget_usd,
+        )
     )
     gateway = ModelGatewayService(
         catalog,
         adapters,
         ledger=ledger,
-        tree_ledger=TreeSpendLedger(settings.tree_ledger),
+        tree_ledger=model_tree_ledger(settings, env),
         local_test_only=True,
     )
     return gateway, ledger

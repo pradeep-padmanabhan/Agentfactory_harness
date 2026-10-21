@@ -13,7 +13,7 @@ transport (never in-process shared state).
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
+from typing import Any, Final
 
 from agent_harness.delegation_issuer import DelegationIssuer
 from agent_harness.delegation_signing import DelegationSigner
@@ -45,11 +45,6 @@ from panasa_providers_local.engine import local_engine_factory
 from panasa_providers_local.factory import LocalProviders, build_local_providers, bundle_of
 from panasa_providers_local.faults import with_model_faults
 from panasa_providers_local.model import build_model_gateway
-from panasa_providers_local.orchestration import (
-    SqliteRoundRobinCursor,
-    SqliteSpecialistWaitStore,
-    SqliteTreeBudgetLedger,
-)
 from panasa_providers_local.runner import run_settings, runner_environment
 
 ORCHESTRATOR_SETTINGS: Final = ExecutionSettings(max_iterations=48, timeout_seconds=120.0)
@@ -62,7 +57,7 @@ class LocalOrchestrator:
     providers: LocalProviders
     tenant_id: str
     agent_id: str
-    waits: SqliteSpecialistWaitStore
+    waits: Any
 
     @classmethod
     async def start_test(
@@ -103,7 +98,7 @@ class LocalOrchestrator:
             ),
             transport,
         )
-        waits = SqliteSpecialistWaitStore(providers.db, clock=runtime.now)
+        waits = providers.stores.waits(clock=runtime.now)
         loop = OrchestratorExecutionLoop(
             runtime=runtime,
             registry=registry,
@@ -115,9 +110,9 @@ class LocalOrchestrator:
                 issuer=DelegationIssuer(
                     runtime=runtime, signer=signer, transport=transport, specialists=specialists
                 ),
-                tree=SqliteTreeBudgetLedger(providers.db),
+                tree=providers.stores.tree_budget(),
                 waits=waits,
-                cursor=SqliteRoundRobinCursor(providers.db),
+                cursor=providers.stores.cursor(),
             ),
             reconciliation_recovery=providers.recovery,
             alerts=providers.alerts,

@@ -1,6 +1,6 @@
 # D16 dependency register
 
-**Last updated:** 2026-10-19 (Gate D16-B).
+**Last updated:** 2026-10-19 (Gate D16-B; D16-C step 1 and C1).
 
 Every major library, model, database or service is reviewed here before it is used, against the 10 criteria of the dependency policy:
 - maturity;
@@ -57,12 +57,20 @@ Every major library, model, database or service is reviewed here before it is us
 |---|---|
 | `anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1` (Apache-2.0) | Image vulnerability scans. Not part of any product image. `docker scout` was not used (it requires a Docker login) |
 
+## 1.4 D16-C step 1 and C1: no new third-party dependency
+
+Tenant-bound roles, the runtime stores, the G-O1 ledger and the runtime composition use only:
+- PostgreSQL built-ins: `sha256`, `convert_to`, row-level security, `SECURITY DEFINER` functions;
+- `asyncpg` 0.31.0.
+
+`panasa-providers-postgres` now also depends on the internal `panasa-model-gateway` 0.4.0. The Debian base-image findings remain under decision 2: **local only**, and the critical libxml2 finding is **not** accepted for production.
+
 ## 2. Approved direction, not installed
 
 | Dependency | Gate | Status |
 |---|---|---|
 | ClamAV container image | D16-C | PENDING REVIEW (exact digest, signature-mirror plan, GPL-2.0 as a separate process) |
-| Private object storage (S3-compatible) for original documents (D16-3) | D16-C | PENDING DECISION: AWS S3 / customer object storage in VPCs. Local equivalent candidates: MinIO (AGPL-3.0, license review needed), SeaweedFS (Apache-2.0), Garage (AGPL-3.0). The S3 client is `boto3` (already used by `providers-aws`) |
+| Private object storage (S3-compatible) for original documents (D16-3) | D16-C C2 | DECIDED (D16-C decision 3): private S3 + KMS on AWS; approved private S3-compatible storage elsewhere; **SeaweedFS (Apache-2.0) to be evaluated locally** against the required S3 behaviour. Image and client review pending |
 | Embedding and reranker models plus inference workers (D16-4 revised: separately deployable workers preferred) | D16-D | PENDING REVIEW |
 | `onnxruntime`, `tokenizers`, `numpy` | D16-D | PENDING REVIEW |
 | RAGAS (optional offline evaluation adapter) | D16-D | PENDING REVIEW |

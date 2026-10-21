@@ -8,7 +8,7 @@ MB-4); no AWS account, credentials or network is involved for LOCAL_MOCK (correc
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from agent_harness.composition import ProviderBundle, ProviderRegistration
 from panasa_rag_engine.retrieval import RetrievalService
@@ -17,7 +17,6 @@ from panasa_runtime_core.config import FileDefinitionSource
 from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor
 
 from panasa_providers_local import __version__
-from panasa_providers_local.audit import JsonlAlerts, JsonlAuditSink, JsonlReconciliationRecovery
 from panasa_providers_local.auth_context import (
     ENV_DEVELOPER_SCOPES,
     LocalContextProvider,
@@ -25,13 +24,10 @@ from panasa_providers_local.auth_context import (
 )
 from panasa_providers_local.db import LocalDatabase
 from panasa_providers_local.guardrails import RulesGuardrailProvider
-from panasa_providers_local.hitl import SqliteHITLProvider
 from panasa_providers_local.keys import LocalKeyFile
-from panasa_providers_local.memory import SqliteMemoryProvider
-from panasa_providers_local.quota import SqliteQuotaProvider
 from panasa_providers_local.rag import retrieval_service_from_env
 from panasa_providers_local.settings import LocalSettings, load_local_settings
-from panasa_providers_local.state import SqlitePayloadStore, SqliteStateProvider
+from panasa_providers_local.stores import Stores, build_stores
 from panasa_providers_local.telemetry import LocalTelemetry
 from panasa_providers_local.tools import LocalToolProvider
 
@@ -51,18 +47,11 @@ def _descriptor(capability: CapabilityName) -> ProviderDescriptor:
 
 @dataclass(frozen=True, slots=True)
 class LocalProviders:
-    """The concrete objects behind the bundle (for the runner and tests)."""
+    """The concrete objects behind the bundle (for the runner and tests). The durable
+    stores come from ``stores`` (``PANASA_STORE_BACKEND``: SQLite or PostgreSQL)."""
 
     settings: LocalSettings
-    db: LocalDatabase
-    state: SqliteStateProvider
-    payloads: SqlitePayloadStore
-    hitl: SqliteHITLProvider
-    quota: SqliteQuotaProvider
-    memory: SqliteMemoryProvider
-    audit: JsonlAuditSink
-    recovery: JsonlReconciliationRecovery
-    alerts: JsonlAlerts
+    stores: Stores
     guardrails: RulesGuardrailProvider
     telemetry: LocalTelemetry
     tools: LocalToolProvider
@@ -70,23 +59,50 @@ class LocalProviders:
     authenticator: LocalDeveloperAuthenticator
     context: LocalContextProvider
     rag: RetrievalService | None = None
-    """Step 6 / D16: bound when a KB store is configured (``PANASA_KB_BACKEND``)."""
+    """Step 6: bound only when a KB store is configured (``PANASA_KB_BACKEND``)."""
+
+    @property
+    def db(self) -> LocalDatabase | None:
+        return self.stores.db
+
+    @property
+    def state(self) -> Any:
+        return self.stores.state
+
+    @property
+    def payloads(self) -> Any:
+        return self.stores.payloads
+
+    @property
+    def hitl(self) -> Any:
+        return self.stores.hitl
+
+    @property
+    def quota(self) -> Any:
+        return self.stores.quota
+
+    @property
+    def memory(self) -> Any:
+        return self.stores.memory
+
+    @property
+    def audit(self) -> Any:
+        return self.stores.audit
+
+    @property
+    def recovery(self) -> Any:
+        return self.stores.recovery
+
+    @property
+    def alerts(self) -> Any:
+        return self.stores.alerts
 
 
 def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
     settings = load_local_settings(env)  # raises ProviderConfigurationError (codes only)
-    db = LocalDatabase(settings.database)
     return LocalProviders(
         settings=settings,
-        db=db,
-        state=SqliteStateProvider(db),
-        payloads=SqlitePayloadStore(db),
-        hitl=SqliteHITLProvider(db),
-        quota=SqliteQuotaProvider(db),
-        memory=SqliteMemoryProvider(db),
-        audit=JsonlAuditSink(settings.data_dir / "audit.jsonl"),
-        recovery=JsonlReconciliationRecovery(settings.data_dir / "pending_reconciliations.jsonl"),
-        alerts=JsonlAlerts(settings.data_dir / "alerts.jsonl"),
+        stores=build_stores(settings, env),
         guardrails=RulesGuardrailProvider(),
         telemetry=LocalTelemetry(),
         tools=LocalToolProvider(env.get("TENANT_ID", ""), env.get("AGENT_ID", "")),

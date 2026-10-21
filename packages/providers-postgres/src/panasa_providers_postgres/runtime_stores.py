@@ -17,6 +17,7 @@ transaction runs on the requesting tenant's OWN pool (``TenantPools``)."""
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -174,6 +175,21 @@ class PgPayloadStore:
 _REVIEW_COLUMNS = "review_id, kind, digest, status, expires_at, decided_at, claimed"
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewSummary:
+    """What a reviewer sees: ids, codes and the tool name; never arguments."""
+
+    review_id: str
+    run_id: str
+    kind: str
+    tool_name: str | None
+    status: str
+    expires_at: str
+    claimed: bool
+    requested_at: str | None = None
+    decided_at: str | None = None
+
+
 class PgHITLProvider:
     """``tenant_id``/``agent_id``: the runtime this provider serves (its reviewer API
     decides that runtime's reviews only)."""
@@ -309,6 +325,34 @@ class PgHITLProvider:
                 _utc(self._clock()),
             )
             return updated is not None
+
+    async def list_reviews(self, tenant_id: str, agent_id: str) -> list[ReviewSummary]:
+        async with tenant_tx(self._pools, tenant_id) as db:
+            rows = await db.fetch(
+                f"SELECT {_REVIEW_COLUMNS}, run_id, tool_name, requested_at FROM panasa.reviews "
+                "WHERE tenant_id = $1 AND agent_id = $2 ORDER BY requested_at FOR UPDATE",
+                tenant_id,
+                agent_id,
+            )
+            out = []
+            for row in rows:
+                effective = await self._effective(db, tenant_id, agent_id, row)
+                out.append(
+                    ReviewSummary(
+                        review_id=str(row["review_id"]),
+                        run_id=str(row["run_id"]),
+                        kind=str(row["kind"]),
+                        tool_name=row["tool_name"],
+                        status=effective.status.value,
+                        expires_at=row["expires_at"].isoformat(),
+                        claimed=bool(row["claimed"]),
+                        requested_at=row["requested_at"].isoformat(),
+                        decided_at=None
+                        if effective.decided_at is None
+                        else effective.decided_at.isoformat(),
+                    )
+                )
+            return out
 
     async def run_id_of(self, review_id: str, tenant_id: str, agent_id: str) -> str | None:
         try:
@@ -644,4 +688,5 @@ __all__ = [
     "PgPayloadStore",
     "PgQuotaProvider",
     "PgStateProvider",
+    "ReviewSummary",
 ]

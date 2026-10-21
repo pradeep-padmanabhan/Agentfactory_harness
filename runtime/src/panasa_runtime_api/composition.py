@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from agent_harness.delegation_receiver import DelegationReceiver
 from agent_harness.errors import HarnessStartupError
@@ -30,19 +30,14 @@ from panasa_providers_local.auth_context import (
     local_recovery_context,
     local_token,
 )
-from panasa_providers_local.delegation import (
-    LocalAgentRegistry,
-    LocalDelegationSigner,
-    SqliteDelegationLedger,
-    SqliteNonceCache,
-)
+from panasa_providers_local.delegation import LocalDelegationSigner
 from panasa_providers_local.factory import LocalProviders
 from panasa_providers_local.faults import faults, with_transport_faults
 from panasa_providers_local.http_delegation import HttpDelegationTransport, trust_from_file
-from panasa_providers_local.orchestration import SqliteSpecialistWaitStore
 from panasa_providers_local.orchestrator import LocalOrchestrator
 from panasa_providers_local.runner import LocalRunner, runner_environment
 from panasa_providers_local.settings import load_local_settings
+from panasa_providers_local.stores import build_stores
 from panasa_runtime_core.config import DefinitionArtifact, FileDefinitionSource
 from panasa_runtime_core.contracts import AgentIdentity, Credentials, SecurityContext
 from panasa_runtime_core.contracts.lineage import SpecialistPin
@@ -69,7 +64,7 @@ class RuntimeComposition:
     engine: str
     operator: LocalOperatorAuthenticator
     receiver: DelegationReceiver | None = None
-    waits: SqliteSpecialistWaitStore | None = None
+    waits: Any = None
     recovered: list[str] = field(default_factory=list)
 
     @property
@@ -166,11 +161,14 @@ async def _standard(env: dict[str, str]) -> RuntimeComposition:
     receiver = None
     trust_files = env.get(ENV_TRUST_FILES, "")
     if trust_files:
-        registry = LocalAgentRegistry(
-            providers.db, FileDefinitionSource(providers.settings.definitions_dir)
+        registry = providers.stores.agent_registry(
+            FileDefinitionSource(providers.settings.definitions_dir)
         )
-        for agent_id, version in _pins(env.get(ENV_APPROVED_ORCHESTRATORS, "")):
-            await registry.approve(runner.tenant_id, agent_id, version)
+        if providers.stores.backend == "sqlite":
+            # Local deployer behaviour. On PostgreSQL the runtime role can only READ
+            # approvals; the Factory (deployer) approves pins with its own credential.
+            for agent_id, version in _pins(env.get(ENV_APPROVED_ORCHESTRATORS, "")):
+                await registry.approve(runner.tenant_id, agent_id, version)
         receiver = DelegationReceiver(
             runtime=composed.runtime,
             loop=composed.loop,
@@ -178,8 +176,8 @@ async def _standard(env: dict[str, str]) -> RuntimeComposition:
                 [Path(p) for p in trust_files.split(os.pathsep) if p],
                 composed.runtime.environment,
             ),
-            nonces=SqliteNonceCache(providers.db),
-            ledger=SqliteDelegationLedger(providers.db, clock=composed.runtime.now),
+            nonces=providers.stores.nonces(),
+            ledger=providers.stores.delegation_ledger(clock=composed.runtime.now),
             audit=providers.audit,
             issuers=registry,
         )
@@ -212,16 +210,14 @@ async def _orchestrator(env: dict[str, str], artifact: DefinitionArtifact) -> Ru
         for r in refs
         if f"{r.agent_id}@{r.version}" in urls
     }
-    from panasa_providers_local.db import LocalDatabase
-
-    registry = LocalAgentRegistry(
-        LocalDatabase(settings.database), FileDefinitionSource(settings.definitions_dir)
-    )
-    for ref in refs:
-        try:
-            await registry.approve(tenant, ref.agent_id, ref.version)
-        except Exception:  # an unavailable pin stays unapproved: refused at delegation time
-            continue
+    stores = build_stores(settings, env)
+    registry = stores.agent_registry(FileDefinitionSource(settings.definitions_dir))
+    if stores.backend == "sqlite":  # on PostgreSQL the Factory (deployer) approves pins
+        for ref in refs:
+            try:
+                await registry.approve(tenant, ref.agent_id, ref.version)
+            except Exception:  # an unavailable pin stays unapproved: refused at delegation
+                continue
     orchestrator = await LocalOrchestrator.start_test(
         env,
         signer=LocalDelegationSigner(settings.data_dir / DELEGATION_KEY_FILE, tenant),

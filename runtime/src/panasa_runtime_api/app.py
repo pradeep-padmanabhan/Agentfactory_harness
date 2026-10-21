@@ -365,7 +365,7 @@ def create_app(
             )
         except AuthorizationError:
             return _fixed(403, FORBIDDEN)
-        return _summaries(c.providers.audit.events())
+        return _summaries(await c.providers.stores.audit_events())
 
     @app.get("/operator/runs")
     async def runs(authorization: Annotated[str | None, Header()] = None) -> Any:

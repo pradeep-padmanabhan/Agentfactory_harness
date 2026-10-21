@@ -1,0 +1,163 @@
+"""TEST SUPPORT (D16-C C4): REAL runtime processes with EVERY durable store on PostgreSQL.
+
+``PgWorld`` provisions an isolated database (the same provisioning file and migrations as
+the container), binds the tenant's OWN runtime and Factory login roles, and gives the
+runtime processes only the runtime credential (a password FILE). ``PgCluster`` is the
+local cluster with ``PANASA_STORE_BACKEND=postgres`` for every process; it reads audit
+events from PostgreSQL (through the read-only administrative role) and approves pins with
+the tenant's Factory credential, as the Factory deployer does (runtimes can only read
+approvals)."""
+
+import asyncio
+import json
+import secrets
+from pathlib import Path
+from typing import Any, Final
+
+from panasa_providers_postgres.connection import connect
+from panasa_providers_postgres.coordination_stores import PgAgentRegistry
+from panasa_providers_postgres.migrations import migrate
+from panasa_providers_postgres.pools import StaticTenantPools
+from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.tenancy import TenantCredential, provision
+from panasa_runtime_core.config import FileDefinitionSource
+
+from tests.cluster import TENANT, Cluster
+
+LOCAL: Final = Path(__file__).resolve().parents[2] / "deploy" / "local"
+SECRETS: Final = LOCAL / "secrets"
+PORT: Final = 55432
+_ADMIN_SECRETS: Final = {
+    "postgres": "pg_bootstrap",
+    "panasa_migrator": "pg_migrator",
+    "panasa_provisioner": "pg_provisioner",
+    "panasa_ops": "pg_ops",
+}
+
+
+def admin_settings(user: str, database: str) -> DatabaseSettings:
+    password = (SECRETS / _ADMIN_SECRETS[user]).read_text(encoding="utf-8").strip()
+    return DatabaseSettings(
+        host="127.0.0.1",
+        port=PORT,
+        database=database,
+        user=user,
+        password=password,
+        sslmode="disable",
+    )
+
+
+class PgWorld:
+    def __init__(self, root: Path, tenant: str = TENANT) -> None:
+        self.root = root
+        self.tenant = tenant
+        self.name = "panasa_rt_" + secrets.token_hex(6)
+        self.credentials: dict[str, TenantCredential] = {}
+        self.runtime_secret = root / "runtime_db_password"
+
+    async def create(self) -> None:
+        admin = await connect(admin_settings("postgres", "panasa"), application_name="test")
+        try:
+            await admin.execute(f'CREATE DATABASE "{self.name}"')
+        finally:
+            await admin.close()
+        bootstrap = await connect(admin_settings("postgres", self.name), application_name="test")
+        try:
+            sql = (LOCAL / "postgres" / "initdb" / "20_provision_database.sql").read_text("utf-8")
+            await bootstrap.execute(sql)
+        finally:
+            await bootstrap.close()
+        migrator = await connect(admin_settings("panasa_migrator", self.name), application_name="t")
+        try:
+            await migrate(migrator)
+        finally:
+            await migrator.close()
+        provisioner = await connect(
+            admin_settings("panasa_provisioner", self.name), application_name="test"
+        )
+        try:
+            for workload in ("runtime", "factory"):
+                self.credentials[workload] = await provision(provisioner, self.tenant, workload)  # type: ignore[arg-type]
+        finally:
+            await provisioner.close()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.runtime_secret.write_text(self.credentials["runtime"].password, encoding="utf-8")
+
+    def settings(self, workload: str) -> DatabaseSettings:
+        credential = self.credentials[workload]
+        return admin_settings("panasa_ops", self.name).with_user(
+            credential.role, credential.password
+        )
+
+    def env(self) -> dict[str, str]:
+        """What a runtime process receives: its OWN tenant's runtime credential only."""
+        return {
+            "PANASA_STORE_BACKEND": "postgres",
+            "PANASA_DB_HOST": "127.0.0.1",
+            "PANASA_DB_PORT": str(PORT),
+            "PANASA_DB_NAME": self.name,
+            "PANASA_DB_USER": self.credentials["runtime"].role,
+            "PANASA_DB_PASSWORD_FILE": str(self.runtime_secret),
+            "PANASA_DB_SSLMODE": "disable",
+        }
+
+    async def drop(self) -> None:
+        admin = await connect(admin_settings("postgres", "panasa"), application_name="test")
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{self.name}" WITH (FORCE)')
+        finally:
+            await admin.close()
+        provisioner = await connect(
+            admin_settings("panasa_provisioner", "panasa"), application_name="test"
+        )
+        try:
+            for credential in self.credentials.values():
+                await provisioner.execute(f"DROP ROLE IF EXISTS {credential.role}")
+        finally:
+            await provisioner.close()
+
+    async def query(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        ops = await connect(admin_settings("panasa_ops", self.name), application_name="test")
+        try:
+            return [dict(r) for r in await ops.fetch(sql, *args)]
+        finally:
+            await ops.close()
+
+    async def approve(self, definitions: Path, agent_id: str, version: int) -> None:
+        pools = StaticTenantPools({self.tenant: self.settings("factory")}, application_name="t")
+        try:
+            await PgAgentRegistry(pools, FileDefinitionSource(definitions)).approve(
+                self.tenant, agent_id, version
+            )
+        finally:
+            await pools.close()
+
+
+class PgCluster(Cluster):
+    def __init__(self, root: Path, world: PgWorld, *, engine: str = "local", **kw: Any) -> None:
+        super().__init__(root, engine=engine, **kw)
+        self.world = world
+
+    def env(self, agent_id: str, **extra: str) -> dict[str, str]:
+        return super().env(agent_id, **{**self.world.env(), **extra})
+
+    def approve_orchestra(self) -> None:
+        """The Factory deployer approves every pinned version (runtimes cannot)."""
+        for agent_id, artifact in self.artifacts.items():
+            asyncio.run(
+                self.world.approve(self.data(agent_id) / "definitions", agent_id, artifact.version)
+            )
+
+    def audit(self, agent_id: str) -> list[dict[str, Any]]:
+        rows = asyncio.run(
+            self.world.query(
+                "SELECT event FROM panasa.audit_events WHERE tenant_id = $1 ORDER BY sequence",
+                self.world.tenant,
+            )
+        )
+        events = [json.loads(r["event"]) for r in rows]
+        return [e for e in events if e["agent_id"] == agent_id]
+
+    def no_local_database(self) -> bool:
+        """Proof that no durable SQLite store was created by any runtime process."""
+        return not any(self.root.rglob("*.sqlite")) and not any(self.root.rglob("*.jsonl"))

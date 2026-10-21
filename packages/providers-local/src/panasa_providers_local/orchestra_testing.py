@@ -20,11 +20,8 @@ from panasa_runtime_core.contracts.lineage import SpecialistPin
 from panasa_runtime_core.registry import RuntimeEnvironment
 
 from panasa_providers_local.delegation import (
-    LocalAgentRegistry,
     LocalDelegationSigner,
     LocalDelegationTransport,
-    SqliteDelegationLedger,
-    SqliteNonceCache,
     local_delegation_trust,
 )
 from panasa_providers_local.factory import build_local_providers
@@ -162,16 +159,16 @@ class LocalOrchestra:
             _env(self.data(agent_id), artifact, PANASA_ENGINE=self.engine), clock=self.clock
         )
         providers = runner.providers
-        registry = LocalAgentRegistry(
-            providers.db, FileDefinitionSource(providers.settings.definitions_dir)
+        registry = providers.stores.agent_registry(
+            FileDefinitionSource(providers.settings.definitions_dir)
         )
         await registry.approve(TENANT, ORCHESTRATOR, 1)
         receiver = DelegationReceiver(
             runtime=runner.composed.runtime,
             loop=runner.composed.loop,
             trust=local_delegation_trust(self.signer, TENANT, RuntimeEnvironment.DEVELOPMENT),
-            nonces=SqliteNonceCache(providers.db, clock=self.clock),
-            ledger=SqliteDelegationLedger(providers.db),
+            nonces=providers.stores.nonces(clock=self.clock),
+            ledger=providers.stores.delegation_ledger(),
             audit=providers.audit,
             issuers=registry,
         )
@@ -191,8 +188,8 @@ class LocalOrchestra:
         data = self.data(ORCHESTRATOR)
         merged = _env(data, artifact, **{**TEST_ACTIVATION, "PANASA_ENGINE": self.engine, **env})
         merged = {k: v for k, v in merged.items() if v != ""}
-        db = build_local_providers(merged).db  # the orchestrator process's own database
-        registry = LocalAgentRegistry(db, FileDefinitionSource(data / "definitions"))
+        stores = build_local_providers(merged).stores  # the orchestrator process's own stores
+        registry = stores.agent_registry(FileDefinitionSource(data / "definitions"))
         for sid, a in self.artifacts.items():
             if sid != ORCHESTRATOR:
                 await registry.approve(TENANT, sid, a.version)
