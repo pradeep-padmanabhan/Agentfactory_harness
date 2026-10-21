@@ -22,6 +22,7 @@ from panasa_factory_api.accounts import Principal
 from panasa_factory_api.agents import AgentService, Pin, now_iso
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.errors import conflict
+from panasa_factory_api.offload import off
 from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.settings import FactorySettings
 from panasa_factory_api.supervisor import RuntimeSpec, RuntimeStartError, Supervisor
@@ -106,7 +107,16 @@ class Deployer:
 
     # --- claim ---------------------------------------------------------------------------
 
-    def deploy(self, principal: Principal, agent_id: str) -> dict[str, Any]:
+    async def deploy(self, principal: Principal, agent_id: str) -> dict[str, Any]:
+        """Claim (one atomic tenant transaction, on a worker thread), then run the pipeline
+        in the background (worker thread). The event loop never waits on the database."""
+        response, record = await off(self._claim, principal, agent_id)
+        self._tasks[response["deployment_id"]] = asyncio.get_running_loop().create_task(
+            asyncio.to_thread(self._run, principal, record)
+        )
+        return response
+
+    def _claim(self, principal: Principal, agent_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
         tenant = principal.tenant_id
         deployment_id = "DEP-" + secrets.token_hex(6).upper()
         with self._db.transaction(tenant) as db:
@@ -167,10 +177,7 @@ class Deployer:
             version=version,
             deployment_id=deployment_id,
         )
-        self._tasks[deployment_id] = asyncio.get_running_loop().create_task(
-            asyncio.to_thread(self._run, principal, record)
-        )
-        return {
+        response = {
             "agent_id": agent_id,
             "version": version,
             "deployment_id": deployment_id,
@@ -178,6 +185,7 @@ class Deployer:
             "branch": None,
             "pull_request_id": None,
         }
+        return response, record
 
     async def wait(self, deployment_id: str) -> None:
         task = self._tasks.get(deployment_id)

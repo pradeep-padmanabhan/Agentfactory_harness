@@ -98,10 +98,30 @@ async def test_hitl_pause_operator_decision_and_single_resume(data_dir: Path) ->
     status, early = await call(app, "POST", f"/approvals/{review}/resume", token=token)
     assert status == 409 and early["detail"] == "review_pending"
     path = f"/operator/reviews/{review}/decision"
-    assert (await call(app, "POST", path, body={"decision": "approved"}, token=operator_key))[
-        0
-    ] == 200
-    again = await call(app, "POST", path, body={"decision": "rejected"}, token=operator_key)
+    bound = {
+        "decision": "approved",
+        "run_id": paused["run_id"],
+        "agent_version": 1,
+        "tool_name": "wire_transfer",
+        "reviewer_id": "reviewer-1",
+    }
+    # D16-C decision 3: an unbound decision is malformed; a decision bound to another run,
+    # another agent version or another operation is refused and changes nothing.
+    unbound = await call(app, "POST", path, body={"decision": "approved"}, token=operator_key)
+    assert unbound[0] == 422
+    for wrong in (
+        {"run_id": "run-of-someone-else"},
+        {"agent_version": 2},
+        {"tool_name": "lookup"},
+    ):
+        status, refused = await call(app, "POST", path, body={**bound, **wrong}, token=operator_key)
+        assert (status, refused) == (409, {"detail": "approval_binding_mismatch"}), wrong
+    status, still = await call(app, "POST", f"/approvals/{review}/resume", token=token)
+    assert status == 409 and still["detail"] == "review_pending"  # nothing was decided
+    assert (await call(app, "POST", path, body=bound, token=operator_key))[0] == 200
+    again = await call(
+        app, "POST", path, body={**bound, "decision": "rejected"}, token=operator_key
+    )
     assert again[0] == 409  # a decision is final
     status, done = await call(app, "POST", f"/approvals/{review}/resume", token=token)
     assert status == 200 and done["status"] == "completed"

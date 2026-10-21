@@ -6,6 +6,7 @@ The local model is the deterministic mock and the embedding/reranker are the RAG
 TEST adapters: these tests prove authorisation, provenance and wiring, NOT answer or
 semantic retrieval quality."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ INSUFFICIENT = "I could not find enough information in the knowledge base to ans
 async def f(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Factory]:
     factory = await kb_factory(tmp_path, PANASA_ENGINE=request.param, **ACTIVATION)
     yield factory
-    factory.services.supervisor.stop_all()
+    await asyncio.to_thread(factory.services.supervisor.stop_all)
     egress = factory.services.settings.data_dir / "egress_attempts.log"
     assert not egress.exists() or not egress.read_text(encoding="utf-8").strip()
 
@@ -86,7 +87,7 @@ async def test_single_agent_answers_with_authorised_citations(f: Factory) -> Non
     assert {"input_controls", "retrieval", "context_controls", "context_assembly", "model"} <= set(
         stages
     )
-    assert "kb.retrieval" in _audit_types(f, agent)
+    assert "kb.retrieval" in await asyncio.to_thread(_audit_types, f, agent)
 
     # Document ACL: only the permitted principal ever sees the restricted document.
     dev = await _play(f, agent, "What is the merger code name?", who="dev")
@@ -153,8 +154,8 @@ async def test_orchestrator_delegates_to_a_kb_specialist_without_gaining_its_kb(
     assert reply["run_status"] == "SUCCESS" and "mock answer" in reply["message"], reply
     assert reply["citations"] == []  # specialist evidence is not forwarded (D15-4)
     assert reply["evidence_status"] is None  # the parent has no KB of its own
-    assert "kb.retrieval" in _audit_types(f, specialist)
-    assert "kb.retrieval" not in _audit_types(f, orchestrator)
+    assert "kb.retrieval" in await asyncio.to_thread(_audit_types, f, specialist)
+    assert "kb.retrieval" not in await asyncio.to_thread(_audit_types, f, orchestrator)
     # The parent's definition never names the specialist's KB.
     _, detail = await f.call("dev", "GET", f"/api/v1/agents/{orchestrator}")
     assert detail["configuration"].get("kb_id") in (None, "")

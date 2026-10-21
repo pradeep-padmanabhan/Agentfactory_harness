@@ -12,7 +12,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
-from panasa_providers_postgres.connection import TenantScope, create_pool, scoped
+from panasa_providers_postgres.connection import (
+    SessionLimits,
+    TenantScope,
+    create_pool,
+    scoped,
+)
 from panasa_providers_postgres.migrations import verify_schema
 from panasa_providers_postgres.settings import DatabaseSettings
 
@@ -39,13 +44,15 @@ class ResolvedTenantPools:
         min_size: int = 1,
         max_size: int = 10,
         check_schema: bool = False,
+        limits: SessionLimits | None = None,
     ) -> None:
         self._resolve = resolve
         self._check_schema = check_schema
-        self._args = {
+        self._args: dict[str, Any] = {
             "application_name": application_name,
             "min_size": min_size,
             "max_size": max_size,
+            "limits": limits,
         }
         self._pools: dict[str, Any] = {}
         self._lock = asyncio.Lock()
@@ -59,7 +66,7 @@ class ResolvedTenantPools:
                 settings = await self._resolve(tenant_id)
                 if settings is None:
                     raise UnknownTenantError("unknown tenant")
-                pool = await create_pool(settings, **self._args)  # type: ignore[arg-type]
+                pool = await create_pool(settings, **self._args)
                 if self._check_schema:  # never run against a schema this release was not built for
                     try:
                         async with pool.acquire() as connection:
@@ -80,9 +87,14 @@ class ResolvedTenantPools:
     def tenants(self) -> list[str]:
         return sorted(self._pools)
 
-    async def close(self) -> None:
+    async def close(self, *, grace_seconds: float = 10.0) -> None:
+        """Graceful close; a connection still in use after ``grace_seconds`` is
+        terminated, so shutdown never waits indefinitely on a stuck caller."""
         for pool in self._pools.values():
-            await pool.close()
+            try:
+                await asyncio.wait_for(pool.close(), grace_seconds)
+            except TimeoutError:
+                pool.terminate()
         self._pools.clear()
 
 

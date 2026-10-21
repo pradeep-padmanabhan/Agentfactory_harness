@@ -28,10 +28,7 @@ def test_single_agent_hitl_survives_a_hard_runtime_crash(cluster: Cluster) -> No
     cluster.kill("agent-local")  # crash while the run waits for a human
     cluster.start("agent-local")  # a NEW process over the same durable data
     review = paused["approval_review_id"]
-    decided, _ = cluster.operator(
-        "agent-local", "POST", f"/operator/reviews/{review}/decision", {"decision": "approved"}
-    )
-    assert decided == 200
+    assert cluster.decide("agent-local", review) == 200
     status, done = cluster.resume("agent-local", review)
     assert status == 200 and done["status"] == "completed"
     assert done["run_id"] == paused["run_id"]

@@ -349,7 +349,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.2"
+version = "0.11.3"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -397,7 +397,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-postgres"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "../providers-postgres" }
 dependencies = [
     { name = "asyncpg" },
@@ -430,7 +430,7 @@ dev = [
 
 [[package]]
 name = "panasa-rag-engine"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "../rag-engine" }
 dependencies = [
     { name = "panasa-agent-runtime-core" },

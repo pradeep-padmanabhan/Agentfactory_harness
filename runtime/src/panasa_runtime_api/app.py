@@ -47,8 +47,16 @@ class ChatRequest(BaseModel):
 
 
 class Decision(BaseModel):
+    """A reviewer decision BOUND to the review it decides (D16-C decision 3): the run, this
+    runtime's agent version, the operation and the reviewer. A binding that does not
+    match the stored review is refused (409 ``approval_binding_mismatch``)."""
+
     model_config = ConfigDict(extra="forbid")
     decision: Literal["approved", "rejected"]
+    run_id: str = Field(min_length=1, max_length=256)
+    agent_version: int = Field(ge=1)
+    tool_name: str = Field(min_length=1, max_length=256)
+    reviewer_id: str = Field(min_length=1, max_length=256)
 
 
 def _fixed(status: int, detail: str) -> JSONResponse:
@@ -349,8 +357,22 @@ def create_app(
             )
         except AuthorizationError:
             return _fixed(403, FORBIDDEN)
-        if await c.providers.hitl.run_id_of(review_id, c.tenant_id, c.agent_id) is None:
+        stored = next(
+            (
+                r
+                for r in await c.providers.hitl.list_reviews(c.tenant_id, c.agent_id)
+                if r.review_id == review_id
+            ),
+            None,
+        )
+        if stored is None:
             return _fixed(404, NOT_FOUND)
+        if (body.run_id, body.agent_version, body.tool_name) != (
+            stored.run_id,
+            c.runtime.definition.definition.version,
+            stored.tool_name,
+        ):
+            return _fixed(409, "approval_binding_mismatch")
         status = ReviewStatus.APPROVED if body.decision == "approved" else ReviewStatus.REJECTED
         if not await c.providers.hitl.decide(review_id, status):
             return _fixed(409, "already_decided")

@@ -5,6 +5,7 @@ retained), playground through Runtime HTTP and the Harness, HITL decision proxie
 and lineage, explicit specialist acceptance, Factory restart and runtime crash recovery.
 Every runtime runs under the development egress guard; no AWS environment."""
 
+import asyncio
 import dataclasses
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -13,7 +14,7 @@ from typing import Any
 import pytest
 
 from panasa_factory_api.supervisor import RuntimeWork
-from tests.conftest import Factory, make_factory, wizard_body
+from tests.conftest import Factory, grant_reviews, make_factory, wizard_body
 
 TRANSFER = '#tool wire_transfer {"amount": 10}'
 ACTIVATION = {"PANASA_ORCHESTRATOR_TEST_ACTIVATION": "enabled-incomplete"}
@@ -23,7 +24,7 @@ ACTIVATION = {"PANASA_ORCHESTRATOR_TEST_ACTIVATION": "enabled-incomplete"}
 async def f(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Factory]:
     factory = await make_factory(tmp_path, PANASA_ENGINE=request.param, **ACTIVATION)
     yield factory
-    factory.services.supervisor.stop_all()
+    await asyncio.to_thread(factory.services.supervisor.stop_all)
     egress = factory.services.settings.data_dir / "egress_attempts.log"
     assert not egress.exists() or not egress.read_text(encoding="utf-8").strip()
 
@@ -99,13 +100,39 @@ async def test_single_agent_lifecycle_playground_hitl_and_versions(f: Factory) -
     [item] = [r for r in reviews["items"] if r["review_id"] == review]
     assert item["status"] == "pending" and item["agent_name"] == "Payments"
     assert "amount" not in item["context_summary"]  # never tool arguments
-    assert (await f.call("analyst", "POST", f"/api/v1/hitl/reviews/{review}/approve"))[0] == 403
-    assert (await f.call("dev_b", "POST", f"/api/v1/hitl/reviews/{review}/approve"))[0] == 404
-    status, decided = await f.call("dev", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    approve = f"/api/v1/hitl/reviews/{review}/approve"
+    assert (await f.call("analyst", "POST", approve))[0] == 403
+    assert (await f.call("dev_b", "POST", approve))[0] == 404
+    # D16-C decision 3: visibility is not authority. No grant: refused.
+    refused = await f.call("reviewer", "POST", approve)
+    assert refused[0] == 403 and refused[1]["detail"][0]["code"] == "reviewer_not_authorised"
+    # A grant for ANOTHER agent does not cover this one (cross-agent).
+    other = await _standard(f, "Other agent")
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": other}]))[0] == 200
+    refused = await f.call("reviewer", "POST", approve)
+    assert refused[1]["detail"][0]["code"] == "reviewer_not_authorised"
+    # The requester never decides their own run, even with a grant.
+    assert (await grant_reviews(f, "dev", [{"agent_id": agent}]))[0] == 200
+    refused = await f.call("dev", "POST", approve)
+    assert refused[0] == 403 and refused[1]["detail"][0]["code"] == "self_approval_refused"
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": agent, "version": 1}]))[0] == 200
+    status, decided = await f.call("reviewer", "POST", approve)
     assert status == 200 and decided["status"] == "approved", decided
-    assert decided["resolved_by"] == "dev@tenant-a.test"
-    again = await f.call("dev", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert decided["resolved_by"] == "reviewer@tenant-a.test"
+    again = await f.call("reviewer", "POST", approve)
     assert again == (409, {"detail": "review_already_decided"})
+    [bound] = await f.services.database.query(  # type: ignore[attr-defined]
+        "SELECT run_id, version, tool_name, requested_by, reviewer_id FROM "
+        "panasa.hitl_decisions WHERE review_id = $1",
+        review,
+    )
+    assert bound == {
+        "run_id": paused["run_id"],
+        "version": 1,
+        "tool_name": "wire_transfer",
+        "requested_by": "usr-dev",
+        "reviewer_id": "usr-reviewer",
+    }
 
     _, runs = await f.call("auditor", "GET", f"/api/v1/agents/{agent}/runs")
     by_id = {r["run_id"]: r for r in runs["items"]}
@@ -124,7 +151,9 @@ async def test_single_agent_lifecycle_playground_hitl_and_versions(f: Factory) -
         (2, "LIVE"),
         (1, "SUPERSEDED"),
     ]
-    assert f.services.supervisor.handle("tenant-a", agent, 1) is not None  # retained (O9)
+    assert (
+        await asyncio.to_thread(f.services.supervisor.handle, "tenant-a", agent, 1) is not None
+    )  # retained (O9)
 
 
 async def test_a_failed_deployment_keeps_the_previous_version_serving(f: Factory) -> None:
@@ -263,8 +292,8 @@ async def test_high_risk_delegation_needs_all_four_authorities(f: Factory) -> No
         # part of the specialist's effective operations: it is never offered or executed.
         assert refused["run_status"] == "SUCCESS", (who, refused)
         assert "(completed)" in refused["message"]  # a text answer: the tool was not offered
-    assert _event_count(f, specialist, "agent.delegation.received") == 3
-    assert _tool_invocations(f, specialist) == 0
+    assert await asyncio.to_thread(_event_count, f, specialist, "agent.delegation.received") == 3
+    assert await asyncio.to_thread(_tool_invocations, f, specialist) == 0
     _, reviews = await f.call("dev", "GET", "/api/v1/hitl/reviews")
     assert reviews["items"] == []
 
@@ -273,23 +302,30 @@ async def test_high_risk_delegation_needs_all_four_authorities(f: Factory) -> No
     assert status == 200
     paused = await _play(f, orchestrator, TRANSFER, who="dev")
     assert paused["run_status"] == "HITL_PENDING", paused  # the specialist's own HITL
-    assert _tool_invocations(f, specialist) == 0  # nothing runs before approval
+    assert (
+        await asyncio.to_thread(_tool_invocations, f, specialist) == 0
+    )  # nothing runs before approval
     _, reviews = await f.call("dev", "GET", "/api/v1/hitl/reviews")
     [review] = [r for r in reviews["items"] if r["agent_id"] == specialist]
-    status, decided = await f.call(
-        "admin", "POST", f"/api/v1/hitl/reviews/{review['review_id']}/approve"
-    )
+    # authority over the ORCHESTRATOR does not extend to the specialist's own review
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": orchestrator}]))[0] == 200
+    approve = f"/api/v1/hitl/reviews/{review['review_id']}/approve"
+    assert (await f.call("reviewer", "POST", approve))[0] == 403
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": specialist}]))[0] == 200
+    status, decided = await f.call("reviewer", "POST", approve)
     assert status == 200 and decided["status"] == "approved", decided
     _, runs = await f.call("dev", "GET", f"/api/v1/agents/{orchestrator}/runs")
     by_id = {r["run_id"]: r for r in runs["items"]}
     assert by_id[paused["run_id"]]["status"] == "SUCCESS", by_id[paused["run_id"]]
-    assert _tool_invocations(f, specialist) == 1  # exactly once, after approval
+    assert (
+        await asyncio.to_thread(_tool_invocations, f, specialist) == 1
+    )  # exactly once, after approval
 
     # Revoking the scope takes effect at once.
     assert (await f.call("admin", "PUT", path, {"scopes": []}))[0] == 200
     again = await _play(f, orchestrator, TRANSFER, who="dev")
     assert again["run_status"] != "HITL_PENDING"
-    assert _tool_invocations(f, specialist) == 1
+    assert await asyncio.to_thread(_tool_invocations, f, specialist) == 1
 
 
 def _retention(items: list[dict[str, Any]], agent: str, version: int) -> dict[str, Any]:
@@ -327,16 +363,23 @@ async def test_superseded_runtimes_are_kept_while_referenced_then_reclaimed(f: F
     assert reclaimed == {"reclaimed": []}  # the pending review keeps v1 serving
 
     review = paused["approval_review_id"]
-    status, decided = await f.call("admin", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    # a grant for v2 does not cover v1's review (cross-version)
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": agent, "version": 2}]))[0] == 200
+    refused = await f.call("reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert refused[0] == 403 and refused[1]["detail"][0]["code"] == "reviewer_not_authorised"
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": agent, "version": 1}]))[0] == 200
+    status, decided = await f.call("reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve")
     assert status == 200 and decided["status"] == "approved"  # resumed on v1
     _, retention = await f.call("admin", "GET", "/api/v1/admin/runtimes")
     assert not _retention(retention["items"], agent, 1)["retained"]
     _, reclaimed = await f.call("admin", "POST", "/api/v1/admin/runtimes/reclaim")
     assert reclaimed == {"reclaimed": [{"agent_id": agent, "version": 1}]}
-    assert f.services.supervisor.handle("tenant-a", agent, 1) is None
-    assert f.services.supervisor.data_dir("tenant-a", agent, 1).exists()  # data kept
+    assert await asyncio.to_thread(f.services.supervisor.handle, "tenant-a", agent, 1) is None
+    assert (
+        await asyncio.to_thread(f.services.supervisor.data_dir, "tenant-a", agent, 1)
+    ).exists()  # data kept
     assert (await _play(f, agent, "What is the status of order 42?"))["run_status"] == "SUCCESS"
-    events = [e["event_type"] for e in f.services.audit.events("tenant-a")]
+    events = [e["event_type"] for e in await asyncio.to_thread(f.services.audit.events, "tenant-a")]
     assert "runtime.reclaimed" in events
 
 
@@ -368,12 +411,12 @@ async def test_pinned_specialists_are_never_restarted_reclaimed_or_repinned(f: F
     await _update(f, orchestrator, "pin v2")
     record = await _deploy(f, orchestrator)
     assert record["status"] == "ACTIVE", (record["failure_reason"], _log(f))
-    pid = _pid(f, specialist, 2)
+    pid = await asyncio.to_thread(_pid, f, specialist, 2)
 
     # Deploying something else never restarts a running specialist.
     other = await _standard(f, "Billing")
     assert (await _deploy(f, other))["status"] == "ACTIVE"
-    assert _pid(f, specialist, 2) == pid
+    assert await asyncio.to_thread(_pid, f, specialist, 2) == pid
 
     # A new orchestrator version must be approved by the specialist runtime (a restart);
     # while the specialist is mid-step that restart is refused and nothing changes.
@@ -383,7 +426,7 @@ async def test_pinned_specialists_are_never_restarted_reclaimed_or_repinned(f: F
     busy = await _deploy(f, orchestrator)
     f.services.supervisor.work = real_work  # type: ignore[method-assign]
     assert (busy["status"], busy["failure_reason"]) == ("FAILED", "specialist_busy")
-    assert _pid(f, specialist, 2) == pid  # not interrupted
+    assert await asyncio.to_thread(_pid, f, specialist, 2) == pid  # not interrupted
     assert (await _play(f, orchestrator, "order 42?"))["run_status"] == "SUCCESS"  # old live
     assert (await _deploy(f, orchestrator))["status"] == "ACTIVE"  # idle: approved, restarted
 
@@ -412,17 +455,17 @@ async def test_restart_adopts_runtimes_and_recovers_a_crashed_one(
     assert (await _deploy(f, agent))["status"] == "ACTIVE"
     engine = f.services.settings.engine
     restarted = await make_factory(tmp_path, PANASA_ENGINE=engine, **ACTIVATION)
-    outcome = restarted.services.deployer.restore()
+    outcome = await asyncio.to_thread(restarted.services.deployer.restore)
     assert outcome["restarted_runtimes"] >= 1
     assert (await _play(restarted, agent, "after a Factory restart"))["run_status"] == "SUCCESS"
-    f.services.supervisor.kill(agent, 1)  # the runtime process crashes
+    await asyncio.to_thread(f.services.supervisor.kill, agent, 1)  # the runtime process crashes
     again = await make_factory(tmp_path, PANASA_ENGINE=engine, **ACTIVATION)
-    again.services.deployer.restore()
+    await asyncio.to_thread(again.services.deployer.restore)
     try:
         assert (await _play(again, agent, "after a runtime crash"))["run_status"] == "SUCCESS"
     finally:
-        again.services.supervisor.stop_all()
-        restarted.services.supervisor.stop_all()
+        await asyncio.to_thread(again.services.supervisor.stop_all)
+        await asyncio.to_thread(restarted.services.supervisor.stop_all)
 
 
 async def test_h6_refuses_orchestrator_activation_without_the_test_activation(
@@ -448,4 +491,4 @@ async def test_h6_refuses_orchestrator_activation_without_the_test_activation(
         status, body = await f.call("dev", "POST", f"/api/v1/agents/{created['agent_id']}/deploy")
         assert (status, body) == (409, {"detail": "orchestration_not_available"})
     finally:
-        f.services.supervisor.stop_all()
+        await asyncio.to_thread(f.services.supervisor.stop_all)

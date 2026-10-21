@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import UI_MODEL, Factory, wizard_body
+from tests.conftest import UI_MODEL, Factory, execute, wizard_body
 
 TRANSFER_TOOL = {"connector_id": "wire_transfer"}
 LOOKUP_TOOL = {"connector_id": "lookup"}
@@ -110,11 +110,12 @@ async def test_another_tenants_agent_is_indistinguishable_from_unknown(f: Factor
 
 
 async def test_cross_tenant_connector_reference_is_refused(f: Factory) -> None:
-    with f.services.db.transaction("tenant-b") as db:  # a connector only tenant-b has
-        db.execute(
-            "INSERT INTO connector_operations VALUES ('tenant-b', 'b_only', 'invoke', 'B', 'B', "
-            "'http', 'local-lookup', '{}', 'LOW', 'APPROVED', 'x', '2026-10-17T00:00:00+00:00')"
-        )
+    await execute(  # a connector only tenant-b has
+        f,
+        "tenant-b",
+        "INSERT INTO connector_operations VALUES ('tenant-b', 'b_only', 'invoke', 'B', 'B', "
+        "'http', 'local-lookup', '{}', 'LOW', 'APPROVED', 'x', '2026-10-17T00:00:00+00:00')",
+    )
     status, body = await f.call(
         "dev", "POST", "/api/v1/agents", wizard_body(tool_instances=[{"connector_id": "b_only"}])
     )

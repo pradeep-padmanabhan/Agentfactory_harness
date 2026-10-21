@@ -29,8 +29,41 @@ DB_ENDPOINT_KEYS: Final = (
 )
 
 
+# Connection-pool and server-side session bounds (defaults; each overridable, bounded).
+# Statement and idle-transaction bounds can only be TIGHTER than the Factory role's own
+# defaults set at provisioning (60 s / 30 s, ``panasa_providers_postgres.tenancy``).
+DB_LIMITS: Final = {
+    "PANASA_DB_POOL_MAX_SIZE": ("pool_max_size", 8, 1, 64),
+    "PANASA_DB_ACQUIRE_TIMEOUT_MS": ("acquire_timeout_ms", 10_000, 100, 60_000),
+    "PANASA_DB_STATEMENT_TIMEOUT_MS": ("statement_timeout_ms", 30_000, 100, 60_000),
+    "PANASA_DB_LOCK_TIMEOUT_MS": ("lock_timeout_ms", 10_000, 100, 120_000),
+    "PANASA_DB_IDLE_TX_TIMEOUT_MS": ("idle_in_transaction_timeout_ms", 30_000, 1_000, 30_000),
+}
+
+
 class SettingsError(ValueError):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class DatabaseLimits:
+    pool_max_size: int = 8
+    acquire_timeout_ms: int = 10_000
+    statement_timeout_ms: int = 30_000
+    lock_timeout_ms: int = 10_000
+    idle_in_transaction_timeout_ms: int = 30_000
+
+
+def database_limits(env: Mapping[str, str]) -> DatabaseLimits:
+    values: dict[str, int] = {}
+    for key, (field, _default, low, high) in DB_LIMITS.items():
+        raw = env.get(key)
+        if raw is None or raw == "":
+            continue
+        if not raw.isdigit() or not low <= int(raw) <= high:
+            raise SettingsError(f"invalid_or_missing:{key}")
+        values[field] = int(raw)
+    return DatabaseLimits(**values)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +76,7 @@ class FactoryDatabaseSettings:
 
     endpoint: tuple[tuple[str, str], ...]
     credentials_dir: Path
+    limits: DatabaseLimits = DatabaseLimits()
 
     def credential_file(self, tenant_id: str, workload: str) -> Path:
         if not tenant_id or "/" in tenant_id or "\\" in tenant_id or tenant_id.startswith("."):
@@ -153,6 +187,7 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         database=FactoryDatabaseSettings(
             endpoint=tuple((k, env[k]) for k in DB_ENDPOINT_KEYS if env.get(k)),
             credentials_dir=Path(credentials),
+            limits=database_limits(env),
         ),
         cors_origins=origins or DEFAULT_CORS_ORIGINS,
     )

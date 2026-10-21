@@ -64,10 +64,7 @@ def test_hitl_exactly_once_across_a_crash_on_postgres(cluster: PgCluster) -> Non
     cluster.kill("agent-local")
     cluster.start("agent-local")
     review = paused["approval_review_id"]
-    decided, _ = cluster.operator(
-        "agent-local", "POST", f"/operator/reviews/{review}/decision", {"decision": "approved"}
-    )
-    assert decided == 200
+    assert cluster.decide("agent-local", review) == 200
     status, done = cluster.resume("agent-local", review)
     assert status == 200 and done["status"] == "completed", done
     assert done["run_id"] == paused["run_id"]
@@ -175,8 +172,7 @@ def test_specialist_hitl_survives_restarts_on_postgres(cluster: PgCluster) -> No
     assert cluster.resume(ORCHESTRATOR, wait_id)[0] == 409
     _, reviews = cluster.operator("payer-local", "GET", "/operator/reviews")
     [review] = [r for r in reviews["items"] if r["status"] == "pending"]
-    path = f"/operator/reviews/{review['review_id']}/decision"
-    assert cluster.operator("payer-local", "POST", path, {"decision": "approved"})[0] == 200
+    assert cluster.decide("payer-local", review["review_id"]) == 200
     status, done = cluster.resume(ORCHESTRATOR, wait_id)
     assert status == 200 and done["status"] == "completed", done
     assert cluster.resume(ORCHESTRATOR, wait_id)[0] == 409

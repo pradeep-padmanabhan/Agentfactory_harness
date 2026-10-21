@@ -47,6 +47,7 @@ from panasa_rag_engine.models import (
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.errors import ApiError, FieldError, ValidationFailedError, not_found
+from panasa_factory_api.offload import off
 from panasa_factory_api.pgdb import Connection, PgBridge
 
 ENV_TRUSTED_FIXTURES: Final = "PANASA_KB_TRUSTED_FIXTURES"
@@ -294,16 +295,17 @@ class KnowledgeService:
         return self._record(updated)
 
     async def reindex(self, principal: Principal, kb_id: str) -> dict[str, Any]:
-        if self.get(principal.tenant_id, kb_id) is None:
+        if await off(self.get, principal.tenant_id, kb_id) is None:
             raise not_found()
         try:
-            self._index(principal.tenant_id)
+            await off(self._index, principal.tenant_id)
             count = await self._db.run_async(
                 self._pipeline(principal.tenant_id).reindex(principal.tenant_id, kb_id)
             )
         except IngestionRefusedError as refused:
             raise ApiError(409, refused.code) from None
-        self._audit.write(
+        await off(
+            self._audit.write,
             "kb.reindexed",
             tenant_id=principal.tenant_id,
             actor=principal.user_id,
@@ -311,7 +313,7 @@ class KnowledgeService:
             kb_id=kb_id,
             documents=count,
         )
-        return self.record(principal.tenant_id, kb_id)
+        return await off(self.record, principal.tenant_id, kb_id)
 
     def set_access(
         self, principal: Principal, kb_id: str, body: Mapping[str, Any]
@@ -411,7 +413,7 @@ class KnowledgeService:
         body: Mapping[str, Any],
         document_id: str | None = None,
     ) -> dict[str, Any]:
-        kb = self.get(principal.tenant_id, kb_id)
+        kb = await off(self.get, principal.tenant_id, kb_id)
         if kb is None:
             raise not_found()
         upload = self._upload(body)
@@ -427,8 +429,10 @@ class KnowledgeService:
                 ],
             )
         if document_id is not None:
-            existing = self._index(principal.tenant_id).get_document(
-                principal.tenant_id, document_id
+            existing = await off(
+                lambda: self._index(principal.tenant_id).get_document(
+                    principal.tenant_id, document_id
+                )
             )
             if existing is None or existing.kb_id != kb_id:
                 raise not_found()
@@ -439,7 +443,8 @@ class KnowledgeService:
                 )
             )
         except IngestionRefusedError as refused:
-            self._audit.write(
+            await off(
+                self._audit.write,
                 "kb.document.rejected",
                 tenant_id=principal.tenant_id,
                 actor=principal.user_id,
@@ -451,7 +456,8 @@ class KnowledgeService:
                 422,
                 [{"field": "content_base64", "message": "document refused", "code": refused.code}],
             ) from None
-        self._audit.write(
+        await off(
+            self._audit.write,
             "kb.document.ingested",
             tenant_id=principal.tenant_id,
             actor=principal.user_id,

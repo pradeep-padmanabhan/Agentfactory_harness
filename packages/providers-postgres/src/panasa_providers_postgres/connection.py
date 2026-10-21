@@ -48,15 +48,39 @@ class TenantScope:
                 raise TenantContextError("invalid principal or scope")
 
 
+@dataclass(frozen=True, slots=True)
+class SessionLimits:
+    """Server-enforced bounds on every session of a pool (milliseconds). A statement, a lock
+    wait (including the Factory's per-tenant advisory lock) or an open-but-idle transaction
+    that exceeds its bound is cancelled BY THE SERVER, so a stuck client can never hold a
+    tenant's lock or a connection indefinitely.
+
+    Without explicit limits a pool keeps the ROLE defaults set at provisioning
+    (``tenancy.SESSION_LIMITS``); explicit limits must never be looser than those for the
+    same workload (the Factory's are tighter)."""
+
+    statement_timeout_ms: int = 30_000
+    lock_timeout_ms: int = 10_000
+    idle_in_transaction_timeout_ms: int = 30_000
+
+    def server_settings(self) -> dict[str, str]:
+        return {
+            "statement_timeout": str(self.statement_timeout_ms),
+            "lock_timeout": str(self.lock_timeout_ms),
+            "idle_in_transaction_session_timeout": str(self.idle_in_transaction_timeout_ms),
+        }
+
+
 async def create_pool(
     settings: DatabaseSettings,
     *,
     application_name: str,
     min_size: int = 1,
     max_size: int = 10,
+    limits: SessionLimits | None = None,
 ) -> Any:
     """An ``asyncpg`` pool for ONE role. ``search_path`` is fixed by the client, never taken
-    from the role or the database."""
+    from the role or the database; ``limits`` are applied to every session."""
     return await asyncpg.create_pool(
         host=settings.host,
         port=settings.port,
@@ -67,7 +91,11 @@ async def create_pool(
         min_size=min_size,
         max_size=max_size,
         command_timeout=60,
-        server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+        server_settings={
+            "search_path": SEARCH_PATH,
+            "application_name": application_name,
+            **(limits.server_settings() if limits is not None else {}),
+        },
     )
 
 
@@ -101,6 +129,7 @@ def tenant_scope(
 
 __all__ = [
     "SEARCH_PATH",
+    "SessionLimits",
     "TenantContextError",
     "TenantScope",
     "connect",

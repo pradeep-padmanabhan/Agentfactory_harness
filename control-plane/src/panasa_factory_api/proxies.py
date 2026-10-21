@@ -15,7 +15,9 @@ from panasa_factory_api.accounts import Principal
 from panasa_factory_api.agents import AgentService, now_iso
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.errors import ApiError, conflict, not_found
+from panasa_factory_api.offload import off
 from panasa_factory_api.pgdb import PgBridge
+from panasa_factory_api.review_authority import ReviewAuthority
 from panasa_factory_api.runtime_client import RuntimeUnavailableError, call
 from panasa_factory_api.supervisor import RuntimeHandle, Supervisor
 
@@ -31,6 +33,12 @@ _PLAYGROUND_NOTE: Final = (
 )
 
 
+_REFUSALS: Final = {
+    "reviewer_not_authorised": "you are not authorised to decide reviews of this agent version",
+    "self_approval_refused": "a review cannot be decided by the person who started the run",
+}
+
+
 def _unavailable() -> ApiError:
     return ApiError(503, "runtime_unavailable")
 
@@ -42,11 +50,13 @@ class Proxies:
         agents: AgentService,
         supervisor: Supervisor,
         audit: FactoryAudit,
+        authority: ReviewAuthority,
     ) -> None:
         self._db = db
         self._agents = agents
         self._supervisor = supervisor
         self._audit = audit
+        self._authority = authority
 
     def _live(self, tenant: str, agent_id: str) -> RuntimeHandle:
         agent = self._agents.agent(tenant, agent_id)  # 404 for unknown / foreign agents
@@ -63,7 +73,7 @@ class Proxies:
     async def playground(
         self, principal: Principal, agent_id: str, body: Mapping[str, Any], mock: bool
     ) -> dict[str, Any]:
-        handle = self._live(principal.tenant_id, agent_id)
+        handle = await off(self._live, principal.tenant_id, agent_id)
         message = body.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > 32_000:
             raise ApiError(
@@ -97,7 +107,8 @@ class Proxies:
             overrides.get(k) not in (None, False)
             for k in ("disable_guardrails", "temperature", "clear_memory")
         ):
-            self._audit.write(
+            await off(
+                self._audit.write,
                 "playground.override_ignored",
                 tenant_id=principal.tenant_id,
                 actor=principal.user_id,
@@ -131,8 +142,8 @@ class Proxies:
         blocked = reply.get("error_code") == "policy_blocked" or (
             run_status == "SUCCESS" and "blocked" in str(reply.get("error_code") or "")
         )
-        self._remember(principal.tenant_id, agent_id, handle.version, reply)
-        self._record_initiator(principal, agent_id, handle.version, reply.get("run_id"))
+        await off(self._remember, principal.tenant_id, agent_id, handle.version, reply)
+        await off(self._record_initiator, principal, agent_id, handle.version, reply.get("run_id"))
         return {
             "session_id": session,
             "blocked": blocked,
@@ -226,10 +237,11 @@ class Proxies:
         tenant = principal.tenant_id
         names: dict[str, str] = {}
         out: list[dict[str, Any]] = []
-        decisions = self._decisions(tenant)
-        for handle in self._supervisor.running(tenant):
+        decisions = await off(self._decisions, tenant)
+        for handle in await off(self._supervisor.running, tenant):
             if handle.agent_id not in names:
-                names[handle.agent_id] = str(self._agents.agent(tenant, handle.agent_id)["name"])
+                agent = await off(self._agents.agent, tenant, handle.agent_id)
+                names[handle.agent_id] = str(agent["name"])
             for item in await self._reviews_of(tenant, handle):
                 decided = decisions.get(str(item.get("review_id")))
                 status = str(item.get("status") or "pending").lower()
@@ -268,30 +280,71 @@ class Proxies:
         self, principal: Principal, review_id: str, approve: bool, reason: str | None
     ) -> dict[str, Any]:
         tenant = principal.tenant_id
-        for handle in self._supervisor.running(tenant):  # only THIS tenant's runtimes
+        # only THIS tenant's runtimes
+        for handle in await off(self._supervisor.running, tenant):
             items = await self._reviews_of(tenant, handle)
             match = next((i for i in items if i.get("review_id") == review_id), None)
             if match is None:
                 continue
+            run_id = str(match.get("run_id") or "")
+            tool_name = str(match.get("tool_name") or "")
+            requester = await off(self._initiator, tenant, run_id)
+            refusal = await off(self._refusal, principal, handle, requester)
+            if refusal is not None:
+                await off(
+                    self._audit.write,
+                    "hitl.decision.refused",
+                    tenant_id=tenant,
+                    actor=principal.user_id,
+                    result="denied",
+                    agent_id=handle.agent_id,
+                    review_id=review_id,
+                    version=handle.version,
+                    reason_code=refusal,
+                )
+                raise ApiError(
+                    403, [{"field": "review_id", "message": _REFUSALS[refusal], "code": refusal}]
+                )
             try:
-                status, _ = await call(
+                status, answer = await call(
                     handle.url,
                     "POST",
                     f"/operator/reviews/{review_id}/decision",
                     token=handle.operator_token(),
-                    body={"decision": "approved" if approve else "rejected"},
+                    # bound to exactly the review the reviewer was authorised for: the
+                    # runtime refuses a binding that does not match its stored review
+                    body={
+                        "decision": "approved" if approve else "rejected",
+                        "run_id": run_id,
+                        "agent_version": handle.version,
+                        "tool_name": tool_name,
+                        "reviewer_id": principal.user_id,
+                    },
                 )
             except RuntimeUnavailableError:
                 raise _unavailable() from None
             if status == 409:
+                detail = answer.get("detail") if isinstance(answer, Mapping) else None
+                if detail == "approval_binding_mismatch":
+                    raise conflict("approval_binding_mismatch")
                 raise conflict("review_already_decided")
             if status != 200:
                 raise _unavailable()
-            self._record_decision(tenant, review_id, handle, principal, approve, reason)
+            await off(
+                self._record_decision,
+                tenant,
+                review_id,
+                handle,
+                principal,
+                approve,
+                reason,
+                (run_id, tool_name, requester),
+            )
             outcome = await self._resume_after_decision(
                 tenant, handle, review_id, match.get("run_id")
             )
-            self._audit.write(
+            await off(
+                self._audit.write,
                 "hitl.decision.recorded",
                 tenant_id=tenant,
                 actor=principal.user_id,
@@ -305,6 +358,18 @@ class Proxies:
             return reviews[0] if reviews else {"review_id": review_id}
         raise not_found()  # unknown OR another tenant's review: identical answer
 
+    def _refusal(
+        self, principal: Principal, handle: RuntimeHandle, requester: str | None
+    ) -> str | None:
+        """Why this reviewer may not decide this review, or ``None``."""
+        if not self._authority.authorised(
+            principal.tenant_id, principal.user_id, handle.agent_id, handle.version
+        ):
+            return "reviewer_not_authorised"
+        if requester is not None and requester == principal.user_id:
+            return "self_approval_refused"
+        return None
+
     def _record_decision(
         self,
         tenant: str,
@@ -313,10 +378,15 @@ class Proxies:
         principal: Principal,
         approve: bool,
         reason: str | None,
+        binding: tuple[str, str, str | None],
     ) -> None:
+        run_id, tool_name, requester = binding
         with self._db.transaction(tenant) as db:
             db.execute(
-                "INSERT INTO hitl_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                "INSERT INTO hitl_decisions (tenant_id, review_id, agent_id, version, "
+                "decided_by, status, reason, decided_at, run_id, tool_name, requested_by, "
+                "reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT DO NOTHING",
                 (
                     tenant,
                     review_id,
@@ -326,6 +396,10 @@ class Proxies:
                     "approved" if approve else "rejected",
                     (reason or "")[:500] or None,
                     now_iso(),
+                    run_id,
+                    tool_name,
+                    requester,
+                    principal.user_id,
                 ),
             )
 
@@ -340,15 +414,15 @@ class Proxies:
                 handle.url,
                 "POST",
                 f"/approvals/{review_id}/resume",
-                token=self._resume_token(tenant, handle, run_id),
+                token=await off(self._resume_token, tenant, handle, run_id),
             )
         except RuntimeUnavailableError:
             return "runtime_unavailable"
         if status in (200, 202):
             return "resumed"
         resumed = []
-        for wait in self._open_waits(tenant):
-            parent = self._supervisor.handle(tenant, wait["agent_id"], wait["version"])
+        for wait in await off(self._open_waits, tenant):
+            parent = await off(self._supervisor.handle, tenant, wait["agent_id"], wait["version"])
             if parent is None:
                 continue
             try:
@@ -356,12 +430,12 @@ class Proxies:
                     parent.url,
                     "POST",
                     f"/approvals/{wait['wait_id']}/resume",
-                    token=self._resume_token(tenant, parent, wait["run_id"]),
+                    token=await off(self._resume_token, tenant, parent, wait["run_id"]),
                 )
             except RuntimeUnavailableError:
                 continue
             if parent_status in (200, 202):
-                self._close_wait(tenant, str(wait["wait_id"]))
+                await off(self._close_wait, tenant, str(wait["wait_id"]))
                 resumed.append(wait["wait_id"])
         return "parent_resumed" if resumed else "awaiting_parent"
 
@@ -387,9 +461,9 @@ class Proxies:
 
     async def runs(self, principal: Principal, agent_id: str) -> list[dict[str, Any]]:
         tenant = principal.tenant_id
-        self._agents.agent(tenant, agent_id)  # 404 for unknown / foreign
+        await off(self._agents.agent, tenant, agent_id)  # 404 unknown/foreign
         out: list[dict[str, Any]] = []
-        for handle in self._supervisor.running(tenant):
+        for handle in await off(self._supervisor.running, tenant):
             if handle.agent_id != agent_id:
                 continue
             try:

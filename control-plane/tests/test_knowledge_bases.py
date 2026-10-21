@@ -1,6 +1,7 @@
 """Step 6.1 / 6.11: knowledge-base administration through the Factory API, KB selection by
 agents at save and activation, tenant isolation, roles and audit."""
 
+import asyncio
 import base64
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,7 @@ BASE = "/api/v1/platform/knowledge-bases"
 async def f(tmp_path: Path) -> Any:
     factory = await kb_factory(tmp_path)
     yield factory
-    factory.services.supervisor.stop_all()
+    await asyncio.to_thread(factory.services.supervisor.stop_all)
 
 
 def _events(f: Factory, event_type: str) -> list[dict[str, Any]]:
@@ -43,9 +44,9 @@ async def test_uploads_fail_closed_without_a_malware_scanner(tmp_path: Path) -> 
     assert [d["status"] for d in docs["items"]] == ["REJECTED"]
     _, record = await f.call("dev", "GET", f"{BASE}/{kb_id}")
     assert record["chunk_count"] == 0 and record["document_count"] == 0
-    assert _events(f, "kb.document.rejected")[-1]["attributes"]["reason_code"] == (
-        "malware_scanner_unavailable"
-    )
+    assert (await asyncio.to_thread(_events, f, "kb.document.rejected"))[-1]["attributes"][
+        "reason_code"
+    ] == ("malware_scanner_unavailable")
 
 
 async def test_kb_lifecycle_in_the_legacy_record_shape(f: Factory) -> None:
@@ -74,9 +75,9 @@ async def test_kb_lifecycle_in_the_legacy_record_shape(f: Factory) -> None:
     assert {d["document_id"] for d in docs["items"]} == set(ids.values())
     assert all(d["status"] == "ACTIVE" and d["version"] == 1 for d in docs["items"])
     assert "body" not in docs["items"][0] and "content" not in docs["items"][0]
-    assert [e["event_type"] for e in f.services.audit.events("tenant-a")].count(
-        "kb.document.ingested"
-    ) == len(DOCS)
+    assert [
+        e["event_type"] for e in await asyncio.to_thread(f.services.audit.events, "tenant-a")
+    ].count("kb.document.ingested") == len(DOCS)
 
 
 @pytest.mark.parametrize(
@@ -141,7 +142,7 @@ async def test_roles_control_kb_administration(f: Factory) -> None:
     assert (await f.call("dev", "DELETE", f"{BASE}/{kb_id}"))[0] == 403
     status, updated = await f.call("admin", "PUT", f"{BASE}/{kb_id}/access", access)
     assert status == 200 and updated["allowed_agents"] == ["agent-x"]
-    assert _events(f, "kb.access_changed")
+    assert await asyncio.to_thread(_events, f, "kb.access_changed")
 
 
 async def test_document_versions_deletion_and_reindexing(f: Factory) -> None:
@@ -166,7 +167,9 @@ async def test_document_versions_deletion_and_reindexing(f: Factory) -> None:
     status, reindexed = await f.call("dev", "POST", f"{BASE}/{kb_id}/reindex")
     assert status == 200 and reindexed["status"] == "READY"
     assert reindexed["chunk_chars"] == 400
-    assert _events(f, "kb.reindexed") and _events(f, "kb.document.deleted")
+    assert await asyncio.to_thread(_events, f, "kb.reindexed") and await asyncio.to_thread(
+        _events, f, "kb.document.deleted"
+    )
 
 
 async def test_agents_select_only_kbs_of_their_tenant_that_grant_them(f: Factory) -> None:
@@ -176,7 +179,7 @@ async def test_agents_select_only_kbs_of_their_tenant_that_grant_them(f: Factory
     agent = created["agent_id"]
     _, detail = await f.call("dev", "GET", f"/api/v1/agents/{agent}")
     assert detail["configuration"]["kb_id"] == kb_id
-    version = f.services.agents.version("tenant-a", agent, 1)
+    version = await asyncio.to_thread(f.services.agents.version, "tenant-a", agent, 1)
     rag = version["artifact"]["definition"]["capabilities"]["rag"]
     assert rag["knowledge_base"]["kb_id"] == kb_id
 
@@ -192,7 +195,9 @@ async def test_agents_select_only_kbs_of_their_tenant_that_grant_them(f: Factory
     assert status == 422 and refused["detail"][0]["code"] == "knowledge_base_not_granted"
     status, report = await f.call("dev", "POST", f"/api/v1/agents/{agent}/generate-iac")
     assert status == 422, report  # the saved version no longer validates
-    problem = f.services.agents.kb_activation_problem("tenant-a", agent, version["artifact"])
+    problem = await asyncio.to_thread(
+        f.services.agents.kb_activation_problem, "tenant-a", agent, version["artifact"]
+    )
     assert problem == "knowledge_base_not_granted"
 
 

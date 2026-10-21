@@ -106,6 +106,7 @@ USERS = {
     "dev": ("tenant-a", Role.DEVELOPER),
     "analyst": ("tenant-a", Role.ANALYST),
     "auditor": ("tenant-a", Role.AUDITOR),
+    "reviewer": ("tenant-a", Role.DEVELOPER),  # granted review authority per test
     "dev_b": ("tenant-b", Role.DEVELOPER),
     "admin_b": ("tenant-b", Role.ADMIN),
 }
@@ -132,7 +133,7 @@ async def make_factory(root: Path, **extra: str) -> Factory:
     services = build_services(factory_env(root, **database.env(), **extra))
     services.database = database  # type: ignore[attr-defined]
     LIVE.append(services)
-    services.registry.seed()
+    await asyncio.to_thread(services.registry.seed)
     app = create_app(services, restore=False)
     tokens = {}
     with sqlite3.connect(services.settings.accounts_database) as db:
@@ -148,11 +149,30 @@ async def make_factory(root: Path, **extra: str) -> Factory:
     return Factory(services, app, tokens)
 
 
+async def grant_reviews(
+    f: Factory, user: str, grants: list[dict[str, Any]], *, by: str = "admin"
+) -> tuple[int, Any]:
+    """D16-C decision 3: explicit review authority for ``usr-<user>``."""
+    return await f.call(
+        by, "PUT", f"/api/v1/admin/accounts/usr-{user}/review-grants", {"grants": grants}
+    )
+
+
+async def execute(f: Factory, tenant: str, sql: str, params: tuple[Any, ...] = ()) -> None:
+    """Test fixture SQL through the tenant's own Factory credential, on a worker thread."""
+
+    def run() -> None:
+        with f.services.db.transaction(tenant) as db:
+            db.execute(sql, params)
+
+    await asyncio.to_thread(run)
+
+
 @pytest.fixture
 async def factory(tmp_path: Path) -> Any:
     f = await make_factory(tmp_path)
     yield f
-    f.services.supervisor.stop_all()
+    await asyncio.to_thread(f.services.supervisor.stop_all)
 
 
 @pytest.fixture(autouse=True)
@@ -161,8 +181,8 @@ async def close_factories() -> Any:
     yield
     while LIVE:
         services = LIVE.pop()
-        services.supervisor.stop_all()
-        services.close()
+        await asyncio.to_thread(services.supervisor.stop_all)
+        await asyncio.to_thread(services.close)
     while DATABASES_BY_ROOT:
         _, database = DATABASES_BY_ROOT.popitem()
         await database.drop()

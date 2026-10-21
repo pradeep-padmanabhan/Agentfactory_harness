@@ -11,7 +11,6 @@ Authorization (decision 3, 2026-10-17):
 Tenant and role ALWAYS come from the current account (``X-Tenant-Id`` is ignored).
 """
 
-import asyncio
 import base64
 import contextlib
 import hashlib
@@ -53,9 +52,11 @@ from panasa_factory_api.errors import (
 )
 from panasa_factory_api.knowledge import KnowledgeService
 from panasa_factory_api.local_auth import InvalidTokenError, Role, TokenCodec, load_or_create_key
+from panasa_factory_api.offload import off
 from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.proxies import Proxies, summary
 from panasa_factory_api.registry import ConnectorRegistry
+from panasa_factory_api.review_authority import ReviewAuthority, parse_grants
 from panasa_factory_api.settings import FactorySettings, load_settings
 from panasa_factory_api.supervisor import Supervisor
 
@@ -91,6 +92,7 @@ class Services:
     proxies: Proxies
     audit: FactoryAudit
     knowledge: KnowledgeService
+    authority: ReviewAuthority
     cursor_key: bytes
 
     def close(self) -> None:
@@ -100,15 +102,27 @@ class Services:
 def factory_bridge(settings: FactorySettings) -> PgBridge:
     """The Factory's PostgreSQL bridge: each tenant through its OWN Factory credential
     (``PANASA_TENANT_CREDENTIALS_DIR``); the schema version is verified on first connect."""
+    from panasa_providers_postgres.connection import SessionLimits
     from panasa_providers_postgres.pools import ResolvedTenantPools
+
+    limits = settings.database.limits
 
     async def resolve(tenant_id: str) -> Any:
         return settings.database.factory_settings(tenant_id)
 
     return PgBridge(
         lambda: ResolvedTenantPools(
-            resolve, application_name="panasa-factory", max_size=8, check_schema=True
-        )
+            resolve,
+            application_name="panasa-factory",
+            max_size=limits.pool_max_size,
+            check_schema=True,
+            limits=SessionLimits(
+                statement_timeout_ms=limits.statement_timeout_ms,
+                lock_timeout_ms=limits.lock_timeout_ms,
+                idle_in_transaction_timeout_ms=limits.idle_in_transaction_timeout_ms,
+            ),
+        ),
+        acquire_timeout_seconds=limits.acquire_timeout_ms / 1000,
     )
 
 
@@ -122,6 +136,7 @@ def build_services(env: Mapping[str, str]) -> Services:
     knowledge = KnowledgeService(settings.tenants_dir, db, audit, env)
     agents = AgentService(db, registry, ModelCatalog(settings.catalog_file), audit, knowledge)
     supervisor = Supervisor(settings, db)
+    authority = ReviewAuthority(db)
     return Services(
         settings=settings,
         db=db,
@@ -131,11 +146,17 @@ def build_services(env: Mapping[str, str]) -> Services:
         agents=agents,
         supervisor=supervisor,
         deployer=Deployer(settings, db, agents, supervisor, audit),
-        proxies=Proxies(db, agents, supervisor, audit),
+        proxies=Proxies(db, agents, supervisor, audit, authority),
         audit=audit,
         knowledge=knowledge,
+        authority=authority,
         cursor_key=hashlib.sha256(b"panasa-factory-cursor:" + key).digest(),
     )
+
+
+def _ping(db: PgBridge, tenant_id: str) -> None:
+    with db.connect(tenant_id) as connection:
+        connection.execute("SELECT 1")
 
 
 def _field_errors(errors: list[FieldError]) -> ValidationFailedError:
@@ -148,9 +169,9 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        s.registry.seed()
+        await off(s.registry.seed)
         if restore:
-            await asyncio.to_thread(s.deployer.restore)
+            await off(s.deployer.restore)
         yield
 
     app = FastAPI(
@@ -215,15 +236,21 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         recent = [t for t in failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
         if len(recent) >= LOGIN_MAX_FAILURES:
             raise ApiError(429, "Too many attempts")
-        pair = await asyncio.to_thread(s.auth.login, body.email, body.password)
+        pair = await off(s.auth.login, body.email, body.password)
         if pair is None:
             failures[key] = [*recent, now]
-            s.audit.write("factory.login.failed", tenant_id="-", actor="-", result="denied")
+            await off(
+                s.audit.write, "factory.login.failed", tenant_id="-", actor="-", result="denied"
+            )
             raise ApiError(401, "Incorrect email or password")  # FC-12: one answer for all
         failures.pop(key, None)
         who = s.auth.authenticate(pair.access_token)
-        s.audit.write(
-            "factory.login.succeeded", tenant_id=who.tenant_id, actor=who.user_id, result="success"
+        await off(
+            s.audit.write,
+            "factory.login.succeeded",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
         )
         return {
             "access_token": pair.access_token,
@@ -245,7 +272,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.get("/api/v1/auth/me")
     async def me(authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
+        who = await off(principal, authorization, ROLE_READ)
         return {
             "id": who.user_id,
             "email": who.email,
@@ -276,8 +303,8 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.post("/api/v1/agents", status_code=201)
     async def create_agent(request: Request, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
-        return s.agents.create(who, await json_body(request))
+        who = await off(principal, authorization, ROLE_WRITE)
+        return await off(s.agents.create, who, await json_body(request))
 
     @app.get("/api/v1/agents")
     async def list_agents(
@@ -286,46 +313,48 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         cursor: str | None = None,
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        items, following = s.agents.list_agents(who.tenant_id, status, limit, _offset(cursor))
+        who = await off(principal, authorization, ROLE_READ)
+        items, following = await off(
+            s.agents.list_agents, who.tenant_id, status, limit, _offset(cursor)
+        )
         return {"items": items, "next_cursor": None if following is None else _cursor(following)}
 
     @app.get("/api/v1/agents/{agent_id}")
     async def get_agent(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return s.agents.detail(who.tenant_id, agent_id)
+        who = await off(principal, authorization, ROLE_READ)
+        return await off(s.agents.detail, who.tenant_id, agent_id)
 
     @app.put("/api/v1/agents/{agent_id}")
     async def update_agent(
         agent_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
-        return s.agents.update(who, agent_id, await json_body(request))
+        who = await off(principal, authorization, ROLE_WRITE)
+        return await off(s.agents.update, who, agent_id, await json_body(request))
 
     @app.delete("/api/v1/agents/{agent_id}")
     async def delete_agent(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
-        return s.agents.deprecate(who, agent_id)
+        who = await off(principal, authorization, ROLE_WRITE)
+        return await off(s.agents.deprecate, who, agent_id)
 
     @app.post("/api/v1/agents/{agent_id}/clone", status_code=201)
     async def clone_agent(
         agent_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         body = await json_body(request)
-        return s.agents.clone(who, agent_id, body.get("name"))
+        return await off(s.agents.clone, who, agent_id, body.get("name"))
 
     @app.get("/api/v1/agents/{agent_id}/versions")
     async def versions(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return {"items": s.agents.versions(who.tenant_id, agent_id)}
+        who = await off(principal, authorization, ROLE_READ)
+        return {"items": await off(s.agents.versions, who.tenant_id, agent_id)}
 
     @app.get("/api/v1/agents/{agent_id}/versions/{version}")
     async def version(
         agent_id: str, version: int, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        row = s.agents.version(who.tenant_id, agent_id, version)
+        who = await off(principal, authorization, ROLE_READ)
+        row = await off(s.agents.version, who.tenant_id, agent_id, version)
         return {
             "agent_id": agent_id,
             "version": row["version"],
@@ -340,55 +369,57 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             "rolled_back_from_version": row["rolled_back_from_version"],
             "specialist_pins": [
                 {"agent_id": p.agent_id, "version": p.version, "definition_hash": p.definition_hash}
-                for p in s.agents.pins(who.tenant_id, agent_id, version)
+                for p in await off(s.agents.pins, who.tenant_id, agent_id, version)
             ],
         }
 
     @app.get("/api/v1/agents/{agent_id}/versions/{version}/diff")
     async def diff(agent_id: str, version: int, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return s.agents.diff(who.tenant_id, agent_id, version)
+        who = await off(principal, authorization, ROLE_READ)
+        return await off(s.agents.diff, who.tenant_id, agent_id, version)
 
     @app.post("/api/v1/agents/{agent_id}/rollback")
     async def rollback(
         agent_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         body = await json_body(request)
-        return s.agents.rollback(who, agent_id, body.get("target_version"), body.get("reason"))
+        return await off(
+            s.agents.rollback, who, agent_id, body.get("target_version"), body.get("reason")
+        )
 
     @app.post("/api/v1/agents/{agent_id}/generate-iac")
     async def generate_iac(
         agent_id: str, authorization: AuthHeader = None, validation_mode: str = "local"
     ) -> Any:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         if validation_mode != "local":
             raise forbidden()  # panasa_vpc / customer_vpc are disabled locally
-        passed, response = s.agents.validate(who, agent_id)
+        passed, response = await off(s.agents.validate, who, agent_id)
         if not passed:
             return JSONResponse({"detail": response["validation_report"]}, status_code=422)
         return response
 
     @app.get("/api/v1/agents/{agent_id}/iac/status")
     async def iac_status(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return s.agents.iac_status(who.tenant_id, agent_id)
+        who = await off(principal, authorization, ROLE_READ)
+        return await off(s.agents.iac_status, who.tenant_id, agent_id)
 
     @app.post("/api/v1/agents/{agent_id}/deploy")
     async def deploy(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
-        return s.deployer.deploy(who, agent_id)
+        who = await off(principal, authorization, ROLE_WRITE)
+        return await s.deployer.deploy(who, agent_id)
 
     @app.get("/api/v1/agents/{agent_id}/deployments")
     async def deployments(agent_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        s.agents.agent(who.tenant_id, agent_id)
-        return {"items": s.deployer.records(who.tenant_id, agent_id)}
+        who = await off(principal, authorization, ROLE_READ)
+        await off(s.agents.agent, who.tenant_id, agent_id)
+        return {"items": await off(s.deployer.records, who.tenant_id, agent_id)}
 
     @app.get("/api/v1/deployments/{deployment_id}")
     async def deployment(deployment_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        record = s.deployer.record(who.tenant_id, deployment_id)
+        who = await off(principal, authorization, ROLE_READ)
+        record = await off(s.deployer.record, who.tenant_id, deployment_id)
         if record is None:
             raise not_found()
         return record
@@ -397,7 +428,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def approve_deployment(
         agent_id: str, deployment_id: str, authorization: AuthHeader = None
     ) -> Any:
-        principal(authorization, ROLE_WRITE)
+        await off(principal, authorization, ROLE_WRITE)
         raise ApiError(409, "manual_approval_not_used")  # F1/R06: no manual gate
 
     for path in (
@@ -408,7 +439,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
         @app.post(path)
         async def credentials(agent_id: str, authorization: AuthHeader = None) -> Any:
-            principal(authorization, ROLE_WRITE)
+            await off(principal, authorization, ROLE_WRITE)
             raise not_implemented()  # local runtime credentials never leave through the API
 
     # --- playground ----------------------------------------------------------------------
@@ -417,7 +448,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def playground(
         agent_id: str, request: Request, authorization: AuthHeader = None, mock: bool = False
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_PLAYGROUND)
+        who = await off(principal, authorization, ROLE_PLAYGROUND)
         return await s.proxies.playground(who, agent_id, await json_body(request), mock)
 
     # --- runs ----------------------------------------------------------------------------
@@ -428,7 +459,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         authorization: AuthHeader = None,
         window_days: Annotated[int, Query(ge=1, le=90)] = 7,
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
+        who = await off(principal, authorization, ROLE_READ)
         return summary(await s.proxies.runs(who, agent_id), window_days)
 
     @app.get("/api/v1/agents/{agent_id}/runs")
@@ -440,7 +471,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         version: int | None = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
+        who = await off(principal, authorization, ROLE_READ)
         records = await s.proxies.runs(who, agent_id)
         records = [
             r
@@ -453,7 +484,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.get("/api/v1/agents/{agent_id}/runs/{run_id}")
     async def run(agent_id: str, run_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
+        who = await off(principal, authorization, ROLE_READ)
         for record in await s.proxies.runs(who, agent_id):
             if record["run_id"] == run_id:
                 return record
@@ -463,13 +494,13 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def run_logs(
         agent_id: str, run_id: str, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        s.agents.agent(who.tenant_id, agent_id)
+        who = await off(principal, authorization, ROLE_READ)
+        await off(s.agents.agent, who.tenant_id, agent_id)
         return {"lines": []}  # runtime logs stay in the runtime (codes via /runs)
 
     @app.post("/api/v1/agents/{agent_id}/runs/seed-demo")
     async def seed_demo(agent_id: str, authorization: AuthHeader = None) -> Any:
-        principal(authorization, ROLE_WRITE)
+        await off(principal, authorization, ROLE_WRITE)
         raise forbidden()  # never synthesize run history
 
     # --- HITL ----------------------------------------------------------------------------
@@ -478,7 +509,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def hitl_reviews(
         authorization: AuthHeader = None, review_status: str | None = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
+        who = await off(principal, authorization, ROLE_READ)
         items = await s.proxies.reviews(who)
         if review_status is not None:
             items = [i for i in items if i["status"] == review_status]
@@ -486,7 +517,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.get("/api/v1/hitl/reviews/{review_id}")
     async def hitl_review(review_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
+        who = await off(principal, authorization, ROLE_READ)
         for item in await s.proxies.reviews(who):
             if item["review_id"] == review_id:
                 return item
@@ -496,7 +527,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def hitl_approve(
         review_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         body = await json_body(request, required=False)  # FC-10: the UI sends no body
         reason = body.get("decision_reason") or body.get("reason")
         return await s.proxies.decide(who, review_id, True, _reason(reason))
@@ -505,26 +536,26 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def hitl_reject(
         review_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         body = await json_body(request, required=False)
         reason = body.get("reason") or body.get("decision_reason")
         return await s.proxies.decide(who, review_id, False, _reason(reason))
 
     @app.post("/api/v1/hitl/reviews/{review_id}/request-info")
     async def hitl_request_info(review_id: str, authorization: AuthHeader = None) -> Any:
-        principal(authorization, ROLE_WRITE)
+        await off(principal, authorization, ROLE_WRITE)
         raise not_implemented()
 
     @app.post("/api/v1/hitl/reviews")
     async def hitl_create(authorization: AuthHeader = None) -> Any:
-        principal(authorization, ROLE_WRITE)
+        await off(principal, authorization, ROLE_WRITE)
         raise not_implemented()  # reviews are created only by the Harness
 
     # --- platform and lists ----------------------------------------------------------------
 
     @app.get("/api/v1/platform/health")
     async def health(authorization: AuthHeader = None) -> dict[str, Any]:
-        principal(authorization, ROLE_READ)
+        await off(principal, authorization, ROLE_READ)
         services = {
             "database": "ok",
             "cache": "disabled",
@@ -537,8 +568,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             if not tenants:
                 services["database"] = "not_configured"
             else:  # reachable through a configured tenant's own credential
-                with s.db.connect(tenants[0]) as db:
-                    db.execute("SELECT 1")
+                await off(_ping, s.db, tenants[0])
         except Exception:
             services["database"] = "error"
         try:
@@ -555,25 +585,25 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.get("/api/v1/platform/models")
     async def models(authorization: AuthHeader = None) -> dict[str, Any]:
-        principal(authorization, ROLE_READ)
+        await off(principal, authorization, ROLE_READ)
         return {"models": ModelCatalog(s.settings.catalog_file).models()}
 
     @app.get("/api/v1/connectors")
     async def connectors(authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return {"items": s.registry.list_connectors(who.tenant_id)}
+        who = await off(principal, authorization, ROLE_READ)
+        return {"items": await off(s.registry.list_connectors, who.tenant_id)}
 
     @app.get("/api/v1/connectors/{connector_id}")
     async def connector(connector_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        for item in s.registry.list_connectors(who.tenant_id):
+        who = await off(principal, authorization, ROLE_READ)
+        for item in await off(s.registry.list_connectors, who.tenant_id):
             if item["connector_id"] == connector_id:
                 return item
         raise not_found()
 
     @app.get("/api/v1/platform/guardrail-policies")
     async def guardrail_policies(authorization: AuthHeader = None) -> dict[str, Any]:
-        principal(authorization, ROLE_READ)
+        await off(principal, authorization, ROLE_READ)
         return {
             "items": [
                 {
@@ -593,7 +623,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
         @app.get(list_path)
         async def empty_list(authorization: AuthHeader = None) -> dict[str, Any]:
-            principal(authorization, ROLE_READ)
+            await off(principal, authorization, ROLE_READ)
             return {"items": []}
 
     for unsupported in (
@@ -607,7 +637,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
         @app.post(unsupported)
         async def unsupported_write(authorization: AuthHeader = None) -> Any:
-            principal(authorization, ROLE_READ)
+            await off(principal, authorization, ROLE_READ)
             raise not_implemented()
 
     # --- knowledge bases (Step 6.1) -------------------------------------------------------
@@ -616,81 +646,85 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.get(kb_base)
     async def kb_list(authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return {"items": s.knowledge.list_records(who.tenant_id)}
+        who = await off(principal, authorization, ROLE_READ)
+        return {"items": await off(s.knowledge.list_records, who.tenant_id)}
 
     @app.post(kb_base, status_code=201)
     async def kb_create(request: Request, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
-        return s.knowledge.create(who, await json_body(request))
+        who = await off(principal, authorization, ROLE_WRITE)
+        return await off(s.knowledge.create, who, await json_body(request))
 
     @app.get(kb_base + "/{kb_id}")
     async def kb_get(kb_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return s.knowledge.record(who.tenant_id, kb_id)
+        who = await off(principal, authorization, ROLE_READ)
+        return await off(s.knowledge.record, who.tenant_id, kb_id)
 
     @app.delete(kb_base + "/{kb_id}", status_code=204)
     async def kb_delete(kb_id: str, authorization: AuthHeader = None) -> None:
-        who = principal(authorization, ROLE_ADMIN)
-        s.knowledge.delete(who, kb_id, s.agents.kb_references(who.tenant_id, kb_id))
+        who = await off(principal, authorization, ROLE_ADMIN)
+        await off(
+            s.knowledge.delete, who, kb_id, await off(s.agents.kb_references, who.tenant_id, kb_id)
+        )
 
     @app.put(kb_base + "/{kb_id}/configuration")
     async def kb_configure(
         kb_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
-        return s.knowledge.configure(who, kb_id, await json_body(request))
+        who = await off(principal, authorization, ROLE_WRITE)
+        return await off(s.knowledge.configure, who, kb_id, await json_body(request))
 
     @app.post(kb_base + "/{kb_id}/reindex")
     async def kb_reindex(kb_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         return await s.knowledge.reindex(who, kb_id)
 
     @app.put(kb_base + "/{kb_id}/access")
     async def kb_access(
         kb_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
-        return s.knowledge.set_access(who, kb_id, await json_body(request))
+        who = await off(principal, authorization, ROLE_ADMIN)
+        return await off(s.knowledge.set_access, who, kb_id, await json_body(request))
 
     @app.get(kb_base + "/{kb_id}/documents")
     async def kb_documents(kb_id: str, authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_READ)
-        return {"items": s.knowledge.documents(who.tenant_id, kb_id)}
+        who = await off(principal, authorization, ROLE_READ)
+        return {"items": await off(s.knowledge.documents, who.tenant_id, kb_id)}
 
     @app.post(kb_base + "/{kb_id}/documents", status_code=201)
     async def kb_upload(
         kb_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         return await s.knowledge.upload(who, kb_id, await json_body(request))
 
     @app.put(kb_base + "/{kb_id}/documents/{document_id}")
     async def kb_replace(
         kb_id: str, document_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_WRITE)
+        who = await off(principal, authorization, ROLE_WRITE)
         return await s.knowledge.upload(who, kb_id, await json_body(request), document_id)
 
     @app.delete(kb_base + "/{kb_id}/documents/{document_id}", status_code=204)
     async def kb_delete_document(
         kb_id: str, document_id: str, authorization: AuthHeader = None
     ) -> None:
-        who = principal(authorization, ROLE_WRITE)
-        s.knowledge.delete_document(who, kb_id, document_id)
+        who = await off(principal, authorization, ROLE_WRITE)
+        await off(s.knowledge.delete_document, who, kb_id, document_id)
 
     @app.put(kb_base + "/{kb_id}/documents/{document_id}/access")
     async def kb_document_access(
         kb_id: str, document_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
-        return s.knowledge.set_document_access(who, kb_id, document_id, await json_body(request))
+        who = await off(principal, authorization, ROLE_ADMIN)
+        return await off(
+            s.knowledge.set_document_access, who, kb_id, document_id, await json_body(request)
+        )
 
     for s3_path in (kb_base + "/{kb_id}/presigned-upload", kb_base + "/{kb_id}/validate-s3"):
 
         @app.post(s3_path)
         async def kb_s3_unavailable(kb_id: str, authorization: AuthHeader = None) -> Any:
-            principal(authorization, ROLE_WRITE)
+            await off(principal, authorization, ROLE_WRITE)
             raise ApiError(
                 409,
                 {
@@ -703,14 +737,14 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.get("/api/v1/admin/connector-operations")
     async def connector_operations(authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
-        return {"items": s.registry.list_operations(who.tenant_id)}
+        who = await off(principal, authorization, ROLE_ADMIN)
+        return {"items": await off(s.registry.list_operations, who.tenant_id)}
 
     @app.post("/api/v1/admin/connector-operations", status_code=201)
     async def register_operation(
         request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
+        who = await off(principal, authorization, ROLE_ADMIN)
         body = await json_body(request)
         connector_id, risk = body.get("connector_id"), body.get("risk_level")
         if not isinstance(connector_id, str) or risk not in {r.value for r in ToolRisk}:
@@ -718,10 +752,13 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
                 [FieldError("body", "connector_id and risk_level are required", "required")]
             )
         try:
-            result = s.registry.register(who.tenant_id, connector_id, ToolRisk(risk), who.email)
+            result = await off(
+                s.registry.register, who.tenant_id, connector_id, ToolRisk(risk), who.email
+            )
         except ValueError as error:
             raise _field_errors([FieldError("connector_id", "refused", str(error))]) from None
-        s.audit.write(
+        await off(
+            s.audit.write,
             "connector.operation.approved",
             tenant_id=who.tenant_id,
             actor=who.user_id,
@@ -735,18 +772,19 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def operation_status(
         connector_id: str, request: Request, authorization: AuthHeader = None
     ) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
+        who = await off(principal, authorization, ROLE_ADMIN)
         body = await json_body(request)
         value = body.get("status")
         if value not in {v.value for v in ToolRegistryStatus}:
             raise _field_errors(
                 [FieldError("status", "APPROVED, DEPRECATED or REJECTED", "invalid")]
             )
-        if not s.registry.set_status(
-            who.tenant_id, connector_id, ToolRegistryStatus(value), who.email
+        if not await off(
+            s.registry.set_status, who.tenant_id, connector_id, ToolRegistryStatus(value), who.email
         ):
             raise not_found()  # the global catalog cannot be changed by a tenant
-        s.audit.write(
+        await off(
+            s.audit.write,
             "connector.operation.status_changed",
             tenant_id=who.tenant_id,
             actor=who.user_id,
@@ -760,18 +798,18 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     async def runtimes_retention(authorization: AuthHeader = None) -> dict[str, Any]:
         """Step 4: every running runtime and why it is retained (live, pinned, active
         runs, pending reviews, open specialist waits, unreachable)."""
-        who = principal(authorization, ROLE_ADMIN)
-        return {"items": await asyncio.to_thread(s.deployer.retention, who.tenant_id)}
+        who = await off(principal, authorization, ROLE_ADMIN)
+        return {"items": await off(s.deployer.retention, who.tenant_id)}
 
     @app.post("/api/v1/admin/runtimes/reclaim")
     async def runtimes_reclaim(authorization: AuthHeader = None) -> dict[str, Any]:
         """Step 4: stop runtimes with NO retention reason; durable data is kept."""
-        who = principal(authorization, ROLE_ADMIN)
-        return await asyncio.to_thread(s.deployer.reclaim, who)
+        who = await off(principal, authorization, ROLE_ADMIN)
+        return await off(s.deployer.reclaim, who)
 
     @app.get("/api/v1/admin/accounts")
     async def accounts_list(authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
+        who = await off(principal, authorization, ROLE_ADMIN)
         return {
             "items": [
                 {
@@ -780,8 +818,11 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
                     "role": a.role.value,
                     "active": a.active,
                     "runtime_scopes": list(a.runtime_scopes),
+                    "review_grants": [
+                        g.as_dict() for g in await off(s.authority.grants, who.tenant_id, a.user_id)
+                    ],
                 }
-                for a in s.accounts.in_tenant(who.tenant_id)
+                for a in await off(s.accounts.in_tenant, who.tenant_id)
             ]
         }
 
@@ -791,8 +832,8 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     ) -> dict[str, Any]:
         """D13-11: a tenant admin grants or revokes runtime scopes for ANOTHER account in
         the same tenant. No role implies a runtime scope; self-grants are refused."""
-        who = principal(authorization, ROLE_ADMIN)
-        target = s.accounts.get(user_id)
+        who = await off(principal, authorization, ROLE_ADMIN)
+        target = await off(s.accounts.get, user_id)
         if target is None or target.tenant_id != who.tenant_id:
             raise not_found()
         body = await json_body(request)
@@ -805,7 +846,8 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
                 [FieldError("scopes", "unknown runtime scope", "unknown_runtime_scope")]
             )
         if target.user_id == who.user_id and set(scopes) != set(target.runtime_scopes):
-            s.audit.write(
+            await off(
+                s.audit.write,
                 "account.runtime_scopes.refused",
                 tenant_id=who.tenant_id,
                 actor=who.user_id,
@@ -823,8 +865,9 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
                     }
                 ],
             )
-        s.accounts.set_runtime_scopes(target.user_id, tuple(scopes))
-        s.audit.write(
+        await off(s.accounts.set_runtime_scopes, target.user_id, tuple(scopes))
+        await off(
+            s.audit.write,
             "account.runtime_scopes.changed",
             tenant_id=who.tenant_id,
             actor=who.user_id,
@@ -834,9 +877,58 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         )
         return {"user_id": target.user_id, "runtime_scopes": sorted(set(scopes))}
 
+    @app.put("/api/v1/admin/accounts/{user_id}/review-grants")
+    async def account_review_grants(
+        user_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        """Decision 3: a tenant admin grants ANOTHER account in the same tenant the right to
+        decide reviews of specific agents (one version, or ``version: null`` for all).
+        Replaces the account's grants; self-grants are refused."""
+        who = await off(principal, authorization, ROLE_ADMIN)
+        target = await off(s.accounts.get, user_id)
+        if target is None or target.tenant_id != who.tenant_id:
+            raise not_found()
+        body = await json_body(request)
+        grants = parse_grants(body.get("grants"))
+        if grants is None:
+            raise _field_errors([FieldError("grants", "a list of {agent_id, version?}", "invalid")])
+        if target.user_id == who.user_id:
+            await off(
+                s.audit.write,
+                "account.review_grants.refused",
+                tenant_id=who.tenant_id,
+                actor=who.user_id,
+                result="denied",
+                target_user=target.user_id,
+                reason_code="self_grant_refused",
+            )
+            raise ApiError(
+                403,
+                [
+                    {
+                        "field": "user_id",
+                        "message": "an admin cannot grant review authority to themselves",
+                        "code": "self_grant_refused",
+                    }
+                ],
+            )
+        for grant in grants:  # unknown and other-tenant agents share one answer
+            await off(s.agents.agent, who.tenant_id, grant.agent_id)
+        await off(s.authority.replace, who.tenant_id, target.user_id, grants, who.user_id)
+        await off(
+            s.audit.write,
+            "account.review_grants.changed",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            target_user=target.user_id,
+            grants=len(grants),
+        )
+        return {"user_id": target.user_id, "review_grants": [g.as_dict() for g in grants]}
+
     @app.get("/api/v1/admin/audit-log")
     async def audit_log(authorization: AuthHeader = None) -> dict[str, Any]:
-        who = principal(authorization, ROLE_ADMIN)
+        who = await off(principal, authorization, ROLE_ADMIN)
         items = [
             {
                 "occurred_at": e["occurred_at"],
@@ -845,7 +937,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
                 "agent_id": e.get("agent_id"),
                 "summary": e["result"],
             }
-            for e in s.audit.events(who.tenant_id)
+            for e in await off(s.audit.events, who.tenant_id)
         ]
         return {"items": list(reversed(items))}
 

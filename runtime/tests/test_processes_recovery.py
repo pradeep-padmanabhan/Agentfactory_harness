@@ -116,8 +116,7 @@ def test_specialist_hitl_survives_restarts_of_both_runtimes(cluster: Cluster) ->
     _, reviews = cluster.operator("payer-local", "GET", "/operator/reviews")
     [review] = [r for r in reviews["items"] if r["status"] == "pending"]
     assert review["tool_name"] == "wire_transfer"
-    path = f"/operator/reviews/{review['review_id']}/decision"
-    assert cluster.operator("payer-local", "POST", path, {"decision": "approved"})[0] == 200
+    assert cluster.decide("payer-local", review["review_id"]) == 200
     status, done = cluster.resume(ORCHESTRATOR, wait_id)
     assert status == 200 and done["status"] == "completed", done
     assert done["run_id"] == paused["run_id"]

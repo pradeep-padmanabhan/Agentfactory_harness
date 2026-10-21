@@ -1,0 +1,69 @@
+# D16-C C2 dependency REVIEW harness (isolated local development only).
+#
+# NOT a deployment: nothing here is approved for production or production-equivalent use.
+# Every service runs on an INTERNAL network with no route off the Docker host (offline
+# operation), no published ports, synthetic test data only. Driven by run_review.py.
+name: panasa-c2-review
+
+networks:
+  isolated:
+    internal: true
+
+volumes:
+  seaweed-data: {}
+
+services:
+  seaweedfs:
+    # Apache-2.0. Repository index digest of 4.48 (2026-09-28).
+    image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    command:
+      - server
+      - -dir=/data
+      - -ip=seaweedfs
+      - -ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=64
+      - -volume.max=8
+      - -s3
+      - -s3.config=/run/c2/s3.json
+      - -s3.encryptVolumeData
+    volumes:
+      - ./.run/s3.json:/run/c2/s3.json:ro
+      - seaweed-data:/data
+    networks: [isolated]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]   # the entrypoint drops from root to its service user
+    mem_limit: 1g
+
+  clamav:
+    # GPL-2.0 (used unmodified as a separate network service). Index digest of 1.5.4.
+    image: clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"          # offline: no update attempts
+      CLAMD_CONF_AlertExceedsMax: "yes"     # exceeded limits are REPORTED (fail closed)
+      CLAMD_CONF_MaxScanSize: "100M"
+      CLAMD_CONF_MaxFileSize: "25M"
+      CLAMD_CONF_StreamMaxLength: "26M"
+      CLAMD_CONF_MaxRecursion: "8"
+      CLAMD_CONF_MaxFiles: "1000"
+      CLAMD_CONF_MaxScanTime: "60000"
+      CLAMD_CONF_AlertEncrypted: "yes"
+      CLAMD_CONF_AlertBrokenExecutables: "yes"
+    networks: [isolated]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+
+  client:
+    # Test client only: Python stdlib + the pure-Python boto3 stack, mounted read-only.
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    profiles: [client]
+    networks: [isolated]
+    working_dir: /c2
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../../packages/providers-aws/.venv/Lib/site-packages:/deps:ro
+      - ../../../packages/rag-engine/src:/src/rag:ro
+      - ./review.py:/c2/review.py:ro
+      - ./.run:/run/c2
+    entrypoint: ["python", "/c2/review.py"]

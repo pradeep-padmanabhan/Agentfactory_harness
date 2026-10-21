@@ -327,6 +327,21 @@ class Cluster:
         url = self.procs[agent_id].url
         return self.request(url, method, path, body, self.operator_token(agent_id))
 
+    def decide(self, agent_id: str, review_id: str, decision: str = "approved") -> int:
+        """A reviewer decision BOUND to the stored review (run, version, operation)."""
+        _, listing = self.operator(agent_id, "GET", "/operator/reviews")
+        [review] = [r for r in listing["items"] if r["review_id"] == review_id]
+        _, ready = self.request(self.procs[agent_id].url, "GET", "/ready", None, None)
+        body = {
+            "decision": decision,
+            "run_id": review["run_id"],
+            "agent_version": ready["version"],
+            "tool_name": review["tool_name"],
+            "reviewer_id": "reviewer-1",
+        }
+        status, _ = self.operator(agent_id, "POST", f"/operator/reviews/{review_id}/decision", body)
+        return status
+
     def audit(self, agent_id: str) -> list[dict[str, Any]]:
         path = self.data(agent_id) / "audit.jsonl"
         if not path.exists():

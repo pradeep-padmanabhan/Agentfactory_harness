@@ -7,6 +7,7 @@
 - DESTRUCTIVE is never delegable; the Factory never writes a specialist's acceptance.
 """
 
+import asyncio
 from typing import Any
 
 from tests.conftest import Factory, wizard_body
@@ -25,7 +26,7 @@ async def _create(f: Factory, who: str, body: dict[str, Any]) -> tuple[int, Any]
 async def _specialist(f: Factory, name: str = "Payments") -> str:
     status, created = await _create(f, "dev", wizard_body(name))
     assert status == 201, created
-    _live(f, str(created["agent_id"]), 1)
+    await asyncio.to_thread(_live, f, str(created["agent_id"]), 1)
     return str(created["agent_id"])
 
 
@@ -87,13 +88,15 @@ async def test_only_an_admin_can_add_or_change_high_acceptance(factory: Factory)
     status, refused = await _accept(factory, "dev", specialist, "coordinator-x", "HIGH")
     assert status == 403
     assert refused["detail"][0]["code"] == "delegation_policy_requires_admin"
-    assert _events(factory, "delegation_policy.refused")[-1]["result"] == "denied"
+    assert (await asyncio.to_thread(_events, factory, "delegation_policy.refused"))[-1][
+        "result"
+    ] == "denied"
     _, detail = await factory.call("dev", "GET", f"/api/v1/agents/{specialist}")
     assert detail["agent"]["current_version"] == 1  # nothing stored
 
     status, saved = await _accept(factory, "admin", specialist, "coordinator-x", "HIGH")
     assert status == 200 and saved["version"] == 2  # a NEW immutable specialist version
-    changed = _events(factory, "delegation_policy.changed")[-1]
+    changed = (await asyncio.to_thread(_events, factory, "delegation_policy.changed"))[-1]
     assert changed["attributes"]["high_risk"] == "accept:coordinator-x"
     assert changed["actor"] == "usr-admin"
 
@@ -142,11 +145,13 @@ async def test_only_an_admin_can_grant_high_and_the_scope_is_then_required(
     status, created = await _create(factory, "admin", _orchestrator_body(specialist, "MEDIUM"))
     assert status == 201, created
     orchestrator = created["agent_id"]
-    assert not _definition(factory, orchestrator, 1)["identity"]["high_risk_initiator_scopes"]
+    assert not (await asyncio.to_thread(_definition, factory, orchestrator, 1))["identity"][
+        "high_risk_initiator_scopes"
+    ]
 
     # The grant may not exceed what the specialist's own version accepts.
     assert (await _accept(factory, "admin", specialist, orchestrator, "MEDIUM"))[0] == 200
-    _live(factory, specialist, 2)
+    await asyncio.to_thread(_live, factory, specialist, 2)
     _, current = await factory.call("dev", "GET", f"/api/v1/agents/{orchestrator}")
     high = {**current["configuration"]}
     high["orchestration"] = _orchestrator_body(specialist, "HIGH")["configuration"]["orchestration"]
@@ -161,7 +166,7 @@ async def test_only_an_admin_can_grant_high_and_the_scope_is_then_required(
 
     status, _ = await _accept(factory, "admin", specialist, orchestrator, "HIGH")
     assert status == 200
-    _live(factory, specialist, 3)
+    await asyncio.to_thread(_live, factory, specialist, 3)
     status, saved = await factory.call(
         "dev",
         "PUT",
@@ -176,7 +181,9 @@ async def test_only_an_admin_can_grant_high_and_the_scope_is_then_required(
         {"configuration": high, "change_description": "grant HIGH"},
     )
     assert status == 200, saved
-    identity = _definition(factory, orchestrator, saved["version"])["identity"]
+    identity = (await asyncio.to_thread(_definition, factory, orchestrator, saved["version"]))[
+        "identity"
+    ]
     assert identity["high_risk_initiator_scopes"] == [HIGH]
     _, pins = await factory.call(
         "dev", "GET", f"/api/v1/agents/{orchestrator}/versions/{saved['version']}"
@@ -189,7 +196,7 @@ async def test_clone_and_rollback_cannot_bypass_the_admin_gate(factory: Factory)
     status, created = await _create(factory, "admin", _orchestrator_body(specialist, "MEDIUM"))
     orchestrator = created["agent_id"]
     assert (await _accept(factory, "admin", specialist, orchestrator, "HIGH"))[0] == 200
-    _live(factory, specialist, 2)
+    await asyncio.to_thread(_live, factory, specialist, 2)
     _, current = await factory.call("dev", "GET", f"/api/v1/agents/{orchestrator}")
     high = {**current["configuration"]}
     high["orchestration"] = _orchestrator_body(specialist, "HIGH")["configuration"]["orchestration"]
@@ -234,14 +241,14 @@ async def test_runtime_scopes_are_granted_per_account_by_another_admin(factory: 
     assert scopes["usr-dev"] == [HIGH] and scopes["usr-admin"] == []
     assert "usr-dev_b" not in scopes  # another tenant's accounts are never listed
     assert factory.services.accounts.get("usr-dev").runtime_scopes == (HIGH,)  # type: ignore[union-attr]
-    changed = _events(factory, "account.runtime_scopes.changed")[-1]
+    changed = (await asyncio.to_thread(_events, factory, "account.runtime_scopes.changed"))[-1]
     assert changed["attributes"] == {"target_user": "usr-dev", "runtime_scopes": HIGH}
 
     status, refused = await factory.call(
         "admin", "PUT", "/api/v1/admin/accounts/usr-admin/runtime-scopes", {"scopes": [HIGH]}
     )
     assert status == 403 and refused["detail"][0]["code"] == "self_grant_refused"
-    assert _events(factory, "account.runtime_scopes.refused")
+    assert await asyncio.to_thread(_events, factory, "account.runtime_scopes.refused")
     status, refused = await factory.call("admin", "PUT", path, {"scopes": ["admin:everything"]})
     assert status == 422
     assert refused["detail"][0]["code"] == "unknown_runtime_scope"

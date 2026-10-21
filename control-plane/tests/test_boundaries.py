@@ -8,7 +8,7 @@ import pytest
 
 from panasa_factory_api.app import build_services
 from panasa_factory_api.local_auth import LocalAuthRefusedError
-from tests.conftest import Factory, factory_env, wizard_body
+from tests.conftest import Factory, execute, factory_env, wizard_body
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "panasa_factory_api"
 FORBIDDEN = (
@@ -59,8 +59,9 @@ async def test_another_tenants_specialist_is_refused_like_an_unknown_one(factory
     status, created = await factory.call("dev_b", "POST", "/api/v1/agents", wizard_body("B spec"))
     assert status == 201
     foreign = created["agent_id"]
-    with factory.services.db.transaction("tenant-b") as db:  # even if it were live
-        db.execute("UPDATE agents SET live_version = 1 WHERE agent_id = ?", (foreign,))
+    await execute(  # even if it were live
+        factory, "tenant-b", "UPDATE agents SET live_version = 1 WHERE agent_id = ?", (foreign,)
+    )
     results = []
     for specialist in (foreign, "spec-does-not-exist-000000"):
         body = wizard_body("Coordinator", tool_instances=[])
