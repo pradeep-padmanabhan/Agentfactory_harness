@@ -76,6 +76,83 @@ The tenant boundary is the **authenticated database login**, not a session varia
 | Database per tenant (Panasa, optional) | Same roles and migrations per database; strongest separation for high-sensitivity tenants |
 | Local | Same roles and model; the provisioner runs from the test fixtures or the local tooling |
 
+## 3a. Exact role mapping and policies (review evidence, 2026-10-21)
+
+Machine-readable dump from the catalogue of a database migrated to 0008: `evidence/d16c2/isolation_catalogue.json`. It is produced by `tests/test_isolation_catalog.py` with `PANASA_ISOLATION_EVIDENCE` set, and lists every table, policy, grant, function, role and membership found.
+
+**Roles:**
+
+| Role | Login | Attributes | Member of | Privileges |
+|---|---|---|---|---|
+| `postgres` | Local socket only (peer) | Superuser (bootstrap) | – | Everything; not used by any workload |
+| `panasa_migrator` | Yes | NOBYPASSRLS | – | Owns the schema; runs migrations; RLS FORCED applies to it |
+| `panasa_provisioner` | Yes | CREATEROLE, NOBYPASSRLS | ADMIN on both groups, INHERIT FALSE, SET FALSE | EXECUTE on `register_tenant_role` / `unregister_tenant_role` only; no table privilege |
+| `panasa_ops` | Yes | BYPASSRLS, read-only | `pg_read_all_data` | SELECT only (checked: no write privilege on any table) |
+| `panasa_factory` / `panasa_runtime` | **No** (NOLOGIN groups) | – | – | Table privileges per migration; never reachable with `SET ROLE` |
+| `pt_<sha256(tenant)[:20]>_factory` | Yes | Plain; CONNECTION LIMIT 20; `statement_timeout=60s`, `idle_in_transaction_session_timeout=30s` | `panasa_factory` WITH INHERIT TRUE, SET FALSE, ADMIN FALSE | Inherited only. **Nothing is granted to a tenant login directly** (checked) |
+| `pt_<sha256(tenant)[:20]>_runtime` | Yes | Plain; CONNECTION LIMIT 40; `statement_timeout=10s`, `idle_in_transaction_session_timeout=15s` | `panasa_runtime` WITH INHERIT TRUE, SET FALSE, ADMIN FALSE | Inherited only |
+
+**Mapping:** `panasa.tenant_roles(role_name PK, tenant_id, kind)`. No application role holds any privilege on it (checked).
+
+**Policy predicate.** The one form used for every tenant table, in USING and WITH CHECK, for the groups that may touch the table:
+
+```sql
+tenant_id = (SELECT panasa.session_tenant())            -- the AUTHENTICATED login's tenant
+AND tenant_id = current_setting('app.tenant_id', true)  -- the request's tenant (can only narrow)
+```
+
+`connector_operations` uses the same predicate on `scope`.
+
+The runtime additionally has a RESTRICTIVE document-ACL policy on `kb_chunks` and `kb_documents` (`app.principals` / `app.scopes`). The Factory reads KB metadata without that ACL, because it administers it.
+
+**Catalogue invariants** (`test_isolation_catalog.py`; these fail if a future migration breaks them):
+1. Every `panasa` table is either one of the three declared global tables (`schema_migrations`, `tenant_roles`, `connector_catalog_global`) or has RLS ENABLED and FORCED. The new `review_grants` (0008) is covered automatically.
+2. Every permissive policy usable by an application group contains `session_tenant()` and `current_setting('app.tenant_id'` in USING and in WITH CHECK. Every table an application group has a privilege on has such a policy.
+3. No privilege is granted to PUBLIC or directly to a `pt_*` login. `panasa_ops` holds no write privilege.
+4. Every SECURITY DEFINER function pins `search_path` and is not executable by PUBLIC. There are four: `session_tenant`, `register_tenant_role`, `unregister_tenant_role` and `append_audit_event`. `append_audit_event` takes the tenant from `session_tenant()` and refuses when it differs from the request context.
+5. Tenant logins are plain, connection-limited, carry session limits, and are members only of their workload group with SET FALSE.
+
+## 3b. Every workload and the credential it uses
+
+| Workload | Process | Credential | Tenants reachable | Notes |
+|---|---|---|---|---|
+| Generated agent runtime: chat, resume, operator API | One process per agent version | Its own tenant's `pt_…_runtime` (`SingleTenantPools`: any other tenant is refused as unknown) | Its own | Given only its own password file by the supervisor (C1c test: no other credential present) |
+| Runtime recovery loop (orphaned runs, lease expiry), alerts, delegation receiver, G-O1 tree ledger | Same process | The same runtime credential | Its own | No separate "recovery" principal at the database |
+| Factory API (CRUD, KB administration, decisions) | Factory control plane | Per-tenant `pt_…_factory`, one pool per tenant (`ResolvedTenantPools`) | Every tenant it administers (T13) | Each request uses only the authenticated user's tenant pool |
+| Factory deployer (worker threads), restore on start, supervisor, retention and reclaim | Factory process | Same per-tenant Factory pools | Each tenant in turn | `restore` iterates tenants, each through that tenant's own credential |
+| KB ingestion (scan, chunk, embed, index) | Factory process | Tenant's Factory credential | Its own | ClamAV and the object store are C2 (§ D16C2) |
+| Migrations | Release pipeline | `panasa_migrator` | None (RLS FORCED applies to the owner) | Test: the migrator cannot read tenant data |
+| Tenant onboarding and rotation | IaC / onboarding pipeline | `panasa_provisioner` | None (no table privilege) | T11 |
+| Investigation | Operators | `panasa_ops` (read-only, BYPASSRLS) | All (read) | T12; audited, read-only |
+
+## 3c. Credential lifecycle (tested)
+
+| Stage | Mechanism | Evidence |
+|---|---|---|
+| Provision | `provision(tenant, workload)`: CREATE ROLE (plain, connection-limited, session limits), GRANT group WITH SET FALSE, `register_tenant_role` | `test_tenant_logins_are_plain_limited_and_cannot_assume_their_group` |
+| Rotate | `provision(…)` again: `ALTER ROLE … PASSWORD` | `test_rotation_unbinding_and_deprovisioning`: the old password is refused at once; the new one logs in with the same binding |
+| Existing sessions after rotation | They keep running until ended | Same test (asserted). Operational step: `pg_terminate_backend` for the role |
+| Revoke | `deprovision`: unregister, then DROP ROLE | Same test: the login fails, and no role or mapping row remains |
+| Misuse | Tenant A's password with B's role | `test_a_tenant_credential_is_useless_for_another_tenants_role` |
+| Unsafe binding | Privileged, foreign or re-bound roles | `test_registration_refuses_unsafe_or_rebound_roles` |
+
+## 3d. Negative tests: a tenant credential running arbitrary SQL
+
+The tests below are database-level: real logins, raw SQL, no application code.
+
+| Attack | Result |
+|---|---|
+| `set_config('app.tenant_id', 'tenant-b', …)` at transaction or session level | Zero rows of B; writes into B refused |
+| `SET [LOCAL] row_security = off` (with a spoofed context) | **Error**: "query would be affected by row-level security policy". Never bypassed |
+| `RESET ROLE`, `SET ROLE NONE`, `RESET SESSION AUTHORIZATION` | The bound tenant is unchanged |
+| `SET ROLE` to the group, ops, migrator, provisioner, superuser or another tenant; `SET SESSION AUTHORIZATION` | `InsufficientPrivilegeError` |
+| Read or modify the mapping; call the registration functions; redefine functions; alter, drop or relax policies; grant ops; `ALTER ROLE … BYPASSRLS` | `InsufficientPrivilegeError` |
+| Temporary objects, `DO` blocks, pg_temp functions, `COPY TO PROGRAM`, `pg_read_file` | Refused |
+| Column statistics, other sessions' query text, `COPY` | No content of B (with controls proving B's data exists) |
+| Factory credential: UPDATE, DELETE or INSERT into B; move a row to B | Zero rows affected, or `WITH CHECK` violation |
+
+Application-level tests (Factory API, runtime processes) are additional evidence. They are **not** relied on as the isolation proof.
+
 ## 4. Residual risks
 
 | # | Residual | Assessment / plan |
@@ -85,6 +162,8 @@ The tenant boundary is the **authenticated database login**, not a session varia
 | R3 | Multi-tenant Factory control plane (T13) | Inherent to a shared control plane; customer VPCs are single-customer |
 | R4 | Provisioner and DBA compromise (T11, T12) | Operational controls; WORM audit export (C1) |
 | R5 | Image findings (libxml2 Critical, local image only) | Decision 2: local only; managed or patched image for VPCs |
+| R6 | **Role-level session limits are defaults, not caps.** A compromised tenant login can `SET statement_timeout = 0` for its own sessions | Bounded by CONNECTION LIMIT (20 / 40) and the server's resource limits. It cannot affect another tenant's data, only shared capacity (noisy neighbour). Shared VPC: managed-service resource governance, or a database per high-risk tenant |
+| R7 | Sessions opened before a rotation stay valid until terminated | Rotation runbook: rotate, then terminate the role's backends. Tested and documented (§3c) |
 
 ## 5. Test summary
 

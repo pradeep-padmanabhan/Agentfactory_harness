@@ -1,0 +1,465 @@
+{
+  "scanned_at": "2026-10-21",
+  "sbom_generator": "anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa",
+  "scanner": "anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1",
+  "grype_db": "v6.1.10 built 2026-10-21T06:31:02Z",
+  "images": {
+    "seaweedfs": {
+      "reference": "chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d",
+      "distro": {
+        "name": "alpine",
+        "version": "3.24.2",
+        "idLike": [
+          "alpine"
+        ]
+      },
+      "packages": 284,
+      "by_severity": {
+        "High": 23,
+        "Critical": 3,
+        "Medium": 16,
+        "Low": 8,
+        "Unknown": 1
+      },
+      "fixable_by_severity": {
+        "Critical": 3,
+        "High": 14,
+        "Medium": 3
+      },
+      "critical_and_high": [
+        {
+          "id": "CVE-2026-92392",
+          "severity": "High",
+          "package": "curl",
+          "version": "8.22.0-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "GO-2026-6612",
+          "severity": "Critical",
+          "package": "golang.org/x/net",
+          "version": "v0.58.0",
+          "type": "go-module",
+          "fix": [
+            "0.60.0"
+          ]
+        },
+        {
+          "id": "GO-2026-6612",
+          "severity": "Critical",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9"
+          ]
+        },
+        {
+          "id": "GO-2026-6604",
+          "severity": "Critical",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9",
+            "1.27.2"
+          ]
+        },
+        {
+          "id": "GO-2026-6603",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.58.0",
+          "type": "go-module",
+          "fix": [
+            "0.60.0"
+          ]
+        },
+        {
+          "id": "GO-2026-6603",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9"
+          ]
+        },
+        {
+          "id": "GO-2026-6611",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.58.0",
+          "type": "go-module",
+          "fix": [
+            "0.60.0"
+          ]
+        },
+        {
+          "id": "GO-2026-6611",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9"
+          ]
+        },
+        {
+          "id": "CVE-2026-54873",
+          "severity": "High",
+          "package": "libcrypto3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "CVE-2026-54873",
+          "severity": "High",
+          "package": "libssl3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "GO-2026-6617",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.58.0",
+          "type": "go-module",
+          "fix": [
+            "0.60.0"
+          ]
+        },
+        {
+          "id": "GO-2026-6617",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9"
+          ]
+        },
+        {
+          "id": "CVE-2026-84782",
+          "severity": "High",
+          "package": "libcrypto3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "CVE-2026-84782",
+          "severity": "High",
+          "package": "libssl3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "GO-2026-6608",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9",
+            "1.27.2"
+          ]
+        },
+        {
+          "id": "CVE-2026-84784",
+          "severity": "High",
+          "package": "libcrypto3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "CVE-2026-84784",
+          "severity": "High",
+          "package": "libssl3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "GO-2026-6607",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9",
+            "1.27.2"
+          ]
+        },
+        {
+          "id": "GO-2026-6609",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9",
+            "1.27.2"
+          ]
+        },
+        {
+          "id": "CVE-2026-85091",
+          "severity": "High",
+          "package": "zlib",
+          "version": "1.3.2-r0",
+          "type": "apk",
+          "fix": [
+            "1.3.2-r1"
+          ]
+        },
+        {
+          "id": "GO-2026-6613",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9",
+            "1.27.2"
+          ]
+        },
+        {
+          "id": "GO-2026-6605",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9",
+            "1.27.2"
+          ]
+        },
+        {
+          "id": "GO-2026-6610",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.58.0",
+          "type": "go-module",
+          "fix": [
+            "0.60.0"
+          ]
+        },
+        {
+          "id": "GO-2026-6610",
+          "severity": "High",
+          "package": "stdlib",
+          "version": "go1.26.8",
+          "type": "go-module",
+          "fix": [
+            "1.26.9"
+          ]
+        },
+        {
+          "id": "CVE-2026-72897",
+          "severity": "High",
+          "package": "libcrypto3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        },
+        {
+          "id": "CVE-2026-72897",
+          "severity": "High",
+          "package": "libssl3",
+          "version": "3.5.8-r0",
+          "type": "apk",
+          "fix": []
+        }
+      ],
+      "top_licenses": [
+        [
+          "GPL-2.0-only",
+          8
+        ],
+        [
+          "MIT",
+          8
+        ],
+        [
+          "curl",
+          2
+        ],
+        [
+          "GPL-2.0-only AND LGPL-2.1-only",
+          2
+        ],
+        [
+          "Apache-2.0",
+          2
+        ],
+        [
+          "GPL-2.0-or-later OR LGPL-3.0-or-later",
+          2
+        ],
+        [
+          "MPL-2.0 AND MIT",
+          1
+        ],
+        [
+          "GPL-2.0-or-later AND LGPL-2.1-or-later",
+          1
+        ],
+        [
+          "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+          1
+        ],
+        [
+          "BSD-3-Clause",
+          1
+        ],
+        [
+          "Zlib",
+          1
+        ],
+        [
+          "BSD-3-Clause OR GPL-2.0-or-later",
+          1
+        ]
+      ],
+      "packages_without_license_data": 253,
+      "copyleft_or_weak_copyleft": [
+        "alpine-baselayout (apk): GPL-2.0-only",
+        "alpine-baselayout-data (apk): GPL-2.0-only",
+        "apk-tools (apk): GPL-2.0-only",
+        "busybox (apk): GPL-2.0-only",
+        "busybox-binsh (apk): GPL-2.0-only",
+        "ca-certificates-bundle (apk): MPL-2.0 AND MIT",
+        "fuse (apk): GPL-2.0-only AND LGPL-2.1-only",
+        "fuse-common (apk): GPL-2.0-only AND LGPL-2.1-only",
+        "libapk (apk): GPL-2.0-only",
+        "libgcc (apk): GPL-2.0-or-later AND LGPL-2.1-or-later",
+        "libidn2 (apk): GPL-2.0-or-later OR LGPL-3.0-or-later",
+        "libunistring (apk): GPL-2.0-or-later OR LGPL-3.0-or-later",
+        "musl-utils (apk): MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+        "scanelf (apk): GPL-2.0-only",
+        "ssl_client (apk): GPL-2.0-only",
+        "zstd-libs (apk): BSD-3-Clause OR GPL-2.0-or-later"
+      ]
+    },
+    "clamav": {
+      "reference": "clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e",
+      "distro": {
+        "name": "alpine",
+        "version": "3.24.2",
+        "idLike": [
+          "alpine"
+        ]
+      },
+      "packages": 42,
+      "by_severity": {
+        "Medium": 3
+      },
+      "fixable_by_severity": {},
+      "critical_and_high": [],
+      "top_licenses": [
+        [
+          "MIT",
+          10
+        ],
+        [
+          "GPL-2.0-only",
+          8
+        ],
+        [
+          "X11",
+          6
+        ],
+        [
+          "Apache-2.0",
+          2
+        ],
+        [
+          "GPL-2.0-or-later AND LGPL-2.1-or-later",
+          2
+        ],
+        [
+          "GPL-2.0-or-later OR LGPL-3.0-or-later",
+          2
+        ],
+        [
+          "BSD-3-Clause",
+          2
+        ],
+        [
+          "Public-Domain",
+          2
+        ],
+        [
+          "MPL-2.0 AND MIT",
+          1
+        ],
+        [
+          "bzip2-1.0.6",
+          1
+        ],
+        [
+          "curl",
+          1
+        ],
+        [
+          "Sendmail",
+          1
+        ],
+        [
+          "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+          1
+        ],
+        [
+          "0BSD",
+          1
+        ],
+        [
+          "AND",
+          1
+        ]
+      ],
+      "packages_without_license_data": 0,
+      "copyleft_or_weak_copyleft": [
+        "alpine-baselayout (apk): GPL-2.0-only",
+        "alpine-baselayout-data (apk): GPL-2.0-only",
+        "apk-tools (apk): GPL-2.0-only",
+        "busybox (apk): GPL-2.0-only",
+        "busybox-binsh (apk): GPL-2.0-only",
+        "ca-certificates-bundle (apk): MPL-2.0 AND MIT",
+        "libapk (apk): GPL-2.0-only",
+        "libgcc (apk): GPL-2.0-or-later AND LGPL-2.1-or-later",
+        "libidn2 (apk): GPL-2.0-or-later OR LGPL-3.0-or-later",
+        "libstdc++ (apk): GPL-2.0-or-later AND LGPL-2.1-or-later",
+        "libunistring (apk): GPL-2.0-or-later OR LGPL-3.0-or-later",
+        "musl-utils (apk): MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+        "scanelf (apk): GPL-2.0-only",
+        "ssl_client (apk): GPL-2.0-only",
+        "xz-libs (apk): GPL-2.0-or-later",
+        "xz-libs (apk): LGPL-2.1-or-later",
+        "zstd-libs (apk): BSD-3-Clause OR GPL-2.0-or-later"
+      ]
+    },
+    "clamav_base": {
+      "reference": "clamav/clamav:1.5.4_base@sha256:751df8dc649cc977696f107c80db4960b6317a7cb511aebc8066f3b91db6b631",
+      "distro": {
+        "name": "alpine",
+        "version": "3.24.2",
+        "idLike": [
+          "alpine"
+        ]
+      },
+      "packages": 42,
+      "by_severity": {
+        "Medium": 3
+      },
+      "fixable_by_severity": {},
+      "critical_and_high": [],
+      "top_licenses": "same OS packages as clamav (signature databases excluded)"
+    }
+  }
+}

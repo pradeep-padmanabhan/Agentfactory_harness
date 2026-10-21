@@ -1,0 +1,546 @@
+{
+  "images": {},
+  "seaweedfs_ready_s": 0.5,
+  "clamav_ready_s": 14.0,
+  "startup_total_s": 15.3,
+  "stats_idle": {
+    "panasa-c2-review-clamav-1": {
+      "cpu": "0.01%",
+      "memory": "1.033GiB / 3GiB"
+    },
+    "panasa-c2-review-seaweedfs-1": {
+      "cpu": "0.60%",
+      "memory": "69.73MiB / 1GiB"
+    }
+  },
+  "container_egress": {
+    "seaweedfs": "refused",
+    "clamav": "refused"
+  },
+  "phases": {
+    "egress": {
+      "phase": "egress",
+      "seconds": 0.02,
+      "passed": true,
+      "unexpected_failures": [],
+      "known_gaps_confirmed": [],
+      "known_gaps_now_met": [],
+      "checks": [
+        {
+          "check": "no_egress_from_isolated_network",
+          "passed": true,
+          "detail": {
+            "1.1.1.1": "OSError",
+            "database.clamav.net": "gaierror",
+            "github.com": "gaierror"
+          },
+          "known_gap": null
+        }
+      ],
+      "client_stdout": "egress: 1/1 checks passed; unexpected failures []; known gaps confirmed []; known gaps now met []",
+      "client_exit": 0
+    },
+    "s3": {
+      "phase": "s3",
+      "seconds": 15.34,
+      "passed": true,
+      "unexpected_failures": [],
+      "known_gaps_confirmed": [],
+      "known_gaps_now_met": [],
+      "checks": [
+        {
+          "check": "admin_creates_panasa-docs-a",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "admin_creates_panasa-docs-b",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "put",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "get_round_trip_integrity",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "head_content_length",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "overwrite",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "missing_object_is_NoSuchKey",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "delete",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "delete_is_idempotent",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "deleted_is_gone",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "list_v2",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "put_with_sha256_checksum",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "multipart_upload_integrity",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "cross_tenant_access_denied",
+          "passed": true,
+          "detail": {
+            "get": "AccessDenied",
+            "head": "403",
+            "put": "AccessDenied",
+            "delete": "AccessDenied",
+            "list": "AccessDenied",
+            "copy_from_b": "AccessDenied"
+          },
+          "known_gap": null
+        },
+        {
+          "check": "tenant_b_object_intact",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "tenant_b_planted_object_absent",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "tenant_cannot_create_buckets",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "tenant_cannot_delete_other_bucket",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "tenant_list_buckets_outcome_recorded",
+          "passed": true,
+          "detail": "OK",
+          "known_gap": null
+        },
+        {
+          "check": "wrong_secret_refused",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "anonymous_get_refused",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "anonymous_list_refused",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "presigned_own_object_works",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "presigned_cross_tenant_refused",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        }
+      ],
+      "latency": {
+        "put_64KiB": {
+          "n": 100,
+          "p50_ms": 5.23,
+          "p95_ms": 6.56,
+          "p99_ms": 6.94,
+          "mean_ms": 5.34
+        },
+        "get_64KiB": {
+          "n": 100,
+          "p50_ms": 3.73,
+          "p95_ms": 5.14,
+          "p99_ms": 6.56,
+          "mean_ms": 3.82
+        },
+        "put_1MiB": {
+          "n": 100,
+          "p50_ms": 15.94,
+          "p95_ms": 22.53,
+          "p99_ms": 23.98,
+          "mean_ms": 16.59
+        },
+        "get_1MiB": {
+          "n": 100,
+          "p50_ms": 7.06,
+          "p95_ms": 9.81,
+          "p99_ms": 11.88,
+          "mean_ms": 7.14
+        }
+      },
+      "client_stdout": "s3: 24/24 checks passed; unexpected failures []; known gaps confirmed []; known gaps now met []",
+      "client_exit": 0
+    },
+    "clamav": {
+      "phase": "clamav",
+      "seconds": 8.49,
+      "passed": true,
+      "unexpected_failures": [],
+      "known_gaps_confirmed": [
+        "clamav_zip_decompression_bomb_flagged",
+        "clamav_eicar_after_max_filesize_in_zip_detected"
+      ],
+      "known_gaps_now_met": [],
+      "checks": [
+        {
+          "check": "version_reported",
+          "passed": true,
+          "detail": {
+            "engine": "1.5.4",
+            "database": 28157,
+            "built_at": "2026-10-18T06:24:14+00:00"
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_zip_decompression_bomb_flagged",
+          "passed": false,
+          "detail": {
+            "bytes": 203958,
+            "got": [
+              "clean",
+              null
+            ]
+          },
+          "known_gap": "F-C2-2"
+        },
+        {
+          "check": "clamav_eicar_after_max_filesize_in_zip_detected",
+          "passed": false,
+          "detail": {
+            "bytes": 27713,
+            "got": [
+              "clean",
+              null
+            ]
+          },
+          "known_gap": "F-C2-2"
+        },
+        {
+          "check": "clamav_clean_text",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "clean",
+              null
+            ],
+            "got": [
+              "clean",
+              null
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_eicar",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "infected",
+              "malware_detected"
+            ],
+            "got": [
+              "infected",
+              "malware_detected"
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_eicar_in_zip",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "infected",
+              "malware_detected"
+            ],
+            "got": [
+              "infected",
+              "malware_detected"
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_eicar_nested_3",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "infected",
+              "malware_detected"
+            ],
+            "got": [
+              "infected",
+              "malware_detected"
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_nesting_beyond_max_recursion",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "error",
+              "malware_scan_limits_exceeded"
+            ],
+            "got": [
+              "error",
+              "malware_scan_limits_exceeded"
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_too_many_files",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "error",
+              "malware_scan_limits_exceeded"
+            ],
+            "got": [
+              "error",
+              "malware_scan_limits_exceeded"
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_gzip_decompression_bomb",
+          "passed": true,
+          "detail": {
+            "expected": [
+              "error",
+              "malware_scan_limits_exceeded"
+            ],
+            "got": [
+              "error",
+              "malware_scan_limits_exceeded"
+            ]
+          },
+          "known_gap": null
+        },
+        {
+          "check": "clamav_truncated_zip_refused_or_clean_recorded",
+          "passed": true,
+          "detail": [
+            "clean",
+            null
+          ],
+          "known_gap": null
+        },
+        {
+          "check": "clamav_stream_limit_refused",
+          "passed": true,
+          "detail": [
+            "error",
+            "malware_scan_too_large"
+          ],
+          "known_gap": null
+        },
+        {
+          "check": "clamav_stale_signatures_refused",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        },
+        {
+          "check": "clamav_concurrent_scans_clean",
+          "passed": true,
+          "detail": null,
+          "known_gap": null
+        }
+      ],
+      "cases": {
+        "clean_text": {
+          "bytes": 50,
+          "verdict": [
+            "clean",
+            null
+          ]
+        },
+        "eicar": {
+          "bytes": 68,
+          "verdict": [
+            "infected",
+            "malware_detected"
+          ]
+        },
+        "eicar_in_zip": {
+          "bytes": 178,
+          "verdict": [
+            "infected",
+            "malware_detected"
+          ]
+        },
+        "eicar_nested_3": {
+          "bytes": 330,
+          "verdict": [
+            "infected",
+            "malware_detected"
+          ]
+        },
+        "nesting_beyond_max_recursion": {
+          "bytes": 1159,
+          "verdict": [
+            "error",
+            "malware_scan_limits_exceeded"
+          ]
+        },
+        "too_many_files": {
+          "bytes": 143302,
+          "verdict": [
+            "error",
+            "malware_scan_limits_exceeded"
+          ]
+        },
+        "gzip_decompression_bomb": {
+          "bytes": 203860,
+          "verdict": [
+            "error",
+            "malware_scan_limits_exceeded"
+          ]
+        },
+        "truncated_zip": {
+          "bytes": 99,
+          "verdict": [
+            "clean",
+            null
+          ]
+        }
+      },
+      "latency": {
+        "scan_64KiB": {
+          "n": 40,
+          "p50_ms": 8.12,
+          "p95_ms": 18.05,
+          "p99_ms": 37.13,
+          "mean_ms": 9.34
+        },
+        "scan_1MiB": {
+          "n": 40,
+          "p50_ms": 8.82,
+          "p95_ms": 14.02,
+          "p99_ms": 59.72,
+          "mean_ms": 10.54
+        },
+        "scan_2MB": {
+          "n": 40,
+          "p50_ms": 12.53,
+          "p95_ms": 23.86,
+          "p99_ms": 129.25,
+          "mean_ms": 15.9
+        },
+        "concurrent_32_scans_total_s": 0.178
+      },
+      "client_stdout": "clamav: 12/12 checks passed; unexpected failures []; known gaps confirmed ['clamav_zip_decompression_bomb_flagged', 'clamav_eicar_after_max_filesize_in_zip_detected']; known gaps now met []",
+      "client_exit": 0
+    },
+    "down": {
+      "phase": "down",
+      "seconds": 0.1,
+      "passed": true,
+      "unexpected_failures": [],
+      "known_gaps_confirmed": [],
+      "known_gaps_now_met": [],
+      "checks": [
+        {
+          "check": "daemon_down_refuses",
+          "passed": true,
+          "detail": [
+            "error",
+            "malware_scanner_unavailable"
+          ],
+          "known_gap": null
+        }
+      ],
+      "client_stdout": "down: 1/1 checks passed; unexpected failures []; known gaps confirmed []; known gaps now met []",
+      "client_exit": 0
+    }
+  },
+  "stats_after_load": {
+    "panasa-c2-review-clamav-1": {
+      "cpu": "0.01%",
+      "memory": "1.033GiB / 3GiB"
+    },
+    "panasa-c2-review-seaweedfs-1": {
+      "cpu": "0.87%",
+      "memory": "477MiB / 1GiB"
+    }
+  },
+  "clamd_config": [
+    "StreamMaxLength 26M",
+    "AlertEncrypted yes",
+    "MaxScanTime 60000",
+    "MaxScanSize 100M",
+    "MaxFileSize 25M",
+    "MaxRecursion 8",
+    "MaxFiles 1000",
+    "AlertExceedsMax yes",
+    ""
+  ],
+  "passed": true
+}

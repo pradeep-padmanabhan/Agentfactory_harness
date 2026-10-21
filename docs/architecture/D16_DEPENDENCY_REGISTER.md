@@ -56,6 +56,8 @@ Every major library, model, database or service is reviewed here before it is us
 | Item | Use |
 |---|---|
 | `anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1` (Apache-2.0) | Image vulnerability scans. Not part of any product image. `docker scout` was not used (it requires a Docker login) |
+| `anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa` (Apache-2.0) | SBOM generation for the C2 review (D16C2 §1). Not part of any product image |
+| `python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a` | Test client inside the isolated C2 review network only |
 
 ## 1.4 D16-C step 1 and C1: no new third-party dependency
 
@@ -71,8 +73,9 @@ C1d (Factory on PostgreSQL) adds no third-party dependency: the Factory uses `as
 
 | Dependency | Gate | Status |
 |---|---|---|
-| ClamAV container image | D16-C | PENDING REVIEW (exact digest, signature-mirror plan, GPL-2.0 as a separate process) |
-| Private object storage (S3-compatible) for original documents (D16-3) | D16-C C2 | DECIDED (D16-C decision 3): private S3 + KMS on AWS; approved private S3-compatible storage elsewhere; **SeaweedFS (Apache-2.0) to be evaluated locally** against the required S3 behaviour. Image and client review pending |
+| `clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e` (GPL-2.0, separate network service) | D16-C C2 | **REVIEWED, LOCAL INTEGRATION ONLY** (D16C2_DEPENDENCY_REVIEW.md). 0 critical, 0 high. Open before production-equivalent use: private signature mirror (F-C2-1), GPL source offer and signature-licence review for redistribution (§3), network control for the unauthenticated clamd port (F-C2-3). F-C2-2 (ZIP members truncated to `MaxFileSize` without an alert) is mitigated by refusing archives before scanning. Adapter: `panasa_rag_engine.clamd` (stdlib, `production_ready=False`) |
+| `chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d` (Apache-2.0) | D16-C C2 | **NOT APPROVED: unresolved CRITICAL GO-2026-6612** (Go 1.26.8 HTTP/2 server). S3 behaviour 24/24 in isolation. Next: a release built with Go ≥ 1.26.9 and x/net ≥ 0.60.0, or a reviewed source build; Go-module licence scan; chunk-key custody review |
+| Private object storage for original documents (D16-3) | D16-C C2 | DECIDED: private S3 + KMS on AWS; approved private S3-compatible storage elsewhere. The DocumentStore contract is unchanged; no S3 adapter is built until a store is approved |
 | Embedding and reranker models plus inference workers (D16-4 revised: separately deployable workers preferred) | D16-D | PENDING REVIEW |
 | `onnxruntime`, `tokenizers`, `numpy` | D16-D | PENDING REVIEW |
 | RAGAS (optional offline evaluation adapter) | D16-D | PENDING REVIEW |

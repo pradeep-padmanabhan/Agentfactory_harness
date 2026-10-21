@@ -520,5 +520,9 @@ Details: `D16C_TENANT_ISOLATION.md` and `D16C_PROGRESS.md`.
 | Factory registry, KB administration, Factory audit | LT (SQLite) | **PET**: PostgreSQL through the tenant's own Factory role; 112 Factory tests | Async Factory with the deployment adapter (M5) |
 | Factory accounts, token key, original documents | LT | Unchanged (development-only; refused in production) | OIDC; C2 object store |
 | Knowledge index | PET (partial) | Unchanged | C3 HNSW (blocked on isolation review) |
+| Factory database bridge | – | **PET**: no blocking work on the event loop (enforced), cross-process atomicity, server-enforced timeouts, bounded pool, p95/p99 measured (`D16C_PROGRESS.md` §2.1) | Per-tenant write throughput limit, by design |
+| Human-review approval authority | Role-based | **PET**: explicit per-agent/version grants, no self-approval, decisions bound to run/version/operation and verified by the runtime | – |
+| Malware scanning (ClamAV) | Fail-closed stub | **LT**: real clamd adapter tested offline; not promoted | Signature mirror, network control, licence review (D16C2) |
+| Original document storage | LT (local file store) | Unchanged; SeaweedFS **not approved** (critical CVE) | Upstream fix or source build; AWS: S3 + KMS |
 
 Still **no component is production-validated (PV)**.
