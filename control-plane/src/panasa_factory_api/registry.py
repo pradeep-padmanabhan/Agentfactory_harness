@@ -24,7 +24,7 @@ from panasa_runtime_core.config.catalog import (
 )
 from panasa_runtime_core.contracts.references import GuardrailRef, KnowledgeBaseRef
 
-from panasa_factory_api.db import FactoryDatabase
+from panasa_factory_api.pgdb import PgBridge
 
 GLOBAL_SCOPE: Final = "__global__"
 LOCAL_RULES: Final = GuardrailRef(
@@ -65,44 +65,33 @@ def _now() -> str:
 
 
 class ConnectorRegistry:
-    def __init__(self, db: FactoryDatabase) -> None:
+    def __init__(self, db: PgBridge) -> None:
         self._db = db
 
     def seed(self) -> None:
-        """The global synthetic connectors, APPROVED once (idempotent)."""
-        with self._db.transaction() as db:
-            for connector_id, spec in LOCAL_EXECUTORS.items():
-                db.execute(
-                    "INSERT OR IGNORE INTO connector_operations VALUES "
-                    "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        GLOBAL_SCOPE,
-                        connector_id,
-                        INVOKE,
-                        spec["name"],
-                        spec["name"],
-                        ExecutorType.HTTP.value,
-                        spec["executor_ref"],
-                        json.dumps(spec["input_schema"]),
-                        spec["risk"],
-                        ToolRegistryStatus.APPROVED.value,
-                        SEED_REVIEWER,
-                        _now(),
-                    ),
-                )
+        """The global synthetic connectors are seeded by migration 0006 (read-only table)."""
 
     def _rows(self, tenant_id: str, connector_id: str | None = None) -> list[tuple[Any, ...]]:
-        query = (
-            "SELECT scope, connector_id, operation, name, description, executor_type, "
-            "executor_ref, input_schema, risk, status, reviewed_by, reviewed_at FROM "
-            "connector_operations WHERE scope IN (?, ?)"
+        columns = (
+            "connector_id, operation, name, description, executor_type, executor_ref, "
+            "input_schema, risk, status, reviewed_by, reviewed_at"
         )
-        params: list[Any] = [GLOBAL_SCOPE, tenant_id]
+        where = "" if connector_id is None else " AND connector_id = ?"
+        # Built only from the constants above (no caller input); values are parameters.
+        query = (
+            f"SELECT * FROM (SELECT CAST(? AS text) AS scope, {columns} FROM "  # noqa: S608
+            f"connector_catalog_global WHERE true{where} UNION ALL SELECT scope, {columns} "
+            f"FROM connector_operations WHERE scope = ?{where}) AS ops "
+            "ORDER BY connector_id, operation, scope"
+        )
+        params: list[Any] = [GLOBAL_SCOPE]
         if connector_id is not None:
-            query += " AND connector_id = ?"
             params.append(connector_id)
-        with self._db.connect() as db:
-            return list(db.execute(query + " ORDER BY connector_id, operation", params))
+        params.append(tenant_id)
+        if connector_id is not None:
+            params.append(connector_id)
+        with self._db.connect(tenant_id) as db:
+            return [tuple(r) for r in db.execute(query, params)]
 
     def operations(self, tenant_id: str, connector_id: str) -> tuple[ToolRegistryRef, ...]:
         return tuple(
@@ -184,10 +173,14 @@ class ConnectorRegistry:
         order = list(ToolRisk)
         if order.index(ToolRisk(risk)) < order.index(floor):
             raise ValueError("risk_below_executor_floor")
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant_id) as db:
             db.execute(
-                "INSERT OR REPLACE INTO connector_operations VALUES "
-                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO connector_operations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (scope, connector_id, operation) DO UPDATE SET name = excluded.name, "
+                "description = excluded.description, executor_type = excluded.executor_type, "
+                "executor_ref = excluded.executor_ref, input_schema = excluded.input_schema, "
+                "risk = excluded.risk, status = excluded.status, reviewed_by = "
+                "excluded.reviewed_by, reviewed_at = excluded.reviewed_at",
                 (
                     tenant_id,
                     connector_id,
@@ -209,7 +202,7 @@ class ConnectorRegistry:
         self, tenant_id: str, connector_id: str, status: ToolRegistryStatus, reviewer: str
     ) -> bool:
         """Tenant scope only: a tenant admin can never change the global catalog."""
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant_id) as db:
             cursor = db.execute(
                 "UPDATE connector_operations SET status = ?, reviewed_by = ?, reviewed_at = ? "
                 "WHERE scope = ? AND connector_id = ?",

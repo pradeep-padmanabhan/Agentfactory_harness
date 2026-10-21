@@ -18,7 +18,6 @@ import hashlib
 import json
 import re
 import secrets
-import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -43,7 +42,6 @@ from pydantic import ValidationError
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.catalog import ModelCatalog
-from panasa_factory_api.db import FactoryDatabase
 from panasa_factory_api.delegation_policy import HIGH_RISK_SCOPE, high_policy
 from panasa_factory_api.errors import (
     ApiError,
@@ -55,6 +53,7 @@ from panasa_factory_api.errors import (
 from panasa_factory_api.knowledge import KnowledgeService
 from panasa_factory_api.legacy_config import normalise_configuration, projection_input
 from panasa_factory_api.local_auth import Role
+from panasa_factory_api.pgdb import Connection, PgBridge
 from panasa_factory_api.registry import ConnectorRegistry, FactoryResolver
 
 ROLES: Final = ("standard", "orchestrator")
@@ -122,7 +121,7 @@ def _identity(body: Mapping[str, Any], errors: list[FieldError]) -> dict[str, An
 class AgentService:
     def __init__(
         self,
-        db: FactoryDatabase,
+        db: PgBridge,
         registry: ConnectorRegistry,
         catalog: ModelCatalog,
         audit: FactoryAudit,
@@ -136,7 +135,7 @@ class AgentService:
 
     # --- reads (tenant-scoped) ----------------------------------------------------------
 
-    def _agent_row(self, db: sqlite3.Connection, tenant_id: str, agent_id: str) -> dict[str, Any]:
+    def _agent_row(self, db: Connection, tenant_id: str, agent_id: str) -> dict[str, Any]:
         row = db.execute(
             "SELECT agent_id, tenant_id, name, description, business_purpose, role, status, "
             "current_version, live_version, tags, created_by, created_at, updated_by, "
@@ -166,7 +165,7 @@ class AgentService:
         return record
 
     def _version_row(
-        self, db: sqlite3.Connection, tenant_id: str, agent_id: str, version: int
+        self, db: Connection, tenant_id: str, agent_id: str, version: int
     ) -> dict[str, Any]:
         row = db.execute(
             "SELECT version, identity, configuration, artifact, definition_hash, config_hash, "
@@ -200,16 +199,16 @@ class AgentService:
         return record
 
     def agent(self, tenant_id: str, agent_id: str) -> dict[str, Any]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             return self._agent_row(db, tenant_id, agent_id)
 
     def version(self, tenant_id: str, agent_id: str, version: int) -> dict[str, Any]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             self._agent_row(db, tenant_id, agent_id)
             return self._version_row(db, tenant_id, agent_id, version)
 
     def detail(self, tenant_id: str, agent_id: str) -> dict[str, Any]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             agent = self._agent_row(db, tenant_id, agent_id)
             current = self._version_row(db, tenant_id, agent_id, agent["current_version"])
         return {
@@ -221,7 +220,7 @@ class AgentService:
     def list_agents(
         self, tenant_id: str, status: str | None, limit: int, offset: int
     ) -> tuple[list[dict[str, Any]], int | None]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             if status:
                 rows = db.execute(
                     "SELECT agent_id FROM agents WHERE tenant_id = ? AND status = ? "
@@ -239,7 +238,7 @@ class AgentService:
         return items, (offset + limit if len(ids) > limit else None)
 
     def versions(self, tenant_id: str, agent_id: str) -> list[dict[str, Any]]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             agent = self._agent_row(db, tenant_id, agent_id)
             rows = [
                 self._version_row(db, tenant_id, agent_id, v)
@@ -261,7 +260,7 @@ class AgentService:
         ]
 
     def pins(self, tenant_id: str, agent_id: str, version: int) -> list[Pin]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             rows = db.execute(
                 "SELECT specialist_id, specialist_version, definition_hash, position FROM "
                 "specialist_pins WHERE tenant_id = ? AND orchestrator_id = ? AND "
@@ -274,7 +273,7 @@ class AgentService:
 
     def _build(
         self,
-        db: sqlite3.Connection,
+        db: Connection,
         tenant_id: str,
         agent_id: str,
         version: int,
@@ -491,7 +490,7 @@ class AgentService:
 
     def _orchestration(
         self,
-        db: sqlite3.Connection,
+        db: Connection,
         tenant_id: str,
         agent_id: str,
         orchestration: Mapping[str, Any],
@@ -637,7 +636,7 @@ class AgentService:
 
     def _pin(
         self,
-        db: sqlite3.Connection,
+        db: Connection,
         tenant_id: str,
         orchestrator_id: str,
         specialist_id: str,
@@ -715,7 +714,7 @@ class AgentService:
 
     def _insert_version(
         self,
-        db: sqlite3.Connection,
+        db: Connection,
         tenant_id: str,
         agent_id: str,
         version: int,
@@ -768,7 +767,7 @@ class AgentService:
         change = body.get("changelog") or "Initial version"
         slug = _SLUG.sub("-", identity["name"].lower()).strip("-")[:40] or "agent"
         agent_id = f"{slug}-{secrets.token_hex(6)}"
-        with self._db.transaction() as db:
+        with self._db.transaction(principal.tenant_id) as db:
             built = self._build(
                 db,
                 principal.tenant_id,
@@ -877,7 +876,7 @@ class AgentService:
     def update(
         self, principal: Principal, agent_id: str, body: Mapping[str, Any]
     ) -> dict[str, Any]:
-        with self._db.transaction() as db:
+        with self._db.transaction(principal.tenant_id) as db:
             agent = self._agent_row(db, principal.tenant_id, agent_id)
             if agent["status"] == "DEPRECATED":
                 raise conflict("agent_deprecated")
@@ -972,7 +971,7 @@ class AgentService:
         }
 
     def deprecate(self, principal: Principal, agent_id: str) -> dict[str, Any]:
-        with self._db.transaction() as db:
+        with self._db.transaction(principal.tenant_id) as db:
             agent = self._agent_row(db, principal.tenant_id, agent_id)
             pinned = db.execute(
                 "SELECT p.orchestrator_id FROM specialist_pins p JOIN agents a ON "
@@ -1028,7 +1027,7 @@ class AgentService:
             raise ValidationFailedError([FieldError("target_version", "integer", "invalid_type")])
         if not isinstance(reason, str) or not reason.strip():
             raise ValidationFailedError([FieldError("reason", "is required", "required")])
-        with self._db.connect() as db:
+        with self._db.connect(principal.tenant_id) as db:
             agent = self._agent_row(db, principal.tenant_id, agent_id)
             if target == agent["current_version"]:
                 raise ApiError(400, "target_is_current")
@@ -1045,7 +1044,7 @@ class AgentService:
         )
         if result["version"] == agent["current_version"]:
             raise conflict("rollback_identical_to_current")
-        with self._db.transaction() as db:
+        with self._db.transaction(principal.tenant_id) as db:
             db.execute(
                 "UPDATE agent_versions SET rolled_back_from_version = ? WHERE tenant_id = ? AND "
                 "agent_id = ? AND version = ?",
@@ -1077,7 +1076,7 @@ class AgentService:
         version must pin it explicitly). Pass: the version is marked validated FOR THIS
         HASH only; any later change produces a new hash that is not validated."""
         tenant = principal.tenant_id
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant) as db:
             agent = self._agent_row(db, tenant, agent_id)
             if agent["status"] == "DEPRECATED":
                 raise conflict("agent_deprecated")
@@ -1180,9 +1179,7 @@ class AgentService:
             "environment_note": "local — no infrastructure generated",
         }
 
-    def pins_in(
-        self, db: sqlite3.Connection, tenant_id: str, agent_id: str, version: int
-    ) -> list[Pin]:
+    def pins_in(self, db: Connection, tenant_id: str, agent_id: str, version: int) -> list[Pin]:
         rows = db.execute(
             "SELECT specialist_id, specialist_version, definition_hash, position FROM "
             "specialist_pins WHERE tenant_id = ? AND orchestrator_id = ? AND "
@@ -1210,7 +1207,7 @@ class AgentService:
     def kb_references(self, tenant_id: str, kb_id: str) -> list[str]:
         """Non-deprecated agents whose current or live version selects this KB."""
         found: set[str] = set()
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             rows = db.execute(
                 "SELECT a.agent_id, v.configuration FROM agents a JOIN agent_versions v ON "
                 "v.tenant_id = a.tenant_id AND v.agent_id = a.agent_id AND v.version IN "
@@ -1226,7 +1223,7 @@ class AgentService:
         return sorted(found)
 
     def iac_status(self, tenant_id: str, agent_id: str) -> dict[str, Any]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             agent = self._agent_row(db, tenant_id, agent_id)
             version = self._version_row(db, tenant_id, agent_id, agent["current_version"])
         report = version["validation"]
@@ -1247,7 +1244,7 @@ class AgentService:
         }
 
     def diff(self, tenant_id: str, agent_id: str, version: int) -> dict[str, Any]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             self._agent_row(db, tenant_id, agent_id)
             to_row = self._version_row(db, tenant_id, agent_id, version)
             from_row = (

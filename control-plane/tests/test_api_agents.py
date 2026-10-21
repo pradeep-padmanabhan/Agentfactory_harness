@@ -110,7 +110,7 @@ async def test_another_tenants_agent_is_indistinguishable_from_unknown(f: Factor
 
 
 async def test_cross_tenant_connector_reference_is_refused(f: Factory) -> None:
-    with f.services.db.transaction() as db:  # a connector that exists only for tenant-b
+    with f.services.db.transaction("tenant-b") as db:  # a connector only tenant-b has
         db.execute(
             "INSERT INTO connector_operations VALUES ('tenant-b', 'b_only', 'invoke', 'B', 'B', "
             "'http', 'local-lookup', '{}', 'LOW', 'APPROVED', 'x', '2026-10-17T00:00:00+00:00')"
@@ -273,11 +273,11 @@ async def test_deploy_requires_validation_of_the_exact_current_hash(f: Factory) 
 
 async def test_registry_drift_after_save_fails_validation(f: Factory) -> None:
     agent = await _create(f)
-    with f.services.db.transaction() as db:  # a platform admin raises the connector risk
-        db.execute(
-            "UPDATE connector_operations SET risk = 'HIGH' WHERE scope = '__global__' AND "
-            "connector_id = 'lookup'"
-        )
+    # A platform administrator raises the GLOBAL connector risk (the global catalogue is
+    # read-only to every Factory role; only the schema owner changes it).
+    await f.services.database.as_owner(  # type: ignore[attr-defined]
+        "UPDATE panasa.connector_catalog_global SET risk = 'HIGH' WHERE connector_id = 'lookup'"
+    )
     status, body = await f.call("dev", "POST", f"/api/v1/agents/{agent}/generate-iac")
     assert status == 422
     checks = {c["name"]: c["passed"] for c in body["detail"]["checks"]}
@@ -359,7 +359,12 @@ async def test_audit_carries_no_configuration_content(f: Factory) -> None:
     login = {"email": "dev@tenant-a.test", "password": "synthetic password 123"}
     assert (await f.call(None, "POST", "/api/v1/auth/login", login))[0] == 200
     await _create(f, body=wizard_body(system_prompt=secret))
-    raw = f.services.settings.audit_file.read_text(encoding="utf-8")
+    raw = json.dumps(await f.services.database.audit("tenant-a"))  # type: ignore[attr-defined]
+    raw += (
+        f.services.settings.platform_security_log.read_text(encoding="utf-8")
+        if (f.services.settings.platform_security_log.exists())
+        else ""
+    )
     assert secret not in raw and "password" not in raw.lower()
     _, log = await f.call("admin", "GET", "/api/v1/admin/audit-log")
     assert {"agent.created", "factory.login.succeeded"} <= {e["event_type"] for e in log["items"]}

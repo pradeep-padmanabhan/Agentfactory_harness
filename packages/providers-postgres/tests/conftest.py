@@ -21,7 +21,7 @@ import pytest
 from panasa_providers_postgres.connection import connect, create_pool
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
-from panasa_providers_postgres.tenancy import TenantCredential, Workload, provision
+from panasa_providers_postgres.tenancy import TenantCredential, Workload, provision, role_name
 
 REPO: Final = Path(__file__).resolve().parents[3]
 LOCAL: Final = REPO / "deploy" / "local"
@@ -39,6 +39,15 @@ SECRET_OF: Final = {
 # across the isolated test databases; never written anywhere).
 _PASSWORDS: dict[tuple[str, str], str] = {}
 CREATED_ROLES: set[str] = set()
+
+
+def role_password(role: str) -> str:
+    """Deterministic per local cluster (derived from the local provisioner secret), so every
+    test suite computes the SAME password for a shared test tenant role."""
+    import hashlib
+
+    seed = (SECRETS / "pg_provisioner").read_text(encoding="utf-8").strip()
+    return hashlib.sha256(f"{seed}:{role}".encode()).hexdigest()[:48]
 
 
 def role_settings(user: str, database: str) -> DatabaseSettings:
@@ -77,7 +86,7 @@ class ProvisionedDatabase:
                     provisioner,
                     tenant_id,
                     workload,
-                    password=_PASSWORDS.get((tenant_id, workload)),
+                    password=role_password(role_name(tenant_id, workload)),
                 )
             finally:
                 await provisioner.close()

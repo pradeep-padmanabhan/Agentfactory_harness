@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-runtime-api"
-version = "0.4.4"
+version = "0.4.5"
 description = "Panasa Generic Agent Runtime HTTP API (W2): /chat, approvals, delegations, operator API. LOCAL composition only in this milestone; production refuses local providers."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -16,7 +16,7 @@ dependencies = [
     "panasa-rag-engine==0.3.0",
     "panasa-agent-harness==0.15.0",
     "panasa-model-gateway==0.4.0",
-    "panasa-providers-local==0.11.1",
+    "panasa-providers-local==0.11.2",
     "fastapi==0.141.1",
     "starlette==1.6.0",
     "uvicorn==0.52.4",
@@ -27,7 +27,7 @@ dependencies = [
 # still required before customer distribution, L1).
 langgraph = ["panasa-langgraph-adapter==0.3.0"]
 # PANASA_KB_BACKEND=postgres (D16): the production database knowledge index.
-postgres = ["panasa-providers-local[postgres]==0.11.1"]
+postgres = ["panasa-providers-local[postgres]==0.11.2"]
 
 [dependency-groups]
 dev = [

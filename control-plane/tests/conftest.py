@@ -1,6 +1,7 @@
 """Factory test fixtures: synthetic data only, LOCAL_MOCK, no AWS environment, no network
 beyond loopback (the guard fails any other connection)."""
 
+import asyncio
 import functools
 import json
 import socket
@@ -15,6 +16,7 @@ import pytest
 from panasa_factory_api.app import Services, build_services, create_app
 from panasa_factory_api.local_auth import Role, hash_password
 from tests.asgi import call
+from tests.pg import FactoryDatabase, drop_roles
 
 RUNTIME_PYTHON = (
     Path(__file__).resolve().parents[2] / "runtime" / ".venv" / "Scripts" / "python.exe"
@@ -115,8 +117,21 @@ def _password_hash() -> str:
     return hash_password(PASSWORD)
 
 
+LIVE: list[Services] = []
+DATABASES_BY_ROOT: dict[Path, FactoryDatabase] = {}
+
+
 async def make_factory(root: Path, **extra: str) -> Factory:
-    services = build_services(factory_env(root, **extra))
+    """A Factory over ``root``. A second Factory over the SAME root is a Factory restart:
+    it reuses the same database (durable state), never a new one."""
+    database = DATABASES_BY_ROOT.get(root)
+    if database is None:
+        database = FactoryDatabase(root)
+        await database.create()
+        DATABASES_BY_ROOT[root] = database
+    services = build_services(factory_env(root, **database.env(), **extra))
+    services.database = database  # type: ignore[attr-defined]
+    LIVE.append(services)
     services.registry.seed()
     app = create_app(services, restore=False)
     tokens = {}
@@ -138,6 +153,25 @@ async def factory(tmp_path: Path) -> Any:
     f = await make_factory(tmp_path)
     yield f
     f.services.supervisor.stop_all()
+
+
+@pytest.fixture(autouse=True)
+async def close_factories() -> Any:
+    """Every Factory a test built: runtimes stopped, bridge closed, database dropped."""
+    yield
+    while LIVE:
+        services = LIVE.pop()
+        services.supervisor.stop_all()
+        services.close()
+    while DATABASES_BY_ROOT:
+        _, database = DATABASES_BY_ROOT.popitem()
+        await database.drop()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def drop_tenant_roles() -> Any:
+    yield
+    asyncio.run(drop_roles())
 
 
 def wizard_body(name: str = "KYC Agent", **configuration: Any) -> dict[str, Any]:

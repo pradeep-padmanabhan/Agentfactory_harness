@@ -14,8 +14,8 @@ from typing import Any, Final
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.agents import AgentService, now_iso
 from panasa_factory_api.audit import FactoryAudit
-from panasa_factory_api.db import FactoryDatabase
 from panasa_factory_api.errors import ApiError, conflict, not_found
+from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.runtime_client import RuntimeUnavailableError, call
 from panasa_factory_api.supervisor import RuntimeHandle, Supervisor
 
@@ -38,7 +38,7 @@ def _unavailable() -> ApiError:
 class Proxies:
     def __init__(
         self,
-        db: FactoryDatabase,
+        db: PgBridge,
         agents: AgentService,
         supervisor: Supervisor,
         audit: FactoryAudit,
@@ -172,16 +172,16 @@ class Proxies:
         resume (after any reviewer's decision) is made as that user, never as another."""
         if not isinstance(run_id, str) or not run_id:
             return
-        with self._db.transaction() as db:
+        with self._db.transaction(principal.tenant_id) as db:
             db.execute(
-                "INSERT OR IGNORE INTO playground_runs VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO playground_runs VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 (principal.tenant_id, agent_id, version, run_id, principal.user_id),
             )
 
     def _initiator(self, tenant: str, run_id: Any) -> str | None:
         if not isinstance(run_id, str):
             return None
-        with self._db.connect() as db:
+        with self._db.connect(tenant) as db:
             row = db.execute(
                 "SELECT user_id FROM playground_runs WHERE tenant_id = ? AND run_id = ?",
                 (tenant, run_id),
@@ -202,9 +202,10 @@ class Proxies:
         decision can resume the parent (no caller ever supplies these ids)."""
         wait = reply.get("approval_review_id")
         if isinstance(wait, str) and wait.startswith("SWAIT-"):
-            with self._db.transaction() as db:
+            with self._db.transaction(tenant) as db:
                 db.execute(
-                    "INSERT OR IGNORE INTO parent_waits VALUES (?, ?, ?, ?, ?, 'open')",
+                    "INSERT INTO parent_waits VALUES (?, ?, ?, ?, ?, 'open') "
+                    "ON CONFLICT DO NOTHING",
                     (tenant, agent_id, version, wait, reply.get("run_id")),
                 )
 
@@ -256,7 +257,7 @@ class Proxies:
         return out
 
     def _decisions(self, tenant: str) -> dict[str, tuple[str, str | None]]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant) as db:
             rows = db.execute(
                 "SELECT review_id, decided_by, reason FROM hitl_decisions WHERE tenant_id = ?",
                 (tenant,),
@@ -313,9 +314,9 @@ class Proxies:
         approve: bool,
         reason: str | None,
     ) -> None:
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant) as db:
             db.execute(
-                "INSERT OR IGNORE INTO hitl_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO hitl_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 (
                     tenant,
                     review_id,
@@ -365,7 +366,7 @@ class Proxies:
         return "parent_resumed" if resumed else "awaiting_parent"
 
     def _open_waits(self, tenant: str) -> list[dict[str, Any]]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant) as db:
             rows = db.execute(
                 "SELECT agent_id, version, wait_id, run_id FROM parent_waits WHERE "
                 "tenant_id = ? AND status = 'open'",
@@ -376,7 +377,7 @@ class Proxies:
         ]
 
     def _close_wait(self, tenant: str, wait_id: str) -> None:
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant) as db:
             db.execute(
                 "UPDATE parent_waits SET status = 'resumed' WHERE tenant_id = ? AND wait_id = ?",
                 (tenant, wait_id),
@@ -545,21 +546,3 @@ def _citations(raw: Any) -> list[dict[str, Any]]:
         for item in raw[:50]
         if isinstance(item, Mapping)
     ]
-
-
-def ensure_schema(db: FactoryDatabase) -> None:
-    with db.connect() as conn:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS parent_waits (
-                tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
-                wait_id TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL,
-                PRIMARY KEY (tenant_id, wait_id)
-            );
-            CREATE TABLE IF NOT EXISTS playground_runs (
-                tenant_id TEXT NOT NULL, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
-                run_id TEXT NOT NULL, user_id TEXT NOT NULL,
-                PRIMARY KEY (tenant_id, run_id)
-            );
-            """
-        )

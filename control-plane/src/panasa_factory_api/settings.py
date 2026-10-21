@@ -4,7 +4,7 @@ anywhere else, like the local authentication it uses)."""
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from panasa_factory_api.local_auth import ensure_local
 
@@ -19,8 +19,64 @@ ENV_CORS_ORIGINS: Final = "PANASA_FACTORY_CORS_ORIGINS"
 DEFAULT_CORS_ORIGINS: Final = ("http://localhost:5173", "http://127.0.0.1:5173")
 
 
+ENV_TENANT_CREDENTIALS: Final = "PANASA_TENANT_CREDENTIALS_DIR"
+DB_ENDPOINT_KEYS: Final = (
+    "PANASA_DB_HOST",
+    "PANASA_DB_PORT",
+    "PANASA_DB_NAME",
+    "PANASA_DB_SSLMODE",
+    "PANASA_DB_SSLROOTCERT",
+)
+
+
 class SettingsError(ValueError):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class FactoryDatabaseSettings:
+    """The shared PostgreSQL endpoint plus per-tenant credentials (D16-C decision 1).
+
+    ``credentials_dir/<tenant>/factory`` and ``…/runtime`` hold each tenant's role passwords
+    (written by the tenant provisioning tool; a secret-manager mount in a VPC). The Factory
+    reads only ``factory`` files; a runtime is given only its own tenant's ``runtime`` file."""
+
+    endpoint: tuple[tuple[str, str], ...]
+    credentials_dir: Path
+
+    def credential_file(self, tenant_id: str, workload: str) -> Path:
+        if not tenant_id or "/" in tenant_id or "\\" in tenant_id or tenant_id.startswith("."):
+            raise SettingsError("invalid_tenant")
+        return self.credentials_dir / tenant_id / workload
+
+    def runtime_env(self, tenant_id: str) -> dict[str, str]:
+        from panasa_providers_postgres.tenancy import role_name
+
+        return {
+            **dict(self.endpoint),
+            "PANASA_DB_USER": role_name(tenant_id, "runtime"),
+            "PANASA_DB_PASSWORD_FILE": str(self.credential_file(tenant_id, "runtime")),
+        }
+
+    def factory_settings(self, tenant_id: str) -> Any:
+        """``DatabaseSettings`` for the tenant's Factory role, or ``None`` (unknown tenant)."""
+        from panasa_providers_postgres.settings import DatabaseSettings
+        from panasa_providers_postgres.tenancy import role_name
+
+        path = self.credential_file(tenant_id, "factory")
+        if not path.is_file():
+            return None
+        env = {
+            **dict(self.endpoint),
+            "PANASA_DB_USER": role_name(tenant_id, "factory"),
+            "PANASA_DB_PASSWORD_FILE": str(path),
+        }
+        return DatabaseSettings.from_env(env)
+
+    def tenants(self) -> list[str]:
+        if not self.credentials_dir.is_dir():
+            return []
+        return sorted(p.name for p in self.credentials_dir.iterdir() if (p / "factory").is_file())
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,11 +88,8 @@ class FactorySettings:
     engine: str
     orchestrator_test_activation: bool
     run_timeout_seconds: str | None
+    database: FactoryDatabaseSettings
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
-
-    @property
-    def database(self) -> Path:
-        return self.data_dir / "factory.sqlite"
 
     @property
     def accounts_database(self) -> Path:
@@ -55,8 +108,9 @@ class FactorySettings:
         return self.data_dir / "tenants"
 
     @property
-    def audit_file(self) -> Path:
-        return self.data_dir / "factory_audit.jsonl"
+    def platform_security_log(self) -> Path:
+        """Pre-authentication events only (no tenant); tenant audit is in PostgreSQL."""
+        return self.data_dir / "platform_security.jsonl"
 
 
 def load_settings(env: Mapping[str, str]) -> FactorySettings:
@@ -74,7 +128,13 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
     activation = env.get(ENV_TEST_ACTIVATION, "")
     if activation not in ("", TEST_ACTIVATION_VALUE):
         problems.append(ENV_TEST_ACTIVATION)
-    if problems or data is None or catalog is None:
+    credentials = env.get(ENV_TENANT_CREDENTIALS)
+    if not credentials:
+        problems.append(ENV_TENANT_CREDENTIALS)
+    for key in ("PANASA_DB_HOST", "PANASA_DB_NAME"):
+        if not env.get(key):
+            problems.append(key)
+    if problems or data is None or catalog is None or credentials is None:
         raise SettingsError("invalid_or_missing:" + ",".join(problems))
     python = env.get(ENV_RUNTIME_PYTHON)
     origins = tuple(o.strip() for o in env.get(ENV_CORS_ORIGINS, "").split(",") if o.strip())
@@ -90,5 +150,9 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         engine=engine,
         orchestrator_test_activation=activation == TEST_ACTIVATION_VALUE,
         run_timeout_seconds=env.get(ENV_RUN_TIMEOUT),
+        database=FactoryDatabaseSettings(
+            endpoint=tuple((k, env[k]) for k in DB_ENDPOINT_KEYS if env.get(k)),
+            credentials_dir=Path(credentials),
+        ),
         cors_origins=origins or DEFAULT_CORS_ORIGINS,
     )

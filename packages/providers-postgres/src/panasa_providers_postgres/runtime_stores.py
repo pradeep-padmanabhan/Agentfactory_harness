@@ -191,8 +191,9 @@ class ReviewSummary:
 
 
 class PgHITLProvider:
-    """``tenant_id``/``agent_id``: the runtime this provider serves (its reviewer API
-    decides that runtime's reviews only)."""
+    """``tenant_id``/``agent_id``/``version``: the runtime this provider serves. With a
+    ``version`` every review it creates is stamped with it and every read, claim, decision
+    and listing sees only that version's reviews (one runtime process per pinned version)."""
 
     def __init__(
         self,
@@ -200,11 +201,19 @@ class PgHITLProvider:
         tenant_id: str,
         agent_id: str,
         clock: Callable[[], datetime] = utc_now,
+        *,
+        version: int | None = None,
     ) -> None:
         self._pools = pools
         self._tenant = tenant_id
         self._agent = agent_id
         self._clock = clock
+        self._version = version
+
+    def _scope(self, first_free: int) -> tuple[str, list[Any]]:
+        if self._version is None:
+            return "", []
+        return f" AND agent_version = ${first_free}", [self._version]
 
     async def request_review(self, request: HITLRequest) -> PendingReview:
         now = self._clock()
@@ -216,8 +225,8 @@ class PgHITLProvider:
         async with tenant_tx(self._pools, ctx.tenant_id) as db:
             await db.execute(
                 "INSERT INTO panasa.reviews (tenant_id, agent_id, review_id, run_id, kind, "
-                "tool_name, digest, status, requested_at, expires_at) VALUES ($1, $2, $3, $4, "
-                "$5, $6, $7, $8, $9, $10)",
+                "tool_name, digest, status, requested_at, expires_at, agent_version) VALUES "
+                "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
                 ctx.tenant_id,
                 ctx.agent_id,
                 review_id,
@@ -228,6 +237,7 @@ class PgHITLProvider:
                 ReviewStatus.PENDING.value,
                 _utc(now),
                 _utc(expires),
+                self._version,
             )
         return PendingReview(
             review_id=review_id,
@@ -262,12 +272,14 @@ class PgHITLProvider:
         )
 
     async def _locked(self, db: Any, tenant: str, agent: str, review_id: str) -> Any:
+        scope, extra = self._scope(4)
         return await db.fetchrow(
             f"SELECT {_REVIEW_COLUMNS} FROM panasa.reviews WHERE tenant_id = $1 AND "
-            "agent_id = $2 AND review_id = $3 FOR UPDATE",
+            f"agent_id = $2 AND review_id = $3{scope} FOR UPDATE",
             tenant,
             agent,
             review_id,
+            *extra,
         )
 
     async def get_decision(
@@ -327,12 +339,14 @@ class PgHITLProvider:
             return updated is not None
 
     async def list_reviews(self, tenant_id: str, agent_id: str) -> list[ReviewSummary]:
+        scope, extra = self._scope(3)
         async with tenant_tx(self._pools, tenant_id) as db:
             rows = await db.fetch(
                 f"SELECT {_REVIEW_COLUMNS}, run_id, tool_name, requested_at FROM panasa.reviews "
-                "WHERE tenant_id = $1 AND agent_id = $2 ORDER BY requested_at FOR UPDATE",
+                f"WHERE tenant_id = $1 AND agent_id = $2{scope} ORDER BY requested_at FOR UPDATE",
                 tenant_id,
                 agent_id,
+                *extra,
             )
             out = []
             for row in rows:
@@ -357,12 +371,14 @@ class PgHITLProvider:
     async def run_id_of(self, review_id: str, tenant_id: str, agent_id: str) -> str | None:
         try:
             async with tenant_tx(self._pools, tenant_id) as db:
+                scope, extra = self._scope(4)
                 run_id = await db.fetchval(
                     "SELECT run_id FROM panasa.reviews WHERE tenant_id = $1 AND agent_id = $2 "
-                    "AND review_id = $3",
+                    f"AND review_id = $3{scope}",
                     tenant_id,
                     agent_id,
                     review_id,
+                    *extra,
                 )
         except UnknownTenantError:
             return None

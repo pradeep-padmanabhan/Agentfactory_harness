@@ -21,8 +21,8 @@ from typing import Any, Final
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.agents import AgentService, Pin, now_iso
 from panasa_factory_api.audit import FactoryAudit
-from panasa_factory_api.db import FactoryDatabase
 from panasa_factory_api.errors import conflict
+from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.settings import FactorySettings
 from panasa_factory_api.supervisor import RuntimeSpec, RuntimeStartError, Supervisor
 
@@ -65,7 +65,7 @@ class Deployer:
     def __init__(
         self,
         settings: FactorySettings,
-        db: FactoryDatabase,
+        db: PgBridge,
         agents: AgentService,
         supervisor: Supervisor,
         audit: FactoryAudit,
@@ -80,7 +80,7 @@ class Deployer:
     # --- records -------------------------------------------------------------------------
 
     def _save(self, tenant_id: str, record: Mapping[str, Any]) -> None:
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant_id) as db:
             db.execute(
                 "UPDATE deployments SET status = ?, record = ? WHERE tenant_id = ? AND "
                 "deployment_id = ?",
@@ -88,7 +88,7 @@ class Deployer:
             )
 
     def record(self, tenant_id: str, deployment_id: str) -> dict[str, Any] | None:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             row = db.execute(
                 "SELECT record FROM deployments WHERE tenant_id = ? AND deployment_id = ?",
                 (tenant_id, deployment_id),
@@ -96,7 +96,7 @@ class Deployer:
         return None if row is None else dict(json.loads(row[0]))
 
     def records(self, tenant_id: str, agent_id: str) -> list[dict[str, Any]]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             rows = db.execute(
                 "SELECT record FROM deployments WHERE tenant_id = ? AND agent_id = ? ORDER BY "
                 "triggered_at DESC",
@@ -109,7 +109,7 @@ class Deployer:
     def deploy(self, principal: Principal, agent_id: str) -> dict[str, Any]:
         tenant = principal.tenant_id
         deployment_id = "DEP-" + secrets.token_hex(6).upper()
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant) as db:
             agent = self._agents._agent_row(db, tenant, agent_id)
             if agent["status"] == "DEPRECATED":
                 raise conflict("agent_deprecated")
@@ -255,7 +255,7 @@ class Deployer:
         )
 
     def _spec(self, tenant: str, agent_id: str, version: int, definition_hash: str) -> RuntimeSpec:
-        with self._db.connect() as db:
+        with self._db.connect(tenant) as db:
             agent = self._agents._agent_row(db, tenant, agent_id)
             row = self._agents._version_row(db, tenant, agent_id, version)
             if (
@@ -330,7 +330,7 @@ class Deployer:
         the orchestrator pins it explicitly accepts (its trust and issuer approvals)."""
         if spec.role != "orchestrator":
             return
-        with self._db.connect() as db:
+        with self._db.connect(tenant) as db:
             pins = self._agents.pins_in(db, tenant, orchestrator_id, version)
             specs = []
             for pin in pins:
@@ -366,7 +366,7 @@ class Deployer:
                 raise DeployFailedError("DEPLOYING", f"specialist_{error.code}") from None
 
     def _activate(self, tenant: str, agent_id: str, version: int) -> None:
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant) as db:
             agent = self._agents._agent_row(db, tenant, agent_id)
             previous = agent["live_version"]
             if previous is not None and int(previous) != version:
@@ -388,7 +388,7 @@ class Deployer:
             )
 
     def _fail(self, tenant: str, agent_id: str, version: int) -> None:
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant) as db:
             db.execute(
                 "UPDATE agent_versions SET deployment_result = 'FAILED' WHERE tenant_id = ? AND "
                 "agent_id = ? AND version = ? AND deployment_result IS NULL",
@@ -406,7 +406,7 @@ class Deployer:
     def retention(self, tenant: str) -> list[dict[str, Any]]:
         """Every running runtime of the tenant and WHY it is kept. A runtime with no
         reason is reclaimable. Pins are never changed here (never a silent repin)."""
-        with self._db.connect() as db:
+        with self._db.connect(tenant) as db:
             agents = {
                 r[0]: (r[1], r[2], r[3])
                 for r in db.execute(
@@ -487,26 +487,35 @@ class Deployer:
 
     def restore(self) -> dict[str, int]:
         """Interrupted deployments end FAILED (never left polling); runtimes recorded as
-        running are started again from the Factory's immutable versions."""
+        running are started again from the Factory's immutable versions. Per tenant: the
+        Factory reaches each tenant only through that tenant's own credential."""
         interrupted = 0
-        with self._db.connect() as db:
-            rows = db.execute(
-                "SELECT tenant_id, deployment_id, agent_id, version, record FROM deployments "
-                "WHERE status NOT IN ('ACTIVE', 'FAILED', 'BLOCKED')"
-            ).fetchall()
-        for tenant, _, agent_id, version, raw in rows:
-            record = json.loads(raw)
-            record.update(status="FAILED", failure_reason="factory_restarted")
-            record["updated_at"] = now_iso()
-            self._save(tenant, record)
-            self._fail(tenant, agent_id, int(version))
-            interrupted += 1
-        with self._db.connect() as db:
-            runtimes = db.execute(
-                "SELECT r.tenant_id, r.agent_id, r.version, v.definition_hash FROM runtimes r "
-                "JOIN agent_versions v ON v.agent_id = r.agent_id AND v.version = r.version AND "
-                "v.tenant_id = r.tenant_id WHERE r.status = 'running' ORDER BY r.agent_id"
-            ).fetchall()
+        runtimes: list[tuple[str, str, int, str]] = []
+        for tenant in self._settings.database.tenants():
+            with self._db.connect(tenant) as db:
+                rows = db.execute(
+                    "SELECT tenant_id, deployment_id, agent_id, version, record FROM deployments "
+                    "WHERE tenant_id = ? AND status NOT IN ('ACTIVE', 'FAILED', 'BLOCKED')",
+                    (tenant,),
+                ).fetchall()
+            for _, _, agent_id, version, raw in rows:
+                record = json.loads(raw)
+                record.update(status="FAILED", failure_reason="factory_restarted")
+                record["updated_at"] = now_iso()
+                self._save(tenant, record)
+                self._fail(tenant, agent_id, int(version))
+                interrupted += 1
+            with self._db.connect(tenant) as db:
+                runtimes.extend(
+                    (str(r[0]), str(r[1]), int(r[2]), str(r[3]))
+                    for r in db.execute(
+                        "SELECT r.tenant_id, r.agent_id, r.version, v.definition_hash FROM "
+                        "runtimes r JOIN agent_versions v ON v.agent_id = r.agent_id AND "
+                        "v.version = r.version AND v.tenant_id = r.tenant_id WHERE "
+                        "r.tenant_id = ? AND r.status = 'running' ORDER BY r.agent_id",
+                        (tenant,),
+                    ).fetchall()
+                )
         restarted = 0
         # Specialists (standard) first, so orchestrator endpoints are live when they start.
         ordered = sorted(runtimes, key=lambda r: self._role(r[0], r[1]) == "orchestrator")

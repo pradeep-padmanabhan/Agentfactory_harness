@@ -27,22 +27,35 @@ def canonical(document: dict[str, Any]) -> str:
 
 
 class PgAuditSink:
-    def __init__(self, pools: TenantPools) -> None:
+    """``runtime_version``: the pinned agent version of the runtime writing (stored next to
+    the Core event as ``runtime_version``), so one runtime's operator view lists only its
+    own version's events, as the per-version local logs did."""
+
+    def __init__(self, pools: TenantPools, *, runtime_version: int | None = None) -> None:
         self._pools = pools
+        self._version = runtime_version
         self.failed_writes = 0
 
     async def write(self, event: AuditEvent) -> None:
+        document = event.model_dump(mode="json")
+        if self._version is not None:
+            document["runtime_version"] = self._version
         try:
             async with tenant_tx(self._pools, event.tenant_id) as db:
-                await db.fetchval(
-                    "SELECT panasa.append_audit_event($1)",
-                    canonical(event.model_dump(mode="json")),
-                )
+                await db.fetchval("SELECT panasa.append_audit_event($1)", canonical(document))
         except Exception:
             self.failed_writes += 1
 
-    async def list_events(self, tenant_id: str) -> list[dict[str, Any]]:
-        return await self.events(tenant_id)
+    async def list_events(
+        self, tenant_id: str, agent_id: str | None = None, version: int | None = None
+    ) -> list[dict[str, Any]]:
+        events = await self.events(tenant_id)
+        return [
+            e
+            for e in events
+            if (agent_id is None or e.get("agent_id") == agent_id)
+            and (version is None or e.get("runtime_version") == version)
+        ]
 
     async def events(self, tenant_id: str) -> list[dict[str, Any]]:
         async with tenant_tx(self._pools, tenant_id) as db:

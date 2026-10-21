@@ -59,7 +59,7 @@ async def test_another_tenants_specialist_is_refused_like_an_unknown_one(factory
     status, created = await factory.call("dev_b", "POST", "/api/v1/agents", wizard_body("B spec"))
     assert status == 201
     foreign = created["agent_id"]
-    with factory.services.db.transaction() as db:  # even if it were live
+    with factory.services.db.transaction("tenant-b") as db:  # even if it were live
         db.execute("UPDATE agents SET live_version = 1 WHERE agent_id = ?", (foreign,))
     results = []
     for specialist in (foreign, "spec-does-not-exist-000000"):

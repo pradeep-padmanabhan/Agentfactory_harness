@@ -279,18 +279,23 @@ dev = [
 
 [[package]]
 name = "panasa-providers-postgres"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "asyncpg" },
     { name = "panasa-agent-runtime-core" },
-    { name = "panasa-model-gateway" },
     { name = "panasa-rag-engine" },
+]
+
+[package.optional-dependencies]
+gateway = [
+    { name = "panasa-model-gateway" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "mypy" },
+    { name = "panasa-model-gateway" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
@@ -300,13 +305,15 @@ dev = [
 requires-dist = [
     { name = "asyncpg", specifier = "==0.31.0" },
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
-    { name = "panasa-model-gateway", editable = "../model-gateway" },
+    { name = "panasa-model-gateway", marker = "extra == 'gateway'", editable = "../model-gateway" },
     { name = "panasa-rag-engine", editable = "../rag-engine" },
 ]
+provides-extras = ["gateway"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mypy", specifier = ">=1.13" },
+    { name = "panasa-model-gateway", editable = "../model-gateway" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "ruff", specifier = ">=0.8" },

@@ -349,7 +349,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.1"
+version = "0.11.2"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -364,7 +364,7 @@ bedrock = [
     { name = "panasa-providers-aws" },
 ]
 postgres = [
-    { name = "panasa-providers-postgres" },
+    { name = "panasa-providers-postgres", extra = ["gateway"] },
 ]
 
 [package.dev-dependencies]
@@ -382,7 +382,7 @@ requires-dist = [
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
     { name = "panasa-model-gateway", editable = "../model-gateway" },
     { name = "panasa-providers-aws", marker = "extra == 'bedrock'", editable = "../providers-aws" },
-    { name = "panasa-providers-postgres", marker = "extra == 'postgres'", editable = "../providers-postgres" },
+    { name = "panasa-providers-postgres", extras = ["gateway"], marker = "extra == 'postgres'", editable = "../providers-postgres" },
     { name = "panasa-rag-engine", editable = "../rag-engine" },
 ]
 provides-extras = ["bedrock", "postgres"]
@@ -397,26 +397,32 @@ dev = [
 
 [[package]]
 name = "panasa-providers-postgres"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "../providers-postgres" }
 dependencies = [
     { name = "asyncpg" },
     { name = "panasa-agent-runtime-core" },
-    { name = "panasa-model-gateway" },
     { name = "panasa-rag-engine" },
+]
+
+[package.optional-dependencies]
+gateway = [
+    { name = "panasa-model-gateway" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "asyncpg", specifier = "==0.31.0" },
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
-    { name = "panasa-model-gateway", editable = "../model-gateway" },
+    { name = "panasa-model-gateway", marker = "extra == 'gateway'", editable = "../model-gateway" },
     { name = "panasa-rag-engine", editable = "../rag-engine" },
 ]
+provides-extras = ["gateway"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mypy", specifier = ">=1.13" },
+    { name = "panasa-model-gateway", editable = "../model-gateway" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "ruff", specifier = ">=0.8" },

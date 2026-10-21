@@ -92,6 +92,8 @@ class Stores:
     alerts: Any
     db: LocalDatabase | None = None
     pools: Any = None
+    version: int | None = None
+    """The runtime's pinned agent version (PostgreSQL: scopes reviews and the audit view)."""
 
     def nonces(self, clock: _Clock = utc_now) -> Any:
         if self.pools is not None:
@@ -136,8 +138,10 @@ class Stores:
         return SqliteRoundRobinCursor(self._db())
 
     async def audit_events(self) -> list[dict[str, Any]]:
-        if self.pools is not None:
-            events: list[dict[str, Any]] = await self.audit.list_events(self.tenant_id)
+        if self.pools is not None:  # this runtime's own agent and pinned version only
+            events: list[dict[str, Any]] = await self.audit.list_events(
+                self.tenant_id, self.agent_id, self.version
+            )
             return events
         return [e for e in self.audit.events() if e.get("tenant_id") == self.tenant_id]
 
@@ -165,19 +169,25 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
         )
 
         pools = tenant_pools(env)
+        version = (
+            int(env["AGENT_DEFINITION_VERSION"])
+            if env.get("AGENT_DEFINITION_VERSION", "").isdigit()
+            else None
+        )
         return Stores(
             backend="postgres",
             tenant_id=tenant,
             agent_id=agent,
             state=PgStateProvider(pools),
             payloads=PgPayloadStore(pools),
-            hitl=PgHITLProvider(pools, tenant, agent),
+            hitl=PgHITLProvider(pools, tenant, agent, version=version),
             quota=PgQuotaProvider(pools),
             memory=PgMemoryProvider(pools),
-            audit=PgAuditSink(pools),
+            audit=PgAuditSink(pools, runtime_version=version),
             recovery=PgReconciliationRecovery(pools),
             alerts=PgAlerts(pools, tenant),
             pools=pools,
+            version=version,
         )
     db = LocalDatabase(settings.database)
     return Stores(

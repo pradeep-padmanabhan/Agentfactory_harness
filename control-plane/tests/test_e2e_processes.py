@@ -198,12 +198,8 @@ async def test_orchestrator_needs_explicit_acceptance_and_exact_pins(f: Factory)
 
 
 def _event_count(f: Factory, agent: str, event_type: str) -> int:
-    folder = f.services.settings.runtimes_dir / "tenant-a" / agent
-    return sum(
-        line.count(f'"event_type":"{event_type}"')
-        for path in folder.rglob("audit.jsonl")
-        for line in path.read_text(encoding="utf-8").splitlines()
-    )
+    events = f.services.database.runtime_events("tenant-a", agent)  # type: ignore[attr-defined]
+    return sum(1 for e in events if e["event_type"] == event_type)
 
 
 def _tool_invocations(f: Factory, agent: str) -> int:
@@ -301,7 +297,7 @@ def _retention(items: list[dict[str, Any]], agent: str, version: int) -> dict[st
 
 
 def _pid(f: Factory, agent: str, version: int) -> int:
-    with f.services.db.connect() as db:
+    with f.services.db.connect("tenant-a") as db:
         row = db.execute(
             "SELECT pid FROM runtimes WHERE agent_id = ? AND version = ?", (agent, version)
         ).fetchone()

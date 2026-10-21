@@ -32,7 +32,7 @@ async def _specialist(f: Factory, name: str = "Payments") -> str:
 def _live(f: Factory, agent: str, version: int) -> None:
     """Test fixture: as if ``version`` had been deployed (real deployments are covered by
     the process-level tests); pins need an ACTIVE specialist version."""
-    with f.services.db.transaction() as db:
+    with f.services.db.transaction("tenant-a") as db:
         db.execute(
             "UPDATE agents SET live_version = ?, status = 'ACTIVE' WHERE agent_id = ?",
             (version, agent),

@@ -6,7 +6,6 @@ The local model is the deterministic mock and the embedding/reranker are the RAG
 TEST adapters: these tests prove authorisation, provenance and wiring, NOT answer or
 semantic retrieval quality."""
 
-import sqlite3
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -52,13 +51,8 @@ async def _kb_agent(f: Factory, name: str, kb_id: str, **settings: Any) -> str:
 
 
 def _audit_types(f: Factory, agent: str) -> list[str]:
-    folder = f.services.settings.runtimes_dir / "tenant-a" / agent
-    out: list[str] = []
-    for path in folder.rglob("audit.jsonl"):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if '"event_type":"' in line:
-                out.append(line.split('"event_type":"')[1].split('"')[0])
-    return out
+    events = f.services.database.runtime_events("tenant-a", agent)  # type: ignore[attr-defined]
+    return [str(e["event_type"]) for e in events]
 
 
 async def test_single_agent_answers_with_authorised_citations(f: Factory) -> None:
@@ -164,7 +158,5 @@ async def test_orchestrator_delegates_to_a_kb_specialist_without_gaining_its_kb(
     # The parent's definition never names the specialist's KB.
     _, detail = await f.call("dev", "GET", f"/api/v1/agents/{orchestrator}")
     assert detail["configuration"].get("kb_id") in (None, "")
-    tree = f.services.settings.tenants_dir / "tenant-a" / "tree_spend.sqlite"
-    with sqlite3.connect(tree) as db:
-        rows = db.execute("SELECT run_ref FROM tree_attempts").fetchall()
-    assert rows  # the specialist's model call was charged to the shared tree
+    rows = f.services.database.tree_attempts("tenant-a")  # type: ignore[attr-defined]
+    assert rows  # the specialist's model call was charged to the shared PostgreSQL tree

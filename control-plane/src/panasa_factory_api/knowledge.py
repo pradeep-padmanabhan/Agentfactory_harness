@@ -2,9 +2,12 @@
 lifecycle API, KB and document access lists and the audit of KB administration; the RAG
 engine (``panasa_rag_engine``) owns ingestion checks, chunking, indexing and retrieval.
 
-- One SQLite index per tenant (``tenants/<tenant>/kb.sqlite``), shared read-only with the
-  tenant's runtimes (``PANASA_KB_STORE_FILE``). Every row and query is tenant-scoped; a KB
-  or document of another tenant gives the same 404 as an unknown id.
+- The PostgreSQL + pgvector index (D16-C), reached through the tenant's OWN Factory role on
+  the Factory database bridge; the tenant's runtimes read the same index through THEIR
+  runtime role (read-only, restrictive document-access policy). A KB or document of another
+  tenant gives the same 404 as an unknown id (and is unreachable in the database).
+- Original uploads go to a ``DocumentStore`` (local file store in development; a private,
+  encrypted object store in VPCs, D16-C C2).
 - Uploads FAIL CLOSED: without an approved malware scanner every user upload is refused
   (``malware_scanner_unavailable``). Development/test only: ``PANASA_KB_TRUSTED_FIXTURES``
   names a file of SHA-256 digests of trusted synthetic fixtures (refused in production
@@ -17,15 +20,16 @@ engine (``panasa_rag_engine``) owns ingestion checks, chunking, indexing and ret
 
 import base64
 import binascii
-import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+from panasa_providers_postgres.knowledge_index import PgKnowledgeIndex
 from panasa_rag_engine.adapters import (
     FailClosedScanner,
     HashingTestEmbedding,
+    LocalFileDocumentStore,
     PhraseInjectionScreen,
     TrustedFixtureScanner,
 )
@@ -39,23 +43,30 @@ from panasa_rag_engine.models import (
     KnowledgeBase,
     KnowledgeBaseStatus,
 )
-from panasa_rag_engine.sqlite_index import SqliteKnowledgeIndex
 
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.audit import FactoryAudit
-from panasa_factory_api.db import FactoryDatabase
 from panasa_factory_api.errors import ApiError, FieldError, ValidationFailedError, not_found
+from panasa_factory_api.pgdb import Connection, PgBridge
 
-KB_STORE_FILE: Final = "kb.sqlite"
 ENV_TRUSTED_FIXTURES: Final = "PANASA_KB_TRUSTED_FIXTURES"
 MAX_UPLOAD_BASE64: Final = 3_000_000
-_SCHEMA: Final = """
-CREATE TABLE IF NOT EXISTS knowledge_base_meta (
-    tenant_id TEXT NOT NULL, kb_id TEXT NOT NULL, description TEXT NOT NULL,
-    created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-    PRIMARY KEY (tenant_id, kb_id)
-);
-"""
+
+
+class _SyncIndex:
+    """The async ``PgKnowledgeIndex`` called synchronously through the bridge loop."""
+
+    def __init__(self, bridge: PgBridge, index: PgKnowledgeIndex) -> None:
+        self._bridge = bridge
+        self._index = index
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        method = getattr(self._index, name)
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            return self._bridge.run(method(*args, **kwargs))
+
+        return call
 
 
 def _now() -> str:
@@ -79,12 +90,13 @@ class KnowledgeService:
     def __init__(
         self,
         tenants_dir: Path,
-        db: FactoryDatabase,
+        db: PgBridge,
         audit: FactoryAudit,
         env: Mapping[str, str],
     ) -> None:
         self._tenants_dir = tenants_dir
         self._db = db
+        self._documents = LocalFileDocumentStore(tenants_dir / "documents")
         self._audit = audit
         self._embedder = HashingTestEmbedding(allow_test_use=True)
         self._scanner: MalwareScanner = FailClosedScanner()
@@ -92,26 +104,25 @@ class KnowledgeService:
         if fixtures:
             digests = Path(fixtures).read_text(encoding="utf-8").split()
             self._scanner = TrustedFixtureScanner(digests, allow_test_use=True)
-        with db.connect() as conn:
-            conn.executescript(_SCHEMA)
 
-    def store_path(self, tenant_id: str) -> Path:
-        folder = self._tenants_dir / tenant_id
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder / KB_STORE_FILE
+    def _async_index(self, tenant_id: str) -> PgKnowledgeIndex:
+        """Bridge loop only. The tenant's own Factory pool (row-level security)."""
+        return PgKnowledgeIndex(pool=self._db.pools.resolved(tenant_id), documents=self._documents)
 
-    def _index(self, tenant_id: str) -> SqliteKnowledgeIndex:
-        return SqliteKnowledgeIndex(self.store_path(tenant_id))
+    def _index(self, tenant_id: str) -> Any:
+        self._db.run(self._db.pools.pool(tenant_id))  # resolve the tenant's credential once
+        return _SyncIndex(self._db, self._async_index(tenant_id))
 
     def _pipeline(self, tenant_id: str) -> IngestionPipeline:
         return IngestionPipeline(
-            self._index(tenant_id), self._embedder, self._scanner, PhraseInjectionScreen()
+            self._async_index(tenant_id), self._embedder, self._scanner, PhraseInjectionScreen()
         )
 
     # --- lookups used by agent validation and deployment ----------------------------------
 
     def get(self, tenant_id: str, kb_id: str) -> KnowledgeBase | None:
-        return self._index(tenant_id).get_kb(tenant_id, kb_id)
+        kb: KnowledgeBase | None = self._index(tenant_id).get_kb(tenant_id, kb_id)
+        return kb
 
     def usable_by(self, tenant_id: str, kb_id: str, agent_id: str) -> str | None:
         """``None`` if the agent may retrieve from the KB, else a refusal code. Unknown and
@@ -127,7 +138,7 @@ class KnowledgeService:
 
     # --- KB records (legacy ``KnowledgeBaseRecord`` shape plus Step 6 fields) -------------
 
-    def _meta(self, conn: sqlite3.Connection, tenant_id: str, kb_id: str) -> tuple[Any, ...]:
+    def _meta(self, conn: Connection, tenant_id: str, kb_id: str) -> tuple[Any, ...]:
         row = conn.execute(
             "SELECT description, created_by, created_at, updated_at FROM knowledge_base_meta "
             "WHERE tenant_id = ? AND kb_id = ?",
@@ -138,7 +149,7 @@ class KnowledgeService:
     def _record(self, kb: KnowledgeBase) -> dict[str, Any]:
         index = self._index(kb.tenant_id)
         stats = index.stats(kb.tenant_id, kb.kb_id)
-        with self._db.connect() as conn:
+        with self._db.connect(kb.tenant_id) as conn:
             description, created_by, created_at, updated_at = self._meta(
                 conn, kb.tenant_id, kb.kb_id
             )
@@ -233,7 +244,7 @@ class KnowledgeService:
             principal.tenant_id, str(name).strip(), self._embedder.identity, chunking, agents
         )
         now = _now()
-        with self._db.transaction() as conn:
+        with self._db.transaction(principal.tenant_id) as conn:
             conn.execute(
                 "INSERT INTO knowledge_base_meta VALUES (?, ?, ?, ?, ?, ?)",
                 (principal.tenant_id, kb.kb_id, description, principal.email, now, now),
@@ -286,7 +297,10 @@ class KnowledgeService:
         if self.get(principal.tenant_id, kb_id) is None:
             raise not_found()
         try:
-            count = await self._pipeline(principal.tenant_id).reindex(principal.tenant_id, kb_id)
+            self._index(principal.tenant_id)
+            count = await self._db.run_async(
+                self._pipeline(principal.tenant_id).reindex(principal.tenant_id, kb_id)
+            )
         except IngestionRefusedError as refused:
             raise ApiError(409, refused.code) from None
         self._audit.write(
@@ -419,8 +433,10 @@ class KnowledgeService:
             if existing is None or existing.kb_id != kb_id:
                 raise not_found()
         try:
-            document = await self._pipeline(principal.tenant_id).ingest(
-                principal.tenant_id, kb_id, upload, document_id=document_id
+            document = await self._db.run_async(
+                self._pipeline(principal.tenant_id).ingest(
+                    principal.tenant_id, kb_id, upload, document_id=document_id
+                )
             )
         except IngestionRefusedError as refused:
             self._audit.write(

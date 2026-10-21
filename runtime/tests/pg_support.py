@@ -19,7 +19,7 @@ from panasa_providers_postgres.coordination_stores import PgAgentRegistry
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.pools import StaticTenantPools
 from panasa_providers_postgres.settings import DatabaseSettings
-from panasa_providers_postgres.tenancy import TenantCredential, provision
+from panasa_providers_postgres.tenancy import TenantCredential, provision, role_name
 from panasa_runtime_core.config import FileDefinitionSource
 
 from tests.cluster import TENANT, Cluster
@@ -45,6 +45,15 @@ def admin_settings(user: str, database: str) -> DatabaseSettings:
         password=password,
         sslmode="disable",
     )
+
+
+def role_password(role: str) -> str:
+    """Deterministic per local cluster (derived from the local provisioner secret), so every
+    test suite computes the SAME password for a shared test tenant role."""
+    import hashlib
+
+    seed = (SECRETS / "pg_provisioner").read_text(encoding="utf-8").strip()
+    return hashlib.sha256(f"{seed}:{role}".encode()).hexdigest()[:48]
 
 
 class PgWorld:
@@ -77,7 +86,12 @@ class PgWorld:
         )
         try:
             for workload in ("runtime", "factory"):
-                self.credentials[workload] = await provision(provisioner, self.tenant, workload)  # type: ignore[arg-type]
+                self.credentials[workload] = await provision(
+                    provisioner,
+                    self.tenant,
+                    workload,  # type: ignore[arg-type]
+                    password=role_password(role_name(self.tenant, workload)),  # type: ignore[arg-type]
+                )
         finally:
             await provisioner.close()
         self.root.mkdir(parents=True, exist_ok=True)

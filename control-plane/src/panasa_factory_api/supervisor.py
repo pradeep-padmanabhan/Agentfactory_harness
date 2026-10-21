@@ -29,7 +29,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from panasa_factory_api import runtime_principal
-from panasa_factory_api.db import FactoryDatabase
+from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.settings import TEST_ACTIVATION_VALUE, FactorySettings
 
 _KEEP_ENV: Final = (
@@ -188,7 +188,7 @@ class RuntimeStartError(RuntimeError):
 
 
 class Supervisor:
-    def __init__(self, settings: FactorySettings, db: FactoryDatabase) -> None:
+    def __init__(self, settings: FactorySettings, db: PgBridge) -> None:
         self._settings = settings
         self._db = db
         self._procs: dict[tuple[str, int], subprocess.Popen[bytes]] = {}
@@ -197,7 +197,7 @@ class Supervisor:
         return self._settings.runtimes_dir / tenant_id / agent_id / f"v{version}"
 
     def handle(self, tenant_id: str, agent_id: str, version: int) -> RuntimeHandle | None:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             row = db.execute(
                 "SELECT port, data_dir FROM runtimes WHERE tenant_id = ? AND agent_id = ? AND "
                 "version = ? AND status = 'running'",
@@ -206,7 +206,7 @@ class Supervisor:
         return None if row is None else RuntimeHandle(agent_id, version, int(row[0]), Path(row[1]))
 
     def running(self, tenant_id: str) -> list[RuntimeHandle]:
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             rows = db.execute(
                 "SELECT agent_id, version, port, data_dir FROM runtimes WHERE tenant_id = ? AND "
                 "status = 'running' ORDER BY agent_id, version",
@@ -250,14 +250,13 @@ class Supervisor:
                 "PANASA_RUNTIME_PORT": str(port),
                 "PANASA_RECOVERY_INTERVAL_SECONDS": "2",
                 "PANASA_EGRESS_GUARD_FILE": str(self._settings.data_dir / "egress_attempts.log"),
-                # G-O1: every runtime of a tenant shares one run-tree spend ledger.
-                "PANASA_TREE_LEDGER_FILE": str(
-                    self._settings.tenants_dir / spec.tenant_id / "tree_spend.sqlite"
-                ),
-                # Step 6: the tenant's knowledge index (read by the runtime's RAG provider).
-                "PANASA_KB_STORE_FILE": str(
-                    self._settings.tenants_dir / spec.tenant_id / "kb.sqlite"
-                ),
+                # D16-C: EVERY durable store (state, HITL, quota, memory, audit, delegation,
+                # run trees, the G-O1 tree ledger) and the knowledge index on PostgreSQL,
+                # through the tenant's OWN runtime role. The runtime receives only its own
+                # tenant's runtime credential (a password file), never the Factory's.
+                "PANASA_STORE_BACKEND": "postgres",
+                "PANASA_KB_BACKEND": "postgres",
+                **self._settings.database.runtime_env(spec.tenant_id),
             }
         )
         if self._settings.run_timeout_seconds:
@@ -310,6 +309,7 @@ class Supervisor:
                 ) == (spec.agent_id, spec.version, spec.definition_hash):
                     return adopted
         self.stop(spec.tenant_id, spec.agent_id, spec.version)
+        self._approve_pins(spec)
         data = self._prepare(spec)
         port = existing or _free_port()
         log = (data / "runtime.log").open("ab")
@@ -331,12 +331,35 @@ class Supervisor:
             raise
         self._procs[(spec.agent_id, spec.version)] = popen
         (data / SPEC_FILE).write_text(fingerprint, encoding="utf-8")
-        with self._db.transaction() as db:
+        with self._db.transaction(spec.tenant_id) as db:
             db.execute(
-                "INSERT OR REPLACE INTO runtimes VALUES (?, ?, ?, ?, ?, 'running', ?)",
+                "INSERT INTO runtimes VALUES (?, ?, ?, ?, ?, 'running', ?) ON CONFLICT "
+                "(tenant_id, agent_id, version) DO UPDATE SET port = excluded.port, data_dir = "
+                "excluded.data_dir, status = excluded.status, pid = excluded.pid",
                 (spec.tenant_id, spec.agent_id, spec.version, port, str(data), popen.pid),
             )
         return handle
+
+    def _approve_pins(self, spec: RuntimeSpec) -> None:
+        """The deployer approves the exact pinned versions this runtime may delegate to or
+        accept from (runtimes can only READ approvals). Every artifact in the spec other
+        than the runtime's own is an approved pin, with its exact definition hash."""
+        rows = []
+        for raw in spec.artifacts:
+            artifact = json.loads(raw)
+            key = (artifact["agent_id"], int(artifact["version"]))
+            if key != (spec.agent_id, spec.version):
+                rows.append((spec.tenant_id, *key, artifact["definition_hash"]))
+        if not rows:
+            return
+        with self._db.transaction(spec.tenant_id) as db:
+            for row in rows:
+                db.execute(
+                    "INSERT INTO approved_agents VALUES (?, ?, ?, ?, true) ON CONFLICT "
+                    "(tenant_id, agent_id, version) DO UPDATE SET definition_hash = "
+                    "excluded.definition_hash, approved = true",
+                    row,
+                )
 
     def serving(self, spec: RuntimeSpec, fingerprint: str | None = None) -> bool:
         """The recorded runtime for this pin answers as exactly this pin AND was started
@@ -384,7 +407,7 @@ class Supervisor:
         )
 
     def _row_port(self, spec: RuntimeSpec) -> int | None:
-        with self._db.connect() as db:
+        with self._db.connect(spec.tenant_id) as db:
             row = db.execute(
                 "SELECT port FROM runtimes WHERE tenant_id = ? AND agent_id = ? AND version = ?",
                 (spec.tenant_id, spec.agent_id, spec.version),
@@ -423,7 +446,7 @@ class Supervisor:
                 popen.kill()
         elif popen is None:
             self._stop_recorded(tenant_id, agent_id, version)
-        with self._db.transaction() as db:
+        with self._db.transaction(tenant_id) as db:
             db.execute(
                 "UPDATE runtimes SET status = 'stopped' WHERE tenant_id = ? AND agent_id = ? AND "
                 "version = ?",
@@ -433,7 +456,7 @@ class Supervisor:
     def _stop_recorded(self, tenant_id: str, agent_id: str, version: int) -> None:
         """A runtime started by a previous Factory process: stop it by its recorded pid,
         but only if it still answers as exactly this pin (never an unrelated process)."""
-        with self._db.connect() as db:
+        with self._db.connect(tenant_id) as db:
             row = db.execute(
                 "SELECT port, pid FROM runtimes WHERE tenant_id = ? AND agent_id = ? AND "
                 "version = ? AND status = 'running'",

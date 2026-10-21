@@ -276,6 +276,10 @@ async def test_the_factory_credential_cannot_change_or_insert_tenant_b_rows(
         "SELECT pg_read_file('postgresql.conf')",
         "ALTER ROLE CURRENT_USER BYPASSRLS",
         "GRANT panasa_ops TO CURRENT_USER",
+        "UPDATE panasa.connector_catalog_global SET risk = 'LOW'",
+        "DELETE FROM panasa.connector_catalog_global",
+        "INSERT INTO panasa.connector_catalog_global VALUES ('x', 'invoke', 'x', 'x', 'http', "
+        "'x', '{}', 'LOW', 'APPROVED', 'x', 'x')",
     ],
 )
 async def test_privilege_escalation_routes_are_closed(attacker: Any, statement: str) -> None:
@@ -417,3 +421,51 @@ async def test_tenant_roles_are_plain_and_cannot_set_their_group(
                 ] == [(f"panasa_{workload}", True, False, False)]
     finally:
         await ops.close()
+
+
+async def test_tenant_connector_operations_are_bound_to_the_login(
+    database: ProvisionedDatabase, seeded: Seeded
+) -> None:
+    """``connector_operations`` is keyed by ``scope`` (the tenant id), not ``tenant_id``."""
+    owner = await database.tenant_connection(TENANT_B, "factory")
+    try:
+        async with owner.transaction():
+            await owner.execute("SELECT set_config('app.tenant_id', $1, true)", TENANT_B)
+            await owner.execute(
+                "INSERT INTO panasa.connector_operations VALUES ($1, 'b_only', 'invoke', 'B', "
+                "'B', 'http', 'local-lookup', '{}', 'LOW', 'APPROVED', 'x', 'x') "
+                "ON CONFLICT DO NOTHING",
+                TENANT_B,
+            )
+    finally:
+        await owner.close()
+    attacker = await database.tenant_connection(TENANT_A, "factory")
+    try:
+        for setting in (TENANT_A, TENANT_B):
+            async with attacker.transaction():
+                await attacker.execute("SELECT set_config('app.tenant_id', $1, true)", setting)
+                assert (
+                    await attacker.fetchval(
+                        "SELECT count(*) FROM panasa.connector_operations WHERE scope = $1",
+                        TENANT_B,
+                    )
+                    == 0
+                )
+                assert (
+                    await attacker.execute(
+                        "UPDATE panasa.connector_operations SET risk = 'LOW' WHERE scope = $1",
+                        TENANT_B,
+                    )
+                ).endswith(" 0")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError, match="row-level security"):
+            async with attacker.transaction():
+                await attacker.execute("SELECT set_config('app.tenant_id', $1, true)", TENANT_B)
+                await attacker.execute(
+                    "INSERT INTO panasa.connector_operations VALUES ($1, 'forged', 'invoke', "
+                    "'F', 'F', 'http', 'x', '{}', 'LOW', 'APPROVED', 'x', 'x')",
+                    TENANT_B,
+                )
+        # The global catalogue is readable (no tenant data) but never writable.
+        assert await attacker.fetchval("SELECT count(*) FROM panasa.connector_catalog_global") > 0
+    finally:
+        await attacker.close()

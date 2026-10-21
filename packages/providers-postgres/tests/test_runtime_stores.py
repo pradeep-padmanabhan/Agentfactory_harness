@@ -389,3 +389,21 @@ async def test_reconciliation_recovery_and_alerts(pools: TenantPools) -> None:
     assert await alerts.alerts() == [
         {"code": "reconcile_failed", "attributes": {"attempts": 3, "reservation_id": "r-1"}}
     ]
+
+
+async def test_reviews_are_scoped_to_the_runtime_version(pools: TenantPools) -> None:
+    """One runtime process per pinned version: v1 never lists, reads or decides v2's
+    reviews (as with the per-version local stores)."""
+    v1 = PgHITLProvider(pools, CTX.tenant_id, CTX.agent_id, version=1)
+    v2 = PgHITLProvider(pools, CTX.tenant_id, CTX.agent_id, version=2)
+    review = await v2.request_review(_request())
+    own = {r.review_id for r in await v2.list_reviews(CTX.tenant_id, CTX.agent_id)}
+    assert review.review_id in own
+    assert review.review_id not in {
+        r.review_id for r in await v1.list_reviews(CTX.tenant_id, CTX.agent_id)
+    }
+    assert not await v1.decide(review.review_id, ReviewStatus.APPROVED)
+    with pytest.raises(LookupError):
+        await v1.get_decision(review.review_id, CTX)
+    assert await v1.run_id_of(review.review_id, CTX.tenant_id, CTX.agent_id) is None
+    assert await v2.decide(review.review_id, ReviewStatus.APPROVED)

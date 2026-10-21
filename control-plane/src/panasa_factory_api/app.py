@@ -39,7 +39,6 @@ from panasa_factory_api.accounts import (
 from panasa_factory_api.agents import AgentService
 from panasa_factory_api.audit import FactoryAudit
 from panasa_factory_api.catalog import ModelCatalog
-from panasa_factory_api.db import FactoryDatabase
 from panasa_factory_api.delegation_policy import RUNTIME_SCOPES
 from panasa_factory_api.deployer import Deployer
 from panasa_factory_api.errors import (
@@ -54,7 +53,8 @@ from panasa_factory_api.errors import (
 )
 from panasa_factory_api.knowledge import KnowledgeService
 from panasa_factory_api.local_auth import InvalidTokenError, Role, TokenCodec, load_or_create_key
-from panasa_factory_api.proxies import Proxies, ensure_schema, summary
+from panasa_factory_api.pgdb import PgBridge
+from panasa_factory_api.proxies import Proxies, summary
 from panasa_factory_api.registry import ConnectorRegistry
 from panasa_factory_api.settings import FactorySettings, load_settings
 from panasa_factory_api.supervisor import Supervisor
@@ -81,7 +81,7 @@ class RefreshRequest(BaseModel):
 @dataclass
 class Services:
     settings: FactorySettings
-    db: FactoryDatabase
+    db: PgBridge
     auth: LocalAuthService
     accounts: LocalAccountStore
     registry: ConnectorRegistry
@@ -93,18 +93,35 @@ class Services:
     knowledge: KnowledgeService
     cursor_key: bytes
 
+    def close(self) -> None:
+        self.db.close()
+
+
+def factory_bridge(settings: FactorySettings) -> PgBridge:
+    """The Factory's PostgreSQL bridge: each tenant through its OWN Factory credential
+    (``PANASA_TENANT_CREDENTIALS_DIR``); the schema version is verified on first connect."""
+    from panasa_providers_postgres.pools import ResolvedTenantPools
+
+    async def resolve(tenant_id: str) -> Any:
+        return settings.database.factory_settings(tenant_id)
+
+    return PgBridge(
+        lambda: ResolvedTenantPools(
+            resolve, application_name="panasa-factory", max_size=8, check_schema=True
+        )
+    )
+
 
 def build_services(env: Mapping[str, str]) -> Services:
     settings = load_settings(env)
-    db = FactoryDatabase(settings.database)
+    db = factory_bridge(settings)
     key = load_or_create_key(settings.token_key)
     accounts = LocalAccountStore(settings.accounts_database, env)
-    audit = FactoryAudit(settings.audit_file)
+    audit = FactoryAudit(db, settings.platform_security_log)
     registry = ConnectorRegistry(db)
     knowledge = KnowledgeService(settings.tenants_dir, db, audit, env)
     agents = AgentService(db, registry, ModelCatalog(settings.catalog_file), audit, knowledge)
     supervisor = Supervisor(settings, db)
-    ensure_schema(db)
     return Services(
         settings=settings,
         db=db,
@@ -515,8 +532,13 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             "model_router": "ok",
             "observability": "disabled",
         }
+        tenants = s.settings.database.tenants()
         try:
-            s.agents.list_agents("__health__", None, 1, 0)
+            if not tenants:
+                services["database"] = "not_configured"
+            else:  # reachable through a configured tenant's own credential
+                with s.db.connect(tenants[0]) as db:
+                    db.execute("SELECT 1")
         except Exception:
             services["database"] = "error"
         try:

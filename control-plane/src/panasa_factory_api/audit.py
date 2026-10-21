@@ -1,5 +1,13 @@
-"""Control-plane audit (JSONL, local). Ids, codes and actors only: never configuration
-values, prompts, messages, tool arguments, tokens or passwords."""
+"""Control-plane audit (D16-C): ids, codes and actors only, never configuration values,
+prompts, messages, tool arguments, tokens or passwords.
+
+Written to the tenant's tamper-evident PostgreSQL audit chain (append-only; the Factory role
+holds no table privilege, only ``panasa.append_audit_event``), through the tenant's OWN
+Factory credential. Factory events are marked ``"source": "factory"``.
+
+Events with NO tenant (``tenant_id="-"``: a login that failed before any tenant is known)
+are not tenant audit data: they go to the platform security log (codes only, a local
+append-only file here; the identity provider's log in a VPC)."""
 
 import json
 import threading
@@ -8,14 +16,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from panasa_factory_api.pgdb import PgBridge
+
 _ALLOWED_VALUE_TYPES = (str, int, bool, type(None))
 
 
+NO_TENANT = "-"
+
+
 class FactoryAudit:
-    def __init__(self, path: Path) -> None:
-        self._path = path
+    def __init__(self, db: PgBridge, platform_log: Path) -> None:
+        self._db = db
+        self._platform_log = platform_log
         self._lock = threading.Lock()
-        path.parent.mkdir(parents=True, exist_ok=True)
+        platform_log.parent.mkdir(parents=True, exist_ok=True)
 
     def write(
         self,
@@ -33,6 +47,7 @@ class FactoryAudit:
             if isinstance(v, _ALLOWED_VALUE_TYPES) and (not isinstance(v, str) or len(v) <= 128)
         }
         event = {
+            "source": "factory",
             "event_id": uuid.uuid4().hex,
             "occurred_at": datetime.now(UTC).isoformat(),
             "event_type": event_type,
@@ -43,17 +58,18 @@ class FactoryAudit:
             "attributes": safe,
         }
         line = json.dumps(event, sort_keys=True, separators=(",", ":"))
-        with self._lock, self._path.open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        if tenant_id == NO_TENANT:
+            with self._lock, self._platform_log.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+            return
+        with self._db.connect(tenant_id) as db:
+            db.execute("SELECT panasa.append_audit_event(?)", (line,))
 
     def events(self, tenant_id: str) -> list[dict[str, Any]]:
-        if not self._path.exists():
-            return []
-        out = []
-        for line in self._path.read_text(encoding="utf-8").splitlines():
-            if not line:
-                continue
-            event = json.loads(line)
-            if event.get("tenant_id") == tenant_id:
-                out.append(event)
-        return out
+        with self._db.connect(tenant_id) as db:
+            rows = db.execute(
+                "SELECT event FROM audit_events WHERE tenant_id = ? AND "
+                "(event::jsonb ->> 'source') = 'factory' ORDER BY sequence",
+                (tenant_id,),
+            ).fetchall()
+        return [json.loads(r[0]) for r in rows]
