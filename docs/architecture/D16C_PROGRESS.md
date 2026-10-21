@@ -1,41 +1,48 @@
 # D16-C progress and decisions needed
 
-**Date:** 2026-10-19. **Branch:** `p0/runtime-delegation-slice` (nothing pushed or merged).
+**Date:** 2026-10-21. **Branch:** `p0/runtime-delegation-slice` (nothing pushed or merged).
 
 **Unchanged constraints:**
 - H-6 enabled; O1 open.
 - No UI or legacy changes.
 - Phase 1 is not production-ready.
 
-**Stopped here for:**
-1. review of the tenant-isolation design, which ANN work waits on;
-2. the Factory data-layer decision (§3), before migrating the Factory.
+**Still waiting for review:** the tenant-isolation design (`D16C_TENANT_ISOLATION.md`). C3 (HNSW) stays blocked until it passes.
 
 ## 1. Delivered
 
 | Step | Commit | Content | Evidence |
 |---|---|---|---|
-| Decision 1: tenant-bound roles | `42235f0` | Migration 0003; per-tenant login roles; protected role→tenant mapping; policies bound to the authenticated login; provisioner; TEMP and plpgsql revoked | 64 adversarial tests: a compromised tenant credential running arbitrary SQL cannot reach another tenant. Threat model: `D16C_TENANT_ISOLATION.md` |
-| C1a: runtime stores | `3d48071` | Migration 0004: checkpoints, payloads, reviews, quota, memory, delegation nonces and ledger, approved agents, run trees, specialist waits, cursors, recovery, alerts, tamper-evident audit (writes only through a SECURITY DEFINER hash-chain function) | All Core contract kits pass on PostgreSQL; cross-process concurrency (budget never over-committed, single HITL claim winner); restart durability; audit tamper tests |
-| C1b: G-O1 tree ledger | `7bba88b` | Gateway 0.4.0 `TreeLedger` protocol; `PgTreeSpendLedger` (migration 0005) | Concurrent holds from 6 independent pools never exceed the cap; gateway end to end; tenant isolation |
-| C1c: runtime composition | *(this step)* | `PANASA_STORE_BACKEND=postgres` replaces every durable store of the runtime (and the gateway tree ledger) with the PostgreSQL implementations under the runtime's own tenant credential. Approvals are written by the Factory credential only (runtimes read them) | **Both engines, real processes:** HITL exactly-once across crashes; orchestrator + specialists on one PostgreSQL tree; tree cap refuses before any call; parent crash recovered without re-execution; specialist HITL across restarts of both runtimes. 10/10 pass; **no SQLite or JSONL file created by any process** (asserted); audit chain verified |
+| Decision 1: tenant-bound roles | `42235f0` | Migration 0003; per-tenant login roles; protected role→tenant mapping; policies bound to the authenticated login; provisioner | 64+ adversarial tests: a compromised tenant credential running arbitrary SQL cannot reach another tenant |
+| C1a: runtime stores | `3d48071` | Migration 0004 (checkpoints, payloads, reviews, quota, memory, delegation, approvals, run trees, waits, cursors, recovery, alerts, tamper-evident audit) | All Core contract kits on PostgreSQL; cross-process concurrency; restart durability; audit tamper tests |
+| C1b: G-O1 tree ledger | `7bba88b` | Gateway 0.4.0 `TreeLedger`; `PgTreeSpendLedger` (0005) | Concurrent holds from 6 pools never exceed the cap |
+| C1c: runtime composition | `cfeaf6d` | `PANASA_STORE_BACKEND=postgres` for every durable runtime store | Both engines, real processes, no SQLite or JSONL file created (10/10) |
+| **C1d: Factory on PostgreSQL** | `7c1cf43` | Migration 0006 (registry, versions, pins, tenant connectors, deployments, runtimes, decisions, KB metadata, parent waits, playground runs; a read-only global connector catalogue) and 0007 (reviews scoped to a runtime version). Factory data layer on PostgreSQL through the tenant's own Factory role. KB administration and ingestion on the pgvector index. Factory audit on the tenant's hash chain. The supervisor approves pins with the Factory credential and gives each runtime only its own tenant's runtime credential. `panasa-db provision-tenant` writes credential files | **All 112 Factory tests on PostgreSQL** (API, boundaries, delegation policy, KB, RAG end to end and process tests on both engines, Factory restart with adoption) |
 
-## 2. Remaining D16-C work
+## 2. Implementation decisions taken in C1d (please review)
+
+| # | Decision | Reason |
+|---|---|---|
+| a | **Synchronous bridge over `asyncpg`** (one dedicated event-loop thread), not the async rewrite recommended earlier | Discovered constraints: the deployer runs in worker threads, the supervisor and Core's projection resolvers are synchronous, and check-then-write sequences rely on whole-transaction atomicity. A faithful async rewrite is a control-flow redesign, not a data-layer change. The bridge keeps the same behaviour (routes already blocked the loop with SQLite) and adds no dependency. An async rewrite remains possible later |
+| b | **Per-tenant transaction-scoped advisory lock** on every Factory write transaction | Same atomicity as SQLite's `BEGIN IMMEDIATE` for every check-then-write sequence (all Factory invariants are within one tenant), across threads and processes |
+| c | **Global connector catalogue** in its own table (no tenant data), read-only to Factory roles, seeded by migration; changed only by the schema owner | A global row cannot live under tenant-bound row-level security |
+| d | **Pre-authentication events** (failed logins, no tenant known) go to a platform security log (local append-only file, codes only), not the tenant audit chain | There is no tenant to bind them to; the identity provider's log is the production equivalent |
+| e | **Reviews and the runtime's audit view are scoped to the runtime's pinned version** (0007 and a storage-level `runtime_version`) | Matches the per-version isolation of the local stores; without it, two running versions of one agent saw each other's pending reviews |
+| f | **Development-only, still SQLite or local:** Factory accounts (to be replaced by OIDC), the local document store (to be replaced by object storage in C2) and the token key file | Declared; refused in production with the rest of local authentication |
+
+## 3. Remaining D16-C work
 
 | Item | Status |
 |---|---|
-| C1d: Factory registry and KB administration on PostgreSQL | **Decision needed (§3)** |
-| C2: object store (SeaweedFS evaluation), ClamAV, upload validation, Factory KB on PostgreSQL | Not started; dependency reviews first |
+| C2: object store (SeaweedFS evaluation), ClamAV, upload validation | Not started: dependency reviews first |
 | C3: HNSW | **Blocked until the isolation design passes review** |
-| C4: full both-engine security and recovery suite | Partly delivered (§1). Remaining: KB chatbot plus orchestrator with a KB specialist on full PostgreSQL, database restart during runs, concurrent Factory updates, malicious ingestion, nonce-replay refusal across processes, citation prevention end to end |
-| Independent WORM audit export | Designed (append-only + hash chain + export); exporter not built |
+| C4: remaining security scenarios | Database restart during runs, concurrent Factory updates, malicious ingestion with real ClamAV, nonce replay across processes, end-to-end citation prevention after revocation |
+| Independent WORM audit export | Designed; exporter not built |
 
-## 3. Decisions needed
+## 4. Decisions needed
 
-| # | Decision | Options | Recommendation |
-|---|---|---|---|
-| 1 | **Isolation design review** (`D16C_TENANT_ISOLATION.md`) | Approve / amend | Approve. The main residual is within-tenant user ACLs: a compromised runtime can read ALL documents of its OWN tenant, never another tenant's |
-| 2 | **Factory data layer.** About 3,000 lines of synchronous `sqlite3` code (agents, deployer, proxies, knowledge, accounts), called from async routes (they already block the event loop today) | (a) async rewrite on `asyncpg`, behind a repository interface; (b) a synchronous facade running `asyncpg` on a dedicated event-loop thread; (c) approve `psycopg` 3 (LGPL-3.0) as a second, synchronous driver | **(a).** It is the production-grade option, removes event-loop blocking, and needs no new dependency. Largest effort |
-| 3 | **Factory accounts and the process supervisor.** Local scrypt accounts and a process launcher are development implementations (identity → OIDC; launcher → deployment adapter) | Keep them on SQLite as development-only (declared, refused in production) / move them too | Keep as development-only and declared; migrate the registry, versions, pins, deployments, decisions, KB metadata, playground runs and parent waits |
-| 4 | **Tenant credential delivery for the Factory** (multi-tenant control plane) | Secret-manager path per tenant (VPC); locally a provisioning CLI writing per-tenant secret files | As listed; a Factory compromise affects administration of all its tenants (residual T13) |
-| 5 | **Approvals are now tenant-wide in PostgreSQL** (they were per process in SQLite). A specialist still accepts only the orchestrators named in its signed definition (`accept_delegation_from`) and the trust files | Accept / require per-agent approval rows | Accept. Defence comes from the definition and the trust domain |
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Isolation design review (`D16C_TENANT_ISOLATION.md`) | Approve. The main residual is within-tenant user ACLs |
+| 2 | Accept the synchronous bridge (§2a) for this phase | Accept; revisit an async Factory with the deployment adapter (M5) |
+| 3 | Approvals are tenant-wide in PostgreSQL (written by the deployer). A specialist still accepts only the orchestrators named in its signed definition and its trust files | Accept |

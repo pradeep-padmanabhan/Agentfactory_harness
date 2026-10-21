@@ -65,6 +65,8 @@ Tenant-bound roles, the runtime stores, the G-O1 ledger and the runtime composit
 
 `panasa-providers-postgres` now also depends on the internal `panasa-model-gateway` 0.4.0. The Debian base-image findings remain under decision 2: **local only**, and the critical libxml2 finding is **not** accepted for production.
 
+C1d (Factory on PostgreSQL) adds no third-party dependency: the Factory uses `asyncpg` through `panasa-providers-postgres`, and the Model Gateway is now an optional extra (`gateway`) so the Factory does not depend on the Harness.
+
 ## 2. Approved direction, not installed
 
 | Dependency | Gate | Status |

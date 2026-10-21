@@ -507,3 +507,18 @@ Details: `D16B_POSTGRES_FOUNDATION.md`. Maturity levels are defined in §0.1.
 | Everything else in §12 | LT | Unchanged | Roadmap §17 |
 
 **No component is production-validated (PV).** The D16-C security acceptance gate stays open: the both-engine PostgreSQL tests are marked PARTIAL until the stores in the fourth row are production-equivalent.
+
+## 20. Status during D16-C (2026-10-21)
+
+Details: `D16C_TENANT_ISOLATION.md` and `D16C_PROGRESS.md`.
+
+| Component | After D16-B | Now | Next |
+|---|---|---|---|
+| Tenant isolation | Shared runtime credential, session variable | **PET**: per-tenant login roles bound through a protected mapping; 64+ adversarial tests with arbitrary SQL. Awaiting design review | Review; managed-database credential rotation |
+| Run state, HITL, quota, memory, delegation, nonces, run-tree budgets, waits, recovery, alerts | LT (SQLite/JSONL) | **PET**: PostgreSQL stores; all Core contract kits; both engines in real processes with no local store | C4 scenarios (database restart, cross-process replay) |
+| Audit | LT (JSONL) | **PET (partial)**: append-only, hash-chained in PostgreSQL | Independent WORM export |
+| Factory registry, KB administration, Factory audit | LT (SQLite) | **PET**: PostgreSQL through the tenant's own Factory role; 112 Factory tests | Async Factory with the deployment adapter (M5) |
+| Factory accounts, token key, original documents | LT | Unchanged (development-only; refused in production) | OIDC; C2 object store |
+| Knowledge index | PET (partial) | Unchanged | C3 HNSW (blocked on isolation review) |
+
+Still **no component is production-validated (PV)**.
