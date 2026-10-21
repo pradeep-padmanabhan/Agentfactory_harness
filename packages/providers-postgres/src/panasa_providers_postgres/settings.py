@@ -18,7 +18,7 @@ Identical code in every environment; only these values differ (D16 §6):
 import ipaddress
 import os
 import ssl
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
@@ -50,6 +50,9 @@ class DatabaseSettings:
     port: int = 5432
     sslmode: SslMode = "verify-full"
     sslrootcert: str | None = None
+    password_file: str | None = field(default=None, repr=False, compare=False)
+    """When set, every NEW connection re-reads the password from this file (a secret
+    manager mount): after a rotation, pools reconnect with the new credential."""
 
     def __post_init__(self) -> None:
         if self.sslmode not in SSL_MODES:
@@ -88,7 +91,22 @@ class DatabaseSettings:
             password=password,
             sslmode=sslmode,  # type: ignore[arg-type]
             sslrootcert=env.get("PANASA_DB_SSLROOTCERT") or None,
+            password_file=env["PANASA_DB_PASSWORD_FILE"],
         )
+
+    def password_source(self) -> str | Callable[[], str]:
+        """The password, or a reader of the mounted secret evaluated per connection."""
+        if self.password_file is None:
+            return self.password
+        path = Path(self.password_file)
+
+        def read() -> str:
+            value = path.read_text(encoding="utf-8").strip()
+            if not value:
+                raise DatabaseSettingsError("empty database password")
+            return value
+
+        return read
 
     def ssl_context(self) -> ssl.SSLContext | bool:
         if self.sslmode == "disable":
@@ -111,6 +129,7 @@ class DatabaseSettings:
             port=self.port,
             sslmode=self.sslmode,
             sslrootcert=self.sslrootcert,
+            password_file=None,
         )
 
     def with_database(self, database: str) -> "DatabaseSettings":
@@ -122,6 +141,7 @@ class DatabaseSettings:
             port=self.port,
             sslmode=self.sslmode,
             sslrootcert=self.sslrootcert,
+            password_file=self.password_file,
         )
 
 

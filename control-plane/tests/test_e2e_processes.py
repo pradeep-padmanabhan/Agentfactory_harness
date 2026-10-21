@@ -115,10 +115,23 @@ async def test_single_agent_lifecycle_playground_hitl_and_versions(f: Factory) -
     assert (await grant_reviews(f, "dev", [{"agent_id": agent}]))[0] == 200
     refused = await f.call("dev", "POST", approve)
     assert refused[0] == 403 and refused[1]["detail"][0]["code"] == "self_approval_refused"
+    # revocation is checked at DECISION time: a revoked grant no longer decides
+    assert (await grant_reviews(f, "reviewer", [{"agent_id": agent, "version": 1}]))[0] == 200
+    assert (await grant_reviews(f, "reviewer", []))[0] == 200
+    refused = await f.call("reviewer", "POST", approve)
+    assert refused[0] == 403 and refused[1]["detail"][0]["code"] == "reviewer_not_authorised"
     assert (await grant_reviews(f, "reviewer", [{"agent_id": agent, "version": 1}]))[0] == 200
     status, decided = await f.call("reviewer", "POST", approve)
     assert status == 200 and decided["status"] == "approved", decided
     assert decided["resolved_by"] == "reviewer@tenant-a.test"
+    audit = [
+        (e["event_type"], e["result"], e["attributes"].get("reason_code"))
+        for e in await asyncio.to_thread(f.services.audit.events, "tenant-a")
+    ]
+    assert ("account.review_grants.changed", "success", None) in audit
+    assert ("hitl.decision.refused", "denied", "reviewer_not_authorised") in audit
+    assert ("hitl.decision.refused", "denied", "self_approval_refused") in audit
+    assert ("hitl.decision.recorded", "success", None) in audit
     again = await f.call("reviewer", "POST", approve)
     assert again == (409, {"detail": "review_already_decided"})
     [bound] = await f.services.database.query(  # type: ignore[attr-defined]

@@ -9,6 +9,12 @@
 #   uv run --project packages/providers-postgres panasa-db migrate
 #
 # The database port is published on the loopback interface only.
+#
+# ClamAV (D16-C decision 4, LOCAL INTEGRATION ONLY, not production-approved): the daemon
+# runs on an internal network with no egress and no published port; the clamd gateway
+# forwards 127.0.0.1:3310 to it and nowhere else. Signatures are the image's bundled
+# set (no updates offline: see D16C2 F-C2-1). The Factory uses it with
+#   PANASA_KB_SCANNER=clamd PANASA_CLAMD_PORT=3310 PANASA_CLAMD_MAX_SIGNATURE_AGE_HOURS=<h>
 
 name: panasa-local
 
@@ -60,6 +66,61 @@ services:
       retries: 40
       start_period: 10s
     restart: unless-stopped
+
+  clamav:
+    # GPL-2.0, unmodified, a separate network service. Reviewed: D16C2_DEPENDENCY_REVIEW.md.
+    image: clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"          # no update attempts (no egress anyway)
+      CLAMD_CONF_AlertExceedsMax: "yes"     # exceeded limits are reported (fail closed)
+      CLAMD_CONF_StreamMaxLength: "3M"      # above the 2 MB ingestion maximum only
+      CLAMD_CONF_MaxScanSize: "25M"
+      CLAMD_CONF_MaxFileSize: "25M"
+      CLAMD_CONF_MaxRecursion: "8"
+      CLAMD_CONF_MaxFiles: "1000"
+      CLAMD_CONF_MaxScanTime: "60000"
+      CLAMD_CONF_MaxThreads: "4"
+      CLAMD_CONF_MaxQueue: "32"
+      CLAMD_CONF_AlertEncrypted: "yes"
+      CLAMD_CONF_AlertBrokenExecutables: "yes"
+    networks: [scan]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+    restart: unless-stopped
+
+  clamd-gateway:
+    # The only path to clamd (stdlib forwarder, read-only). Reviewed image (test client).
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "-I", "/gateway/gateway.py"]
+    volumes:
+      - ./clamav/gateway.py:/gateway/gateway.py:ro
+    networks: [scan, edge]
+    ports:
+      - "127.0.0.1:${PANASA_CLAMD_PORT:-3310}:3310"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    depends_on:
+      clamav:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  scan:
+    internal: true   # clamd: no route off the host
+  edge: {}           # the gateway's published loopback port
 
 secrets:
   pg_bootstrap:

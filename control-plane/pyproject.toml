@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-factory-api"
-version = "0.6.0"
+version = "0.7.0"
 description = "Panasa Agent Factory control plane (W3): legacy-compatible Factory API for SINGLE_AGENT and ORCHESTRATOR_AGENT. LOCAL_MOCK only in this milestone."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -17,7 +17,7 @@ dependencies = [
     "panasa-agent-runtime-core==0.9.0",
     "panasa-rag-engine==0.4.0",
     # D16-C: the Factory registry, KB administration and audit on PostgreSQL.
-    "panasa-providers-postgres==0.3.0",
+    "panasa-providers-postgres==0.4.0",
     "fastapi==0.141.1",
     "starlette==1.6.0",
     "uvicorn==0.52.4",

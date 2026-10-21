@@ -42,7 +42,7 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from typing import Any, Final, TypeVar
 
-from panasa_providers_postgres.connection import SET_CONTEXT, TenantScope
+from panasa_providers_postgres.connection import TenantScope, begin
 
 T = TypeVar("T")
 ACQUIRE_TIMEOUT_SECONDS: Final = 10.0
@@ -180,12 +180,11 @@ class PgBridge:
     @contextmanager
     def _pooled(self, tenant_id: str, *, write: bool) -> Iterator[Connection]:
         pool = self.run(self.pools.pool(tenant_id))
-        connection = self.run(pool.acquire(timeout=self._acquire_timeout))
+        connection, transaction = self.run(
+            asyncio.wait_for(begin(pool, TenantScope(tenant_id)), self._acquire_timeout)
+        )
         try:
-            transaction = connection.transaction()
-            self.run(transaction.start())
             try:
-                self.run(connection.execute(SET_CONTEXT, TenantScope(tenant_id).tenant_id, [], []))
                 if write:
                     self.run(
                         connection.execute("SELECT pg_advisory_xact_lock($1)", _lock_key(tenant_id))

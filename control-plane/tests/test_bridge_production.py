@@ -22,6 +22,7 @@ import pytest
 from panasa_providers_postgres.connection import SessionLimits
 from panasa_providers_postgres.pools import ResolvedTenantPools
 
+from panasa_factory_api import offload
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.local_auth import Role
 from panasa_factory_api.pgdb import BlockingDatabaseCallError, PgBridge
@@ -30,7 +31,14 @@ from tests.conftest import Factory, factory_env, make_factory, wizard_body
 TENANT = "tenant-a"
 
 
-def _bridge(f: Factory, *, max_size: int = 4, acquire: float = 10.0, **limits: int) -> PgBridge:
+def _bridge(
+    f: Factory,
+    *,
+    max_size: int = 4,
+    acquire: float = 10.0,
+    write_wait: float = 30.0,
+    **limits: int,
+) -> PgBridge:
     settings = f.services.settings.database
 
     async def resolve(tenant: str) -> Any:
@@ -44,6 +52,7 @@ def _bridge(f: Factory, *, max_size: int = 4, acquire: float = 10.0, **limits: i
             limits=SessionLimits(**limits),
         ),
         acquire_timeout_seconds=acquire,
+        write_wait_seconds=write_wait,
     )
 
 
@@ -266,6 +275,111 @@ async def test_pool_exhaustion_is_a_bounded_wait(factory: Factory) -> None:
         for thread in holders:
             thread.join()
         await asyncio.to_thread(bridge.close)
+
+
+# --- decision 2 acceptance: saturation, fairness, cancellation, role timeouts ----------
+
+
+def _slow_detail(f: Factory, seconds: float) -> None:
+    real = f.services.agents.detail
+
+    def slow(tenant: str, agent_id: str) -> Any:
+        time.sleep(seconds)
+        return real(tenant, agent_id)
+
+    f.services.agents.detail = slow  # type: ignore[method-assign]
+
+
+async def test_a_tenant_flood_is_bounded_and_other_tenants_are_unaffected(
+    factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = await _validated_agent(factory)
+    monkeypatch.setattr(offload, "ADMISSION", offload.Admission(2, 0.5))
+    _slow_detail(factory, 1.0)
+
+    async def other_tenant() -> tuple[int, float]:
+        await asyncio.sleep(0.2)  # tenant A's slots are full by now
+        started = time.perf_counter()
+        status, _ = await factory.call("dev_b", "GET", "/api/v1/agents")
+        return status, time.perf_counter() - started
+
+    started = time.perf_counter()
+    *flood, (b_status, b_seconds) = await asyncio.gather(
+        *(factory.call("dev", "GET", f"/api/v1/agents/{agent}") for _ in range(8)),
+        other_tenant(),
+    )
+    statuses = sorted(status for status, _ in flood)
+    assert statuses.count(200) >= 2 and 503 in statuses, statuses
+    assert all(body == {"detail": "tenant_busy"} for status, body in flood if status == 503)
+    assert time.perf_counter() - started < 5.0  # every waiter was bounded
+    assert b_status == 200 and b_seconds < 0.5, b_seconds  # tenant B never waited for A
+
+
+async def test_a_tenants_write_queue_wait_is_bounded(factory: Factory) -> None:
+    bridge = await asyncio.to_thread(_bridge, factory, write_wait=0.5)
+    held, release = threading.Event(), threading.Event()
+    thread = threading.Thread(target=_hold, args=(bridge, held, release))
+    thread.start()
+    try:
+        assert await asyncio.to_thread(held.wait, 10)
+
+        def queued() -> tuple[str, float]:
+            started = time.monotonic()
+            try:
+                with bridge.transaction(TENANT):
+                    return "written", time.monotonic() - started
+            except TimeoutError:
+                return "timeout", time.monotonic() - started
+
+        kind, waited = await asyncio.to_thread(queued)
+        assert kind == "timeout" and waited < 2.0
+    finally:
+        release.set()
+        thread.join()
+        await asyncio.to_thread(bridge.close)
+
+
+async def test_a_cancelled_request_releases_its_slot_only_when_its_work_ends(
+    factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = await _validated_agent(factory)
+    monkeypatch.setattr(offload, "ADMISSION", offload.Admission(1, 5.0))
+    _slow_detail(factory, 0.8)
+    first = asyncio.create_task(factory.call("dev", "GET", f"/api/v1/agents/{agent}"))
+    await asyncio.sleep(0.2)
+    first.cancel()  # the client goes away while its work runs
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    assert offload.in_flight(TENANT) == 1  # still running on its worker: slot held
+    started = time.perf_counter()
+    status, _ = await factory.call("dev", "GET", f"/api/v1/agents/{agent}")
+    waited = time.perf_counter() - started
+    assert status == 200
+    assert waited >= 0.4, waited  # it waited for the cancelled work, no over-admission
+    assert offload.in_flight(TENANT) == 0
+
+
+async def test_factory_sessions_never_loosen_the_factory_role_timeouts(factory: Factory) -> None:
+    def effective() -> dict[str, str]:
+        with factory.services.db.connect(TENANT) as db:
+            return {
+                name: str(db.execute("SELECT current_setting(?)", (name,)).fetchone()[0])
+                for name in ("statement_timeout", "idle_in_transaction_session_timeout")
+            }
+
+    def seconds(value: str) -> float:
+        return (
+            float(value.removesuffix("ms")) / 1000
+            if value.endswith("ms")
+            else float(value.removesuffix("s").removesuffix("min"))
+            * (60 if value.endswith("min") else 1)
+        )
+
+    from panasa_providers_postgres.tenancy import LIMIT_SECONDS
+
+    found = await asyncio.to_thread(effective)
+    for name, value in found.items():
+        assert 0 < seconds(value) <= LIMIT_SECONDS["factory"][name], (name, value)
 
 
 # --- latency (opt-in benchmark) ---------------------------------------------------------

@@ -81,14 +81,128 @@ async def provision(
     return TenantCredential(tenant_id, workload, role, password)
 
 
+async def terminate_sessions(connection: Any, role: str) -> int:
+    """End every session of ``role`` (cluster-wide). Requires ``pg_signal_backend`` (the
+    provisioner holds it; it can never signal a superuser). Returns the number ended."""
+    if not _ROLE.fullmatch(role):
+        raise ValueError("invalid role")
+    rows = await connection.fetch(
+        "SELECT pg_terminate_backend(pid) AS ended FROM pg_stat_activity "
+        "WHERE usename = $1 AND pid <> pg_backend_pid()",
+        role,
+    )
+    return sum(1 for r in rows if r["ended"])
+
+
+async def rotate(
+    connection: Any,
+    tenant_id: str,
+    workload: Workload,
+    *,
+    password: str | None = None,
+    terminate: bool = True,
+) -> TenantCredential:
+    """Security-sensitive rotation: a new password, then (by default) every existing
+    session of the role is ended, so nothing opened with the old credential survives.
+    Services re-read the mounted secret on reconnect (``DatabaseSettings.password_file``)."""
+    role = role_name(tenant_id, workload)
+    if not await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role):
+        raise LookupError("unknown tenant role")
+    credential = await provision(connection, tenant_id, workload, password=password)
+    if terminate:
+        await terminate_sessions(connection, role)
+    return credential
+
+
 async def deprovision(connection: Any, tenant_id: str, workload: Workload) -> None:
+    """Revoke a tenant workload: block new logins, unbind (active sessions immediately see
+    and write nothing: ``session_tenant()`` no longer maps them), end every session, then
+    drop the role."""
     role = role_name(tenant_id, workload)
     if not _ROLE.fullmatch(role):
         raise ValueError("invalid role")
+    exists = await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role)
     async with connection.transaction():
+        if exists:
+            await connection.execute(f"ALTER ROLE {role} NOLOGIN")
         await connection.execute("SELECT panasa.unregister_tenant_role($1)", role)
-        if await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role):
-            await connection.execute(f"DROP ROLE {role}")
+    if exists:
+        await terminate_sessions(connection, role)
+        await connection.execute(f"DROP ROLE {role}")
 
 
-__all__ = ["TenantCredential", "Workload", "deprovision", "provision", "role_name"]
+LIMIT_SECONDS: Final = {
+    workload: {
+        name: int(value.removesuffix("s")) for name, value in SESSION_LIMITS[workload].items()
+    }
+    for workload in WORKLOADS
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Enforcement:
+    roles_restored: tuple[str, ...]
+    statements_cancelled: int
+    idle_sessions_ended: int
+
+
+async def enforce_limits(connection: Any, *, grace_seconds: int = 5) -> Enforcement:
+    """The tenant resource watchdog (D16-C R6), run by the provisioner on a schedule.
+
+    PostgreSQL lets every role change its OWN session defaults (``ALTER ROLE <self> SET``)
+    and any session raise its own ``statement_timeout``, so role defaults alone bound
+    nothing. This job:
+
+    1. restores every tenant login's canonical session defaults (``SESSION_LIMITS``);
+    2. cancels tenant statements running longer than their workload's limit + grace;
+    3. ends tenant sessions idle inside a transaction longer than the limit + grace.
+
+    Together with the per-role CONNECTION LIMIT (which a tenant cannot change) this caps a
+    tenant's share of the server whatever it sets for itself."""
+    restored = []
+    rows = await connection.fetch(
+        "SELECT rolname, coalesce(rolconfig, '{}') AS config FROM pg_roles "
+        "WHERE rolname ~ '^pt_[0-9a-f]{20}_(factory|runtime)$'"
+    )
+    for row in rows:
+        role = row["rolname"]
+        workload: Workload = "factory" if role.endswith("_factory") else "runtime"
+        canonical = sorted(f"{k}={v}" for k, v in SESSION_LIMITS[workload].items())
+        if sorted(row["config"]) != canonical:
+            await connection.execute(f"ALTER ROLE {role} RESET ALL")
+            for setting, value in SESSION_LIMITS[workload].items():
+                await connection.execute(f"ALTER ROLE {role} SET {setting} = '{value}'")
+            restored.append(role)
+    cancelled = await connection.fetchval(
+        "SELECT count(*) FILTER (WHERE pg_cancel_backend(pid)) FROM pg_stat_activity "
+        "WHERE usename ~ '^pt_[0-9a-f]{20}_(factory|runtime)$' AND state = 'active' "
+        "AND pid <> pg_backend_pid() AND now() - query_start > make_interval(secs => "
+        "CASE WHEN usename LIKE '%\\_factory' THEN $1::int ELSE $2::int END + $3::int)",
+        LIMIT_SECONDS["factory"]["statement_timeout"],
+        LIMIT_SECONDS["runtime"]["statement_timeout"],
+        grace_seconds,
+    )
+    ended = await connection.fetchval(
+        "SELECT count(*) FILTER (WHERE pg_terminate_backend(pid)) FROM pg_stat_activity "
+        "WHERE usename ~ '^pt_[0-9a-f]{20}_(factory|runtime)$' "
+        "AND state IN ('idle in transaction', 'idle in transaction (aborted)') "
+        "AND now() - state_change > make_interval(secs => "
+        "CASE WHEN usename LIKE '%\\_factory' THEN $1::int ELSE $2::int END + $3::int)",
+        LIMIT_SECONDS["factory"]["idle_in_transaction_session_timeout"],
+        LIMIT_SECONDS["runtime"]["idle_in_transaction_session_timeout"],
+        grace_seconds,
+    )
+    return Enforcement(tuple(sorted(restored)), int(cancelled or 0), int(ended or 0))
+
+
+__all__ = [
+    "Enforcement",
+    "TenantCredential",
+    "Workload",
+    "deprovision",
+    "enforce_limits",
+    "provision",
+    "role_name",
+    "rotate",
+    "terminate_sessions",
+]

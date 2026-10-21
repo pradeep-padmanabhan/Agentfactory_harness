@@ -11,6 +11,7 @@ The values come from the VERIFIED security context only, never from model output
 arguments or query text.
 """
 
+import contextlib
 import re
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -86,7 +87,7 @@ async def create_pool(
         port=settings.port,
         database=settings.database,
         user=settings.user,
-        password=settings.password,
+        password=settings.password_source(),
         ssl=settings.ssl_context(),
         min_size=min_size,
         max_size=max_size,
@@ -105,20 +106,60 @@ async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
         port=settings.port,
         database=settings.database,
         user=settings.user,
-        password=settings.password,
+        password=settings.password_source(),
         ssl=settings.ssl_context(),
         command_timeout=300,
         server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
     )
 
 
+ENDED_BY_SERVER: Final = (
+    asyncpg.ConnectionDoesNotExistError,
+    asyncpg.AdminShutdownError,
+    asyncpg.InterfaceError,
+    asyncpg.InternalClientError,  # a terminated connection racing its termination notice
+    ConnectionResetError,
+)
+"""A pooled connection the server ended (rotation, deprovisioning, restart)."""
+
+
+async def begin(pool: Any, scope: TenantScope) -> tuple[Any, Any]:
+    """Acquire, start a transaction and set the tenant context. A connection the server
+    already ended is discarded and ONE fresh connection is tried: nothing has executed
+    yet, so the retry cannot repeat work. The fresh connection logs in with the CURRENT
+    credential (``DatabaseSettings.password_file``)."""
+    for attempt in (1, 2):
+        connection = await pool.acquire()
+        transaction = connection.transaction()
+        try:
+            await transaction.start()
+            await connection.execute(
+                SET_CONTEXT, scope.tenant_id, list(scope.principals), list(scope.scopes)
+            )
+            return connection, transaction
+        except ENDED_BY_SERVER:
+            await pool.release(connection)
+            if attempt == 2:
+                raise
+        except BaseException:
+            await pool.release(connection)
+            raise
+    raise AssertionError("unreachable")
+
+
 @asynccontextmanager
 async def scoped(pool: Any, scope: TenantScope) -> AsyncIterator[Any]:
-    async with pool.acquire() as connection, connection.transaction():
-        await connection.execute(
-            SET_CONTEXT, scope.tenant_id, list(scope.principals), list(scope.scopes)
-        )
-        yield connection
+    connection, transaction = await begin(pool, scope)
+    try:
+        try:
+            yield connection
+        except BaseException:
+            with contextlib.suppress(Exception):
+                await transaction.rollback()
+            raise
+        await transaction.commit()
+    finally:
+        await pool.release(connection)
 
 
 def tenant_scope(
@@ -128,10 +169,12 @@ def tenant_scope(
 
 
 __all__ = [
+    "ENDED_BY_SERVER",
     "SEARCH_PATH",
     "SessionLimits",
     "TenantContextError",
     "TenantScope",
+    "begin",
     "connect",
     "create_pool",
     "scoped",

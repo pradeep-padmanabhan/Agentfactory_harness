@@ -16,7 +16,7 @@ dependencies = [
     "panasa-rag-engine==0.4.0",
     "panasa-agent-harness==0.15.0",
     "panasa-model-gateway==0.4.0",
-    "panasa-providers-local==0.11.3",
+    "panasa-providers-local==0.11.4",
     "fastapi==0.141.1",
     "starlette==1.6.0",
     "uvicorn==0.52.4",

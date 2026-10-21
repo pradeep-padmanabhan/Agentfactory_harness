@@ -50,9 +50,14 @@ async def _catalogue(database: ProvisionedDatabase) -> dict[str, Any]:
             "SELECT tablename, policyname, permissive, roles::text[] AS roles, cmd, qual, "
             "with_check FROM pg_policies WHERE schemaname = 'panasa' ORDER BY 1, 2"
         )
+        # From the ACLs themselves: information_schema.table_privileges only shows grants
+        # the CURRENT role takes part in, so it would hide most of them from ops.
         grants = await ops.fetch(
-            "SELECT table_name, grantee, privilege_type FROM information_schema.table_privileges "
-            "WHERE table_schema = 'panasa' ORDER BY 1, 2, 3"
+            "SELECT c.relname AS table_name, CASE WHEN a.grantee = 0 THEN 'PUBLIC' "
+            "ELSE a.grantee::regrole::text END AS grantee, a.privilege_type "
+            "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, "
+            "aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a "
+            "WHERE n.nspname = 'panasa' AND c.relkind IN ('r', 'p') ORDER BY 1, 2, 3"
         )
         functions = await ops.fetch(
             "SELECT p.proname, p.prosecdef AS definer, p.proconfig AS config, "
@@ -109,11 +114,20 @@ def test_every_table_is_global_or_has_forced_row_level_security(
         assert table["enabled"] and table["forced"], table["relname"]
 
 
+def test_grants_are_read_from_the_acls_not_a_filtered_view(catalogue: dict[str, Any]) -> None:
+    grantees = {g["grantee"] for g in catalogue["grants"]}
+    assert {"panasa_factory", "panasa_runtime", "panasa_migrator"} <= grantees
+    assert len(catalogue["grants"]) > 100
+
+
 def test_global_tables_are_never_writable_by_applications(catalogue: dict[str, Any]) -> None:
+    readable = {("schema_migrations", g) for g in APP_GROUPS} | {
+        ("connector_catalog_global", "panasa_factory")
+    }
     for grant in catalogue["grants"]:
         if grant["table_name"] in GLOBAL_TABLES and grant["grantee"] in APP_GROUPS:
             assert grant["privilege_type"] == "SELECT", grant
-            assert grant["table_name"] == "connector_catalog_global", grant
+            assert (grant["table_name"], grant["grantee"]) in readable, grant
     applications = {g["grantee"] for g in catalogue["grants"] if g["table_name"] == "tenant_roles"}
     assert not applications & set(APP_GROUPS)
 
@@ -267,3 +281,20 @@ async def test_rotation_unbinding_and_deprovisioning(database: ProvisionedDataba
         )
     finally:
         await ops.close()
+
+
+def test_the_provisioner_controls_sessions_but_holds_no_data_access(
+    catalogue: dict[str, Any],
+) -> None:
+    held = {
+        (m["grp"], m["inherit_option"], m["set_option"], m["admin_option"])
+        for m in catalogue["memberships"]
+        if m["member"] == "panasa_provisioner"
+    }
+    # end tenant sessions and read session state (watchdog, rotation, deprovisioning);
+    # administer the workload groups without inheriting or assuming them
+    assert {(g, True, True, False) for g in ("pg_signal_backend", "pg_read_all_stats")} <= held
+    assert ("panasa_factory", False, False, True) in held
+    assert ("panasa_runtime", False, False, True) in held
+    assert not any(g in ("pg_read_all_data", "pg_write_all_data") for g, *_ in held)
+    assert not any(g["grantee"] == "panasa_provisioner" for g in catalogue["grants"])

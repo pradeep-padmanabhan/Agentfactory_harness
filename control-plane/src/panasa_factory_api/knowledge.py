@@ -21,7 +21,7 @@ engine (``panasa_rag_engine``) owns ingestion checks, chunking, indexing and ret
 import base64
 import binascii
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -33,7 +33,13 @@ from panasa_rag_engine.adapters import (
     PhraseInjectionScreen,
     TrustedFixtureScanner,
 )
-from panasa_rag_engine.ingestion import IngestionPipeline, IngestionRefusedError, Upload
+from panasa_rag_engine.clamd import ClamdScanner
+from panasa_rag_engine.ingestion import (
+    MAX_DOCUMENT_BYTES,
+    IngestionPipeline,
+    IngestionRefusedError,
+    Upload,
+)
 from panasa_rag_engine.interfaces import MalwareScanner
 from panasa_rag_engine.models import (
     ALL_AGENTS,
@@ -51,6 +57,39 @@ from panasa_factory_api.offload import off
 from panasa_factory_api.pgdb import Connection, PgBridge
 
 ENV_TRUSTED_FIXTURES: Final = "PANASA_KB_TRUSTED_FIXTURES"
+ENV_SCANNER: Final = "PANASA_KB_SCANNER"  # "clamd" | unset (fail closed: every upload refused)
+ENV_CLAMD_HOST: Final = "PANASA_CLAMD_HOST"
+ENV_CLAMD_PORT: Final = "PANASA_CLAMD_PORT"
+ENV_CLAMD_MAX_AGE_HOURS: Final = "PANASA_CLAMD_MAX_SIGNATURE_AGE_HOURS"
+LOOPBACK_SCANNER_HOSTS: Final = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def malware_scanner(env: Mapping[str, str]) -> MalwareScanner:
+    """D16-C decision 4: the reviewed ClamAV daemon in the isolated local environment, or
+    the fail-closed default. Misconfiguration never falls back to "no scanning": it falls
+    back to refusing every upload. Only a loopback clamd is accepted (the local gateway
+    publishes on 127.0.0.1 only); ClamAV is NOT production-approved."""
+    fixtures = env.get(ENV_TRUSTED_FIXTURES)
+    if fixtures:
+        digests = Path(fixtures).read_text(encoding="utf-8").split()
+        return TrustedFixtureScanner(digests, allow_test_use=True)
+    if env.get(ENV_SCANNER) != "clamd":
+        return FailClosedScanner()
+    host = env.get(ENV_CLAMD_HOST, "127.0.0.1")
+    port, hours = env.get(ENV_CLAMD_PORT, "3310"), env.get(ENV_CLAMD_MAX_AGE_HOURS, "24")
+    if host not in LOOPBACK_SCANNER_HOSTS or not port.isdigit() or not hours.isdigit():
+        return FailClosedScanner()
+    if not 1 <= int(hours) <= 24 * 14:
+        return FailClosedScanner()
+    return ClamdScanner(
+        host,
+        int(port),
+        max_signature_age=timedelta(hours=int(hours)),
+        max_stream_bytes=MAX_DOCUMENT_BYTES,
+        timeout_seconds=30.0,
+    )
+
+
 MAX_UPLOAD_BASE64: Final = 3_000_000
 
 
@@ -100,11 +139,7 @@ class KnowledgeService:
         self._documents = LocalFileDocumentStore(tenants_dir / "documents")
         self._audit = audit
         self._embedder = HashingTestEmbedding(allow_test_use=True)
-        self._scanner: MalwareScanner = FailClosedScanner()
-        fixtures = env.get(ENV_TRUSTED_FIXTURES)
-        if fixtures:
-            digests = Path(fixtures).read_text(encoding="utf-8").split()
-            self._scanner = TrustedFixtureScanner(digests, allow_test_use=True)
+        self._scanner: MalwareScanner = malware_scanner(env)
 
     def _async_index(self, tenant_id: str) -> PgKnowledgeIndex:
         """Bridge loop only. The tenant's own Factory pool (row-level security)."""

@@ -31,6 +31,14 @@ CREATE ROLE panasa_provisioner LOGIN PASSWORD :'provisioner_pw'
     NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2;
 GRANT panasa_factory TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 GRANT panasa_runtime TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+-- Rotation and deprovisioning end a tenant role's sessions (pg_terminate_backend). The
+-- built-in pg_signal_backend can never signal a superuser; the provisioner holds no
+-- table privilege, so this grants termination, not data access.
+GRANT pg_signal_backend TO panasa_provisioner;
+-- The tenant resource watchdog (enforce_limits) needs session state and start times of
+-- tenant sessions. pg_read_all_stats also shows other sessions' statement TEXT; Panasa
+-- queries are parameterised (values never appear in the text).
+GRANT pg_read_all_stats TO panasa_provisioner;
 -- Administrative role: read-only backup and audit (pg_read_all_data + BYPASSRLS so a
 -- logical backup is complete). It cannot write, create or own anything.
 CREATE ROLE panasa_ops LOGIN PASSWORD :'ops_pw'
