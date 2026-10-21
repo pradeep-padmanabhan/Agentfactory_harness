@@ -514,7 +514,7 @@ Details: `D16C_TENANT_ISOLATION.md` and `D16C_PROGRESS.md`.
 
 | Component | After D16-B | Now | Next |
 |---|---|---|---|
-| Tenant isolation | Shared runtime credential, session variable | **PET**: per-tenant login roles bound through a protected mapping; 64+ adversarial tests with arbitrary SQL. Awaiting design review | Review; managed-database credential rotation |
+| Tenant isolation | Shared runtime credential, session variable | **PET**: per-tenant login roles bound through a protected mapping; adversarial and catalogue tests (ACL-based); rotation and deprovisioning end sessions; resource watchdog. **Provisional** (decision 1, 2026-10-21) pending final review | Final review; scheduling the watchdog in the VPC; managed-database rotation |
 | Run state, HITL, quota, memory, delegation, nonces, run-tree budgets, waits, recovery, alerts | LT (SQLite/JSONL) | **PET**: PostgreSQL stores; all Core contract kits; both engines in real processes with no local store | C4 scenarios (database restart, cross-process replay) |
 | Audit | LT (JSONL) | **PET (partial)**: append-only, hash-chained in PostgreSQL | Independent WORM export |
 | Factory registry, KB administration, Factory audit | LT (SQLite) | **PET**: PostgreSQL through the tenant's own Factory role; 112 Factory tests | Async Factory with the deployment adapter (M5) |
@@ -522,7 +522,7 @@ Details: `D16C_TENANT_ISOLATION.md` and `D16C_PROGRESS.md`.
 | Knowledge index | PET (partial) | Unchanged | C3 HNSW (blocked on isolation review) |
 | Factory database bridge | – | **PET**: no blocking work on the event loop (enforced), cross-process atomicity, server-enforced timeouts, bounded pool, p95/p99 measured (`D16C_PROGRESS.md` §2.1) | Per-tenant write throughput limit, by design |
 | Human-review approval authority | Role-based | **PET**: explicit per-agent/version grants, no self-approval, decisions bound to run/version/operation and verified by the runtime | – |
-| Malware scanning (ClamAV) | Fail-closed stub | **LT**: real clamd adapter tested offline; not promoted | Signature mirror, network control, licence review (D16C2) |
-| Original document storage | LT (local file store) | Unchanged; SeaweedFS **not approved** (critical CVE) | Upstream fix or source build; AWS: S3 + KMS |
+| Malware scanning (ClamAV) | Fail-closed stub | **LT (integrated locally)**: reviewed image in the isolated local environment, required in the gate; not promoted | Signature mirror, VPC network control, licence review (D16C2) |
+| Original document storage | LT (local file store) | Unchanged; SeaweedFS **rejected for now** (decision 5) | Upstream fixed release, then full re-review; AWS: S3 + KMS |
 
 Still **no component is production-validated (PV)**.

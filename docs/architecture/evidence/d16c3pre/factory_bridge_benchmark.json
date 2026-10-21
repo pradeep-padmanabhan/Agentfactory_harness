@@ -1,0 +1,135 @@
+{
+  "note": "in-process ASGI calls, local Docker PostgreSQL, one Factory process, pool max 8; synthetic agents; no network hop or TLS",
+  "concurrency_1": {
+    "requests": 400,
+    "throughput_rps": 51.7,
+    "list": {
+      "n": 100,
+      "p50_ms": 10.36,
+      "p95_ms": 16.68,
+      "p99_ms": 25.97,
+      "max_ms": 25.97,
+      "mean_ms": 11.57
+    },
+    "detail": {
+      "n": 100,
+      "p50_ms": 6.96,
+      "p95_ms": 14.55,
+      "p99_ms": 17.33,
+      "max_ms": 17.33,
+      "mean_ms": 7.81
+    },
+    "update": {
+      "n": 100,
+      "p50_ms": 34.89,
+      "p95_ms": 56.23,
+      "p99_ms": 84.01,
+      "max_ms": 84.01,
+      "mean_ms": 38.69
+    },
+    "versions": {
+      "n": 100,
+      "p50_ms": 18.01,
+      "p95_ms": 36.03,
+      "p99_ms": 47.71,
+      "max_ms": 47.71,
+      "mean_ms": 19.15
+    },
+    "event_loop_lag": {
+      "n": 3102,
+      "p50_ms": 0.0,
+      "p95_ms": 10.22,
+      "p99_ms": 11.84,
+      "max_ms": 24.66,
+      "mean_ms": 1.18
+    }
+  },
+  "concurrency_8": {
+    "requests": 400,
+    "throughput_rps": 72.1,
+    "list": {
+      "n": 100,
+      "p50_ms": 18.15,
+      "p95_ms": 47.89,
+      "p99_ms": 275.73,
+      "max_ms": 275.73,
+      "mean_ms": 24.87
+    },
+    "detail": {
+      "n": 100,
+      "p50_ms": 12.75,
+      "p95_ms": 20.09,
+      "p99_ms": 227.68,
+      "max_ms": 227.68,
+      "mean_ms": 17.9
+    },
+    "update": {
+      "n": 100,
+      "p50_ms": 305.88,
+      "p95_ms": 473.05,
+      "p99_ms": 485.68,
+      "max_ms": 485.68,
+      "mean_ms": 315.21
+    },
+    "versions": {
+      "n": 100,
+      "p50_ms": 69.59,
+      "p95_ms": 117.44,
+      "p99_ms": 324.29,
+      "max_ms": 324.29,
+      "mean_ms": 76.7
+    },
+    "event_loop_lag": {
+      "n": 2962,
+      "p50_ms": 0.0,
+      "p95_ms": 5.92,
+      "p99_ms": 10.94,
+      "max_ms": 87.75,
+      "mean_ms": 0.73
+    }
+  },
+  "concurrency_16": {
+    "requests": 400,
+    "throughput_rps": 65.3,
+    "list": {
+      "n": 100,
+      "p50_ms": 21.1,
+      "p95_ms": 61.04,
+      "p99_ms": 85.16,
+      "max_ms": 85.16,
+      "mean_ms": 26.57
+    },
+    "detail": {
+      "n": 100,
+      "p50_ms": 15.14,
+      "p95_ms": 47.43,
+      "p99_ms": 78.73,
+      "max_ms": 78.73,
+      "mean_ms": 19.83
+    },
+    "update": {
+      "n": 100,
+      "p50_ms": 775.36,
+      "p95_ms": 853.8,
+      "p99_ms": 867.89,
+      "max_ms": 867.89,
+      "mean_ms": 760.12
+    },
+    "versions": {
+      "n": 100,
+      "p50_ms": 126.49,
+      "p95_ms": 224.61,
+      "p99_ms": 293.24,
+      "max_ms": 293.24,
+      "mean_ms": 136.52
+    },
+    "event_loop_lag": {
+      "n": 2996,
+      "p50_ms": 0.0,
+      "p95_ms": 6.94,
+      "p99_ms": 11.13,
+      "max_ms": 33.61,
+      "mean_ms": 0.79
+    }
+  }
+}

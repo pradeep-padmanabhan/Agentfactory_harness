@@ -86,7 +86,7 @@ Machine-readable dump from the catalogue of a database migrated to 0008: `eviden
 |---|---|---|---|---|
 | `postgres` | Local socket only (peer) | Superuser (bootstrap) | – | Everything; not used by any workload |
 | `panasa_migrator` | Yes | NOBYPASSRLS | – | Owns the schema; runs migrations; RLS FORCED applies to it |
-| `panasa_provisioner` | Yes | CREATEROLE, NOBYPASSRLS | ADMIN on both groups, INHERIT FALSE, SET FALSE | EXECUTE on `register_tenant_role` / `unregister_tenant_role` only; no table privilege |
+| `panasa_provisioner` | Yes | CREATEROLE, NOBYPASSRLS | ADMIN on both groups (INHERIT FALSE, SET FALSE); `pg_signal_backend` and `pg_read_all_stats` (rotation, deprovisioning and the watchdog end tenant sessions) | EXECUTE on `register_tenant_role` / `unregister_tenant_role` only; no table privilege (tested) |
 | `panasa_ops` | Yes | BYPASSRLS, read-only | `pg_read_all_data` | SELECT only (checked: no write privilege on any table) |
 | `panasa_factory` / `panasa_runtime` | **No** (NOLOGIN groups) | – | – | Table privileges per migration; never reachable with `SET ROLE` |
 | `pt_<sha256(tenant)[:20]>_factory` | Yes | Plain; CONNECTION LIMIT 20; `statement_timeout=60s`, `idle_in_transaction_session_timeout=30s` | `panasa_factory` WITH INHERIT TRUE, SET FALSE, ADMIN FALSE | Inherited only. **Nothing is granted to a tenant login directly** (checked) |
@@ -130,9 +130,11 @@ The runtime additionally has a RESTRICTIVE document-ACL policy on `kb_chunks` an
 | Stage | Mechanism | Evidence |
 |---|---|---|
 | Provision | `provision(tenant, workload)`: CREATE ROLE (plain, connection-limited, session limits), GRANT group WITH SET FALSE, `register_tenant_role` | `test_tenant_logins_are_plain_limited_and_cannot_assume_their_group` |
-| Rotate | `provision(…)` again: `ALTER ROLE … PASSWORD` | `test_rotation_unbinding_and_deprovisioning`: the old password is refused at once; the new one logs in with the same binding |
-| Existing sessions after rotation | They keep running until ended | Same test (asserted). Operational step: `pg_terminate_backend` for the role |
-| Revoke | `deprovision`: unregister, then DROP ROLE | Same test: the login fails, and no role or mapping row remains |
+| Rotate (security-sensitive) | `rotate(…)`: `ALTER ROLE … PASSWORD`, then **every session of the role is terminated** (`pg_terminate_backend`; the provisioner holds `pg_signal_backend`, which can never signal a superuser) | `test_rotation_ends_sessions_opened_with_the_old_password`: the old session is ended at once; the old password is refused; the tenant's data is intact |
+| Services after a rotation | Pools re-read the mounted secret for every new connection (`DatabaseSettings.password_file`). A pooled connection the server ended is discarded and one fresh connection is tried before any statement runs (`connection.begin`), so nothing is executed twice | `test_pools_reconnect_with_the_rotated_secret_without_a_failed_request` (four requests after rotation, none failed) |
+| Rotate without ending sessions | `rotate(…, terminate=False)` for routine rotation; old sessions keep working until they close | `test_rotation_unbinding_and_deprovisioning` (asserted) |
+| Revoke | `deprovision`: `ALTER ROLE … NOLOGIN`, unbind, **terminate every session**, `DROP ROLE` | `test_deprovisioning_ends_active_sessions_and_blocks_logins` (three live sessions ended; login refused; no role or mapping left) |
+| Between unbinding and termination | Unbinding alone already blinds a live session: `session_tenant()` no longer maps it, so it reads zero rows and every write (including audit) is refused | `test_unbinding_blinds_an_active_session_at_once` |
 | Misuse | Tenant A's password with B's role | `test_a_tenant_credential_is_useless_for_another_tenants_role` |
 | Unsafe binding | Privileged, foreign or re-bound roles | `test_registration_refuses_unsafe_or_rebound_roles` |
 
@@ -162,8 +164,29 @@ Application-level tests (Factory API, runtime processes) are additional evidence
 | R3 | Multi-tenant Factory control plane (T13) | Inherent to a shared control plane; customer VPCs are single-customer |
 | R4 | Provisioner and DBA compromise (T11, T12) | Operational controls; WORM audit export (C1) |
 | R5 | Image findings (libxml2 Critical, local image only) | Decision 2: local only; managed or patched image for VPCs |
-| R6 | **Role-level session limits are defaults, not caps.** A compromised tenant login can `SET statement_timeout = 0` for its own sessions | Bounded by CONNECTION LIMIT (20 / 40) and the server's resource limits. It cannot affect another tenant's data, only shared capacity (noisy neighbour). Shared VPC: managed-service resource governance, or a database per high-risk tenant |
-| R7 | Sessions opened before a rotation stay valid until terminated | Rotation runbook: rotate, then terminate the role's backends. Tested and documented (§3c) |
+| R6 | **Role-level session limits are defaults, not caps. Finding (2026-10-21):** PostgreSQL lets a role change its OWN defaults (`ALTER ROLE <self> SET statement_timeout = 0`, `RESET ALL`), not only per session | **Mitigated:** the scheduled watchdog `tenancy.enforce_limits` (provisioner, needs `pg_read_all_stats` for session state) restores every tenant role's canonical defaults, cancels statements past the workload limit and ends sessions idle in a transaction past the limit (tested). A tenant **cannot** change its CONNECTION LIMIT, attributes or the database defaults (tested), so the connection limit (20 / 40) is the hard cap. Residual: capacity use (noisy neighbour) between watchdog runs; shared VPC: managed-service governance or a database per high-risk tenant |
+| R7 | Sessions opened before a ROUTINE rotation stay valid until they close | Security-sensitive rotation and deprovisioning terminate them (§3c, tested) |
+| R8 | A role can change its OWN password (PostgreSQL) | It cannot widen access (the binding is the role); the next rotation replaces it and ends the sessions (tested). Recommend `log_statement = 'ddl'` to detect it |
+| R9 | The provisioner holds `pg_read_all_stats` (sees other sessions' statement text) and `pg_signal_backend` (ends non-superuser sessions) | Administrative workload only (IaC/onboarding, separate secret). Panasa statements are parameterised: values never appear in statement text. Holds no table privilege (tested) |
+
+## 4a. Review evidence for the final C3 authorization (decision 1, items 1-8)
+
+All database-level: real tenant logins and raw SQL against the real container. Files are in `packages/providers-postgres/tests/`.
+
+| # | Requirement | Tests |
+|---|---|---|
+| 1 | Compromised tenant runtime querying another tenant | `test_tenant_isolation.py` (spoofed context at transaction and session level, Factory-credential writes into B, COPY, statistics, sessions); `test_isolation_catalog.py` (every policy binds to the login) |
+| 2 | Arbitrary session settings | `test_spoofing_…`, `test_session_level_settings_do_not_help`, `test_turning_row_security_off_is_refused_not_bypassed` (SET and SET LOCAL) |
+| 3 | Role switching and privilege escalation | `test_privilege_escalation_routes_are_closed` (all `InsufficientPrivilegeError`), `test_role_and_identity_resets_do_not_change_the_bound_tenant`, `test_tenant_logins_are_plain_limited_and_cannot_assume_their_group`, `test_a_tenant_cannot_change_its_connection_limit_attributes_or_database` |
+| 4 | Deprovisioning with active sessions | `test_unbinding_blinds_an_active_session_at_once`, `test_deprovisioning_ends_active_sessions_and_blocks_logins` |
+| 5 | Immediate termination after security-sensitive rotation | `test_rotation_ends_sessions_opened_with_the_old_password`, `test_pools_reconnect_with_the_rotated_secret_without_a_failed_request`, `test_a_self_changed_password_is_overwritten_by_rotation` |
+| 6 | Expensive queries and altered role defaults | `test_an_expensive_query_is_cancelled_by_the_role_default`, `test_self_altered_defaults_and_runaway_queries_are_reverted_by_the_watchdog`, `test_an_abandoned_open_transaction_is_ended_by_the_watchdog`, `test_the_connection_limit_caps_a_tenant_that_raises_its_own_timeouts`, `test_runtime_pools_keep_the_runtime_role_timeouts` |
+| 7 | Global-table exposure | `test_global_tables_are_unreadable_or_read_only` (tenant_roles unreadable; schema_migrations and the catalogue read-only), `test_the_global_catalogue_has_no_tenant_columns`, `test_global_tables_are_never_writable_by_applications` |
+| 8 | Background workers and recovery | `test_a_runtime_pool_refuses_any_other_tenant` (the runtime's recovery loop, alerts and receiver share its single-tenant pools), `test_a_misbound_credential_in_a_background_worker_sees_nothing` (runtime and Factory credentials wired to another tenant's slot read nothing and cannot write the audit chain) |
+
+**Evidence-quality correction:** the first catalogue tests read grants from `information_schema.table_privileges`. That view shows only grants the reading role takes part in, so from `panasa_ops` it hid almost all of them, and those grant checks passed vacuously. They now read the ACLs themselves (`aclexplode(pg_class.relacl)`), and a guard test fails if the grant list is implausibly small.
+
+Exact SQL of every policy and the full grant and membership lists: Appendix A (generated from the catalogue dump, `evidence/d16c3pre/isolation_catalogue.json`).
 
 ## 5. Test summary
 
@@ -173,3 +196,99 @@ Application-level tests (Factory API, runtime processes) are additional evidence
   - the statistics contain tenant B values;
   - the policy-drop negative control exists.
 - `runtime` both-engine PostgreSQL tests now run with tenant credentials, and pass. The runtime process receives only its own tenant's runtime password.
+
+## Appendix A. Catalogue dump (generated)
+
+Generated from `evidence/d16c3pre/isolation_catalogue.json`, a database migrated to 0008, read with `panasa_ops` from `pg_policies`, the table ACLs (`aclexplode`), `pg_auth_members` and `pg_proc`.
+
+**Tables:** 39. RLS ENABLED and FORCED on 36.
+Without RLS (the declared global tables): `connector_catalog_global`, `schema_migrations`, `tenant_roles`.
+
+### A.1 Policies (exact SQL as stored)
+
+**`audit_append FOR ALL`** (PERMISSIVE, `TO panasa_migrator`), on: `audit_chain_heads`
+
+```sql
+USING ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
+WITH CHECK ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
+```
+
+**`audit_append FOR INSERT`** (PERMISSIVE, `TO panasa_migrator`), on: `audit_events`
+
+```sql
+WITH CHECK ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
+```
+
+**`runtime_document_access FOR SELECT`** (RESTRICTIVE, `TO panasa_runtime`), on: `kb_chunks`
+
+```sql
+USING ((active AND (acl_open OR (acl_principals && (NULLIF(current_setting('app.principals'::text, true), ''::text))::text[]) OR (acl_scopes && (NULLIF(current_setting('app.scopes'::text, true), ''::text))::text[]))))
+```
+
+**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_factory`), on: `connector_operations`
+
+```sql
+USING (((scope = ( SELECT session_tenant() AS session_tenant)) AND (scope = current_setting('app.tenant_id'::text, true))))
+WITH CHECK (((scope = ( SELECT session_tenant() AS session_tenant)) AND (scope = current_setting('app.tenant_id'::text, true))))
+```
+
+**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_factory`), on: `agent_versions`, `agents`, `deployments`, `hitl_decisions`, `kb_documents`, `kb_object_tombstones`, `knowledge_base_meta`, `parent_waits`, `playground_runs`, `review_grants`, `runtimes`, `specialist_pins`
+
+```sql
+USING (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
+WITH CHECK (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
+```
+
+**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_factory,panasa_runtime`), on: `alerts`, `approved_agents`, `audit_chain_heads`, `audit_events`, `checkpoint_payloads`, `checkpoints`, `delegation_ledger`, `delegation_nonces`, `kb_chunks`, `knowledge_bases`, `memory_items`, `pending_reconciliations`, `quota_requests`, `quota_reservations`, `quota_spend`, `reviews`, `round_robin_cursors`, `round_robin_runs`, `run_tree_slices`, `run_trees`, `specialist_waits`
+
+```sql
+USING (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
+WITH CHECK (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
+```
+
+**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_runtime`), on: `model_tree_attempts`, `model_trees`
+
+```sql
+USING (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
+WITH CHECK (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
+```
+
+### A.2 Table privileges by grantee
+
+- `panasa_factory`:
+  - DELETE,INSERT,SELECT: `review_grants`
+  - DELETE,INSERT,SELECT,UPDATE: `agent_versions`, `agents`, `connector_operations`, `deployments`, `hitl_decisions`, `kb_chunks`, `kb_documents`, `kb_object_tombstones`, `knowledge_base_meta`, `knowledge_bases`, `parent_waits`, `playground_runs`, `runtimes`, `specialist_pins`
+  - INSERT,SELECT,UPDATE: `approved_agents`
+  - SELECT: `alerts`, `audit_events`, `connector_catalog_global`, `pending_reconciliations`, `reviews`, `schema_migrations`
+- `panasa_migrator`: owner, all privileges on every table (RLS FORCED applies).
+- `panasa_ops`:
+  - SELECT: `schema_migrations`
+- `panasa_runtime`:
+  - DELETE,INSERT,SELECT,UPDATE: `checkpoint_payloads`, `checkpoints`, `delegation_ledger`, `delegation_nonces`, `memory_items`, `quota_requests`, `quota_reservations`, `quota_spend`, `reviews`, `round_robin_cursors`, `round_robin_runs`, `run_tree_slices`, `run_trees`, `specialist_waits`
+  - INSERT,SELECT: `alerts`, `pending_reconciliations`
+  - INSERT,SELECT,UPDATE: `model_tree_attempts`, `model_trees`
+  - SELECT: `approved_agents`, `audit_events`, `kb_chunks`, `knowledge_bases`, `schema_migrations`
+- PUBLIC and tenant logins (`pt_*`): **none** (asserted).
+
+### A.3 Role memberships
+
+| Member | Group | INHERIT | SET | ADMIN |
+|---|---|---|---|---|
+| `panasa_ops` | `pg_read_all_data` | True | True | False |
+| `panasa_provisioner` | `panasa_factory` | False | False | True |
+| `panasa_provisioner` | `panasa_runtime` | False | False | True |
+| `panasa_provisioner` | `pg_read_all_stats` | True | True | False |
+| `panasa_provisioner` | `pg_signal_backend` | True | True | False |
+| `panasa_provisioner` | `pt_80a707af7dc77ee1228f_factory` | False | False | True |
+| `panasa_provisioner` | `pt_80a707af7dc77ee1228f_runtime` | False | False | True |
+| `panasa_provisioner` | `pt_df6b6a5f230ea55af66f_factory` | False | False | True |
+| `panasa_provisioner` | `pt_df6b6a5f230ea55af66f_runtime` | False | False | True |
+| `pt_…_factory` | `panasa_factory` | True | False | False |
+| `pt_…_runtime` | `panasa_runtime` | True | False | False |
+
+### A.4 SECURITY DEFINER functions
+
+- `panasa.append_audit_event(event text)`: `search_path=pg_catalog`; PUBLIC execute: False
+- `panasa.register_tenant_role(role_name name, tenant text, workload text)`: `search_path=pg_catalog`; PUBLIC execute: False
+- `panasa.session_tenant()`: `search_path=pg_catalog`; PUBLIC execute: False
+- `panasa.unregister_tenant_role(role_name name)`: `search_path=pg_catalog`; PUBLIC execute: False

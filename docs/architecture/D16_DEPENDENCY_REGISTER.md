@@ -57,7 +57,7 @@ Every major library, model, database or service is reviewed here before it is us
 |---|---|
 | `anchore/grype:v0.120.1-nonroot@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1` (Apache-2.0) | Image vulnerability scans. Not part of any product image. `docker scout` was not used (it requires a Docker login) |
 | `anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa` (Apache-2.0) | SBOM generation for the C2 review (D16C2 §1). Not part of any product image |
-| `python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a` | Test client inside the isolated C2 review network only |
+| `python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a` | (1) Test client inside the isolated C2 review network. (2) Local environment only: runs the stdlib clamd gateway (`deploy/local/clamav/gateway.py`, read-only, non-root, no capabilities), the only path from 127.0.0.1:3310 to clamd. Never a product image |
 
 ## 1.4 D16-C step 1 and C1: no new third-party dependency
 
@@ -69,12 +69,16 @@ Tenant-bound roles, the runtime stores, the G-O1 ledger and the runtime composit
 
 C1d (Factory on PostgreSQL) adds no third-party dependency: the Factory uses `asyncpg` through `panasa-providers-postgres`, and the Model Gateway is now an optional extra (`gateway`) so the Factory does not depend on the Harness.
 
+## 1.5 PostgreSQL cluster role grants (D16-C decision 1 review)
+
+`panasa_provisioner` now also holds the built-in roles `pg_signal_backend` (ends tenant sessions on rotation and deprovisioning) and `pg_read_all_stats` (the tenant resource watchdog reads session state). No new software. Applied by `deploy/local/postgres/initdb/10_roles.sh`; existing local clusters: `deploy/local/postgres/upgrade/2026-10-21_provisioner_session_control.sql`. VPCs: the same grants by IaC.
+
 ## 2. Approved direction, not installed
 
 | Dependency | Gate | Status |
 |---|---|---|
-| `clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e` (GPL-2.0, separate network service) | D16-C C2 | **REVIEWED, LOCAL INTEGRATION ONLY** (D16C2_DEPENDENCY_REVIEW.md). 0 critical, 0 high. Open before production-equivalent use: private signature mirror (F-C2-1), GPL source offer and signature-licence review for redistribution (§3), network control for the unauthenticated clamd port (F-C2-3). F-C2-2 (ZIP members truncated to `MaxFileSize` without an alert) is mitigated by refusing archives before scanning. Adapter: `panasa_rag_engine.clamd` (stdlib, `production_ready=False`) |
-| `chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d` (Apache-2.0) | D16-C C2 | **NOT APPROVED: unresolved CRITICAL GO-2026-6612** (Go 1.26.8 HTTP/2 server). S3 behaviour 24/24 in isolation. Next: a release built with Go ≥ 1.26.9 and x/net ≥ 0.60.0, or a reviewed source build; Go-module licence scan; chunk-key custody review |
+| `clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e` (GPL-2.0, separate network service) | D16-C C2 | **INTEGRATED IN THE LOCAL ENVIRONMENT ONLY (decision 4, 2026-10-21); NOT production-approved** (D16C2_DEPENDENCY_REVIEW.md §8). `deploy/local/compose.yaml`: internal network, no egress, 2 GiB / 2 CPU / 256 pids, StreamMaxLength 3M; Factory `PANASA_KB_SCANNER=clamd` (loopback only). 0 critical, 0 high. Open before production-equivalent use: private signature mirror (F-C2-1), GPL source offer and signature-licence review for redistribution (§3), network control for the unauthenticated clamd port (F-C2-3). F-C2-2 (ZIP members truncated to `MaxFileSize` without an alert) is mitigated by refusing archives before scanning. Adapter: `panasa_rag_engine.clamd` (stdlib, `production_ready=False`) |
+| `chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d` (Apache-2.0) | D16-C C2 | **REJECTED for now (decision 5, 2026-10-21): unresolved CRITICAL GO-2026-6612.** Re-review only for an upstream release with the fix: binary/build-version verification, SBOM and scan, licence review (Go modules), S3 compatibility, tenant isolation, offline and recovery tests. No source rebuild without separate approval. AWS VPC: S3 + KMS preferred |
 | Private object storage for original documents (D16-3) | D16-C C2 | DECIDED: private S3 + KMS on AWS; approved private S3-compatible storage elsewhere. The DocumentStore contract is unchanged; no S3 adapter is built until a store is approved |
 | Embedding and reranker models plus inference workers (D16-4 revised: separately deployable workers preferred) | D16-D | PENDING REVIEW |
 | `onnxruntime`, `tokenizers`, `numpy` | D16-D | PENDING REVIEW |

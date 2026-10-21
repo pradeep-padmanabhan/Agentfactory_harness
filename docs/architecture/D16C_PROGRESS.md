@@ -7,6 +7,97 @@
 - No UI or legacy changes.
 - Phase 1 is not production-ready.
 
+## 0. "D16-C Review Decisions": work done within the authorised scope
+
+Gate: `evidence/d16c3pre/gate_run.txt`. Every package passes, and the tracing-on classification passes (242/242 explained, 0 outbound attempts).
+
+| Package | Result |
+|---|---|
+| runtime-core | 1515 |
+| rag-engine | 65 |
+| agent-harness | 517 |
+| model-gateway | 109 |
+| providers-local | 96 |
+| providers-aws | 170 |
+| langgraph-adapter | 42 |
+| runtime | 42 |
+| **control-plane** | **143** |
+| **providers-postgres** | **206** |
+| Harness on LangGraph | 520 |
+
+The ClamAV tests run as **required** in the gate (`PANASA_CLAMD_TESTS=required`).
+
+### 0.1 Decision 1: isolation evidence for final C3 authorisation
+
+Final review material is in `D16C_TENANT_ISOLATION.md`:
+- §3a: roles;
+- §3b: every workload's credential;
+- §3c: lifecycle;
+- §3d: negative tests;
+- §4: residuals R1–R9;
+- §4a: items 1–8 mapped to tests;
+- **Appendix A:** the exact policy SQL, every grant and membership, and the SECURITY DEFINER functions, generated from the catalogue.
+
+New `test_isolation_lifecycle.py` (21 tests) plus `test_isolation_catalog.py` (12).
+
+| Found during this review | Result |
+|---|---|
+| **Vacuous evidence:** the catalogue grant checks committed in `9d4be89` read `information_schema.table_privileges`, which hid most grants from the reading role | Now read from the ACLs (`aclexplode`), with a guard against an implausibly short list. The real grants matched the design; `schema_migrations` is readable by the workload groups (for the schema-version check, and holds no tenant data) |
+| **A tenant role can change its own defaults** (`ALTER ROLE <self> SET statement_timeout = 0`, `RESET ALL`) and its own password | Watchdog `tenancy.enforce_limits`: restores the canonical defaults, cancels runaway statements, ends idle open transactions (tested). The connection limit, role attributes and database defaults cannot be changed by a tenant (tested). Residuals R6 and R8 |
+| Sessions survived rotation and deprovisioning | `rotate()` and `deprovision()` now end every session of the role (`deprovision`: NOLOGIN → unbind → terminate → drop). The provisioner gains `pg_signal_backend` and `pg_read_all_stats` (cluster grants; local upgrade script). Unbinding alone already blinds live sessions (tested) |
+| Pools kept the old password | `DatabaseSettings.password_file` is re-read on every new connection. A connection the server ended is discarded and one fresh connection is tried **before** any statement runs (`connection.begin`), so nothing executes twice. Four requests after a rotation: none failed |
+
+### 0.2 Decision 2: bridge acceptance (retained, extended)
+
+| Requirement | Test / result |
+|---|---|
+| Queue saturation and bounded waiting | Per-tenant admission (`offload.Admission`, 16 of 48 workers, 30 s): a flood gets bounded 503 `tenant_busy`. Write queue wait bounded (`test_a_tenants_write_queue_wait_is_bounded`) |
+| Request cancellation | A slot is released when the **worker** finishes, not when the request is cancelled: no over-admission (`test_a_cancelled_request_releases_its_slot_only_when_its_work_ends`). A cancelled transaction completes or is bounded by the server timeouts |
+| Multi-replica concurrency | 4 OS processes, one claim winner (retained) |
+| Fairness between tenants | While tenant A is saturated, tenant B's request takes < 0.5 s (`test_a_tenant_flood_is_bounded_and_other_tenants_are_unaffected`) |
+| Pool exhaustion | Bounded acquire (retained) |
+| p95/p99 | `evidence/d16c3pre/factory_bridge_benchmark.json`: no regression. At concurrency 16: 65 rps, list p95 61 ms, detail 47 ms, update 854 ms (was 44 rps and 1,762 ms before admission) |
+| No event-loop blocking | Bridge refusal plus a stalled-call test (retained) |
+| No weakening of role timeouts | Factory sessions ≤ Factory role limits; runtime pools keep 10 s / 15 s (both tested) |
+
+### 0.3 Decision 3: approval authority (preserved, extended)
+
+- Added explicit **revocation at decision time**: a grant issued, then revoked, then the reviewer attempts → 403.
+- Added **audit assertions** in the end-to-end test: grant changed, decision refused (not authorised and self-approval), decision recorded.
+- Everything else (agent and version grants, no self-grant, no self-approval, exact binding, specialist restrictions) is unchanged and still tested.
+
+### 0.4 Decision 4: ClamAV local integration (done; not production-approved)
+
+`deploy/local/compose.yaml`:
+- `clamav` on an internal network: no egress, 2 GiB / 2 CPU / 256 pids, StreamMaxLength 3M.
+- `clamd-gateway`: a stdlib forwarder, read-only, non-root, published on 127.0.0.1 only.
+
+Factory: `PANASA_KB_SCANNER=clamd`. Only a loopback address is accepted; misconfiguration means refusing every upload.
+
+`test_kb_clamav.py` (11 tests, required in the gate):
+
+| Behaviour | Tested |
+|---|---|
+| Clean document | Scanned, then indexed |
+| EICAR | Refused, never indexed, never stored, audited |
+| Archive, even renamed `.txt` | Refused before the scanner is called (scanner call count 0) |
+| Stale signatures, outage, misconfiguration | Refused |
+| Oversized upload | 413 |
+| The daemon's network | No egress |
+
+Signature mirror and GPL/licence review stay open; see D16C2 §8.
+
+### 0.5 Decision 5: SeaweedFS rejected
+
+Not adopted. The dependency register records the re-review checklist for an upstream fixed release; no source rebuild. AWS: S3 + KMS.
+
+### 0.6 Still not done (needs approval)
+
+- C3 HNSW: blocked on final isolation approval.
+- Semantic models: not installed.
+- Production promotion: none.
+- The ClamAV signature mirror and licence review.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

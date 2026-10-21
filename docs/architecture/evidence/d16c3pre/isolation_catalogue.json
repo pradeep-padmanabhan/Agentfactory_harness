@@ -1,0 +1,3159 @@
+{
+  "tables": [
+    {
+      "relname": "agent_versions",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "agents",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "alerts",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "approved_agents",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "audit_chain_heads",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "audit_events",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "checkpoint_payloads",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "checkpoints",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "connector_catalog_global",
+      "enabled": false,
+      "forced": false
+    },
+    {
+      "relname": "connector_operations",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "delegation_ledger",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "delegation_nonces",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "deployments",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "hitl_decisions",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "kb_chunks",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "kb_documents",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "kb_object_tombstones",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "knowledge_base_meta",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "knowledge_bases",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "memory_items",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "model_tree_attempts",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "model_trees",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "parent_waits",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "pending_reconciliations",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "playground_runs",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "quota_requests",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "quota_reservations",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "quota_spend",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "review_grants",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "reviews",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "round_robin_cursors",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "round_robin_runs",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "run_tree_slices",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "run_trees",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "runtimes",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "schema_migrations",
+      "enabled": false,
+      "forced": false
+    },
+    {
+      "relname": "specialist_pins",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "specialist_waits",
+      "enabled": true,
+      "forced": true
+    },
+    {
+      "relname": "tenant_roles",
+      "enabled": false,
+      "forced": false
+    }
+  ],
+  "policies": [
+    {
+      "tablename": "agent_versions",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "agents",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "alerts",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "approved_agents",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "audit_chain_heads",
+      "policyname": "audit_append",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_migrator"
+      ],
+      "cmd": "ALL",
+      "qual": "(tenant_id = ( SELECT session_tenant() AS session_tenant))",
+      "with_check": "(tenant_id = ( SELECT session_tenant() AS session_tenant))"
+    },
+    {
+      "tablename": "audit_chain_heads",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "audit_events",
+      "policyname": "audit_append",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_migrator"
+      ],
+      "cmd": "INSERT",
+      "qual": null,
+      "with_check": "(tenant_id = ( SELECT session_tenant() AS session_tenant))"
+    },
+    {
+      "tablename": "audit_events",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "checkpoint_payloads",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "checkpoints",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "connector_operations",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((scope = ( SELECT session_tenant() AS session_tenant)) AND (scope = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((scope = ( SELECT session_tenant() AS session_tenant)) AND (scope = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "delegation_ledger",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "delegation_nonces",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "deployments",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "hitl_decisions",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "kb_chunks",
+      "policyname": "runtime_document_access",
+      "permissive": "RESTRICTIVE",
+      "roles": [
+        "panasa_runtime"
+      ],
+      "cmd": "SELECT",
+      "qual": "(active AND (acl_open OR (acl_principals && (NULLIF(current_setting('app.principals'::text, true), ''::text))::text[]) OR (acl_scopes && (NULLIF(current_setting('app.scopes'::text, true), ''::text))::text[])))",
+      "with_check": null
+    },
+    {
+      "tablename": "kb_chunks",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "kb_documents",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "kb_object_tombstones",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "knowledge_base_meta",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "knowledge_bases",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "memory_items",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "model_tree_attempts",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "model_trees",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "parent_waits",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "pending_reconciliations",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "playground_runs",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "quota_requests",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "quota_reservations",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "quota_spend",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "review_grants",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "reviews",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "round_robin_cursors",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "round_robin_runs",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "run_tree_slices",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "run_trees",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "runtimes",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "specialist_pins",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "specialist_waits",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    }
+  ],
+  "grants": [
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "agent_versions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "alerts",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "approved_agents",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "audit_chain_heads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "audit_events",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "checkpoint_payloads",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "checkpoints",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "connector_catalog_global",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "connector_operations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "delegation_ledger",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "delegation_nonces",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "deployments",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "hitl_decisions",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "kb_chunks",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "kb_documents",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "kb_object_tombstones",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "knowledge_base_meta",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "knowledge_bases",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "memory_items",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "model_tree_attempts",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "model_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "parent_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "pending_reconciliations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "playground_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "quota_requests",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "quota_reservations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "quota_spend",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "review_grants",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "reviews",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "round_robin_cursors",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "round_robin_runs",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "run_tree_slices",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "run_trees",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "runtimes",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_ops",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "schema_migrations",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "specialist_pins",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_runtime",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_runtime",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_runtime",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "specialist_waits",
+      "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "tenant_roles",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
+    }
+  ],
+  "functions": [
+    {
+      "proname": "append_audit_event",
+      "definer": true,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "public_execute": false,
+      "args": "event text"
+    },
+    {
+      "proname": "register_tenant_role",
+      "definer": true,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "public_execute": false,
+      "args": "role_name name, tenant text, workload text"
+    },
+    {
+      "proname": "session_tenant",
+      "definer": true,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "public_execute": false,
+      "args": ""
+    },
+    {
+      "proname": "unregister_tenant_role",
+      "definer": true,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "public_execute": false,
+      "args": "role_name name"
+    }
+  ],
+  "roles": [
+    {
+      "rolname": "panasa_factory",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": false,
+      "rolconnlimit": -1,
+      "rolconfig": null
+    },
+    {
+      "rolname": "panasa_migrator",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 2,
+      "rolconfig": null
+    },
+    {
+      "rolname": "panasa_ops",
+      "rolsuper": false,
+      "rolbypassrls": true,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 4,
+      "rolconfig": [
+        "default_transaction_read_only=on"
+      ]
+    },
+    {
+      "rolname": "panasa_provisioner",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": true,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 2,
+      "rolconfig": null
+    },
+    {
+      "rolname": "panasa_runtime",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": false,
+      "rolconnlimit": -1,
+      "rolconfig": null
+    },
+    {
+      "rolname": "pt_80a707af7dc77ee1228f_factory",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 20,
+      "rolconfig": [
+        "statement_timeout=60s",
+        "idle_in_transaction_session_timeout=30s"
+      ]
+    },
+    {
+      "rolname": "pt_80a707af7dc77ee1228f_runtime",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 40,
+      "rolconfig": [
+        "statement_timeout=10s",
+        "idle_in_transaction_session_timeout=15s"
+      ]
+    },
+    {
+      "rolname": "pt_df6b6a5f230ea55af66f_factory",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 20,
+      "rolconfig": [
+        "statement_timeout=60s",
+        "idle_in_transaction_session_timeout=30s"
+      ]
+    },
+    {
+      "rolname": "pt_df6b6a5f230ea55af66f_runtime",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreaterole": false,
+      "rolcreatedb": false,
+      "rolreplication": false,
+      "rolcanlogin": true,
+      "rolconnlimit": 40,
+      "rolconfig": [
+        "statement_timeout=10s",
+        "idle_in_transaction_session_timeout=15s"
+      ]
+    }
+  ],
+  "memberships": [
+    {
+      "member": "panasa_ops",
+      "grp": "pg_read_all_data",
+      "inherit_option": true,
+      "set_option": true,
+      "admin_option": false
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "panasa_factory",
+      "inherit_option": false,
+      "set_option": false,
+      "admin_option": true
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "panasa_runtime",
+      "inherit_option": false,
+      "set_option": false,
+      "admin_option": true
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "pg_read_all_stats",
+      "inherit_option": true,
+      "set_option": true,
+      "admin_option": false
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "pg_signal_backend",
+      "inherit_option": true,
+      "set_option": true,
+      "admin_option": false
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "pt_80a707af7dc77ee1228f_factory",
+      "inherit_option": false,
+      "set_option": false,
+      "admin_option": true
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "pt_80a707af7dc77ee1228f_runtime",
+      "inherit_option": false,
+      "set_option": false,
+      "admin_option": true
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "pt_df6b6a5f230ea55af66f_factory",
+      "inherit_option": false,
+      "set_option": false,
+      "admin_option": true
+    },
+    {
+      "member": "panasa_provisioner",
+      "grp": "pt_df6b6a5f230ea55af66f_runtime",
+      "inherit_option": false,
+      "set_option": false,
+      "admin_option": true
+    },
+    {
+      "member": "pt_80a707af7dc77ee1228f_factory",
+      "grp": "panasa_factory",
+      "inherit_option": true,
+      "set_option": false,
+      "admin_option": false
+    },
+    {
+      "member": "pt_80a707af7dc77ee1228f_runtime",
+      "grp": "panasa_runtime",
+      "inherit_option": true,
+      "set_option": false,
+      "admin_option": false
+    },
+    {
+      "member": "pt_df6b6a5f230ea55af66f_factory",
+      "grp": "panasa_factory",
+      "inherit_option": true,
+      "set_option": false,
+      "admin_option": false
+    },
+    {
+      "member": "pt_df6b6a5f230ea55af66f_runtime",
+      "grp": "panasa_runtime",
+      "inherit_option": true,
+      "set_option": false,
+      "admin_option": false
+    }
+  ]
+}

@@ -162,3 +162,20 @@ All services ran on a Docker `internal` network: no route off the host, no publi
 | ClamAV 1.5.4 | Approve for **local integration** behind the fail-closed adapter (as tested). Production-equivalent acceptance after: the signature mirror design (F-C2-1), the licence and redistribution review (§3), and a deployment network control (F-C2-3) |
 | SeaweedFS 4.48 | **Not approved** while GO-2026-6612 is unresolved. Choose option (a) or (b) in §2; then re-scan, review Go-module licences and review chunk-key custody. The S3 behaviour checked here (24/24) is the acceptance suite to re-run |
 | AWS production | Unchanged (D16-3): private S3 with SSE-KMS. SeaweedFS is only the local and non-AWS candidate |
+
+## 8. Local integration (decision 4, 2026-10-21)
+
+ClamAV 1.5.4 is integrated into the isolated local Docker environment **only**. It is not production-approved; the signature mirror (F-C2-1) and the GPL and signature-licence review (§3) stay open.
+
+| Restriction | Implementation | Evidence |
+|---|---|---|
+| Reject archives before scanning | Ingestion accepts UTF-8 text (`.txt`, `.md`, `.json`) up to 2 MB only; archives and binaries are refused before the scanner is called | `control-plane/tests/test_kb_clamav.py::test_archives_are_refused_before_the_scanner_runs` (scanner call count 0); `rag-engine/tests/test_archive_refusal.py` |
+| Fail closed on errors, outages, stale signatures and limits | `ClamdScanner`; misconfiguration falls back to refusing, never to skipping | `test_malware_is_refused…`, `test_stale_signatures_refuse_every_upload`, `test_a_scanner_outage_refuses_every_upload`, `test_misconfiguration_falls_back_to_refusing_not_to_skipping`; adapter unit tests (22) |
+| Restrict network access | clamd on an `internal` network (no egress, no published port). A read-only, non-root, capability-free stdlib gateway is the only path (127.0.0.1:3310). The Factory accepts only a loopback scanner address | `test_the_local_clamd_has_no_egress` |
+| Upload size and resource limits | API body 512 KiB; document 2 MB; clamd `StreamMaxLength 3M`, `MaxScanSize/MaxFileSize 25M`, `MaxThreads 4`, `MaxQueue 32`; container 2 GiB, 2 CPUs, 256 pids; gateway 128 MiB, 32 connections, 4 MiB per connection | `test_an_oversized_upload_is_refused_before_scanning` |
+| No unscanned file in the KB index | Original bytes are stored and chunks indexed only in `activate_document`, after a CLEAN scan and the content screen | `test_malware_is_refused_never_indexed_and_never_stored` (no chunks, no stored object, document REJECTED, audit `kb.document.rejected`) |
+| Clean documents | Scanned, then indexed | `test_a_clean_document_is_scanned_by_clamd_then_indexed` (scanner called once) |
+
+**Local signature age:** the bundled signatures cannot update offline, so the local environment accepts them for up to 14 days (`PANASA_CLAMD_MAX_SIGNATURE_AGE_HOURS=336`). The default and production requirement is ≤ 24 h from a private mirror.
+
+**Observation (not a defect):** real ClamAV matches the EICAR test file only at the start of a file. EICAR embedded after other text scans clean, as the EICAR specification intends. Panasa's test-only `TrustedFixtureScanner` flags the marker anywhere and is stricter.
