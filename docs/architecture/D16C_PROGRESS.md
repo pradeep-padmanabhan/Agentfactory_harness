@@ -16,7 +16,7 @@
 | C1b: G-O1 tree ledger | `7bba88b` | `PgTreeSpendLedger` (0005) |
 | C1c: runtime composition | `cfeaf6d` | Every durable runtime store on PostgreSQL; both engines |
 | C1d: Factory on PostgreSQL | `7c1cf43` | 0006/0007; Factory registry, KB administration and audit through each tenant's Factory role |
-| **C1d review and C2 review** | *(this step)* | §2 below |
+| **C1d review and C2 review** | `9d4be89` (code), `78f6f01` (docs) | §2 below |
 
 ## 2. "C1d Review and C2 Authorization": results by item
 
