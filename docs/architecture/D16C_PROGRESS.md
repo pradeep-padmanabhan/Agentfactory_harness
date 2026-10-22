@@ -91,6 +91,19 @@ Signature mirror and GPL/licence review stay open; see D16C2 §8.
 
 Not adopted. The dependency register records the re-review checklist for an upstream fixed release; no source rebuild. AWS: S3 + KMS.
 
+### 0.5a C4 security and recovery scenarios (2026-10-22)
+
+| C4 scenario | Status and evidence |
+|---|---|
+| Single-agent KB chatbot; orchestrator to KB specialist | Done earlier (`test_e2e_rag.py`, both engines) |
+| Cross-tenant isolation | Done (decision 1 evidence) |
+| ACL revocation; unauthorised citation prevention | Done earlier: KB-level (`test_e2e_rag.py`) and document-level (`test_processes_postgres_rag.py`) revocation takes effect on the next question, with no citation |
+| HITL exactly once; crash and recovery; tree-budget concurrency | Done earlier (`test_processes_pg_stores.py`, both engines) |
+| **Database restart** | **New.** Runtime: the database restarts while a run waits for a human. The runtime (not restarted) reconnects, the decision and resume work, the tool runs exactly once, and new chats are served (both engines). Factory: requests and a versioned update succeed after a restart. Enabled by expiring the pool before the reconnect-once retry (`connection.begin`) |
+| **Concurrent Factory updates** | **New.** Two Factory replicas apply 20 updates to one agent at once: versions 2–21, unique and gap-free, none lost |
+| **Nonce replay** | **New.** One nonce presented concurrently to six independent pools: accepted exactly once |
+| Malicious ingestion | Done with the real ClamAV (§0.4) |
+
 ### 0.6 Still not done (needs approval)
 
 - C3 HNSW: blocked on final isolation approval.
