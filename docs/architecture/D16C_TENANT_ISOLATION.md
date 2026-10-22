@@ -1,8 +1,22 @@
 # D16-C tenant isolation: threat model, role and credential architecture
 
-**Status:** implemented and tested on the local production-equivalent database. **Awaiting review before ANN work** (D16-C decision 1). Not production-validated.
+**Status:** FINAL REVIEW PACKAGE (2026-10-22) for the C3 authorization. Implemented and tested on the local production-equivalent database. Not production-validated. No implementation change has been made since this package was assembled; the review may require changes.
 
-**Date:** 2026-10-19. **Migration:** `0003_tenant_roles`. **Tests:** `packages/providers-postgres/tests/test_tenant_isolation.py` plus the updated security suite.
+**Dates:** design 2026-10-19; evidence completed 2026-10-21. **Migrations:** `0003_tenant_roles` (binding), `0004`–`0008` (stores; each new table under the same policy form). **Commits:** `42235f0`, `9d4be89`, `daf71a4`, `2a19972`.
+
+**How to read this document:**
+
+| Review question | Section |
+|---|---|
+| Role-to-tenant binding | §1, §3a |
+| RLS SQL for tenant tables | §3a, Appendix A.1 |
+| Global tables | §3e, Appendix A.1–A.2 |
+| All grants and privileged-role boundaries | §3a, Appendix A.2–A.4 |
+| Factory, runtime and recovery-worker credentials | §3b |
+| Rotation, deprovisioning and session termination | §3c |
+| Resource-exhaustion controls | §3f |
+| Direct arbitrary-SQL attack evidence | §3d, §4a |
+| Threats and residual risks | §2, §4 |
 
 ## 1. Decision implemented
 
@@ -42,6 +56,10 @@ The tenant boundary is the **authenticated database login**, not a session varia
 | T11 | **Compromised provisioner** | Create a role and bind it to any tenant | Administrative workload only: IaC / onboarding pipeline, separate secret, never in runtime images or networks, audited | Operational control (not testable in code) |
 | T12 | **Privileged DBA / superuser / ops (BYPASSRLS)** | Read everything | Out of scope for RLS by design. Mitigations: managed-service access controls, ops is read-only, independent WORM audit export (C1) | Documented |
 | T13 | **Compromised multi-tenant Factory process** (Panasa VPC control plane) | Use every tenant's Factory credential it can fetch | Credentials are fetched per tenant from the secret manager per request; the Factory needs them to administer tenants. Compromising the control plane compromises administration of all its tenants. Customer VPCs run their own Factory and database | Residual (§4) |
+| T14 | **Leaked or departing credential** | Keep using an open session after the password is rotated or the tenant is removed | Security-sensitive rotation and deprovisioning end every session of the role; unbinding alone already blinds live sessions | §3c |
+| T15 | **Resource exhaustion** by a compromised tenant | Long or expensive queries; idle open transactions holding locks; raising its own timeouts (session or role defaults); opening many connections | Per-role connection limit (unchangeable by the tenant), role session limits, the provisioner's watchdog (`enforce_limits`), Factory admission control | §3f |
+| T16 | **Background worker or recovery job misconfiguration** | A worker of tenant A given tenant B's slot, or asked for B's data | Single-tenant runtime pools refuse other tenants; a misbound credential reads nothing and cannot write the audit chain (the login decides the tenant) | §3b, §4a item 8 |
+| T17 | **Global tables** as a cross-tenant channel | Read the role mapping; write shared rows other tenants read | The mapping is unreadable by every application role; the shared catalogue is read-only and holds no tenant columns | §3e |
 
 ## 3. Credential architecture
 
@@ -60,11 +78,11 @@ The tenant boundary is the **authenticated database login**, not a session varia
 | Property | Rule |
 |---|---|
 | Who holds what | A runtime receives exactly one credential: its own tenant's runtime role. The secret-manager IAM policy scopes the read to that path; the runtime image and environment hold no other secret |
-| Rotation | `provision(…)` with a new password (`ALTER ROLE … PASSWORD`), the secret is updated, then services reconnect. The old password stops working immediately for new connections |
-| Revocation | `deprovision(…)`: unbind, then `DROP ROLE`. Existing sessions are ended by the operator (`pg_terminate_backend`) |
+| Rotation | `rotate(…)`: new password and, for security-sensitive rotation, every existing session ended; services re-read the mounted secret (§3c) |
+| Revocation | `deprovision(…)`: NOLOGIN, unbind, end every session, `DROP ROLE` (§3c) |
 | Pooling | One pool per (tenant, workload) credential. With PgBouncer: transaction mode, pool per user and database (default), `statement_cache_size=0` |
 | Connection limits | Per tenant role (runtime 40, Factory 20) to contain a noisy or compromised tenant |
-| Session limits | Per tenant role: statement and idle-in-transaction timeouts |
+| Session limits | Per tenant role: statement and idle-in-transaction timeouts, restored by the watchdog if a tenant changes them (§3f) |
 | Managed services | Same SQL. IAM database authentication can replace passwords where the provider supports it; the role model is unchanged |
 
 **Deployment variants (same code, schema and migrations):**
@@ -78,7 +96,7 @@ The tenant boundary is the **authenticated database login**, not a session varia
 
 ## 3a. Exact role mapping and policies (review evidence, 2026-10-21)
 
-Machine-readable dump from the catalogue of a database migrated to 0008: `evidence/d16c2/isolation_catalogue.json`. It is produced by `tests/test_isolation_catalog.py` with `PANASA_ISOLATION_EVIDENCE` set, and lists every table, policy, grant, function, role and membership found.
+Machine-readable dump from the catalogue of a database migrated to 0008: `evidence/d16c3pre/isolation_catalogue.json` (the earlier `evidence/d16c2` dump is superseded: its grant list came from a filtered view, see §4a). It is produced by `tests/test_isolation_catalog.py` with `PANASA_ISOLATION_EVIDENCE` set, and lists every table, policy, grant, function, role and membership found.
 
 **Roles:**
 
@@ -103,7 +121,9 @@ AND tenant_id = current_setting('app.tenant_id', true)  -- the request's tenant 
 
 `connector_operations` uses the same predicate on `scope`.
 
-The runtime additionally has a RESTRICTIVE document-ACL policy on `kb_chunks` and `kb_documents` (`app.principals` / `app.scopes`). The Factory reads KB metadata without that ACL, because it administers it.
+The runtime additionally has a RESTRICTIVE document-ACL policy on `kb_chunks` (`app.principals` / `app.scopes`); the runtime has no privilege on `kb_documents` at all. The Factory reads KB metadata without that ACL, because it administers it.
+
+**The `audit_append` policies (`TO panasa_migrator`)** are the SECURITY DEFINER path of `panasa.append_audit_event`. The function runs as the schema owner, which RLS FORCED still constrains. The owner's policies allow only rows of `session_tenant()`, which is the CALLER's login, because `session_user` is unchanged inside a SECURITY DEFINER function. Workloads themselves have SELECT only on `audit_events` (no INSERT, UPDATE or DELETE), so the chain is append-only through the function.
 
 **Catalogue invariants** (`test_isolation_catalog.py`; these fail if a future migration breaks them):
 1. Every `panasa` table is either one of the three declared global tables (`schema_migrations`, `tenant_roles`, `connector_catalog_global`) or has RLS ENABLED and FORCED. The new `review_grants` (0008) is covered automatically.
@@ -155,6 +175,29 @@ The tests below are database-level: real logins, raw SQL, no application code.
 
 Application-level tests (Factory API, runtime processes) are additional evidence. They are **not** relied on as the isolation proof.
 
+## 3e. Global tables
+
+| Table | Contents | Application access | Evidence |
+|---|---|---|---|
+| `tenant_roles` | Role-name hash → tenant, workload | **None** for any application role (only the SECURITY DEFINER functions and the owner) | `test_global_tables_are_unreadable_or_read_only`, `test_registration_refuses_unsafe_or_rebound_roles` |
+| `schema_migrations` | Migration version, name, checksum | SELECT for the workload groups and ops (schema-version check); writes by the owner only | Same test (DELETE refused) |
+| `connector_catalog_global` | Panasa connector templates | SELECT for the Factory group only; writes by the owner (migrations) only; no tenant, scope or user columns | `test_global_tables_are_never_writable_by_applications`, `test_the_global_catalogue_has_no_tenant_columns` |
+
+Every other table holds tenant rows under forced RLS (§3a, invariant 1).
+
+## 3f. Resource-exhaustion controls
+
+| Control | Bound | Can a compromised tenant change it? | Evidence |
+|---|---|---|---|
+| Per-role CONNECTION LIMIT | Runtime 40, Factory 20 | **No** (ALTER ROLE refused) | `test_the_connection_limit_caps_a_tenant_that_raises_its_own_timeouts`, `test_a_tenant_cannot_change_its_connection_limit_attributes_or_database` |
+| Role session defaults | Runtime statement 10 s, idle in transaction 15 s; Factory 60 s and 30 s | **Yes**: per session, or for its own role (PostgreSQL rule; finding R6) | `test_an_expensive_query_is_cancelled_by_the_role_default` |
+| Watchdog `tenancy.enforce_limits` (provisioner, scheduled) | Restores role defaults; cancels statements past the limit; ends idle transactions past the limit | No (runs as the provisioner) | `test_self_altered_defaults_and_runaway_queries_are_reverted_by_the_watchdog`, `test_an_abandoned_open_transaction_is_ended_by_the_watchdog` |
+| Database defaults | – | **No** (ALTER DATABASE refused) | `test_a_tenant_cannot_change_its_connection_limit_attributes_or_database` |
+| Factory client limits | Statement 30 s, lock wait 10 s, idle 30 s; never looser than the role | Not from the database (application configuration) | `test_factory_sessions_never_loosen_the_factory_role_timeouts`, `test_runtime_pools_keep_the_runtime_role_timeouts` |
+| Factory admission | 16 of 48 workers per tenant; 30 s queue, then 503 | Not from the database | `test_a_tenant_flood_is_bounded_and_other_tenants_are_unaffected` |
+
+The **watchdog schedule is a deployment item**: it must run at an interval no longer than the shortest limit (10 s) to keep the window small. The local tests call it directly.
+
 ## 4. Residual risks
 
 | # | Residual | Assessment / plan |
@@ -188,14 +231,23 @@ All database-level: real tenant logins and raw SQL against the real container. F
 
 Exact SQL of every policy and the full grant and membership lists: Appendix A (generated from the catalogue dump, `evidence/d16c3pre/isolation_catalogue.json`).
 
-## 5. Test summary
+## 5. Test summary (gate of 2026-10-22, `evidence/d16c4/gate_run.txt`)
 
-- `providers-postgres`: **130 passed** on the real container, including 64 adversarial isolation tests. Each privilege-escalation statement must fail with `InsufficientPrivilegeError`, never a syntax error.
-- Controls prove the attacks would see data if a boundary were missing:
-  - tenant B rows exist;
-  - the statistics contain tenant B values;
-  - the policy-drop negative control exists.
-- `runtime` both-engine PostgreSQL tests now run with tenant credentials, and pass. The runtime process receives only its own tenant's runtime password.
+`providers-postgres`: **207 passed** on the real container. Of these, the isolation suites are:
+
+| File | Tests | Focus |
+|---|---|---|
+| `test_tenant_isolation.py` | 72 | Attacker: arbitrary SQL with a tenant's own credential (each escalation must fail with `InsufficientPrivilegeError`, never a syntax error) |
+| `test_isolation_catalog.py` | 12 | Catalogue invariants from the ACLs |
+| `test_isolation_lifecycle.py` | 21 | Rotation, deprovisioning, resource exhaustion, global tables, background workers |
+| `test_security.py` | 42 | Forced RLS, document ACLs (database alone and application alone), pooling, revocation |
+
+Controls prove the attacks would see data if a boundary were missing:
+- tenant B rows exist;
+- the statistics contain tenant B values;
+- a policy-drop negative control exists.
+
+The `runtime` both-engine PostgreSQL tests run with tenant credentials, and the runtime process receives only its own tenant's runtime password.
 
 ## Appendix A. Catalogue dump (generated)
 
