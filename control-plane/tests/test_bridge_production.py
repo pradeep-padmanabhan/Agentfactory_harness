@@ -481,3 +481,65 @@ async def test_factory_api_latency_and_event_loop_lag(factory: Factory) -> None:
         ),
         encoding="utf-8",
     )
+
+
+async def test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_version(
+    tmp_path: Path,
+) -> None:
+    """D16-C C4: two Factory replicas (separate bridges and pools over one database) apply
+    20 configuration updates to the same agent at once. Every update gets its own new
+    version, numbered without gaps or duplicates, and none is lost."""
+    first = await make_factory(tmp_path)
+    agent = await _validated_agent(first)
+    second = await make_factory(tmp_path)  # same root: the same database, a second replica
+    _, detail = await first.call("dev", "GET", f"/api/v1/agents/{agent}")
+    configuration = detail["configuration"]
+
+    async def update(replica: Factory, index: int) -> int:
+        body = {
+            "configuration": {**configuration, "temperature": (index % 9) / 10},
+            "change_description": f"replica change {index}",
+        }
+        status, result = await replica.call("dev", "PUT", f"/api/v1/agents/{agent}", body)
+        assert status == 200, result
+        return int(result["version"])
+
+    created = await asyncio.gather(*(update(first if i % 2 else second, i) for i in range(20)))
+    assert sorted(created) == list(range(2, 22))  # v1 existed; 20 new, unique, gap-free
+    _, versions = await second.call("dev", "GET", f"/api/v1/agents/{agent}/versions")
+    numbers = sorted(v["version"] for v in versions["items"])
+    assert numbers == list(range(1, 22))
+    notes = {v["change_description"] for v in versions["items"]}
+    assert {f"replica change {i}" for i in range(20)} <= notes  # nothing lost
+    _, final = await first.call("dev", "GET", f"/api/v1/agents/{agent}")
+    assert final["agent"]["current_version"] == 21
+
+
+async def test_the_factory_keeps_working_across_a_database_restart(factory: Factory) -> None:
+    """D16-C C4: the database restarts under a running Factory (never restarted). Every
+    pooled connection dies; requests afterwards succeed and durable state is intact."""
+    import subprocess
+
+    agent = await _validated_agent(factory)
+
+    def restart() -> None:
+        compose = Path(__file__).resolve().parents[2] / "deploy" / "local" / "compose.yaml"
+        for args in (("restart", "postgres"), ("up", "-d", "--wait", "postgres")):
+            subprocess.run(  # noqa: S603 - fixed argv
+                ["docker", "compose", "-f", str(compose), *args],  # noqa: S607
+                check=True,
+                capture_output=True,
+                timeout=300,
+            )
+
+    await asyncio.to_thread(restart)
+    for _ in range(3):  # reads and a write, each on a connection opened after the restart
+        status, detail = await factory.call("dev", "GET", f"/api/v1/agents/{agent}")
+        assert status == 200 and detail["agent"]["agent_id"] == agent
+    _, configuration = await factory.call("dev", "GET", f"/api/v1/agents/{agent}")
+    body = {
+        "configuration": {**configuration["configuration"], "temperature": 0.4},
+        "change_description": "after the restart",
+    }
+    status, updated = await factory.call("dev", "PUT", f"/api/v1/agents/{agent}", body)
+    assert status == 200 and updated["version"] == 2

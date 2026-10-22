@@ -349,7 +349,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.4"
+version = "0.11.5"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -397,7 +397,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-postgres"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "../providers-postgres" }
 dependencies = [
     { name = "asyncpg" },

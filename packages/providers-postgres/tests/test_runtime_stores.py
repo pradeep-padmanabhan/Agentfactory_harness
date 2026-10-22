@@ -298,6 +298,24 @@ async def test_concurrent_hitl_claims_across_processes_single_winner(
             await p.close()
 
 
+async def test_a_replayed_nonce_is_accepted_by_exactly_one_process(
+    database: ProvisionedDatabase,
+) -> None:
+    """D16-C C4: the same delegation nonce presented concurrently to six independent pools
+    (six specialist processes) is accepted once; every replay is refused."""
+    processes = [tenant_pools(database) for _ in range(6)]
+    try:
+        until = NOW.replace(year=2099)
+        accepted = await asyncio.gather(
+            *(PgNonceCache(p).remember(CTX.tenant_id, "nonce-replayed", until) for p in processes)
+        )
+        assert sorted(accepted) == [False] * 5 + [True]
+        assert not await PgNonceCache(processes[0]).remember(CTX.tenant_id, "nonce-replayed", until)
+    finally:
+        for p in processes:
+            await p.close()
+
+
 # --- audit: append-only and tamper-evident ------------------------------------------------
 
 

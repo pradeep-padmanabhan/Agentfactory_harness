@@ -126,8 +126,9 @@ ENDED_BY_SERVER: Final = (
 async def begin(pool: Any, scope: TenantScope) -> tuple[Any, Any]:
     """Acquire, start a transaction and set the tenant context. A connection the server
     already ended is discarded and ONE fresh connection is tried: nothing has executed
-    yet, so the retry cannot repeat work. The fresh connection logs in with the CURRENT
-    credential (``DatabaseSettings.password_file``)."""
+    yet, so the retry cannot repeat work. Before retrying, every pooled connection is
+    expired (after a server restart they are all dead). The fresh connection logs in with
+    the CURRENT credential (``DatabaseSettings.password_file``)."""
     for attempt in (1, 2):
         connection = await pool.acquire()
         transaction = connection.transaction()
@@ -141,6 +142,9 @@ async def begin(pool: Any, scope: TenantScope) -> tuple[Any, Any]:
             await pool.release(connection)
             if attempt == 2:
                 raise
+            # every pooled connection is suspect (a restart or termination ends them
+            # all): replace them so the retry gets a FRESH connection
+            await pool.expire_connections()
         except BaseException:
             await pool.release(connection)
             raise

@@ -9,6 +9,7 @@ transport (C4 and the production-readiness list)."""
 
 import asyncio
 import contextlib
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -177,3 +178,43 @@ def test_specialist_hitl_survives_restarts_on_postgres(cluster: PgCluster) -> No
     assert status == 200 and done["status"] == "completed", done
     assert cluster.resume(ORCHESTRATOR, wait_id)[0] == 409
     assert cluster.types("payer-local", "tool.invoked") == ["tool.invoked"]
+
+
+COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "local" / "compose.yaml"
+
+
+def _restart_database() -> None:
+    """Restart the REAL PostgreSQL container (every pooled connection dies) and wait until
+    it is healthy again."""
+    for args in (("restart", "postgres"), ("up", "-d", "--wait", "postgres")):
+        subprocess.run(
+            ["docker", "compose", "-f", str(COMPOSE), *args],
+            check=True,
+            capture_output=True,
+            timeout=300,
+        )
+
+
+def test_a_database_restart_mid_review_loses_nothing_and_executes_once(
+    cluster: PgCluster,
+) -> None:
+    """D16-C C4: the database restarts while a run waits for a human. The running runtime
+    (never restarted) reconnects on its own, the pending review survives, the decision and
+    resume work, the tool runs exactly once, and new chats are served."""
+    cluster.deploy_standard(example_definition(TENANT, "agent-local"))
+    cluster.start("agent-local")
+    status, paused = cluster.chat("agent-local", TRANSFER)
+    assert status == 202 and paused["hitl_pending"], paused
+    review = paused["approval_review_id"]
+
+    _restart_database()
+
+    assert cluster.decide("agent-local", review) == 200, cluster.log("agent-local")
+    status, done = cluster.resume("agent-local", review)
+    assert status == 200 and done["status"] == "completed", done
+    assert done["run_id"] == paused["run_id"]
+    assert cluster.resume("agent-local", review)[0] == 409  # never twice
+    assert cluster.types("agent-local", "tool.invoked") == ["tool.invoked"]
+    status, answer = cluster.chat("agent-local", "What is the status of order 42?", "s-2")
+    assert status == 200 and answer["status"] == "completed", answer
+    assert _chain_valid(cluster)

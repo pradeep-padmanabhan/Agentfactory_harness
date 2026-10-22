@@ -673,7 +673,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.4"
+version = "0.11.5"
 source = { editable = "../providers-local" }
 dependencies = [
     { name = "cryptography" },
