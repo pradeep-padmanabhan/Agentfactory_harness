@@ -1,0 +1,181 @@
+{
+  "_comment": "Pinned model artefacts for the D16-D isolated evaluation. Only these files are downloaded; every file is verified before use. No pickle, ONNX, OpenVINO or Python files are fetched.",
+  "models": {
+    "qwen3-embedding-0.6b": {
+      "repo": "Qwen/Qwen3-Embedding-0.6B",
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "license": "apache-2.0",
+      "role": "embedding",
+      "architecture": "Qwen3ForCausalLM",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 727,
+          "git_blob_sha1": "cef2749ee93607b8f9a58ec72f4f6bfaf874e71d"
+        },
+        {
+          "name": "model.safetensors",
+          "size": 1191586416,
+          "sha256": "0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 11423705,
+          "sha256": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 9706,
+          "git_blob_sha1": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+        },
+        {
+          "name": "vocab.json",
+          "size": 2776833,
+          "git_blob_sha1": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        },
+        {
+          "name": "merges.txt",
+          "size": 1671853,
+          "git_blob_sha1": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+        },
+        {
+          "name": "1_Pooling/config.json",
+          "size": 313,
+          "git_blob_sha1": "b6291baabbc39f9792d6759883a47d7d5bd0fbcf"
+        },
+        {
+          "name": "config_sentence_transformers.json",
+          "size": 215,
+          "git_blob_sha1": "76aef3ade63553ebb698fe3c2a3264040ed093f8"
+        }
+      ]
+    },
+    "granite-embedding-311m-multilingual-r2": {
+      "repo": "ibm-granite/granite-embedding-311m-multilingual-r2",
+      "revision": "44399559930365213510b1ee2eb15ded83374f0e",
+      "license": "apache-2.0",
+      "role": "embedding",
+      "architecture": "ModernBertModel",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 1191,
+          "git_blob_sha1": "fe4dfa0116f63917ad77d6a82fd9cd139903cf0d"
+        },
+        {
+          "name": "model.safetensors",
+          "size": 623341952,
+          "sha256": "dcb6431bfa6e817fe100a2b0521360cec3383963b03fa966b685de18ca310d31"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 33384821,
+          "sha256": "0087c868b33bad550a78a08d19798cfd7f713cde4f020803b8f51f405503e15f"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 1155500,
+          "git_blob_sha1": "b71d75c5c640f4ca16679395b8e210d2514dac7e"
+        },
+        {
+          "name": "special_tokens_map.json",
+          "size": 694,
+          "git_blob_sha1": "3338497239b49ce5372b4e70019dd63a88ef227a"
+        },
+        {
+          "name": "1_Pooling/config.json",
+          "size": 313,
+          "git_blob_sha1": "ab6181daca023fec59759c7cbcacd3ed6a182fe8"
+        },
+        {
+          "name": "config_sentence_transformers.json",
+          "size": 283,
+          "git_blob_sha1": "f607fb9b04418b15d7df129f4296aa5a7b4955bb"
+        }
+      ]
+    },
+    "bge-reranker-v2-m3": {
+      "repo": "BAAI/bge-reranker-v2-m3",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "license": "apache-2.0",
+      "role": "reranker",
+      "architecture": "XLMRobertaForSequenceClassification",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 795,
+          "git_blob_sha1": "9f62673cb00ec41dcec8947b9ed16f6f2eb23ba2"
+        },
+        {
+          "name": "model.safetensors",
+          "size": 2271071852,
+          "sha256": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 17098273,
+          "sha256": "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 1173,
+          "git_blob_sha1": "328a00a9a560aadcf2a3064f917517359eb3cc26"
+        },
+        {
+          "name": "special_tokens_map.json",
+          "size": 964,
+          "git_blob_sha1": "b1879d702821e753ffe4245048eee415d54a9385"
+        }
+      ]
+    },
+    "qwen3-reranker-0.6b": {
+      "repo": "Qwen/Qwen3-Reranker-0.6B",
+      "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+      "license": "apache-2.0",
+      "role": "reranker",
+      "architecture": "Qwen3ForCausalLM",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 727,
+          "git_blob_sha1": "39784456e9de7a06590f8a4a38760ac1fb38d65e"
+        },
+        {
+          "name": "model.safetensors",
+          "size": 1191588280,
+          "sha256": "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 11422654,
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 9706,
+          "git_blob_sha1": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+        },
+        {
+          "name": "vocab.json",
+          "size": 2776833,
+          "git_blob_sha1": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        },
+        {
+          "name": "merges.txt",
+          "size": 1671853,
+          "git_blob_sha1": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+        },
+        {
+          "name": "1_LogitScore/config.json",
+          "size": 57,
+          "git_blob_sha1": "d2c77fa4fc4e2bdba0fbd2caa97f7272f7c9e967"
+        },
+        {
+          "name": "chat_template.jinja",
+          "size": 741,
+          "git_blob_sha1": "63b97f268a9ddb9c6b34e6d7d8ef531d1fee9cf4"
+        }
+      ]
+    }
+  }
+}

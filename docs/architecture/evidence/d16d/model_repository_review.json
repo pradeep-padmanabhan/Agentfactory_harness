@@ -1,0 +1,468 @@
+{
+  "Qwen/Qwen3-Embedding-0.6B": {
+    "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "last_modified": "2026-04-20T02:45:58.000Z",
+    "license": "apache-2.0",
+    "tags": [
+      "base_model:Qwen/Qwen3-0.6B-Base",
+      "base_model:finetune:Qwen/Qwen3-0.6B-Base",
+      "license:apache-2.0",
+      "region:us"
+    ],
+    "library": "sentence-transformers",
+    "gated": false,
+    "architectures": [
+      "Qwen3ForCausalLM"
+    ],
+    "model_type": "qwen3",
+    "auto_map": null,
+    "transformers_version": "4.51.3",
+    "torch_dtype": "bfloat16",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "size": 1570,
+        "lfs_sha256": null,
+        "blob": "52373fe24473b1aa44333d318f578ae6bf04b49b"
+      },
+      {
+        "name": "1_Pooling/config.json",
+        "size": 313,
+        "lfs_sha256": null,
+        "blob": "b6291baabbc39f9792d6759883a47d7d5bd0fbcf"
+      },
+      {
+        "name": "README.md",
+        "size": 17237,
+        "lfs_sha256": null,
+        "blob": "00a82ea60dfb1d8aed899c16e2b4f12673cd2f79"
+      },
+      {
+        "name": "config.json",
+        "size": 727,
+        "lfs_sha256": null,
+        "blob": "cef2749ee93607b8f9a58ec72f4f6bfaf874e71d"
+      },
+      {
+        "name": "config_sentence_transformers.json",
+        "size": 215,
+        "lfs_sha256": null,
+        "blob": "76aef3ade63553ebb698fe3c2a3264040ed093f8"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 117,
+        "lfs_sha256": null,
+        "blob": "d46f1983345269c582611bbedb3ca0a13f8e5f7b"
+      },
+      {
+        "name": "merges.txt",
+        "size": 1671853,
+        "lfs_sha256": null,
+        "blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 1191586416,
+        "lfs_sha256": "0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd",
+        "blob": "9116264a405846ebfe4e95556b63b1ca07c892a0"
+      },
+      {
+        "name": "modules.json",
+        "size": 349,
+        "lfs_sha256": null,
+        "blob": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11423705,
+        "lfs_sha256": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a",
+        "blob": "18a4abbf4a408dc534006a455544dcc195f356d2"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 9706,
+        "lfs_sha256": null,
+        "blob": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      {
+        "name": "vocab.json",
+        "size": 2776833,
+        "lfs_sha256": null,
+        "blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ],
+    "pickle_files": [],
+    "python_files": [],
+    "safetensors": [
+      "model.safetensors"
+    ],
+    "modules_json": "[\n  {\n    \"idx\": 0,\n    \"name\": \"0\",\n    \"path\": \"\",\n    \"type\": \"sentence_transformers.models.Transformer\"\n  },\n  {\n    \"idx\": 1,\n    \"name\": \"1\",\n    \"path\": \"1_Pooling\",\n    \"type\": \"sentence_transformers.models.Pooling\"\n  },\n  {\n    \"idx\": 2,\n    \"name\": \"2\",\n    \"path\": \"2_Normalize\",\n    \"type\": \"sentence_transformers.models.Normalize\"\n  }\n]"
+  },
+  "ibm-granite/granite-embedding-311m-multilingual-r2": {
+    "revision": "44399559930365213510b1ee2eb15ded83374f0e",
+    "last_modified": "2026-05-18T20:15:41.000Z",
+    "license": "apache-2.0",
+    "tags": [
+      "license:apache-2.0",
+      "region:us"
+    ],
+    "library": "sentence-transformers",
+    "gated": false,
+    "architectures": [
+      "ModernBertModel"
+    ],
+    "model_type": "modernbert",
+    "auto_map": null,
+    "transformers_version": "4.57.3",
+    "torch_dtype": null,
+    "files": [
+      {
+        "name": ".gitattributes",
+        "size": 1570,
+        "lfs_sha256": null,
+        "blob": "52373fe24473b1aa44333d318f578ae6bf04b49b"
+      },
+      {
+        "name": "1_Pooling/config.json",
+        "size": 313,
+        "lfs_sha256": null,
+        "blob": "ab6181daca023fec59759c7cbcacd3ed6a182fe8"
+      },
+      {
+        "name": "README.md",
+        "size": 21421,
+        "lfs_sha256": null,
+        "blob": "81d24aa46cd021e276f1138bd784502c7ecf559e"
+      },
+      {
+        "name": "config.json",
+        "size": 1191,
+        "lfs_sha256": null,
+        "blob": "fe4dfa0116f63917ad77d6a82fd9cd139903cf0d"
+      },
+      {
+        "name": "config_sentence_transformers.json",
+        "size": 283,
+        "lfs_sha256": null,
+        "blob": "f607fb9b04418b15d7df129f4296aa5a7b4955bb"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 623341952,
+        "lfs_sha256": "dcb6431bfa6e817fe100a2b0521360cec3383963b03fa966b685de18ca310d31",
+        "blob": "30b1a81089e1ae1706b69c37eb650fe6c66c3dea"
+      },
+      {
+        "name": "model.sig",
+        "size": 11953,
+        "lfs_sha256": null,
+        "blob": "04f40a23e0fa0259a6c7818c22382552052960cc"
+      },
+      {
+        "name": "modules.json",
+        "size": 349,
+        "lfs_sha256": null,
+        "blob": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43"
+      },
+      {
+        "name": "onnx/model.onnx",
+        "size": 1247170481,
+        "lfs_sha256": "75f9f258bf5013f5fe8a4dad61dd0fd16ac0cbaa7a106e3d3f41c2d04a42d541",
+        "blob": "d1438447f10d7ee1db90b8cdb948fd3656f59922"
+      },
+      {
+        "name": "onnx/model_quint8_avx2.onnx",
+        "size": 313421909,
+        "lfs_sha256": "f1fdd44e7e1ac51f12ab7957c7bd092e064d596c288513bf9d326842f669edee",
+        "blob": "1bc46726599a971661420556db6242cd3c294ce5"
+      },
+      {
+        "name": "openvino/granite_embedding_int8.bin",
+        "size": 313662989,
+        "lfs_sha256": "7db8c57219190d8870e0d274baa87f5039cf7b3fa3c3a6014802dc31d80952d5",
+        "blob": "8bfcc6e9a4e0235e5a3c06dff7f526ef56e1bdb8"
+      },
+      {
+        "name": "openvino/granite_embedding_int8.xml",
+        "size": 1222562,
+        "lfs_sha256": null,
+        "blob": "24caca966496d2a6ee646527781953bd1228e500"
+      },
+      {
+        "name": "openvino/openvino_model_qint8_quantized.bin",
+        "size": 312563184,
+        "lfs_sha256": "19cd99b8657e8f86529ce05384194b1bf3dbde94fd48a571a832344c119c27bc",
+        "blob": "397ce90ff0bd5bf740aec693df4197ca9ddaca57"
+      },
+      {
+        "name": "openvino/openvino_model_qint8_quantized.xml",
+        "size": 954235,
+        "lfs_sha256": null,
+        "blob": "0b9b69debc6f8aa9d5c4e291b62e749b192da356"
+      },
+      {
+        "name": "openvino_model.bin",
+        "size": 1246658016,
+        "lfs_sha256": "bb1ab2f8bc859e6c8d9db5cd539b95242caeb63da5dec34554549889f80680e9",
+        "blob": "6f24c90f854872501a543c84a5050fbd048da6cf"
+      },
+      {
+        "name": "openvino_model.xml",
+        "size": 800366,
+        "lfs_sha256": null,
+        "blob": "7f6be57c4287afb4a943c33b28edd19029b5c6ea"
+      },
+      {
+        "name": "sentence_bert_config.json",
+        "size": 60,
+        "lfs_sha256": null,
+        "blob": "4cf43a4f6f3e8493efb2bba6fbea420216221110"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 694,
+        "lfs_sha256": null,
+        "blob": "3338497239b49ce5372b4e70019dd63a88ef227a"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 33384821,
+        "lfs_sha256": "0087c868b33bad550a78a08d19798cfd7f713cde4f020803b8f51f405503e15f",
+        "blob": "570ade4e65e312c9c79fb7d1b7c334dc72373b24"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 1155500,
+        "lfs_sha256": null,
+        "blob": "b71d75c5c640f4ca16679395b8e210d2514dac7e"
+      }
+    ],
+    "pickle_files": [
+      "openvino/granite_embedding_int8.bin",
+      "openvino/openvino_model_qint8_quantized.bin",
+      "openvino_model.bin"
+    ],
+    "python_files": [],
+    "safetensors": [
+      "model.safetensors"
+    ],
+    "modules_json": "[\n  {\n    \"idx\": 0,\n    \"name\": \"0\",\n    \"path\": \"\",\n    \"type\": \"sentence_transformers.models.Transformer\"\n  },\n  {\n    \"idx\": 1,\n    \"name\": \"1\",\n    \"path\": \"1_Pooling\",\n    \"type\": \"sentence_transformers.models.Pooling\"\n  },\n  {\n    \"idx\": 2,\n    \"name\": \"2\",\n    \"path\": \"2_Normalize\",\n    \"type\": \"sentence_transformers.models.Normalize\"\n  }\n]"
+  },
+  "BAAI/bge-reranker-v2-m3": {
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+    "last_modified": "2024-06-24T14:08:45.000Z",
+    "license": "apache-2.0",
+    "tags": [
+      "license:apache-2.0",
+      "region:us"
+    ],
+    "library": "sentence-transformers",
+    "gated": false,
+    "architectures": [
+      "XLMRobertaForSequenceClassification"
+    ],
+    "model_type": "xlm-roberta",
+    "auto_map": null,
+    "transformers_version": "4.38.1",
+    "torch_dtype": "float32",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "size": 1570,
+        "lfs_sha256": null,
+        "blob": "52373fe24473b1aa44333d318f578ae6bf04b49b"
+      },
+      {
+        "name": "README.md",
+        "size": 17229,
+        "lfs_sha256": null,
+        "blob": "553540879ec61aea21df00434c984c0f760a3fcc"
+      },
+      {
+        "name": "assets/BEIR-bge-en-v1.5.png",
+        "size": 56374,
+        "lfs_sha256": null,
+        "blob": "04c10ca35a93a9e7addcb758eada3ed4bd523629"
+      },
+      {
+        "name": "assets/BEIR-e5-mistral.png",
+        "size": 40223,
+        "lfs_sha256": null,
+        "blob": "236d46eb6277ad60230de001dfd6a40d045b448c"
+      },
+      {
+        "name": "assets/CMTEB-retrieval-bge-zh-v1.5.png",
+        "size": 51484,
+        "lfs_sha256": null,
+        "blob": "b02707868af9da608747fad12cde2b116e4a6c86"
+      },
+      {
+        "name": "assets/llama-index.png",
+        "size": 106473,
+        "lfs_sha256": null,
+        "blob": "3bac2b657173d245738405767e31a2c790cdc064"
+      },
+      {
+        "name": "assets/miracl-bge-m3.png",
+        "size": 52028,
+        "lfs_sha256": null,
+        "blob": "f6e542add093ce645f67e09f0eb758c4e0c688ed"
+      },
+      {
+        "name": "config.json",
+        "size": 795,
+        "lfs_sha256": null,
+        "blob": "9f62673cb00ec41dcec8947b9ed16f6f2eb23ba2"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 2271071852,
+        "lfs_sha256": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286",
+        "blob": "773a0a7d7cc8a010835938a3a82a87eac8b21909"
+      },
+      {
+        "name": "sentencepiece.bpe.model",
+        "size": 5069051,
+        "lfs_sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+        "blob": "7a3f40a75f870bc1f21700cd414dc2acc431583c"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 964,
+        "lfs_sha256": null,
+        "blob": "b1879d702821e753ffe4245048eee415d54a9385"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 17098273,
+        "lfs_sha256": "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15",
+        "blob": "1c98a28b19c084901b2622d8e8b15e85eed13bff"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 1173,
+        "lfs_sha256": null,
+        "blob": "328a00a9a560aadcf2a3064f917517359eb3cc26"
+      }
+    ],
+    "pickle_files": [],
+    "python_files": [],
+    "safetensors": [
+      "model.safetensors"
+    ],
+    "modules_json": null
+  },
+  "Qwen/Qwen3-Reranker-0.6B": {
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "last_modified": "2026-04-16T08:55:59.000Z",
+    "license": "apache-2.0",
+    "tags": [
+      "base_model:Qwen/Qwen3-0.6B-Base",
+      "base_model:finetune:Qwen/Qwen3-0.6B-Base",
+      "license:apache-2.0",
+      "region:us"
+    ],
+    "library": "transformers",
+    "gated": false,
+    "architectures": [
+      "Qwen3ForCausalLM"
+    ],
+    "model_type": "qwen3",
+    "auto_map": null,
+    "transformers_version": "4.51.3",
+    "torch_dtype": "bfloat16",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "size": 1570,
+        "lfs_sha256": null,
+        "blob": "52373fe24473b1aa44333d318f578ae6bf04b49b"
+      },
+      {
+        "name": "1_LogitScore/config.json",
+        "size": 57,
+        "lfs_sha256": null,
+        "blob": "d2c77fa4fc4e2bdba0fbd2caa97f7272f7c9e967"
+      },
+      {
+        "name": "README.md",
+        "size": 14742,
+        "lfs_sha256": null,
+        "blob": "b8bfdef6c3cd9297bf8f5965c87edbee65a444aa"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 741,
+        "lfs_sha256": null,
+        "blob": "63b97f268a9ddb9c6b34e6d7d8ef531d1fee9cf4"
+      },
+      {
+        "name": "config.json",
+        "size": 727,
+        "lfs_sha256": null,
+        "blob": "39784456e9de7a06590f8a4a38760ac1fb38d65e"
+      },
+      {
+        "name": "config_sentence_transformers.json",
+        "size": 325,
+        "lfs_sha256": null,
+        "blob": "c6f8a7e0240028086cbce6b5c018874cf48cbeb7"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 214,
+        "lfs_sha256": null,
+        "blob": "e4f1d3193e99a3e5d7047edf56e93a6e933fa31b"
+      },
+      {
+        "name": "merges.txt",
+        "size": 1671853,
+        "lfs_sha256": null,
+        "blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 1191588280,
+        "lfs_sha256": "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b",
+        "blob": "c2009afdaf622dc596bec224a625daa46a2b4cc9"
+      },
+      {
+        "name": "modules.json",
+        "size": 280,
+        "lfs_sha256": null,
+        "blob": "008ceadb8aca5de2810344509a4ac73352f23428"
+      },
+      {
+        "name": "sentence_bert_config.json",
+        "size": 362,
+        "lfs_sha256": null,
+        "blob": "813a773d3bf36aa61b1760d80070c9d72c87e270"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11422654,
+        "lfs_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "blob": "cd71f61a15a522601badb3dc960d800d9cb3766c"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 9706,
+        "lfs_sha256": null,
+        "blob": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      {
+        "name": "vocab.json",
+        "size": 2776833,
+        "lfs_sha256": null,
+        "blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ],
+    "pickle_files": [],
+    "python_files": [],
+    "safetensors": [
+      "model.safetensors"
+    ],
+    "modules_json": "[\n  {\n    \"idx\": 0,\n    \"name\": \"0\",\n    \"path\": \"\",\n    \"type\": \"sentence_transformers.base.modules.transformer.Transformer\"\n  },\n  {\n    \"idx\": 1,\n    \"name\": \"1\",\n    \"path\": \"1_LogitScore\",\n    \"type\": \"sentence_transformers.cross_encoder.modules.logit_score.LogitScore\"\n  }\n]"
+  }
+}
