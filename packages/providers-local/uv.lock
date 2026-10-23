@@ -254,7 +254,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-harness"
-version = "0.15.0"
+version = "0.16.0"
 source = { editable = "../agent-harness" }
 dependencies = [
     { name = "cryptography" },
@@ -296,7 +296,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "../model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -319,7 +319,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-aws"
-version = "0.3.10"
+version = "0.3.11"
 source = { editable = "../providers-aws" }
 dependencies = [
     { name = "boto3" },
@@ -349,7 +349,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.5"
+version = "0.12.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -397,7 +397,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-postgres"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "../providers-postgres" }
 dependencies = [
     { name = "asyncpg" },

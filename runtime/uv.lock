@@ -627,7 +627,7 @@ wheels = [
 
 [[package]]
 name = "panasa-agent-harness"
-version = "0.15.0"
+version = "0.16.0"
 source = { editable = "../packages/agent-harness" }
 dependencies = [
     { name = "cryptography" },
@@ -669,7 +669,7 @@ dev = [
 
 [[package]]
 name = "panasa-langgraph-adapter"
-version = "0.3.6"
+version = "0.3.7"
 source = { editable = "../packages/langgraph-adapter" }
 dependencies = [
     { name = "langgraph" },
@@ -696,7 +696,7 @@ dev = [
 
 [[package]]
 name = "panasa-model-gateway"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "../packages/model-gateway" }
 dependencies = [
     { name = "panasa-agent-harness" },
@@ -719,7 +719,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-local"
-version = "0.11.5"
+version = "0.12.0"
 source = { editable = "../packages/providers-local" }
 dependencies = [
     { name = "cryptography" },
@@ -756,7 +756,7 @@ dev = [
 
 [[package]]
 name = "panasa-providers-postgres"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "../packages/providers-postgres" }
 dependencies = [
     { name = "asyncpg" },
@@ -808,7 +808,7 @@ dev = [
 
 [[package]]
 name = "panasa-runtime-api"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

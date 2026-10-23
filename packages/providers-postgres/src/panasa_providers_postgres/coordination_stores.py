@@ -15,6 +15,7 @@ Same semantics as the local stores (the specification):
 Arithmetic is Core's (``plan_slices``, ``apply_reservation``, ``apply_reconciliation``)."""
 
 import hmac
+import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -51,7 +52,12 @@ from panasa_runtime_core.contracts.specialist_wait import (
 )
 from panasa_runtime_core.errors import AuthorizationError
 
-from panasa_providers_postgres.pools import TenantPools, UnknownTenantError, tenant_tx
+from panasa_providers_postgres.pools import (
+    TenantPools,
+    UnknownTenantError,
+    retry_ambiguous,
+    tenant_tx,
+)
 
 _Clock = Callable[[], datetime]
 
@@ -73,20 +79,37 @@ class PgNonceCache:
         self._clock = clock
 
     async def remember(self, tenant_id: str, nonce: str, until: datetime) -> bool:
-        async with tenant_tx(self._pools, tenant_id) as db:
-            await db.execute(
-                "DELETE FROM panasa.delegation_nonces WHERE tenant_id = $1 AND valid_until < $2",
-                tenant_id,
-                _utc(self._clock()),
-            )
-            inserted = await db.fetchval(
-                "INSERT INTO panasa.delegation_nonces (tenant_id, nonce, valid_until) VALUES "
-                "($1, $2, $3) ON CONFLICT DO NOTHING RETURNING 1",
-                tenant_id,
-                nonce,
-                _utc(until),
-            )
-        return inserted is not None
+        """First use wins. The winning call records its operation token, so ITS retry after
+        an ambiguous commit is accepted; every replay (another call) is refused."""
+        token = uuid.uuid4().hex
+
+        async def remember_once() -> bool:
+            async with tenant_tx(self._pools, tenant_id) as db:
+                await db.execute(
+                    "DELETE FROM panasa.delegation_nonces WHERE tenant_id = $1 AND "
+                    "valid_until < $2",
+                    tenant_id,
+                    _utc(self._clock()),
+                )
+                inserted = await db.fetchval(
+                    "INSERT INTO panasa.delegation_nonces (tenant_id, nonce, valid_until, "
+                    "claim_token) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING 1",
+                    tenant_id,
+                    nonce,
+                    _utc(until),
+                    token,
+                )
+                if inserted is not None:
+                    return True
+                owner = await db.fetchval(
+                    "SELECT claim_token FROM panasa.delegation_nonces WHERE tenant_id = $1 AND "
+                    "nonce = $2",
+                    tenant_id,
+                    nonce,
+                )
+                return bool(owner == token)
+
+        return await retry_ambiguous(remember_once)
 
 
 _LEDGER_KEY = (

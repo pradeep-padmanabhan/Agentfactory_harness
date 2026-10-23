@@ -116,6 +116,7 @@ class LocalOrchestrator:
             ),
             reconciliation_recovery=providers.recovery,
             alerts=providers.alerts,
+            tool_journal=providers.stores.tool_journal,
         )
         return cls(loop, runtime, providers, merged["TENANT_ID"], merged["AGENT_ID"], waits)
 

@@ -39,6 +39,7 @@ from agent_harness.boundaries import ModelRequest
 from agent_harness.execution import HarnessExecutionLoop
 from agent_harness.loop import LoopRequest, ModelReply
 from agent_harness.runtime import HarnessRuntime, start_harness
+from agent_harness.tool_journal import InMemoryToolJournal
 from tests.helpers import Clock, World, environment, make_artifact, registry
 
 
@@ -256,6 +257,7 @@ class Deployment:
         self.planner = planner or ScriptedPlanner()
         self.recovery = RecordingRecovery()
         self.alerts = RecordingAlerts()
+        self.journal = InMemoryToolJournal()
         self.without = without
         self.env = dict(env or {})
         self.world = World(artifact, clock=Clock(utc_now()))
@@ -302,6 +304,7 @@ class Deployment:
             settings=self.settings,
             reconciliation_recovery=self.recovery,
             alerts=self.alerts,
+            tool_journal=self.journal,
         )
 
     def request(self, message: str = "hello") -> LoopRequest:

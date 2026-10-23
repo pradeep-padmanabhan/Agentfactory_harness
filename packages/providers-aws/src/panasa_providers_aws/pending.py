@@ -24,6 +24,8 @@ from panasa_runtime_core.contracts import (
     ReconcileOutcome,
     ReviewDecision,
     SecurityContext,
+    ToolCall,
+    ToolOutcome,
     UsageRecord,
 )
 from panasa_runtime_core.contracts.auth import AgentIdentity
@@ -131,6 +133,25 @@ class PendingQuotaProvider:
 class PendingRecoveryStore:
     async def record(self, entry: PendingReconciliation) -> None:
         _pending("reconciliation recovery")
+
+
+class PendingToolJournal:
+    """D16-C recovery review: write-ahead tool attempts (DynamoDB adapter pending)."""
+
+    async def begin(
+        self, security_context: SecurityContext, run_id: str, call: ToolCall, at: datetime
+    ) -> bool:
+        _pending("tool journal")
+
+    async def finish(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        outcome: ToolOutcome,
+        at: datetime,
+    ) -> None:
+        _pending("tool journal")
 
 
 class PendingAlerts:

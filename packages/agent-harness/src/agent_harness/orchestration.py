@@ -145,6 +145,7 @@ from agent_harness.resume_refusal import (
     ResumeRefusedError,
 )
 from agent_harness.runtime import HarnessRuntime
+from agent_harness.tool_journal import ToolJournal
 
 ORCHESTRATOR_GRAPH: Final = GraphSpec(
     name="panasa.harness.orchestrator.v1",
@@ -303,6 +304,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         orchestration: OrchestrationDependencies,
         reconciliation_recovery: ReconciliationRecovery | None = None,
         alerts: RecoveryAlerts | None = None,
+        tool_journal: ToolJournal | None = None,
     ) -> None:
         if not runtime.orchestration_test_mode:
             raise HarnessStartupError(["orchestration_not_available"])  # H-6 default
@@ -318,6 +320,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             settings=settings,
             reconciliation_recovery=reconciliation_recovery,
             alerts=alerts,
+            tool_journal=tool_journal,
         )
         self._graph = ORCHESTRATOR_GRAPH
         self._orchestration = orchestration

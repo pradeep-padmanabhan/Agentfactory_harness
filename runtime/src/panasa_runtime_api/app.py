@@ -59,6 +59,14 @@ class Decision(BaseModel):
     reviewer_id: str = Field(min_length=1, max_length=256)
 
 
+class Resolution(BaseModel):
+    """What a human established about an unknown tool outcome."""
+
+    model_config = ConfigDict(extra="forbid")
+    resolution: Literal["executed", "not_executed", "dismissed"]
+    reviewer_id: str = Field(min_length=1, max_length=256)
+
+
 def _fixed(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status)
 
@@ -157,12 +165,15 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task = None
-        if c.orchestrator is not None and recovery_interval:
+        sweeps_needed = c.orchestrator is not None or c.providers.stores.reconciliation is not None
+        if sweeps_needed and recovery_interval:
 
             async def sweep() -> None:
                 while True:
                     with contextlib.suppress(Exception):
                         await c.recovery_sweep()
+                    with contextlib.suppress(Exception):
+                        await c.reconciliation_sweep()
                     await asyncio.sleep(recovery_interval)
 
             task = asyncio.create_task(sweep())
@@ -377,6 +388,54 @@ def create_app(
         if not await c.providers.hitl.decide(review_id, status):
             return _fixed(409, "already_decided")
         return {"review_id": review_id, "status": status.value}
+
+    # --- reconciliation of unknown tool outcomes (D16-C recovery review) ----------------
+
+    @app.get("/operator/reconciliations")
+    async def reconciliations(authorization: Annotated[str | None, Header()] = None) -> Any:
+        ctx = operator_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            require_operator_scope(
+                ctx, OperatorScope.RUN_READ, tenant_id=c.tenant_id, agent_id=c.agent_id
+            )
+        except AuthorizationError:
+            return _fixed(403, FORBIDDEN)
+        store = c.providers.stores.reconciliation
+        items = [] if store is None else await store.items()
+        return {"items": [item.summary() for item in items]}
+
+    @app.post("/operator/reconciliations/{item_id}/resolution")
+    async def resolve_reconciliation(
+        item_id: str, body: Resolution, authorization: Annotated[str | None, Header()] = None
+    ) -> Any:
+        """A human records what happened to an unknown outcome. Nothing is re-executed."""
+        ctx = operator_context(authorization)
+        if ctx is None:
+            return _fixed(401, UNAUTHORIZED)
+        try:
+            require_operator_scope(
+                ctx,
+                OperatorScope.HITL_DECIDE,
+                tenant_id=c.tenant_id,
+                agent_id=c.agent_id,
+                resource=item_id,
+            )
+        except AuthorizationError:
+            return _fixed(403, FORBIDDEN)
+        store = c.providers.stores.reconciliation
+        if store is None:
+            return _fixed(404, NOT_FOUND)
+        known = {item.item_id: item for item in await store.items()}
+        if item_id not in known:
+            return _fixed(404, NOT_FOUND)
+        if not await store.resolve(item_id, body.resolution, body.reviewer_id, c.runtime.now()):
+            return _fixed(409, "already_resolved")
+        await c.audit_reconciliation(
+            "reconciliation.resolved", known[item_id], body.reviewer_id, body.resolution
+        )
+        return {"item_id": item_id, "resolution": body.resolution}
 
     async def _runs(ctx: SecurityContext | None) -> dict[str, dict[str, Any]] | JSONResponse:
         if ctx is None:

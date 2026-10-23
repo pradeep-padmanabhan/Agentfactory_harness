@@ -11,8 +11,10 @@ milestone; the Harness and the local factory refuse local providers in productio
   deployer-provided endpoints bound to exact pins (``PANASA_SPECIALIST_ENDPOINTS``).
 """
 
+import contextlib
 import json
 import os
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -39,7 +41,14 @@ from panasa_providers_local.runner import LocalRunner, runner_environment
 from panasa_providers_local.settings import load_local_settings
 from panasa_providers_local.stores import build_stores
 from panasa_runtime_core.config import DefinitionArtifact, FileDefinitionSource
-from panasa_runtime_core.contracts import AgentIdentity, Credentials, SecurityContext
+from panasa_runtime_core.contracts import (
+    AgentIdentity,
+    AuditEvent,
+    AuditEventType,
+    AuditResult,
+    Credentials,
+    SecurityContext,
+)
 from panasa_runtime_core.contracts.lineage import SpecialistPin
 from panasa_runtime_core.errors import PanasaRuntimeError
 from pydantic import SecretStr
@@ -110,6 +119,51 @@ class RuntimeComposition:
             done.append(run_id)
         self.recovered.extend(done)
         return done
+
+    async def reconciliation_sweep(self) -> list[dict[str, Any]]:
+        """D16-C recovery review: open a reconciliation item for every tool attempt that
+        started and never finished, and every approved review whose claimed resume never
+        reached its tool, once the lease has passed. Nothing is executed again: an
+        unknown external outcome is for a human to resolve. Alerted and audited."""
+        reconciliation = self.providers.stores.reconciliation
+        if reconciliation is None:
+            return []
+        lease = timedelta(seconds=self.loop.settings.timeout_seconds) + RECOVERY_MARGIN
+        now = self.runtime.now()
+        opened = await reconciliation.detect(now - lease, now)
+        for item in opened:
+            attributes: dict[str, str | int] = {
+                "item_id": item.item_id,
+                "kind": item.kind,
+                "run_id": item.run_id,
+                "tool_name": item.tool_name or "",
+            }
+            with contextlib.suppress(Exception):
+                await self.providers.alerts.raise_alert(item.kind, attributes)
+            await self.audit_reconciliation("reconciliation.opened", item, "system", None)
+        return [item.summary() for item in opened]
+
+    async def audit_reconciliation(
+        self, action: str, item: Any, principal: str, resolution: str | None
+    ) -> None:
+        event = AuditEvent(
+            event_id=uuid.uuid4().hex,
+            timestamp=self.runtime.now(),
+            tenant_id=self.tenant_id,
+            agent_id=self.agent_id,
+            event_type=AuditEventType.TOOL_FAILED,
+            principal_id=principal,
+            action=action,
+            resource=item.item_id,
+            result=AuditResult.ERROR if resolution is None else AuditResult.SUCCESS,
+            attributes={
+                "kind": item.kind,
+                "run_id": item.run_id,
+                **({"resolution": resolution} if resolution else {}),
+            },
+        )
+        with contextlib.suppress(Exception):
+            await self.providers.audit.write(event)
 
 
 async def _artifact(env: Mapping[str, str]) -> DefinitionArtifact | None:

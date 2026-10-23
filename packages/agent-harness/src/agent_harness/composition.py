@@ -44,6 +44,7 @@ from agent_harness.key_ring import SubjectKeySecretStore
 from agent_harness.loop import ModelGateway
 from agent_harness.runtime import HarnessDependencies, HarnessRuntime, start_harness
 from agent_harness.signing import AsymmetricSignatureVerifier
+from agent_harness.tool_journal import ToolJournal
 
 
 class ProviderConfigurationError(Exception):
@@ -73,6 +74,7 @@ class ProviderBundle:
     payload_store: CheckpointPayloadStore | None = None
     reconciliation_recovery: ReconciliationRecovery | None = None
     alerts: RecoveryAlerts | None = None
+    tool_journal: ToolJournal | None = None
     drift_alerts: DriftAlerts | None = None
     time_reference: TimeReference | None = None
     capabilities: Mapping[CapabilityName, ProviderRegistration] = field(default_factory=dict)
@@ -104,6 +106,7 @@ PRODUCTION_MANDATORY_DEPENDENCIES: tuple[str, ...] = (
     "payload_store",
     "reconciliation_recovery",
     "alerts",
+    "tool_journal",
     "drift_alerts",
     "time_reference",
 )
@@ -209,6 +212,7 @@ async def compose_harness(
         settings=settings,
         reconciliation_recovery=bundle.reconciliation_recovery,
         alerts=bundle.alerts,
+        tool_journal=bundle.tool_journal,
     )
     monitor = None
     if bundle.time_reference is not None:

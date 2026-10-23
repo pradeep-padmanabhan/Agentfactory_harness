@@ -30,6 +30,7 @@ from agent_harness.delegation_signing import delegation_trust_domain
 from agent_harness.orchestration import OrchestrationDependencies, OrchestratorExecutionLoop
 from agent_harness.runtime import start_orchestrator_test_runtime
 from agent_harness.signing import AsymmetricSignatureVerifier
+from agent_harness.tool_journal import InMemoryToolJournal
 from tests.delegation_fixtures import (
     DELEGATION_KEY_ID,
     HIGH_SCOPE,
@@ -261,6 +262,7 @@ class Orchestra:
             ),
             reconciliation_recovery=RecordingRecovery(),
             alerts=RecordingAlerts(),
+            tool_journal=InMemoryToolJournal(),
         )
         return self
 

@@ -218,3 +218,76 @@ def test_a_database_restart_mid_review_loses_nothing_and_executes_once(
     status, answer = cluster.chat("agent-local", "What is the status of order 42?", "s-2")
     assert status == 200 and answer["status"] == "completed", answer
     assert _chain_valid(cluster)
+
+
+LOOKUP = '#tool lookup {"q": "order 42"}'
+
+
+def _reconciliations(cluster: PgCluster, agent: str) -> list[dict[str, object]]:
+    status, body = cluster.operator(agent, "GET", "/operator/reconciliations")
+    assert status == 200, body
+    return list(body["items"])
+
+
+def test_a_crash_after_a_tool_ran_is_reconciled_and_never_re_executed(
+    cluster: PgCluster,
+) -> None:
+    """D16-C recovery review: the runtime dies after the tool's external effect and before
+    anything recorded its completion. Nothing executes it again; the sweep opens a
+    reconciliation item; a human records the outcome (audited)."""
+    cluster.deploy_standard(example_definition(TENANT, "agent-local"))
+    cluster.start("agent-local", PANASA_FAULT_INJECTION="exit_after_tool:1")
+    with contextlib.suppress(Exception):
+        cluster.chat("agent-local", LOOKUP)
+    assert cluster.wait_exit("agent-local") == 86  # crashed right after the tool returned
+    started = _query(
+        cluster,
+        "SELECT state, tool_name FROM panasa.tool_attempts WHERE tenant_id = $1",
+        TENANT,
+    )
+    assert started == [{"state": "started", "tool_name": "lookup"}]  # written ahead
+    cluster.start("agent-local")
+    assert wait_for(lambda: bool(_reconciliations(cluster, "agent-local")), LEASE_WAIT)
+    [item] = _reconciliations(cluster, "agent-local")
+    assert item["kind"] == "tool_outcome_unknown" and item["tool_name"] == "lookup"
+    assert item["resolution"] is None
+    assert cluster.types("agent-local", "tool.invoked") == []  # never executed again
+    path = f"/operator/reconciliations/{item['item_id']}/resolution"
+    body = {"resolution": "executed", "reviewer_id": "reviewer-1"}
+    assert cluster.operator("agent-local", "POST", path, body)[0] == 200
+    assert cluster.operator("agent-local", "POST", path, body)[0] == 409  # recorded once
+    [resolved] = _reconciliations(cluster, "agent-local")
+    assert resolved["resolution"] == "executed" and resolved["resolved_by"] == "reviewer-1"
+    actions = [
+        e["action"] for e in cluster.audit("agent-local") if e["event_type"] == "tool.failed"
+    ]
+    assert actions.count("reconciliation.opened") == 1
+    assert actions.count("reconciliation.resolved") == 1
+    assert _chain_valid(cluster)
+
+
+def test_a_crash_after_the_approval_claim_is_reconciled_never_executed(
+    cluster: PgCluster,
+) -> None:
+    """D16-C recovery review: the approval is consumed (claimed) and the runtime dies
+    before the run continues. The review cannot be resumed again (single use) and the tool
+    is never run; the sweep opens a reconciliation item for a human."""
+    cluster.deploy_standard(example_definition(TENANT, "agent-local"))
+    cluster.start("agent-local")
+    status, paused = cluster.chat("agent-local", TRANSFER)
+    assert status == 202 and paused["hitl_pending"], paused
+    review = paused["approval_review_id"]
+    assert cluster.decide("agent-local", review) == 200
+    cluster.kill("agent-local")
+    cluster.start("agent-local", PANASA_FAULT_INJECTION="exit_after_claim:1")
+    with contextlib.suppress(Exception):
+        cluster.resume("agent-local", review)
+    assert cluster.wait_exit("agent-local") == 86  # crashed right after the claim
+    cluster.start("agent-local")
+    assert cluster.resume("agent-local", review)[0] == 409  # consumed: never twice
+    assert wait_for(lambda: bool(_reconciliations(cluster, "agent-local")), LEASE_WAIT)
+    [item] = _reconciliations(cluster, "agent-local")
+    assert item["kind"] == "approved_resume_interrupted" and item["review_id"] == review
+    assert cluster.types("agent-local", "tool.invoked") == []
+    attempts = _query(cluster, "SELECT count(*) AS n FROM panasa.tool_attempts")
+    assert attempts == [{"n": 0}]

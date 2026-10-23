@@ -12,6 +12,7 @@ from agent_harness.composition import ComposedHarness, ProviderRegistration, com
 from agent_harness.errors import ActivationRefusedError, HarnessStartupError
 from agent_harness.key_ring import StoredSubjectKey
 from agent_harness.loop import LoopRequest, LoopStatus, ModelReply
+from agent_harness.tool_journal import InMemoryToolJournal
 from panasa_runtime_core import CONTRACT_VERSION
 from panasa_runtime_core.config import InMemoryDefinitionSource
 from panasa_runtime_core.contracts import (
@@ -158,6 +159,7 @@ class EmulatedDeployment:
             audit=self.audit,
             payload_store=InMemoryPayloadStore(),
             reconciliation_recovery=Recovery(),
+            tool_journal=InMemoryToolJournal(),
             alerts=alerts,
             drift_alerts=alerts,
             time_reference=TimeRef(),

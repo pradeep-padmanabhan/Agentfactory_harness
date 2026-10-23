@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
 from panasa_providers_postgres.connection import (
+    ENDED_BY_SERVER,
     SessionLimits,
     TenantScope,
     create_pool,
@@ -119,6 +120,17 @@ class StaticTenantPools(ResolvedTenantPools):
         super().__init__(resolve, **kwargs)
 
 
+async def retry_ambiguous[T](operation: Callable[[], Awaitable[T]]) -> T:
+    """Run an IDEMPOTENT store operation; if its outcome is ambiguous (the connection ended
+    during or after COMMIT, so the server may or may not have committed), run it ONCE
+    more. Only for operations whose second run returns the first run's committed effect
+    (keyed rows, operation tokens): never for anything that could apply twice."""
+    try:
+        return await operation()
+    except ENDED_BY_SERVER:
+        return await operation()
+
+
 @asynccontextmanager
 async def tenant_tx(
     pools: TenantPools,
@@ -138,5 +150,6 @@ __all__ = [
     "StaticTenantPools",
     "TenantPools",
     "UnknownTenantError",
+    "retry_ambiguous",
     "tenant_tx",
 ]

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-postgres"
-version = "0.4.1"
+version = "0.5.0"
 description = "Panasa PostgreSQL providers (D16): migrations, tenant-scoped connections with row-level security, and the pgvector knowledge index. Same code in local Docker, Panasa VPC and customer VPC."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -18,14 +18,14 @@ dependencies = [
 [project.optional-dependencies]
 # PgTreeSpendLedger implements the Model Gateway's TreeLedger (G-O1). Optional so the Factory
 # (which must never depend on the Harness) can use the stores without the gateway.
-gateway = ["panasa-model-gateway==0.4.0"]
+gateway = ["panasa-model-gateway==0.4.1"]
 
 [project.scripts]
 panasa-db = "panasa_providers_postgres.cli:main"
 
 [dependency-groups]
 dev = [
-    "panasa-model-gateway==0.4.0",
+    "panasa-model-gateway==0.4.1",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "mypy>=1.13",

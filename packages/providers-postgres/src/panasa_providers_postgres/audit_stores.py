@@ -17,7 +17,7 @@ from typing import Any
 
 from panasa_runtime_core.contracts import AuditEvent
 
-from panasa_providers_postgres.pools import TenantPools, tenant_tx
+from panasa_providers_postgres.pools import TenantPools, retry_ambiguous, tenant_tx
 
 GENESIS = "0" * 64
 
@@ -40,9 +40,14 @@ class PgAuditSink:
         document = event.model_dump(mode="json")
         if self._version is not None:
             document["runtime_version"] = self._version
-        try:
+        text = canonical(document)
+
+        async def append_once() -> None:
             async with tenant_tx(self._pools, event.tenant_id) as db:
-                await db.fetchval("SELECT panasa.append_audit_event($1)", canonical(document))
+                await db.fetchval("SELECT panasa.append_audit_event($1)", text)
+
+        try:  # deduplicated by event_id in the database: a retry never adds a second link
+            await retry_ambiguous(append_once)
         except Exception:
             self.failed_writes += 1
 

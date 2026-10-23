@@ -497,7 +497,9 @@ async def test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_ve
 
     async def update(replica: Factory, index: int) -> int:
         body = {
-            "configuration": {**configuration, "temperature": (index % 9) / 10},
+            # every update must differ from every other: an identical configuration saved
+            # straight after its twin is a correct no-op (FC-7) and would create no version
+            "configuration": {**configuration, "temperature": round(0.01 + index * 0.04, 2)},
             "change_description": f"replica change {index}",
         }
         status, result = await replica.call("dev", "PUT", f"/api/v1/agents/{agent}", body)

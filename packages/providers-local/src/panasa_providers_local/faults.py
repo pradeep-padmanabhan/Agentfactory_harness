@@ -4,7 +4,11 @@
 - ``exit_on_model_call:N``: the process hard-exits (``os._exit``, no cleanup, exactly like a
   crash) INSIDE its N-th model call (a specialist mid-run, or a parent model attempt);
 - ``exit_after_delegations:N``: the parent hard-exits right after its N-th DELEGATE reply
-  arrived, before it can checkpoint the result.
+  arrived, before it can checkpoint the result;
+- ``exit_after_tool:N``: the process hard-exits right after its N-th tool execution
+  returned, before the attempt is finished or the step checkpointed (D16-C recovery);
+- ``exit_after_claim:N``: the process hard-exits right after its N-th successful resume
+  claim, before the run continues (D16-C recovery).
 
 Refused unless ``RUNTIME_ENVIRONMENT`` is ``development`` or ``test`` and the deployment
 target is ``local``; local providers are refused in production regardless.
@@ -38,7 +42,12 @@ def faults(env: Mapping[str, str]) -> dict[str, int]:
     parsed: dict[str, int] = {}
     for item in raw.split(","):
         name, _, count = item.strip().partition(":")
-        if name not in ("exit_on_model_call", "exit_after_delegations"):
+        if name not in (
+            "exit_on_model_call",
+            "exit_after_delegations",
+            "exit_after_tool",
+            "exit_after_claim",
+        ):
             raise ValueError(f"unknown fault: {name}")
         parsed[name] = max(1, int(count or "1"))
     return parsed
@@ -97,6 +106,46 @@ class CrashingTransport:
         return result
 
 
+def with_tool_faults(tools: Any, env: Mapping[str, str]) -> Any:
+    """Hard-exit right after the N-th tool execution returned. The provider's own
+    ``execute`` is replaced on the instance, so it keeps its class and contract."""
+    count = faults(env).get("exit_after_tool")
+    if count is None:
+        return tools
+    inner = tools.execute
+    left = [count]
+
+    async def execute(call: Any, security_context: SecurityContext) -> Any:
+        result = await inner(call, security_context)
+        left[0] -= 1
+        if left[0] <= 0:
+            _crash()
+        return result
+
+    tools.execute = execute
+    return tools
+
+
+def with_claim_faults(hitl: Any, env: Mapping[str, str]) -> Any:
+    """Hard-exit right after the N-th SUCCESSFUL resume claim (same instance patching)."""
+    count = faults(env).get("exit_after_claim")
+    if count is None:
+        return hitl
+    inner = hitl.claim_resume
+    left = [count]
+
+    async def claim_resume(review_id: str, security_context: SecurityContext) -> bool:
+        claimed: bool = await inner(review_id, security_context)
+        if claimed:
+            left[0] -= 1
+            if left[0] <= 0:
+                _crash()
+        return claimed
+
+    hitl.claim_resume = claim_resume
+    return hitl
+
+
 def with_model_faults(model: Any, env: Mapping[str, str]) -> Any:
     count = faults(env).get("exit_on_model_call")
     return model if count is None else CrashingModel(model, count)
@@ -111,6 +160,8 @@ __all__ = [
     "CRASH_EXIT_CODE",
     "ENV_FAULT",
     "faults",
+    "with_claim_faults",
     "with_model_faults",
+    "with_tool_faults",
     "with_transport_faults",
 ]

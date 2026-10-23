@@ -156,6 +156,7 @@ from agent_harness.resume_refusal import (
 )
 from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
+from agent_harness.tool_journal import TOOL_OUTCOME_UNKNOWN, ToolJournal
 
 EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
 """H-3: in PRODUCTION the factory must declare ``production_grade = True`` (the approved
@@ -321,14 +322,18 @@ class HarnessExecutionLoop:
         settings: ExecutionSettings,
         reconciliation_recovery: ReconciliationRecovery | None = None,
         alerts: RecoveryAlerts | None = None,
+        tool_journal: ToolJournal | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
             raise TypeError("HarnessExecutionLoop requires a HarnessRuntime")
         if runtime.environment is RuntimeEnvironment.PRODUCTION and (
-            reconciliation_recovery is None or alerts is None
+            reconciliation_recovery is None or alerts is None or tool_journal is None
         ):
-            # A43-4: production needs durable reconciliation recovery and alerting.
-            raise ConfigurationError("reconciliation recovery and alerts are required")
+            # A43-4: production needs durable reconciliation recovery and alerting; the
+            # D16-C recovery review adds the write-ahead tool journal.
+            raise ConfigurationError(
+                "reconciliation recovery, alerts and the tool journal are required"
+            )
         if runtime.environment is RuntimeEnvironment.PRODUCTION:
             # H-3 / correction 8: no reference or local test engine, and no local test
             # model gateway (LOCAL_MOCK / LOCAL_BEDROCK), can serve production traffic.
@@ -338,6 +343,7 @@ class HarnessExecutionLoop:
                 raise ConfigurationError("a local test model gateway cannot run in production")
         self._recovery = reconciliation_recovery
         self._alerts = alerts
+        self._journal = tool_journal
         self._quota_safety = QuotaSafety()
         self._reservation_usd = runtime.model_call_reservation_usd
         self._runtime = runtime
@@ -1060,7 +1066,9 @@ class HarnessExecutionLoop:
                     await self._audit_tool(
                         audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
                     )
-                    result = await self._execute_checked(ctx, tools, call, audit)
+                    result = await self._execute_checked(
+                        ctx, tools, call, audit, state.execution.run_id
+                    )
                 else:
                     event = (
                         AuditEventType.HUMAN_APPROVAL_TIMEOUT
@@ -1076,7 +1084,9 @@ class HarnessExecutionLoop:
                 awaiting = None
                 data.pop("awaiting", None)
             else:
-                result = await self._execute_checked(ctx, tools, call, audit)
+                result = await self._execute_checked(
+                    ctx, tools, call, audit, state.execution.run_id
+                )
             content: Any = (
                 result.content
                 if result.outcome is ToolOutcome.SUCCESS
@@ -1111,6 +1121,7 @@ class HarnessExecutionLoop:
         tools: GuardedToolProvider,
         call: ToolCall,
         audit: AuditSink | None,
+        run_id: str,
     ) -> ToolResult:
         """RV-1 (approved 2026-10-12): the authoritative activation status is read
         immediately before EVERY tool call. Revoked, unknown, mismatched or unavailable
@@ -1124,7 +1135,46 @@ class HarnessExecutionLoop:
                 audit, ctx.security_context, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
             )
             raise
-        return await self._execute(tools, call, ctx.security_context, audit)
+        sc = ctx.security_context
+        journal = self._journal
+        if journal is not None:
+            # D16-C recovery review: write ahead. Exactly one attempt per (run, call); a
+            # journal that cannot be written means the tool is NOT executed (fail closed).
+            try:
+                owned = await journal.begin(sc, run_id, call, self._runtime.now())
+            except Exception:
+                await self._audit_tool(
+                    audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+                )
+                raise ToolError() from None
+            if not owned:
+                # An earlier attempt exists: its external outcome may already have
+                # happened. Never executed again; a human reconciles it.
+                await self._audit_tool(
+                    audit, sc, AuditEventType.TOOL_FAILED, call, AuditResult.ERROR
+                )
+                await self._raise_alert(
+                    TOOL_OUTCOME_UNKNOWN,
+                    {"run_id": run_id, "call_id": call.call_id, "tool_name": call.tool_name},
+                )
+                raise ToolError()
+        result = await self._execute(tools, call, sc, audit)
+        if journal is not None:
+            try:
+                await journal.finish(sc, run_id, call.call_id, result.outcome, self._runtime.now())
+            except Exception:
+                # The attempt stays "started": the sweep reports it as unknown (safe side).
+                await self._raise_alert(
+                    "tool_attempt_not_finished",
+                    {"run_id": run_id, "call_id": call.call_id, "tool_name": call.tool_name},
+                )
+        return result
+
+    async def _raise_alert(self, code: str, attributes: dict[str, str | int]) -> None:
+        if self._alerts is None:
+            return
+        with contextlib.suppress(Exception):  # best effort; the run already fails closed
+            await self._alerts.raise_alert(code, attributes)
 
     async def _execute(
         self,

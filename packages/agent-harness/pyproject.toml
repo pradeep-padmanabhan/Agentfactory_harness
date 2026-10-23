@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-agent-harness"
-version = "0.15.0"
+version = "0.16.0"
 description = "Panasa Agent Harness: framework-neutral execution foundation (Phase 4A security integration)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

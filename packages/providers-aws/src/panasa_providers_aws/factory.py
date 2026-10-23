@@ -43,6 +43,7 @@ from panasa_providers_aws.pending import (
     PendingStateProvider,
     PendingSubjectKeyStore,
     PendingTimeReference,
+    PendingToolJournal,
 )
 from panasa_providers_aws.settings import (
     ENV_TRUST_ANCHORS_FILE,
@@ -59,6 +60,7 @@ PENDING_DEPENDENCIES: Final = frozenset(
         "audit",
         "payload_store",
         "reconciliation_recovery",
+        "tool_journal",
         "alerts",
         "drift_alerts",
         "time_reference",
@@ -127,6 +129,7 @@ class AwsProviderFactory:
             audit=PendingAuditSink(),
             payload_store=PendingPayloadStore(),
             reconciliation_recovery=PendingRecoveryStore(),
+            tool_journal=PendingToolJournal(),
             alerts=alerts,
             drift_alerts=alerts,
             time_reference=PendingTimeReference(),

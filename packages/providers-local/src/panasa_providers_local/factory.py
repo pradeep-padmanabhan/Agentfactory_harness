@@ -23,6 +23,7 @@ from panasa_providers_local.auth_context import (
     LocalDeveloperAuthenticator,
 )
 from panasa_providers_local.db import LocalDatabase
+from panasa_providers_local.faults import with_tool_faults
 from panasa_providers_local.guardrails import RulesGuardrailProvider
 from panasa_providers_local.keys import LocalKeyFile
 from panasa_providers_local.rag import retrieval_service_from_env
@@ -105,7 +106,9 @@ def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
         stores=build_stores(settings, env),
         guardrails=RulesGuardrailProvider(),
         telemetry=LocalTelemetry(),
-        tools=LocalToolProvider(env.get("TENANT_ID", ""), env.get("AGENT_ID", "")),
+        tools=with_tool_faults(
+            LocalToolProvider(env.get("TENANT_ID", ""), env.get("AGENT_ID", "")), env
+        ),
         keys=LocalKeyFile(settings.data_dir / "subject_keys.json"),
         authenticator=LocalDeveloperAuthenticator(
             settings.data_dir / "developer_token",
@@ -140,6 +143,7 @@ def bundle_of(providers: LocalProviders) -> ProviderBundle:
         payload_store=providers.payloads,
         reconciliation_recovery=providers.recovery,
         alerts=providers.alerts,
+        tool_journal=providers.stores.tool_journal,
         drift_alerts=providers.alerts,
         capabilities={c: ProviderRegistration(_descriptor(c), p) for c, p in capabilities.items()},
         not_production_ready=frozenset(

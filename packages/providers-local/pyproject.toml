@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-providers-local"
-version = "0.11.5"
+version = "0.12.0"
 description = "Panasa local developer providers (Phase 5): SQLite providers, LOCAL_MOCK / LOCAL_BEDROCK runner. Development and test only; refused in production."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -13,17 +13,17 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
     "panasa-rag-engine==0.4.0",
-    "panasa-agent-harness==0.15.0",
-    "panasa-model-gateway==0.4.0",
+    "panasa-agent-harness==0.16.0",
+    "panasa-model-gateway==0.4.1",
     # Ed25519 local delegation key (same pinned version the Harness already uses).
     "cryptography==50.0.0",
 ]
 
 [project.optional-dependencies]
 # LOCAL_BEDROCK only. All Bedrock SDK access stays inside panasa-providers-aws.
-bedrock = ["panasa-providers-aws==0.3.10"]
+bedrock = ["panasa-providers-aws==0.3.11"]
 # PANASA_KB_BACKEND=postgres (D16): the production database knowledge index.
-postgres = ["panasa-providers-postgres[gateway]==0.4.1"]
+postgres = ["panasa-providers-postgres[gateway]==0.5.0"]
 
 [project.scripts]
 panasa-local = "panasa_providers_local.cli:main"

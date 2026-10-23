@@ -28,6 +28,7 @@ from panasa_providers_local.delegation import (
     SqliteDelegationLedger,
     SqliteNonceCache,
 )
+from panasa_providers_local.faults import with_claim_faults
 from panasa_providers_local.hitl import SqliteHITLProvider
 from panasa_providers_local.memory import SqliteMemoryProvider
 from panasa_providers_local.orchestration import (
@@ -94,6 +95,10 @@ class Stores:
     pools: Any = None
     version: int | None = None
     """The runtime's pinned agent version (PostgreSQL: scopes reviews and the audit view)."""
+    tool_journal: Any = None
+    """Write-ahead tool attempts (PostgreSQL only; the local SQLite backend has none)."""
+    reconciliation: Any = None
+    """Unknown-outcome reconciliation items (PostgreSQL only)."""
 
     def nonces(self, clock: _Clock = utc_now) -> Any:
         if self.pools is not None:
@@ -167,6 +172,7 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
             PgQuotaProvider,
             PgStateProvider,
         )
+        from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 
         pools = tenant_pools(env)
         version = (
@@ -180,7 +186,7 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
             agent_id=agent,
             state=PgStateProvider(pools),
             payloads=PgPayloadStore(pools),
-            hitl=PgHITLProvider(pools, tenant, agent, version=version),
+            hitl=with_claim_faults(PgHITLProvider(pools, tenant, agent, version=version), env),
             quota=PgQuotaProvider(pools),
             memory=PgMemoryProvider(pools),
             audit=PgAuditSink(pools, runtime_version=version),
@@ -188,6 +194,8 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
             alerts=PgAlerts(pools, tenant),
             pools=pools,
             version=version,
+            tool_journal=PgToolJournal(pools),
+            reconciliation=PgReconciliation(pools, tenant, agent),
         )
     db = LocalDatabase(settings.database)
     return Stores(
@@ -196,7 +204,7 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
         agent_id=agent,
         state=SqliteStateProvider(db),
         payloads=SqlitePayloadStore(db),
-        hitl=SqliteHITLProvider(db),
+        hitl=with_claim_faults(SqliteHITLProvider(db), env),
         quota=SqliteQuotaProvider(db),
         memory=SqliteMemoryProvider(db),
         audit=JsonlAuditSink(settings.data_dir / "audit.jsonl"),

@@ -47,7 +47,12 @@ from panasa_runtime_core.contracts import (
     utc_now,
 )
 
-from panasa_providers_postgres.pools import TenantPools, UnknownTenantError, tenant_tx
+from panasa_providers_postgres.pools import (
+    TenantPools,
+    UnknownTenantError,
+    retry_ambiguous,
+    tenant_tx,
+)
 
 
 def _utc(value: datetime) -> datetime:
@@ -62,6 +67,30 @@ class PgStateProvider:
         self._pools = pools
 
     async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
+        """Compare-and-set on the sequence: exactly one winner among concurrent writers,
+        even of identical checkpoints. Each call carries its own write token, so only
+        THIS call's retry after an ambiguous commit recognises its committed write."""
+        token = uuid.uuid4().hex
+        await retry_ambiguous(lambda: self._save(checkpoint, expected_sequence, token))
+
+    @staticmethod
+    async def _written_by(
+        db: Any, key: tuple[str, str, str], checkpoint: Checkpoint, token: str
+    ) -> bool:
+        stored = await db.fetchrow(
+            "SELECT sequence, write_token FROM panasa.checkpoints WHERE tenant_id = $1 "
+            "AND agent_id = $2 AND run_id = $3",
+            *key,
+        )
+        return (
+            stored is not None
+            and stored["sequence"] == checkpoint.sequence
+            and stored["write_token"] == token
+        )
+
+    async def _save(
+        self, checkpoint: Checkpoint, expected_sequence: int | None, token: str
+    ) -> None:
         key = (checkpoint.tenant_id, checkpoint.agent_id, checkpoint.run_id)
         try:
             async with tenant_tx(self._pools, checkpoint.tenant_id) as db:
@@ -70,13 +99,16 @@ class PgStateProvider:
                         raise CheckpointConflictError()
                     inserted = await db.fetchval(
                         "INSERT INTO panasa.checkpoints (tenant_id, agent_id, run_id, sequence, "
-                        "created_at, body) VALUES ($1, $2, $3, 0, $4, $5::jsonb) "
+                        "created_at, body, write_token) VALUES ($1, $2, $3, 0, $4, $5::jsonb, $6) "
                         "ON CONFLICT DO NOTHING RETURNING 1",
                         *key,
                         _utc(checkpoint.created_at),
                         checkpoint.model_dump_json(),
+                        token,
                     )
                     if inserted is None:
+                        if await self._written_by(db, key, checkpoint, token):
+                            return  # this call's own committed write (ambiguous retry)
                         raise CheckpointConflictError()
                     return
                 row = await db.fetchrow(
@@ -89,14 +121,18 @@ class PgStateProvider:
                     or row["sequence"] != expected_sequence
                     or checkpoint.sequence != expected_sequence + 1
                 ):
+                    if await self._written_by(db, key, checkpoint, token):
+                        return  # this call's own committed write (ambiguous retry)
                     raise CheckpointConflictError()
                 await db.execute(
                     "UPDATE panasa.checkpoints SET sequence = $4, created_at = $5, "
-                    "body = $6::jsonb WHERE tenant_id = $1 AND agent_id = $2 AND run_id = $3",
+                    "body = $6::jsonb, write_token = $7 WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND run_id = $3",
                     *key,
                     checkpoint.sequence,
                     _utc(checkpoint.created_at),
                     checkpoint.model_dump_json(),
+                    token,
                 )
         except UnknownTenantError:
             raise CheckpointConflictError() from None
@@ -172,7 +208,9 @@ class PgPayloadStore:
 
 # --- HITL --------------------------------------------------------------------------------
 
-_REVIEW_COLUMNS = "review_id, kind, digest, status, expires_at, decided_at, claimed"
+_REVIEW_COLUMNS = (
+    "review_id, kind, digest, status, expires_at, decided_at, claimed, claim_token, decision_token"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,29 +260,66 @@ class PgHITLProvider:
         review_id = f"TAPR-{uuid.uuid4().hex[:16]}"
         digest = request.tool_call_digest()
         tool = request.tool_call.tool_name if request.tool_call is not None else None
-        async with tenant_tx(self._pools, ctx.tenant_id) as db:
-            await db.execute(
-                "INSERT INTO panasa.reviews (tenant_id, agent_id, review_id, run_id, kind, "
-                "tool_name, digest, status, requested_at, expires_at, agent_version) VALUES "
-                "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-                ctx.tenant_id,
-                ctx.agent_id,
-                review_id,
-                request.run_id,
-                request.kind.value,
-                tool,
-                digest,
-                ReviewStatus.PENDING.value,
-                _utc(now),
-                _utc(expires),
-                self._version,
+
+        async def request_once() -> PendingReview:
+            async with tenant_tx(self._pools, ctx.tenant_id) as db:
+                # One open review per (run, kind, operation): a retried request after an
+                # ambiguous commit returns the review that was committed.
+                existing = await db.fetchrow(
+                    "SELECT review_id, requested_at, expires_at FROM panasa.reviews WHERE "
+                    "tenant_id = $1 AND agent_id = $2 AND run_id = $3 AND kind = $4 AND "
+                    "digest IS NOT DISTINCT FROM $5 AND status = 'pending' AND NOT claimed",
+                    ctx.tenant_id,
+                    ctx.agent_id,
+                    request.run_id,
+                    request.kind.value,
+                    digest,
+                )
+                if existing is not None:
+                    return PendingReview(
+                        review_id=str(existing["review_id"]),
+                        kind=request.kind,
+                        requested_at=existing["requested_at"],
+                        expires_at=existing["expires_at"],
+                        tool_call_digest=digest,
+                    )
+                await self._insert_review(db, request, review_id, digest, tool, now, expires)
+            return PendingReview(
+                review_id=review_id,
+                kind=request.kind,
+                requested_at=now,
+                expires_at=expires,
+                tool_call_digest=digest,
             )
-        return PendingReview(
-            review_id=review_id,
-            kind=request.kind,
-            requested_at=now,
-            expires_at=expires,
-            tool_call_digest=digest,
+
+        return await retry_ambiguous(request_once)
+
+    async def _insert_review(
+        self,
+        db: Any,
+        request: HITLRequest,
+        review_id: str,
+        digest: str | None,
+        tool: str | None,
+        now: datetime,
+        expires: datetime,
+    ) -> None:
+        ctx = request.security_context
+        await db.execute(
+            "INSERT INTO panasa.reviews (tenant_id, agent_id, review_id, run_id, kind, "
+            "tool_name, digest, status, requested_at, expires_at, agent_version) VALUES "
+            "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            ctx.tenant_id,
+            ctx.agent_id,
+            review_id,
+            request.run_id,
+            request.kind.value,
+            tool,
+            digest,
+            ReviewStatus.PENDING.value,
+            _utc(now),
+            _utc(expires),
+            self._version,
         )
 
     async def _effective(self, db: Any, tenant: str, agent: str, row: Any) -> ReviewDecision:
@@ -296,22 +371,34 @@ class PgHITLProvider:
             raise LookupError("unknown review") from None
 
     async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
+        """Single use. The winning call records its operation token, so ITS retry after an
+        ambiguous commit recognises the committed claim; any other caller is refused."""
         tenant, agent = security_context.tenant_id, security_context.agent_id
-        try:
+        token = uuid.uuid4().hex
+
+        async def claim_once() -> bool:
             async with tenant_tx(self._pools, tenant) as db:
                 row = await self._locked(db, tenant, agent, review_id)
-                if row is None or row["claimed"]:
+                if row is None:
                     return False
+                if row["claimed"]:
+                    return bool(row["claim_token"] == token)
                 if (await self._effective(db, tenant, agent, row)).status is ReviewStatus.PENDING:
                     return False
                 claimed = await db.fetchval(
-                    "UPDATE panasa.reviews SET claimed = true WHERE tenant_id = $1 AND "
-                    "agent_id = $2 AND review_id = $3 AND NOT claimed RETURNING 1",
+                    "UPDATE panasa.reviews SET claimed = true, claim_token = $4, "
+                    "claimed_at = now() WHERE "
+                    "tenant_id = $1 AND agent_id = $2 AND review_id = $3 AND NOT claimed "
+                    "RETURNING 1",
                     tenant,
                     agent,
                     review_id,
+                    token,
                 )
                 return claimed is not None
+
+        try:
+            return await retry_ambiguous(claim_once)
         except UnknownTenantError:
             return False
 
@@ -320,23 +407,34 @@ class PgHITLProvider:
         review counts; anything else changes nothing."""
         if status not in (ReviewStatus.APPROVED, ReviewStatus.REJECTED):
             raise ValueError("a reviewer can only approve or reject")
-        async with tenant_tx(self._pools, self._tenant) as db:
-            row = await self._locked(db, self._tenant, self._agent, review_id)
-            if row is None or row["claimed"]:
-                return False
-            effective = await self._effective(db, self._tenant, self._agent, row)
-            if effective.status is not ReviewStatus.PENDING:
-                return False
-            updated = await db.fetchval(
-                "UPDATE panasa.reviews SET status = $4, decided_at = $5 WHERE tenant_id = $1 "
-                "AND agent_id = $2 AND review_id = $3 AND status = 'pending' RETURNING 1",
-                self._tenant,
-                self._agent,
-                review_id,
-                status.value,
-                _utc(self._clock()),
-            )
-            return updated is not None
+        token = uuid.uuid4().hex
+
+        async def decide_once() -> bool:
+            async with tenant_tx(self._pools, self._tenant) as db:
+                row = await self._locked(db, self._tenant, self._agent, review_id)
+                if row is None:
+                    return False
+                if row["decision_token"] is not None:  # decided: by THIS call only counts
+                    return bool(row["decision_token"] == token)
+                if row["claimed"]:
+                    return False
+                effective = await self._effective(db, self._tenant, self._agent, row)
+                if effective.status is not ReviewStatus.PENDING:
+                    return False
+                updated = await db.fetchval(
+                    "UPDATE panasa.reviews SET status = $4, decided_at = $5, decision_token = $6 "
+                    "WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3 AND "
+                    "status = 'pending' RETURNING 1",
+                    self._tenant,
+                    self._agent,
+                    review_id,
+                    status.value,
+                    _utc(self._clock()),
+                    token,
+                )
+                return updated is not None
+
+        return await retry_ambiguous(decide_once)
 
     async def list_reviews(self, tenant_id: str, agent_id: str) -> list[ReviewSummary]:
         scope, extra = self._scope(3)
@@ -494,6 +592,18 @@ class PgQuotaProvider:
         reservation_id: str,
         amount_usd: float,
     ) -> BudgetReservation:
+        return await retry_ambiguous(
+            lambda: self._reserve(security_context, limits, reservation_id, amount_usd)
+        )
+
+    async def _reserve(
+        self,
+        security_context: SecurityContext,
+        limits: QuotaLimits,
+        reservation_id: str,
+        amount_usd: float,
+    ) -> BudgetReservation:
+        """Keyed by ``reservation_id``: a retry returns the committed decision."""
         tenant, agent = security_context.tenant_id, security_context.agent_id
         async with tenant_tx(self._pools, tenant) as db:
             spent, held = await self._lock_spend(db, tenant, agent)
@@ -540,6 +650,15 @@ class PgQuotaProvider:
     async def reconcile(
         self, security_context: SecurityContext, *, reservation_id: str, usage: UsageRecord
     ) -> ReconcileOutcome:
+        first = await retry_ambiguous(
+            lambda: self._reconcile(security_context, reservation_id, usage)
+        )
+        return first
+
+    async def _reconcile(
+        self, security_context: SecurityContext, reservation_id: str, usage: UsageRecord
+    ) -> ReconcileOutcome:
+        """Keyed by ``reservation_id``: usage is counted once (a retry reads it back)."""
         tenant, agent = security_context.tenant_id, security_context.agent_id
         async with tenant_tx(self._pools, tenant) as db:
             await self._lock_spend(db, tenant, agent)

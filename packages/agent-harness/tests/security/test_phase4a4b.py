@@ -42,6 +42,7 @@ from agent_harness.controls import PendingReconciliation, replay_reconciliation
 from agent_harness.errors import HarnessStartupError
 from agent_harness.loop import LoopRequest, LoopStatus, ModelReply
 from agent_harness.runtime import start_harness
+from agent_harness.tool_journal import InMemoryToolJournal
 from tests.helpers import DEV, World, environment, make_artifact, operator_ctx
 from tests.loop_fixtures import (
     RecordingAlerts,
@@ -338,6 +339,7 @@ def _full_bundle(world: World, *, ready: bool = True, **overrides: Any) -> Provi
         "payload_store": InMemoryPayloadStore(),
         "reconciliation_recovery": RecordingRecovery(),
         "alerts": RecordingAlerts(),
+        "tool_journal": InMemoryToolJournal(),
         "drift_alerts": RecordingAlerts(),
         "time_reference": _TimeRef(),
         "capabilities": {
