@@ -4,4 +4,4 @@ The Harness owns run authorisation, context trust and budgets; the Model Gateway
 model invocation. This package never calls a model or the Harness.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"

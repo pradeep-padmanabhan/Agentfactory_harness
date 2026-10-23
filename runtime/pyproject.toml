@@ -13,7 +13,7 @@ requires-python = ">=3.12,<3.13"
 # uvicorn[standard]. No httpx/requests/certifi in the base set.
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
-    "panasa-rag-engine==0.4.0",
+    "panasa-rag-engine==0.4.1",
     "panasa-agent-harness==0.16.0",
     "panasa-model-gateway==0.4.1",
     "panasa-providers-local==0.12.0",
@@ -54,7 +54,9 @@ constraint-dependencies = [
     "typing-extensions==4.16.0",
     "typing-inspection==0.4.4",
     # LangGraph extra: the reviewed set (P0_PHASE6_LANGGRAPH_REVIEW_AND_ADAPTER_DESIGN.md).
-    "certifi==2026.7.22",
+    # 2026-10-23: security update (GHSA-6q48-6c7w-9gw2, CRITICAL); only cacert.pem and the
+    # version string differ from 2026.7.22 (D16D_EVALUATION_RESULTS.md, certifi review).
+    "certifi==2026.10.19",
     "distro==1.9.0",
     "httpcore==1.0.9",
     "httpcore2==2.13.1",

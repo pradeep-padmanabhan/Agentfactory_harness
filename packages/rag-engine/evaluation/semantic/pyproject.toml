@@ -1,0 +1,34 @@
+[project]
+name = "panasa-semantic-eval"
+version = "0.1.0"
+description = "D16-D isolated evaluation of candidate embedding and reranking models. NOT part of any product image; workers run as separate processes on loopback, offline."
+requires-python = ">=3.12,<3.13"
+# Exact pins, each release at least two weeks old (also enforced by exclude-newer below).
+# No sentence-transformers: pooling and scoring are implemented in worker.py, so the
+# model-loading path is transformers only, with trust_remote_code=False and safetensors.
+dependencies = [
+    "torch==2.14.1",
+    "transformers==5.19.0",
+    "numpy==2.5.3",
+    "psutil==7.2.2",
+    "panasa-rag-engine==0.4.1",
+    # Security exception to the two-week rule: GHSA-6q48-6c7w-9gw2 (CRITICAL, compromised
+    # emSign intermediates) is fixed only in certifi 2026.10.19, released 2026-10-19.
+    "certifi==2026.10.19",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+package = false
+exclude-newer = "2026-10-09T00:00:00Z"
+exclude-newer-package = { certifi = "2026-10-21T00:00:00Z" }
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+panasa-rag-engine = { path = "../..", editable = true }
+panasa-agent-runtime-core = { path = "../../../runtime-core", editable = true }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

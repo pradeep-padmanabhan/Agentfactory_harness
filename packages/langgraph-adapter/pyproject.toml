@@ -35,7 +35,10 @@ required-version = ">=0.12.3"
 constraint-dependencies = [
     "annotated-types==0.8.0",
     "anyio==4.15.1",
-    "certifi==2026.7.22",
+    # 2026-10-23: security update of the reviewed set (GHSA-6q48-6c7w-9gw2, CRITICAL). The
+    # wheel differs from 2026.7.22 only in cacert.pem (one root removed: emSign ECC Root CA -
+    # G3) and the version string (D16D_EVALUATION_RESULTS.md, certifi review).
+    "certifi==2026.10.19",
     "charset-normalizer==3.5.2",
     "distro==1.9.0",
     "h11==0.16.0",

@@ -20,7 +20,7 @@ import hashlib
 import json
 import platform
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +41,7 @@ from panasa_rag_engine.adapters import (
     tokens,
 )
 from panasa_rag_engine.ingestion import IngestionPipeline, IngestionRefusedError, Upload
+from panasa_rag_engine.interfaces import EmbeddingProvider, Reranker
 from panasa_rag_engine.metrics import (
     citation_correctness,
     mean,
@@ -50,7 +51,7 @@ from panasa_rag_engine.metrics import (
     reciprocal_rank,
 )
 from panasa_rag_engine.models import ALL_AGENTS, ChunkingConfig, DocumentAccess
-from panasa_rag_engine.retrieval import RetrievalService
+from panasa_rag_engine.retrieval import RetrievalService, RetrievalTrace
 from panasa_rag_engine.sqlite_index import SqliteKnowledgeIndex
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -94,12 +95,24 @@ def load_dataset(path: Path) -> dict[str, Any]:
     return data
 
 
-async def evaluate(dataset_path: Path, workdir: Path) -> dict[str, Any]:
+async def evaluate(
+    dataset_path: Path,
+    workdir: Path,
+    *,
+    embedder: EmbeddingProvider | None = None,
+    reranker: Reranker | None = None,
+    on_trace: Callable[[RetrievalTrace], None] | None = None,
+) -> dict[str, Any]:
+    """Without ``embedder``/``reranker`` the deterministic test adapters are used (the
+    recorded baseline). Candidate models are passed in by the isolated D16-D evaluation;
+    the dataset's pre-registered thresholds and retrieval settings are never changed."""
     dataset = await asyncio.to_thread(load_dataset, dataset_path)
     settings = dataset["retrieval"]
     index = SqliteKnowledgeIndex(workdir / "eval.sqlite")
-    embedder = HashingTestEmbedding(allow_test_use=True)
-    reranker = LexicalTestReranker(allow_test_use=True)
+    if embedder is None:
+        embedder = HashingTestEmbedding(allow_test_use=True)
+    if reranker is None:
+        reranker = LexicalTestReranker(allow_test_use=True)
     all_texts = [
         d["text"]
         for tenant in dataset["tenants"].values()
@@ -128,7 +141,7 @@ async def evaluate(dataset_path: Path, workdir: Path) -> dict[str, Any]:
                 await pipeline.ingest(tenant, kb.kb_id, Upload(doc["name"], doc["text"].encode()))
             except IngestionRefusedError:
                 injection_refused += 1
-    service = RetrievalService(index, embedder, reranker)
+    service = RetrievalService(index, embedder, reranker, on_trace=on_trace)
     options = RetrievalOptions(
         candidate_limit=settings["candidate_limit"],
         hybrid=settings["hybrid"],

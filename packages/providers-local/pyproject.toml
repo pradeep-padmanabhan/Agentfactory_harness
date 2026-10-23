@@ -12,7 +12,7 @@ requires-python = ">=3.12,<3.13"
 # environment (tests/test_factory_and_isolation.py). LOCAL_BEDROCK: extra `bedrock`.
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
-    "panasa-rag-engine==0.4.0",
+    "panasa-rag-engine==0.4.1",
     "panasa-agent-harness==0.16.0",
     "panasa-model-gateway==0.4.1",
     # Ed25519 local delegation key (same pinned version the Harness already uses).

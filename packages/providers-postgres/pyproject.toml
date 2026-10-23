@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "panasa-agent-runtime-core==0.9.0",
-    "panasa-rag-engine==0.4.0",
+    "panasa-rag-engine==0.4.1",
     # Reviewed in docs/architecture/D16_DEPENDENCY_REGISTER.md (Apache-2.0, OSV clean).
     "asyncpg==0.31.0",
 ]

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panasa-rag-engine"
-version = "0.4.0"
+version = "0.4.1"
 description = "Panasa RAG engine (Step 6): ingestion security, chunking, permission-filtered hybrid retrieval, reranking, evidence selection and retrieval metrics."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
