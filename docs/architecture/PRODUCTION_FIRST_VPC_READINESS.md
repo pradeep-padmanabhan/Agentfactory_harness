@@ -503,7 +503,7 @@ Details: `D16B_POSTGRES_FOUNDATION.md`. Maturity levels are defined in §0.1.
 | RAG knowledge index | LT (SQLite) | **PET (partial)**: PostgreSQL index with DB-enforced tenant + document ACL, exact vector search, PostgreSQL full-text search, atomic activation, deletion with object tombstones; both engines read it through the runtime role | D16-C: HNSW + exact fallback, Factory ingestion on PostgreSQL, ClamAV |
 | Original document storage | Stored in SQLite | Interface (`DocumentStore`) + local file store (**LT**, not production-ready) | D16-C: private, encrypted S3-compatible provider |
 | Run state, HITL, quota, delegation, run-tree budgets, audit, recovery | LT (SQLite/JSONL) | Unchanged (LT) | **Required before D16-C completes** (authorisation correction) |
-| Embeddings / reranking | LT (test adapters) | Unchanged | D16-D |
+| Embeddings / reranking | LT (test adapters) | Unchanged | D16-D (proposal `D16D_MODEL_SELECTION_PROPOSAL.md`, review only) |
 | Everything else in §12 | LT | Unchanged | Roadmap §17 |
 
 **No component is production-validated (PV).** The D16-C security acceptance gate stays open: the both-engine PostgreSQL tests are marked PARTIAL until the stores in the fourth row are production-equivalent.
@@ -515,14 +515,14 @@ Details: `D16C_TENANT_ISOLATION.md` and `D16C_PROGRESS.md`.
 | Component | After D16-B | Now | Next |
 |---|---|---|---|
 | Tenant isolation | Shared runtime credential, session variable | **PET**: per-tenant login roles bound through a protected mapping; adversarial and catalogue tests (ACL-based); rotation and deprovisioning end sessions; resource watchdog. **Provisional** (decision 1, 2026-10-21) pending final review | Final review; scheduling the watchdog in the VPC; managed-database rotation |
-| Run state, HITL, quota, memory, delegation, nonces, run-tree budgets, waits, recovery, alerts | LT (SQLite/JSONL) | **PET**: PostgreSQL stores; all Core contract kits; both engines in real processes with no local store | C4 scenarios (database restart, cross-process replay) |
+| Run state, HITL, quota, memory, delegation, nonces, run-tree budgets, waits, recovery, alerts | LT (SQLite/JSONL) | **PET**: PostgreSQL stores; all Core contract kits; both engines in real processes with no local store. C4 scenarios done. Ambiguous commits: platform writes take effect exactly once; tool attempts are journalled and unknown outcomes go to human reconciliation (`D16C_RECOVERY_AMBIGUOUS_COMMIT.md`) | Idempotency keys for external tools (Core contract change, needs approval) |
 | Audit | LT (JSONL) | **PET (partial)**: append-only, hash-chained in PostgreSQL | Independent WORM export |
 | Factory registry, KB administration, Factory audit | LT (SQLite) | **PET**: PostgreSQL through the tenant's own Factory role; 112 Factory tests | Async Factory with the deployment adapter (M5) |
 | Factory accounts, token key, original documents | LT | Unchanged (development-only; refused in production) | OIDC; C2 object store |
 | Knowledge index | PET (partial) | Unchanged | C3 HNSW (blocked on isolation review) |
 | Factory database bridge | – | **PET**: no blocking work on the event loop (enforced), cross-process atomicity, server-enforced timeouts, bounded pool, p95/p99 measured (`D16C_PROGRESS.md` §2.1) | Per-tenant write throughput limit, by design |
 | Human-review approval authority | Role-based | **PET**: explicit per-agent/version grants, no self-approval, decisions bound to run/version/operation and verified by the runtime | – |
-| Malware scanning (ClamAV) | Fail-closed stub | **LT (integrated locally)**: reviewed image in the isolated local environment, required in the gate; not promoted | Signature mirror, VPC network control, licence review (D16C2) |
+| Malware scanning (ClamAV) | Fail-closed stub | **LT (integrated locally)**: reviewed image in the isolated local environment, required in the gate; not promoted | Signature mirror design ready for review (`D16C2_SIGNATURE_MIRROR_DESIGN.md`); VPC network control; licence review |
 | Original document storage | LT (local file store) | Unchanged; SeaweedFS **rejected for now** (decision 5) | Upstream fixed release, then full re-review; AWS: S3 + KMS |
 
 Still **no component is production-validated (PV)**.

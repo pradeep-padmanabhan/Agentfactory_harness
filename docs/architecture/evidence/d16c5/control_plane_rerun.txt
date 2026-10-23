@@ -1,0 +1,41 @@
+..........................................................sF............ [ 49%]
+........................................................................ [ 98%]
+..                                                                       [100%]
+================================== FAILURES ===================================
+_ test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_version _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/Temp/pytest-of-panasa156user/pytest-158/test_concurrent_updates_from_t0')
+
+    async def test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_version(
+        tmp_path: Path,
+    ) -> None:
+        """D16-C C4: two Factory replicas (separate bridges and pools over one database) apply
+        20 configuration updates to the same agent at once. Every update gets its own new
+        version, numbered without gaps or duplicates, and none is lost."""
+        first = await make_factory(tmp_path)
+        agent = await _validated_agent(first)
+        second = await make_factory(tmp_path)  # same root: the same database, a second replica
+        _, detail = await first.call("dev", "GET", f"/api/v1/agents/{agent}")
+        configuration = detail["configuration"]
+    
+        async def update(replica: Factory, index: int) -> int:
+            body = {
+                "configuration": {**configuration, "temperature": (index % 9) / 10},
+                "change_description": f"replica change {index}",
+            }
+            status, result = await replica.call("dev", "PUT", f"/api/v1/agents/{agent}", body)
+            assert status == 200, result
+            return int(result["version"])
+    
+        created = await asyncio.gather(*(update(first if i % 2 else second, i) for i in range(20)))
+>       assert sorted(created) == list(range(2, 22))  # v1 existed; 20 new, unique, gap-free
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert [2, 3, 4, 5, 6, 7, ...] == [2, 3, 4, 5, 6, 7, ...]
+E         
+E         At index 6 diff: 7 != 8
+E         Use -v to get more diff
+
+tests\test_bridge_production.py:508: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_bridge_production.py::test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_version
+1 failed, 144 passed, 1 skipped in 352.26s (0:05:52)

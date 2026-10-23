@@ -9,21 +9,23 @@
 
 ## 0. "D16-C Review Decisions": work done within the authorised scope
 
-Gate: `evidence/d16c3pre/gate_run.txt`. Every package passes, and the tracing-on classification passes (242/242 explained, 0 outbound attempts).
+Gate: `evidence/d16c5/gate_run.txt` (2026-10-23, after the recovery round). Every package passes, and the tracing-on classification passes (248/248 explained, 0 outbound attempts; `evidence/d16c5/tracing_on_classification.json`).
 
 | Package | Result |
 |---|---|
 | runtime-core | 1515 |
 | rag-engine | 65 |
-| agent-harness | 517 |
+| agent-harness | 523 (+6 tool-journal tests) |
 | model-gateway | 109 |
 | providers-local | 96 |
 | providers-aws | 170 |
 | langgraph-adapter | 42 |
-| runtime | 42 |
-| **control-plane** | **143** |
-| **providers-postgres** | **206** |
-| Harness on LangGraph | 520 |
+| runtime | 48 (+2 crash-recovery tests) |
+| **control-plane** | **145** |
+| **providers-postgres** | **216** (+9 ambiguous-commit tests) |
+| Harness on LangGraph | 526 |
+
+**Test defect found and fixed:** `test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_version` sent `temperature = (index % 9) / 10`, so some updates were identical. Two identical updates in a row are a correct no-op save (FC-7) that creates no version, so under full-suite timing the test saw a repeated version number. Each update now differs; the assertions are unchanged (`evidence/d16c5/control_plane_rerun.txt` shows the failing run).
 
 The ClamAV tests run as **required** in the gate (`PANASA_CLAMD_TESTS=required`).
 
@@ -107,9 +109,18 @@ Not adopted. The dependency register records the re-review checklist for an upst
 ### 0.6 Still not done (needs approval)
 
 - C3 HNSW: blocked on final isolation approval.
-- Semantic models: not installed.
+- Semantic models: not installed. The selection proposal is ready for review (§0.7).
 - Production promotion: none.
-- The ClamAV signature mirror and licence review.
+- The ClamAV signature mirror: design ready for review (§0.7); licence review open.
+
+### 0.7 "C4 Acceptance and Next Gates" (2026-10-22)
+
+| Item | Result |
+|---|---|
+| 1. Tenant isolation final review | `D16C_TENANT_ISOLATION.md` (commit `f04ef62`) is the complete package. It covers role-to-tenant bindings and RLS SQL, grants and privileged-role boundaries, the Factory/runtime/recovery credential mapping, session termination on rotation and deprovisioning, global tables, resource exhaustion, and direct-SQL attack evidence. §4a and Appendix A are generated from the live catalogue. **Awaiting the architecture decision; no new isolation implementation** |
+| 2. Ambiguous commit outcomes | Done: `D16C_RECOVERY_AMBIGUOUS_COMMIT.md`. Migration 0009 adds per-call operation tokens, audit dedupe by `event_id`, a write-ahead tool-attempt journal, and reconciliation items. All four scenarios are tested: ack lost after commit; approval consumed then connection failure; budget reservation then connection failure; tool executed then runtime crash. **Exactly-once external execution is not claimed:** unknown outcomes go to human reconciliation (runtime operator API). The new tables follow the existing RLS pattern (`tenant_isolation`, forced) and introduce no new isolation design |
+| 3. ClamAV signature mirror | Design only: `D16C2_SIGNATURE_MIRROR_DESIGN.md`. It covers trusted fetch via cvdupdate, `.sign` and CA verification, signed manifests, an in-VPC mirror or sidecar, 24 h freshness with fail closed, versioned rollback, isolation, limits, outage handling, and GPL and signature-terms review. Decisions requested in §6 |
+| 4. Semantic models | Proposal only: `D16D_MODEL_SELECTION_PROPOSAL.md`. Shortlist: Qwen3-Embedding-0.6B and granite-embedding-311m-multilingual-r2; bge-reranker-v2-m3 and Qwen3-Reranker-0.6B. Separate inference workers. **Nothing downloaded** |
 
 ## 1. Delivered
 
