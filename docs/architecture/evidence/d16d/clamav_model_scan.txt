@@ -1,0 +1,27 @@
+LibClamAV Warning: Max file-size was set to 4194304000 bytes. Unfortunately, scanning files greater than 2147483647 bytes (2 GiB - 1) is not supported.
+/scan/bge-reranker-v2-m3/model.safetensors: Heuristics.Limits.Exceeded.MaxFileSize FOUND
+
+----------- SCAN SUMMARY -----------
+Known viruses: 3628169
+Engine version: 1.5.4
+Scanned directories: 8
+Scanned files: 31
+Infected files: 0
+Total errors: 1
+Data scanned: 6.08 GiB
+Data read: 4.99 GiB (ratio 1.22:1)
+Time: 308.699 sec (5 m 8 s)
+Start Date: 2026:10:23 08:54:12
+End Date:   2026:10:23 08:59:21
+
+----------- SCAN SUMMARY -----------
+Known viruses: 3628169
+Engine version: 1.5.4
+Scanned directories: 1
+Scanned files: 2
+Infected files: 0
+Data scanned: 4.72 GiB
+Data read: 2.22 GiB (ratio 2.13:1)
+Time: 256.062 sec (4 m 16 s)
+Start Date: 2026:10:23 08:59:43
+End Date:   2026:10:23 09:03:59

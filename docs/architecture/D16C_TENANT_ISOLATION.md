@@ -1,8 +1,8 @@
 # D16-C tenant isolation: threat model, role and credential architecture
 
-**Status:** FINAL REVIEW PACKAGE (2026-10-22) for the C3 authorization. Implemented and tested on the local production-equivalent database. Not production-validated. No implementation change has been made since this package was assembled; the review may require changes.
+**Status:** FINAL REVIEW PACKAGE for the C3 authorization, assembled 2026-10-22 and **regenerated 2026-10-23 for the schema as migrated to 0009**. Implemented and tested on the local production-equivalent database. Not production-validated. The only change since the 2026-10-22 package is migration 0009 (recovery): two new tenant tables, one owner policy and a replaced SECURITY DEFINER function, all under the existing policy forms and listed in §3a.1. There is no change to the isolation design; the review may require changes.
 
-**Dates:** design 2026-10-19; evidence completed 2026-10-21. **Migrations:** `0003_tenant_roles` (binding), `0004`–`0008` (stores; each new table under the same policy form). **Commits:** `42235f0`, `9d4be89`, `daf71a4`, `2a19972`.
+**Dates:** design 2026-10-19; evidence completed 2026-10-21. **Migrations:** `0003_tenant_roles` (binding), `0004`–`0009` (stores; each new table under the same policy form). **Commits:** `42235f0`, `9d4be89`, `daf71a4`, `2a19972`, `c71ba86` (0009).
 
 **How to read this document:**
 
@@ -96,7 +96,7 @@ The tenant boundary is the **authenticated database login**, not a session varia
 
 ## 3a. Exact role mapping and policies (review evidence, 2026-10-21)
 
-Machine-readable dump from the catalogue of a database migrated to 0008: `evidence/d16c3pre/isolation_catalogue.json` (the earlier `evidence/d16c2` dump is superseded: its grant list came from a filtered view, see §4a). It is produced by `tests/test_isolation_catalog.py` with `PANASA_ISOLATION_EVIDENCE` set, and lists every table, policy, grant, function, role and membership found.
+Machine-readable dump from the catalogue of a database migrated to 0009: `evidence/d16c5/isolation_catalogue.json` (supersedes `evidence/d16c3pre`, taken at 0008; the earlier `evidence/d16c2` dump was already superseded because its grant list came from a filtered view, see §4a). It is produced by `tests/test_isolation_catalog.py` with `PANASA_ISOLATION_EVIDENCE` set, and lists every table, policy, grant, function, role and membership found.
 
 **Roles:**
 
@@ -126,7 +126,7 @@ The runtime additionally has a RESTRICTIVE document-ACL policy on `kb_chunks` (`
 **The `audit_append` policies (`TO panasa_migrator`)** are the SECURITY DEFINER path of `panasa.append_audit_event`. The function runs as the schema owner, which RLS FORCED still constrains. The owner's policies allow only rows of `session_tenant()`, which is the CALLER's login, because `session_user` is unchanged inside a SECURITY DEFINER function. Workloads themselves have SELECT only on `audit_events` (no INSERT, UPDATE or DELETE), so the chain is append-only through the function.
 
 **Catalogue invariants** (`test_isolation_catalog.py`; these fail if a future migration breaks them):
-1. Every `panasa` table is either one of the three declared global tables (`schema_migrations`, `tenant_roles`, `connector_catalog_global`) or has RLS ENABLED and FORCED. The new `review_grants` (0008) is covered automatically.
+1. Every `panasa` table is either one of the three declared global tables (`schema_migrations`, `tenant_roles`, `connector_catalog_global`) or has RLS ENABLED and FORCED. The newer tables, `review_grants` (0008) and `tool_attempts` / `reconciliation_items` (0009), are covered automatically.
 2. Every permissive policy usable by an application group contains `session_tenant()` and `current_setting('app.tenant_id'` in USING and in WITH CHECK. Every table an application group has a privilege on has such a policy.
 3. No privilege is granted to PUBLIC or directly to a `pt_*` login. `panasa_ops` holds no write privilege.
 4. Every SECURITY DEFINER function pins `search_path` and is not executable by PUBLIC. There are four: `session_tenant`, `register_tenant_role`, `unregister_tenant_role` and `append_audit_event`. `append_audit_event` takes the tenant from `session_tenant()` and refuses when it differs from the request context.
@@ -174,6 +174,18 @@ The tests below are database-level: real logins, raw SQL, no application code.
 | Factory credential: UPDATE, DELETE or INSERT into B; move a row to B | Zero rows affected, or `WITH CHECK` violation |
 
 Application-level tests (Factory API, runtime processes) are additional evidence. They are **not** relied on as the isolation proof.
+
+## 3a.1 Changes in migration 0009 (since the 2026-10-22 package)
+
+| Object | Change | Isolation effect |
+|---|---|---|
+| `tool_attempts`, `reconciliation_items` | New tenant tables (write-ahead tool journal; unknown-outcome items) | RLS ENABLED and FORCED; the standard `tenant_isolation` policy for `panasa_factory, panasa_runtime` (USING and WITH CHECK, Appendix A.1). Runtime: INSERT, SELECT, UPDATE; Factory: SELECT only. No DELETE for anyone but the owner |
+| `audit_dedupe` | New policy `FOR SELECT TO panasa_migrator` on `audit_events`: `tenant_id = session_tenant()` | Lets the SECURITY DEFINER `append_audit_event` (running as the owner) look up an existing `event_id` so a retried append is not chained twice. It is bound to the CALLER's login tenant, like `audit_append`, so a tenant cannot learn whether another tenant's event exists. No workload gains a privilege |
+| `append_audit_event(event text)` | Replaced (same signature): returns the existing sequence for a repeated `event_id`, checked before and after the chain lock | Still `search_path=pg_catalog`, no PUBLIC execute, tenant still taken from `session_tenant()` and refused if it differs from the request context (A.4; invariant 4) |
+| `checkpoints.write_token`, `reviews.claim_token` / `decision_token` / `claimed_at`, `delegation_nonces.claim_token` | New columns on existing tenant tables | No grant or policy change; same RLS |
+| `audit_events_by_event_id` | New expression index `(tenant_id, event->>'event_id')` | None (an index; leading column is the tenant) |
+
+The catalogue invariants (§3a) passed on the 0009 database with no change to the tests (`test_isolation_catalog.py`, 12 passed).
 
 ## 3e. Global tables
 
@@ -229,11 +241,11 @@ All database-level: real tenant logins and raw SQL against the real container. F
 
 **Evidence-quality correction:** the first catalogue tests read grants from `information_schema.table_privileges`. That view shows only grants the reading role takes part in, so from `panasa_ops` it hid almost all of them, and those grant checks passed vacuously. They now read the ACLs themselves (`aclexplode(pg_class.relacl)`), and a guard test fails if the grant list is implausibly small.
 
-Exact SQL of every policy and the full grant and membership lists: Appendix A (generated from the catalogue dump, `evidence/d16c3pre/isolation_catalogue.json`).
+Exact SQL of every policy and the full grant and membership lists: Appendix A (generated from the catalogue dump, `evidence/d16c5/isolation_catalogue.json`).
 
-## 5. Test summary (gate of 2026-10-22, `evidence/d16c4/gate_run.txt`)
+## 5. Test summary (gate of 2026-10-23, `evidence/d16c5/gate_run.txt`)
 
-`providers-postgres`: **207 passed** on the real container. Of these, the isolation suites are:
+`providers-postgres`: **216 passed** on the real container (207 at 0008, plus the 9 ambiguous-commit tests of 0009). Of these, the isolation suites are (unchanged by 0009):
 
 | File | Tests | Focus |
 |---|---|---|
@@ -251,54 +263,60 @@ The `runtime` both-engine PostgreSQL tests run with tenant credentials, and the 
 
 ## Appendix A. Catalogue dump (generated)
 
-Generated from `evidence/d16c3pre/isolation_catalogue.json`, a database migrated to 0008, read with `panasa_ops` from `pg_policies`, the table ACLs (`aclexplode`), `pg_auth_members` and `pg_proc`.
+Generated from `evidence/d16c5/isolation_catalogue.json`, a database migrated to 0009, read with `panasa_ops` from `pg_policies`, the table ACLs (`aclexplode`), `pg_auth_members` and `pg_proc`.
 
-**Tables:** 39. RLS ENABLED and FORCED on 36.
+**Tables:** 41. RLS ENABLED and FORCED on 38.
 Without RLS (the declared global tables): `connector_catalog_global`, `schema_migrations`, `tenant_roles`.
 
 ### A.1 Policies (exact SQL as stored)
 
-**`audit_append FOR ALL`** (PERMISSIVE, `TO panasa_migrator`), on: `audit_chain_heads`
+**`audit_append` FOR ALL** (PERMISSIVE, `TO panasa_migrator`), on: `audit_chain_heads`
 
 ```sql
 USING ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
 WITH CHECK ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
 ```
 
-**`audit_append FOR INSERT`** (PERMISSIVE, `TO panasa_migrator`), on: `audit_events`
+**`audit_append` FOR INSERT** (PERMISSIVE, `TO panasa_migrator`), on: `audit_events`
 
 ```sql
 WITH CHECK ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
 ```
 
-**`runtime_document_access FOR SELECT`** (RESTRICTIVE, `TO panasa_runtime`), on: `kb_chunks`
+**`audit_dedupe` FOR SELECT** (PERMISSIVE, `TO panasa_migrator`), on: `audit_events`
+
+```sql
+USING ((tenant_id = ( SELECT session_tenant() AS session_tenant)))
+```
+
+**`runtime_document_access` FOR SELECT** (RESTRICTIVE, `TO panasa_runtime`), on: `kb_chunks`
 
 ```sql
 USING ((active AND (acl_open OR (acl_principals && (NULLIF(current_setting('app.principals'::text, true), ''::text))::text[]) OR (acl_scopes && (NULLIF(current_setting('app.scopes'::text, true), ''::text))::text[]))))
 ```
 
-**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_factory`), on: `connector_operations`
+**`tenant_isolation` FOR ALL** (PERMISSIVE, `TO panasa_factory`), on: `connector_operations`
 
 ```sql
 USING (((scope = ( SELECT session_tenant() AS session_tenant)) AND (scope = current_setting('app.tenant_id'::text, true))))
 WITH CHECK (((scope = ( SELECT session_tenant() AS session_tenant)) AND (scope = current_setting('app.tenant_id'::text, true))))
 ```
 
-**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_factory`), on: `agent_versions`, `agents`, `deployments`, `hitl_decisions`, `kb_documents`, `kb_object_tombstones`, `knowledge_base_meta`, `parent_waits`, `playground_runs`, `review_grants`, `runtimes`, `specialist_pins`
+**`tenant_isolation` FOR ALL** (PERMISSIVE, `TO panasa_factory`), on: `agent_versions`, `agents`, `deployments`, `hitl_decisions`, `kb_documents`, `kb_object_tombstones`, `knowledge_base_meta`, `parent_waits`, `playground_runs`, `review_grants`, `runtimes`, `specialist_pins`
 
 ```sql
 USING (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
 WITH CHECK (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
 ```
 
-**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_factory,panasa_runtime`), on: `alerts`, `approved_agents`, `audit_chain_heads`, `audit_events`, `checkpoint_payloads`, `checkpoints`, `delegation_ledger`, `delegation_nonces`, `kb_chunks`, `knowledge_bases`, `memory_items`, `pending_reconciliations`, `quota_requests`, `quota_reservations`, `quota_spend`, `reviews`, `round_robin_cursors`, `round_robin_runs`, `run_tree_slices`, `run_trees`, `specialist_waits`
+**`tenant_isolation` FOR ALL** (PERMISSIVE, `TO panasa_factory,panasa_runtime`), on: `alerts`, `approved_agents`, `audit_chain_heads`, `audit_events`, `checkpoint_payloads`, `checkpoints`, `delegation_ledger`, `delegation_nonces`, `kb_chunks`, `knowledge_bases`, `memory_items`, `pending_reconciliations`, `quota_requests`, `quota_reservations`, `quota_spend`, `reconciliation_items`, `reviews`, `round_robin_cursors`, `round_robin_runs`, `run_tree_slices`, `run_trees`, `specialist_waits`, `tool_attempts`
 
 ```sql
 USING (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
 WITH CHECK (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
 ```
 
-**`tenant_isolation FOR ALL`** (PERMISSIVE, `TO panasa_runtime`), on: `model_tree_attempts`, `model_trees`
+**`tenant_isolation` FOR ALL** (PERMISSIVE, `TO panasa_runtime`), on: `model_tree_attempts`, `model_trees`
 
 ```sql
 USING (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true))))
@@ -311,14 +329,14 @@ WITH CHECK (((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (ten
   - DELETE,INSERT,SELECT: `review_grants`
   - DELETE,INSERT,SELECT,UPDATE: `agent_versions`, `agents`, `connector_operations`, `deployments`, `hitl_decisions`, `kb_chunks`, `kb_documents`, `kb_object_tombstones`, `knowledge_base_meta`, `knowledge_bases`, `parent_waits`, `playground_runs`, `runtimes`, `specialist_pins`
   - INSERT,SELECT,UPDATE: `approved_agents`
-  - SELECT: `alerts`, `audit_events`, `connector_catalog_global`, `pending_reconciliations`, `reviews`, `schema_migrations`
+  - SELECT: `alerts`, `audit_events`, `connector_catalog_global`, `pending_reconciliations`, `reconciliation_items`, `reviews`, `schema_migrations`, `tool_attempts`
 - `panasa_migrator`: owner, all privileges on every table (RLS FORCED applies).
 - `panasa_ops`:
   - SELECT: `schema_migrations`
 - `panasa_runtime`:
   - DELETE,INSERT,SELECT,UPDATE: `checkpoint_payloads`, `checkpoints`, `delegation_ledger`, `delegation_nonces`, `memory_items`, `quota_requests`, `quota_reservations`, `quota_spend`, `reviews`, `round_robin_cursors`, `round_robin_runs`, `run_tree_slices`, `run_trees`, `specialist_waits`
   - INSERT,SELECT: `alerts`, `pending_reconciliations`
-  - INSERT,SELECT,UPDATE: `model_tree_attempts`, `model_trees`
+  - INSERT,SELECT,UPDATE: `model_tree_attempts`, `model_trees`, `reconciliation_items`, `tool_attempts`
   - SELECT: `approved_agents`, `audit_events`, `kb_chunks`, `knowledge_bases`, `schema_migrations`
 - PUBLIC and tenant logins (`pt_*`): **none** (asserted).
 

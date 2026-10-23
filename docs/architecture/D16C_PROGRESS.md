@@ -122,6 +122,17 @@ Not adopted. The dependency register records the re-review checklist for an upst
 | 3. ClamAV signature mirror | Design only: `D16C2_SIGNATURE_MIRROR_DESIGN.md`. It covers trusted fetch via cvdupdate, `.sign` and CA verification, signed manifests, an in-VPC mirror or sidecar, 24 h freshness with fail closed, versioned rollback, isolation, limits, outage handling, and GPL and signature-terms review. Decisions requested in §6 |
 | 4. Semantic models | Proposal only: `D16D_MODEL_SELECTION_PROPOSAL.md`. Shortlist: Qwen3-Embedding-0.6B and granite-embedding-311m-multilingual-r2; bge-reranker-v2-m3 and Qwen3-Reranker-0.6B. Separate inference workers. **Nothing downloaded** |
 
+### 0.8 "C5 Acceptance" and "D16-D Evaluation Continuation" (2026-10-23 / 24)
+
+| Item | Result |
+|---|---|
+| 1. Tenant isolation | `D16C_TENANT_ISOLATION.md` regenerated for the 0009 schema: Appendix A from `evidence/d16c5/isolation_catalogue.json`; new §3a.1 lists exactly what 0009 changed (two tenant tables under the standard policy, the owner-only `audit_dedupe` policy, the replaced `append_audit_event`). The catalogue invariants pass at 0009. **No isolation change; awaiting final sign-off.** C3 HNSW not started |
+| 2. Tool idempotency | Design only: `D16C_TOOL_IDEMPOTENCY_CONTRACT_PROPOSAL.md` (additive Core extension: stable operation ids and keys, capability declarations, retry policy, unknown outcomes, journal extension, both engines). Hazard found: `ToolBinding.retry_count` defaults to 1 but nothing reads it today. Operator reconciliation API kept as the temporary interface |
+| 3. ClamAV mirror | Decisions recorded and the customer-controlled fetcher specified: `D16C2_SIGNATURE_MIRROR_DESIGN.md` §6–7. Production not authorized |
+| 4. Semantic models | Isolated evaluation complete: `D16D_EVALUATION_RESULTS.md`. No combination passes every pre-registered check. Granite-311M-r2 recommended as the embedding candidate; no reranker recommended yet (bge fails cross-lingual; Qwen3-Reranker fails citation correctness; both too slow on CPU). The baseline's ~21 % incorrect refusals are explained (lexical reranker scores below `min_score`). No model integrated or promoted |
+| Security | certifi GHSA-6q48-6c7w-9gw2 (CRITICAL) and werkzeug CVE-2026-102598 (MODERATE) **resolved** in the product lockfiles (reviewed constraint sets of `langgraph-adapter` and `runtime` updated after a wheel diff). All 10 product lockfiles: 0 OSV findings. `legacy-reference`: 75 advisories, not changed (protected) |
+| Gate | First run failed one runtime test while the laptop entered Modern Standby (`evidence/d16d/gate_run_failed_standby.txt`); the test passed in 3 isolated runs. Re-run with keep-awake: **all gates passed** (`evidence/d16d/gate_run.txt`): runtime-core 1515, rag-engine 65, agent-harness 523, model-gateway 109, providers-local 96, providers-aws 170, langgraph-adapter 42, runtime 48, control-plane 145, providers-postgres 216, Harness on LangGraph 526; tracing-on 248/248 explained, 0 outbound attempts |
+
 ## 1. Delivered
 
 | Step | Commit | Content |

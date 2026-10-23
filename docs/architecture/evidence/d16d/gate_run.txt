@@ -1,0 +1,15 @@
+runtime-core: 1515 passed in 6.87s
+rag-engine: 65 passed in 14.43s
+agent-harness: 523 passed, 3 skipped in 8.90s
+model-gateway: 109 passed in 4.53s
+providers-local: 96 passed in 11.95s
+providers-aws: 170 passed, 3 skipped in 21.59s
+langgraph-adapter: 42 passed in 6.12s
+../runtime: 48 passed in 651.37s (0:10:51)
+../control-plane: 145 passed, 1 skipped in 369.54s (0:06:09)
+providers-postgres: 216 passed in 91.75s (0:01:31)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=458 outbound_attempts=0 | 526 passed in 17.83s
+ALL GATES PASSED
+harness-on-langgraph TRACING=on: panasa_lg_guard: tracing-on classification failed=248 explained_by_refusal=248 unexplained=0 refusals_observed=261 | 248 failed, 278 passed in 20.70s
+TRACING-ON PASSED
+exit=0

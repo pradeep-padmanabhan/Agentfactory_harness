@@ -503,7 +503,7 @@ Details: `D16B_POSTGRES_FOUNDATION.md`. Maturity levels are defined in §0.1.
 | RAG knowledge index | LT (SQLite) | **PET (partial)**: PostgreSQL index with DB-enforced tenant + document ACL, exact vector search, PostgreSQL full-text search, atomic activation, deletion with object tombstones; both engines read it through the runtime role | D16-C: HNSW + exact fallback, Factory ingestion on PostgreSQL, ClamAV |
 | Original document storage | Stored in SQLite | Interface (`DocumentStore`) + local file store (**LT**, not production-ready) | D16-C: private, encrypted S3-compatible provider |
 | Run state, HITL, quota, delegation, run-tree budgets, audit, recovery | LT (SQLite/JSONL) | Unchanged (LT) | **Required before D16-C completes** (authorisation correction) |
-| Embeddings / reranking | LT (test adapters) | Unchanged | D16-D (proposal `D16D_MODEL_SELECTION_PROPOSAL.md`, review only) |
+| Embeddings / reranking | LT (test adapters) | Unchanged in the product. Isolated evaluation done (`D16D_EVALUATION_RESULTS.md`): Granite-311M-r2 is the embedding candidate; no reranker passes all pre-registered checks; reranker CPU latency 12–45 s | GPU benchmark; cross-lingual reranking and citation precision; integration design (versioned embedding profile, workers in their own images) |
 | Everything else in §12 | LT | Unchanged | Roadmap §17 |
 
 **No component is production-validated (PV).** The D16-C security acceptance gate stays open: the both-engine PostgreSQL tests are marked PARTIAL until the stores in the fourth row are production-equivalent.

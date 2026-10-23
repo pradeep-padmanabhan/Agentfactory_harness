@@ -1,0 +1,11 @@
+{
+  "python": "3.12.13",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "cpu": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "logical_cpus": 8,
+  "physical_cpus": 4,
+  "memory_gb": 15.7,
+  "gpu": null,
+  "threads_per_worker": 4,
+  "dtype": "float32"
+}

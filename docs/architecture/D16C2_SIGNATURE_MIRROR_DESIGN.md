@@ -1,6 +1,6 @@
 # ClamAV private signature mirror: design for offline VPCs
 
-**Date:** 2026-10-22. **Status:** DESIGN for review ("C4 Acceptance and Next Gates" §3). Nothing here is built or promoted. ClamAV remains local-integration-only (D16C2 §8).
+**Date:** 2026-10-22; decisions recorded 2026-10-23. **Status:** DESIGN, direction approved ("C5 Acceptance and Next Authorization" §3). Nothing is built or promoted, and **production deployment is not authorized**. ClamAV remains local-integration-only (D16C2 §8).
 
 **Sources:** official ClamAV documentation and source (docs.clamav.net, Cisco-Talos/clamav `NEWS.md`, `freshclam.conf.sample` and `clamd.conf.sample`, the 1.5.4 man pages, Cisco-Talos/cvdupdate). Points marked **[unverified]** could not be confirmed from an official source.
 
@@ -129,7 +129,31 @@
 4. A legal decision on option A vs B; GPL source-offer process.
 5. A production-equivalent test in a VPC-like network with no egress except the fetcher.
 
-## 6. Decisions requested
-1. Option A (customer-owned fetch) vs B (Panasa-distributed, blocked on the signature terms).
-2. Production freshness threshold: 24 h (recommended), with a `FailIfCvdOlderThan` backstop at 2 days.
-3. Exclude `libclamunrar` (recommended).
+## 6. Decisions (2026-10-23)
+
+| Decision | Result |
+|---|---|
+| Who fetches | **Option A, customer-controlled fetching.** Options B and C are not pursued |
+| Freshness | **24 h default**; fail closed on expired **or unverifiable** signatures (no override). `FailIfCvdOlderThan 2` stays as a backstop |
+| `libclamunrar` | **Excluded** |
+| Archives | Unsupported archives continue to be rejected before scanning |
+| Network | Scanner network access restricted (§3.5a) |
+| Licensing | Redistribution and licensing reviews stay **open** (§4) |
+| Production | Not authorized; design only |
+
+## 7. Customer-controlled fetcher: specification (option A)
+
+| Item | Specification |
+|---|---|
+| Component | `signature-fetcher`, a scheduled task in a dedicated subnet of the customer account. Its own image (cvdupdate pinned and hash-locked, ClamAV `sigtool` from the same pinned ClamAV release as the scanner, no other tools). Non-root, read-only root filesystem, no inbound ports |
+| Egress | HTTPS (443) to the ClamAV CDN hostnames only, through the customer's egress proxy or DNS-firewall allowlist. Everything else denied. It is the only component with internet egress in the scanning path |
+| Credentials | Write to the staging prefix of the signature store only; no other bucket, secret or service. Promotion is a second role, used only after verification succeeds |
+| Schedule | Every 4 hours at a fixed minute that is not a multiple of 10, with one retry after 30 minutes. On HTTP 429 it stops until the next run (cvdupdate's 12 h cool-down is respected) |
+| Verification (offline, in the task) | 1. `sigtool --info` on every CVD; 2. each `.cvd.sign` verified against the root CA from the pinned ClamAV release; 3. versions strictly increasing against the last promoted manifest; 4. test load in an isolated clamd (`TestDatabases yes`) that must detect the EICAR canary. **Any failure: nothing promoted**, an alarm, and the previous set stays |
+| Promotion | `manifest.json` (file names, versions, SHA-256, build times, verification results, fetcher image digest) signed with the customer's KMS key; objects written immutably (S3 versioning plus Object Lock, retain the last 10 sets) |
+| Distribution | A scanner-side loader (preferred over a mirror web server: fewer moving parts) reads the latest promoted manifest through the S3 VPC endpoint. It verifies the manifest signature and every SHA-256, writes the files, removes `.cld` files, sends `RELOAD`, then checks `VERSION` matches the manifest |
+| Scanner | `clamav/clamav:<pinned>_base` (no bundled databases), `libclamunrar` absent, no egress, ingress only from the ingestion workload. Limits as §3.6 |
+| Freshness enforcement | `ClamdScanner.max_signature_age = 24h` refuses uploads (`malware_signatures_stale`); `FailIfCvdOlderThan 2` in clamd. A manifest that fails verification is "unverifiable" and treated as expired |
+| Monitoring | As §3.3. Plus: an alarm on any promotion skipped for verification, and on the loader refusing a manifest |
+| Rollback | As §3.5: re-promote an earlier retained set under a new signed manifest marked `rollback: true`, with a recorded approval |
+| Evidence before production | Tests for a tampered CVD, a missing `.sign`, a version regression, an EICAR-canary failure, an expired set (uploads refused), an unsigned manifest (loader refuses), and a no-egress check for the scanner; the rollback drill |

@@ -73,6 +73,15 @@ C1d (Factory on PostgreSQL) adds no third-party dependency: the Factory uses `as
 
 `panasa_provisioner` now also holds the built-in roles `pg_signal_backend` (ends tenant sessions on rotation and deprovisioning) and `pg_read_all_stats` (the tenant resource watchdog reads session state). No new software. Applied by `deploy/local/postgres/initdb/10_roles.sh`; existing local clusters: `deploy/local/postgres/upgrade/2026-10-21_provisioner_session_control.sql`. VPCs: the same grants by IaC.
 
+## 1.6 Security updates (2026-10-23)
+
+| Package | From | To | Where | Advisory | Review |
+|---|---|---|---|---|---|
+| certifi | 2026.7.22 | 2026.10.19 | `runtime`, `providers-aws`, `langgraph-adapter` (reviewed constraint sets of `runtime` and `langgraph-adapter` updated) | GHSA-6q48-6c7w-9gw2 / PYSEC-2026-4320, CRITICAL | Wheel diff: only `cacert.pem` (one root removed: emSign ECC Root CA - G3; none added) and the version string; `core.py` identical. Exception to the two-week age rule (released 2026-10-19), justified by the advisory |
+| werkzeug | 3.1.8 | 3.1.9 | `providers-aws` (test-only, through moto) | CVE-2026-102598 / GHSA-g6x2-hccm-hh4m, MODERATE | Released 2026-09-27 |
+
+After the update: 0 OSV findings in all 10 product lockfiles (`evidence/d16d/osv_product/`). `legacy-reference/agent-factory-api/uv.lock`: 75 advisories, not changed (protected).
+
 ## 2. Approved direction, not installed
 
 | Dependency | Gate | Status |
@@ -80,7 +89,7 @@ C1d (Factory on PostgreSQL) adds no third-party dependency: the Factory uses `as
 | `clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e` (GPL-2.0, separate network service) | D16-C C2 | **INTEGRATED IN THE LOCAL ENVIRONMENT ONLY (decision 4, 2026-10-21); NOT production-approved** (D16C2_DEPENDENCY_REVIEW.md §8). `deploy/local/compose.yaml`: internal network, no egress, 2 GiB / 2 CPU / 256 pids, StreamMaxLength 3M; Factory `PANASA_KB_SCANNER=clamd` (loopback only). 0 critical, 0 high. Open before production-equivalent use: private signature mirror (F-C2-1), GPL source offer and signature-licence review for redistribution (§3), network control for the unauthenticated clamd port (F-C2-3). F-C2-2 (ZIP members truncated to `MaxFileSize` without an alert) is mitigated by refusing archives before scanning. Adapter: `panasa_rag_engine.clamd` (stdlib, `production_ready=False`) |
 | `chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d` (Apache-2.0) | D16-C C2 | **REJECTED for now (decision 5, 2026-10-21): unresolved CRITICAL GO-2026-6612.** Re-review only for an upstream release with the fix: binary/build-version verification, SBOM and scan, licence review (Go modules), S3 compatibility, tenant isolation, offline and recovery tests. No source rebuild without separate approval. AWS VPC: S3 + KMS preferred |
 | Private object storage for original documents (D16-3) | D16-C C2 | DECIDED: private S3 + KMS on AWS; approved private S3-compatible storage elsewhere. The DocumentStore contract is unchanged; no S3 adapter is built until a store is approved |
-| Embedding and reranker models plus inference workers (D16-4 revised: separately deployable workers preferred) | D16-D | PENDING REVIEW. Proposal `D16D_MODEL_SELECTION_PROPOSAL.md` (2026-10-22): shortlist Qwen3-Embedding-0.6B, granite-embedding-311m-multilingual-r2 (Apache-2.0); bge-reranker-v2-m3, Qwen3-Reranker-0.6B (Apache-2.0). Excluded: jina-embeddings-v3 (CC-BY-NC), models needing `trust_remote_code`; embeddinggemma needs legal review. **Nothing downloaded** |
+| Embedding and reranker models plus inference workers (D16-4 revised: separately deployable workers preferred) | D16-D | **EVALUATED IN ISOLATION (2026-10-23/24), NOT PROMOTED**: `D16D_EVALUATION_RESULTS.md` (revisions, SHA-256, licences, scans; evaluation environment `rag-engine/evaluation/semantic/uv.lock`). Granite-311M-r2 recommended as the embedding candidate; no reranker recommended. Proposal `D16D_MODEL_SELECTION_PROPOSAL.md` (2026-10-22): shortlist Qwen3-Embedding-0.6B, granite-embedding-311m-multilingual-r2 (Apache-2.0); bge-reranker-v2-m3, Qwen3-Reranker-0.6B (Apache-2.0). Excluded: jina-embeddings-v3 (CC-BY-NC), models needing `trust_remote_code`; embeddinggemma needs legal review. **Nothing downloaded** |
 | `cvdupdate` (Apache-2.0), ClamAV signature fetcher | D16-C C2 mirror | DESIGN ONLY (`D16C2_SIGNATURE_MIRROR_DESIGN.md`, 2026-10-22). Not installed. Signature redistribution terms unknown: written Talos position required before any Panasa-distributed option |
 | `onnxruntime`, `tokenizers`, `numpy` | D16-D | PENDING REVIEW |
 | RAGAS (optional offline evaluation adapter) | D16-D | PENDING REVIEW |
