@@ -132,6 +132,18 @@ The runtime additionally has a RESTRICTIVE document-ACL policy on `kb_chunks` (`
 4. Every SECURITY DEFINER function pins `search_path` and is not executable by PUBLIC. There are four: `session_tenant`, `register_tenant_role`, `unregister_tenant_role` and `append_audit_event`. `append_audit_event` takes the tenant from `session_tenant()` and refuses when it differs from the request context.
 5. Tenant logins are plain, connection-limited, carry session limits, and are members only of their workload group with SET FALSE.
 
+## 3a.1 Changes in migration 0009 (since the 2026-10-22 package)
+
+| Object | Change | Isolation effect |
+|---|---|---|
+| `tool_attempts`, `reconciliation_items` | New tenant tables (write-ahead tool journal; unknown-outcome items) | RLS ENABLED and FORCED; the standard `tenant_isolation` policy for `panasa_factory, panasa_runtime` (USING and WITH CHECK, Appendix A.1). Runtime: INSERT, SELECT, UPDATE; Factory: SELECT only. No DELETE for anyone but the owner |
+| `audit_dedupe` | New policy `FOR SELECT TO panasa_migrator` on `audit_events`: `tenant_id = session_tenant()` | Lets the SECURITY DEFINER `append_audit_event` (running as the owner) look up an existing `event_id` so a retried append is not chained twice. It is bound to the CALLER's login tenant, like `audit_append`, so a tenant cannot learn whether another tenant's event exists. No workload gains a privilege |
+| `append_audit_event(event text)` | Replaced (same signature): returns the existing sequence for a repeated `event_id`, checked before and after the chain lock | Still `search_path=pg_catalog`, no PUBLIC execute, tenant still taken from `session_tenant()` and refused if it differs from the request context (A.4; invariant 4) |
+| `checkpoints.write_token`, `reviews.claim_token` / `decision_token` / `claimed_at`, `delegation_nonces.claim_token` | New columns on existing tenant tables | No grant or policy change; same RLS |
+| `audit_events_by_event_id` | New expression index `(tenant_id, event->>'event_id')` | None (an index; leading column is the tenant) |
+
+The catalogue invariants (§3a) passed on the 0009 database with no change to the tests (`test_isolation_catalog.py`, 12 passed).
+
 ## 3b. Every workload and the credential it uses
 
 | Workload | Process | Credential | Tenants reachable | Notes |
@@ -174,18 +186,6 @@ The tests below are database-level: real logins, raw SQL, no application code.
 | Factory credential: UPDATE, DELETE or INSERT into B; move a row to B | Zero rows affected, or `WITH CHECK` violation |
 
 Application-level tests (Factory API, runtime processes) are additional evidence. They are **not** relied on as the isolation proof.
-
-## 3a.1 Changes in migration 0009 (since the 2026-10-22 package)
-
-| Object | Change | Isolation effect |
-|---|---|---|
-| `tool_attempts`, `reconciliation_items` | New tenant tables (write-ahead tool journal; unknown-outcome items) | RLS ENABLED and FORCED; the standard `tenant_isolation` policy for `panasa_factory, panasa_runtime` (USING and WITH CHECK, Appendix A.1). Runtime: INSERT, SELECT, UPDATE; Factory: SELECT only. No DELETE for anyone but the owner |
-| `audit_dedupe` | New policy `FOR SELECT TO panasa_migrator` on `audit_events`: `tenant_id = session_tenant()` | Lets the SECURITY DEFINER `append_audit_event` (running as the owner) look up an existing `event_id` so a retried append is not chained twice. It is bound to the CALLER's login tenant, like `audit_append`, so a tenant cannot learn whether another tenant's event exists. No workload gains a privilege |
-| `append_audit_event(event text)` | Replaced (same signature): returns the existing sequence for a repeated `event_id`, checked before and after the chain lock | Still `search_path=pg_catalog`, no PUBLIC execute, tenant still taken from `session_tenant()` and refused if it differs from the request context (A.4; invariant 4) |
-| `checkpoints.write_token`, `reviews.claim_token` / `decision_token` / `claimed_at`, `delegation_nonces.claim_token` | New columns on existing tenant tables | No grant or policy change; same RLS |
-| `audit_events_by_event_id` | New expression index `(tenant_id, event->>'event_id')` | None (an index; leading column is the tenant) |
-
-The catalogue invariants (§3a) passed on the 0009 database with no change to the tests (`test_isolation_catalog.py`, 12 passed).
 
 ## 3e. Global tables
 
@@ -243,7 +243,7 @@ All database-level: real tenant logins and raw SQL against the real container. F
 
 Exact SQL of every policy and the full grant and membership lists: Appendix A (generated from the catalogue dump, `evidence/d16c5/isolation_catalogue.json`).
 
-## 5. Test summary (gate of 2026-10-23, `evidence/d16c5/gate_run.txt`)
+## 5. Test summary (gates of 2026-10-23, `evidence/d16c5/gate_run.txt`, and 2026-10-24, `evidence/d16d/gate_run.txt`; same counts)
 
 `providers-postgres`: **216 passed** on the real container (207 at 0008, plus the 9 ambiguous-commit tests of 0009). Of these, the isolation suites are (unchanged by 0009):
 

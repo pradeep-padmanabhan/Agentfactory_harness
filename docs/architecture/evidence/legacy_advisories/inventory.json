@@ -1,0 +1,879 @@
+{
+ "lock": "legacy-reference/agent-factory-api/uv.lock",
+ "packages_scanned": 114,
+ "advisory_records": 78,
+ "distinct_advisories": 47,
+ "advisories": [
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-2g87-pp6c-29x5",
+   "aliases": [],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"
+   ],
+   "summary": "aiohttp: Multiple instances of excessive or unbounded memory/CPU use",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-19T17:07:23Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-494j-54xm-rwp3",
+   "aliases": [
+    "CVE-2026-111063"
+   ],
+   "severity": "LOW",
+   "cvss": [],
+   "summary": "AIOHTTP: Secure attribute not enforced for shared cookie",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-19T17:07:47Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-5wr8-gcqf-gqf3",
+   "aliases": [
+    "CVE-2026-111064"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"
+   ],
+   "summary": "aiohttp server lacks an initial request/header timeout",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-19T17:08:04Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-6cjc-53gc-5rqm",
+   "aliases": [
+    "CVE-2026-111065"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"
+   ],
+   "summary": "AIOHTTP: Connector pool exhaustion via Max-Age overflow",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-20T19:57:24Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-9xw5-w5jj-pvcg",
+   "aliases": [
+    "CVE-2026-111066"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"
+   ],
+   "summary": "AIOHTTP: File descriptor exhaustion in multipart requests",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-20T19:52:09Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-f9xw-jh8m-3mwq",
+   "aliases": [
+    "CVE-2026-111748"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N"
+   ],
+   "summary": "AIOHTTP: Absolute-form request targets can spoof Request.scheme",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-20T20:01:40Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-gx76-c99x-2c96",
+   "aliases": [
+    "CVE-2026-111749"
+   ],
+   "severity": "LOW",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N"
+   ],
+   "summary": "AIOHTTP: Cookie from subdomain can remove Host-Only Scope from existing cookies",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-20T19:58:14Z"
+  },
+  {
+   "package": "aiohttp",
+   "version": "3.14.3",
+   "relation": "transitive",
+   "id": "GHSA-pqxq-w44r-73xw",
+   "aliases": [
+    "CVE-2026-111750"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:L/SA:L"
+   ],
+   "summary": "AIOHTTP: Pure-Python parser request smuggling",
+   "fixed": [
+    "3.14.4"
+   ],
+   "published": "2026-10-20T19:52:21Z"
+  },
+  {
+   "package": "black",
+   "version": "24.10.0",
+   "relation": "dev",
+   "id": "GHSA-3936-cmfr-pm3m",
+   "aliases": [
+    "CVE-2026-32274",
+    "PYSEC-2026-2121"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+    "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N"
+   ],
+   "summary": "Black: Arbitrary file writes from unsanitized user input in cache file name",
+   "fixed": [
+    "26.3.1"
+   ],
+   "published": "2026-03-12T18:33:10Z"
+  },
+  {
+   "package": "black",
+   "version": "24.10.0",
+   "relation": "dev",
+   "id": "GHSA-cg8m-r9f2-5wm2",
+   "aliases": [
+    "CVE-2026-114134"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+   ],
+   "summary": "Black: GitHub Action installs unvalidated required-version from pyproject.toml",
+   "fixed": [
+    "26.10.1"
+   ],
+   "published": "2026-10-22T16:18:57Z"
+  },
+  {
+   "package": "black",
+   "version": "24.10.0",
+   "relation": "dev",
+   "id": "PYSEC-2026-2120",
+   "aliases": [
+    "CVE-2026-31900",
+    "GHSA-v53h-f6m7-xcgm"
+   ],
+   "severity": null,
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+   ],
+   "summary": "Black is the uncompromising Python code formatter. Black provides a GitHub action for formatting code. This action supports an option, use_pyproject: true, for ",
+   "fixed": [
+    "26.3.0"
+   ],
+   "published": "2026-03-11T20:16:15.960Z"
+  },
+  {
+   "package": "certifi",
+   "version": "2026.7.22",
+   "relation": "transitive",
+   "id": "GHSA-6q48-6c7w-9gw2",
+   "aliases": [
+    "PYSEC-2026-4320"
+   ],
+   "severity": "CRITICAL",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N"
+   ],
+   "summary": "certifi bundles emSign root CAs with compromised intermediate CA keys",
+   "fixed": [
+    "2026.10.19"
+   ],
+   "published": "2026-10-20T19:35:05Z"
+  },
+  {
+   "package": "filelock",
+   "version": "3.32.3",
+   "relation": "transitive",
+   "id": "GHSA-567q-5qvw-pf92",
+   "aliases": [
+    "CVE-2026-112907"
+   ],
+   "severity": "LOW",
+   "cvss": [
+    "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "filelock: On Windows an oplock on a soft lock's marker holds SoftFileLock.acquire() past its timeout and blocks the stale break",
+   "fixed": [
+    "4.2.1"
+   ],
+   "published": "2026-10-23T22:27:32Z"
+  },
+  {
+   "package": "filelock",
+   "version": "3.32.3",
+   "relation": "transitive",
+   "id": "GHSA-9vhv-jxww-xfm5",
+   "aliases": [
+    "CVE-2026-112913"
+   ],
+   "severity": "LOW",
+   "cvss": [
+    "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "filelock: ReadWriteLock on Windows acts on SQLite side files another local user places beside its database",
+   "fixed": [
+    "4.2.1"
+   ],
+   "published": "2026-10-23T22:28:19Z"
+  },
+  {
+   "package": "filelock",
+   "version": "3.32.3",
+   "relation": "transitive",
+   "id": "GHSA-v4x8-3wr5-3wq8",
+   "aliases": [
+    "CVE-2026-112940"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:H"
+   ],
+   "summary": "filelock ReadWriteLock: SQLite reopens the lock database by name, so a planted symlink or journal file makes the lock user's process overwrite or unlink its own files",
+   "fixed": [
+    "4.2.1"
+   ],
+   "published": "2026-10-23T21:59:08Z"
+  },
+  {
+   "package": "mako",
+   "version": "1.4.1",
+   "relation": "transitive",
+   "id": "GHSA-5639-2j2p-m4mx",
+   "aliases": [
+    "CVE-2026-102991",
+    "PYSEC-2026-4243"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+   ],
+   "summary": "Mako: Path traversal via drive-letter URI on Windows in TemplateLookup",
+   "fixed": [
+    "1.4.2"
+   ],
+   "published": "2026-10-05T23:42:02Z"
+  },
+  {
+   "package": "multidict",
+   "version": "6.7.1",
+   "relation": "transitive",
+   "id": "GHSA-54p9-h82j-f925",
+   "aliases": [
+    "CVE-2026-104874",
+    "PYSEC-2026-4244"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "Multidict: Reference leak in CIMultiDict/MultiDict items-view union and subtraction",
+   "fixed": [
+    "6.9.1"
+   ],
+   "published": "2026-10-05T23:40:58Z"
+  },
+  {
+   "package": "pydantic-settings",
+   "version": "2.14.1",
+   "relation": "direct",
+   "id": "GHSA-4xgf-cpjx-pc3j",
+   "aliases": [
+    "CVE-2026-58203"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L"
+   ],
+   "summary": "pydantic-settings: NestedSecretsSettingsSource follows symlinks outside secrets_dir, enabling local file read and bypassing secrets_dir_max_size",
+   "fixed": [
+    "2.14.2"
+   ],
+   "published": "2026-06-19T22:10:42Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-2gx3-rcp4-g85q",
+   "aliases": [
+    "CVE-2026-101917",
+    "PYSEC-2026-4140"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "PyJWT: PyJWKClient still amplifies unauthenticated JWKS fetches on unknown kid values (incomplete fix of CVE-2026-48524)",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-29T23:11:51Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-42vr-xj54-vc7v",
+   "aliases": [
+    "CVE-2026-101918",
+    "PYSEC-2026-4141"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "PyJWT: Unauthenticated RecursionError DoS in pre-verification payload parse (PyJWKClient.get_signing_key_from_jwt / verify_signature=False)",
+   "fixed": [
+    "2.15.0"
+   ],
+   "published": "2026-09-30T15:41:05Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-752w-5fwx-jx9f",
+   "aliases": [
+    "CVE-2026-32597",
+    "PYSEC-2026-120"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+   ],
+   "summary": "PyJWT accepts unknown `crit` header extensions",
+   "fixed": [
+    "2.12.0"
+   ],
+   "published": "2026-03-13T20:05:04Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-993g-76c3-p5m4",
+   "aliases": [
+    "CVE-2026-48522",
+    "PYSEC-2026-175"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+   ],
+   "summary": "PyJWKClient: missing scheme allowlist enables CVE-2024-21643-class SSRF + token forgery via file://, ftp://, data: schemes",
+   "fixed": [
+    "2.13.0"
+   ],
+   "published": "2026-06-15T19:28:41Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-9v7f-9g4p-ffgj",
+   "aliases": [
+    "CVE-2026-102267",
+    "PYSEC-2026-4144"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+   ],
+   "summary": "PyJWT: PyJWKClient follows redirects when fetching JWKS",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-29T23:15:00Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-ffc3-869f-jxw9",
+   "aliases": [
+    "CVE-2026-102268",
+    "PYSEC-2026-4145"
+   ],
+   "severity": "CRITICAL",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"
+   ],
+   "summary": "PyJWT: Asymmetric-PEM detection bypass: whitespace/line-ending-mutated public keys skip the HS/asymmetric confusion guard",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-29T23:17:33Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-fhv5-28vv-h8m8",
+   "aliases": [
+    "CVE-2026-48524",
+    "PYSEC-2026-177"
+   ],
+   "severity": "LOW",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "PyJWKClient unbounded JWKS endpoint requests via attacker-controlled kid values (DoS)",
+   "fixed": [
+    "2.13.0"
+   ],
+   "published": "2026-06-15T17:28:46Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-hxm8-2xgr-2p9m",
+   "aliases": [
+    "CVE-2026-102269",
+    "PYSEC-2026-4147"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+   ],
+   "summary": "PyJWT: Non-canonical signature segments enable raw-token revocation bypass",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-29T23:17:55Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-jq35-7prp-9v3f",
+   "aliases": [
+    "CVE-2026-48523",
+    "PYSEC-2026-176"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N"
+   ],
+   "summary": "PyJWT: Algorithm allow-list bypass when decoding with `PyJWK` / `PyJWKClient` keys",
+   "fixed": [
+    "2.13.0"
+   ],
+   "published": "2026-06-15T19:27:48Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-jwrc-g2q2-pq5p",
+   "aliases": [
+    "CVE-2026-102270",
+    "PYSEC-2026-4148"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:N/I:N/A:H"
+   ],
+   "summary": "PyJWT: ReDoS vulnerability when calling the `is_pem_format` function.",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-30T14:40:25Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-p4g4-x82p-q773",
+   "aliases": [
+    "CVE-2026-102271",
+    "PYSEC-2026-4149"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+   ],
+   "summary": "PyJWT: Public keys in DER form are accepted as HMAC secrets, bypassing the CVE-2022-29217 guard",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-29T23:14:33Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-pxh4-856f-4h89",
+   "aliases": [],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+   ],
+   "summary": "PyJWT: HS256/384/512 verify accepts empty HMAC key via oct JWK (PyJWK/PyJWKClient) enabling token forgery",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-10-22T15:48:04Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-w6j9-cwv2-h6wq",
+   "aliases": [
+    "CVE-2026-102274",
+    "PYSEC-2026-4152"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+   ],
+   "summary": "PyJWT: Malformed RSA JWK aborts parsing of an entire JWK Set",
+   "fixed": [
+    "2.14.0"
+   ],
+   "published": "2026-09-29T18:23:01Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-w7vc-732c-9m39",
+   "aliases": [
+    "CVE-2026-48525",
+    "PYSEC-2026-178"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "PyJWT: Unauthenticated DoS via unbounded Base64URL decoding of unused payload segment in b64=false detached JWS",
+   "fixed": [
+    "2.13.0"
+   ],
+   "published": "2026-06-15T19:29:12Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-x33g-cr3x-6449",
+   "aliases": [
+    "CVE-2026-102275",
+    "PYSEC-2026-4183"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:H/A:N"
+   ],
+   "summary": "PyJWT accepts inconsistent OKP x/d JWKs, causing public/private key identity confusion",
+   "fixed": [
+    "2.15.0"
+   ],
+   "published": "2026-10-05T23:44:03Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "GHSA-xgmm-8j9v-c9wx",
+   "aliases": [
+    "CVE-2026-48526",
+    "PYSEC-2026-179"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+   ],
+   "summary": "PyJWT: Public-key JWK accepted as HMAC secret enables forged HS256 tokens when mixed families are allowed",
+   "fixed": [
+    "2.13.0"
+   ],
+   "published": "2026-06-15T19:28:06Z"
+  },
+  {
+   "package": "pyjwt",
+   "version": "2.10.1",
+   "relation": "direct",
+   "id": "PYSEC-2025-183",
+   "aliases": [
+    "CVE-2025-45768"
+   ],
+   "severity": null,
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:H"
+   ],
+   "summary": "pyjwt v2.10.1 was discovered to contain weak encryption. NOTE: this is disputed by the Supplier because the key length is chosen by the application that uses th",
+   "fixed": [],
+   "published": "2025-07-31T21:15:27.320Z"
+  },
+  {
+   "package": "pytest",
+   "version": "8.3.4",
+   "relation": "dev",
+   "id": "GHSA-6w46-j5rx-g56g",
+   "aliases": [
+    "CVE-2025-71176",
+    "PYSEC-2026-1845"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:L"
+   ],
+   "summary": "pytest has vulnerable tmpdir handling",
+   "fixed": [
+    "9.0.3"
+   ],
+   "published": "2026-01-22T06:30:29Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-2c2j-9gv5-cj73",
+   "aliases": [
+    "CVE-2025-54121",
+    "PYSEC-2026-1941"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+   ],
+   "summary": "Starlette has possible denial-of-service vector when parsing large files in multipart forms",
+   "fixed": [
+    "0.47.2"
+   ],
+   "published": "2025-07-21T19:34:23Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-7f5h-v6xp-fcq8",
+   "aliases": [
+    "CVE-2025-62727",
+    "PYSEC-2026-1942"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+   ],
+   "summary": "Starlette vulnerable to O(n^2) DoS via Range header merging in ``starlette.responses.FileResponse``",
+   "fixed": [
+    "0.49.1"
+   ],
+   "published": "2025-10-28T20:38:01Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-82w8-qh3p-5jfq",
+   "aliases": [
+    "CVE-2026-54283",
+    "PYSEC-2026-249"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+   ],
+   "summary": "Starlette: request.form() limits silently ignored for application/x-www-form-urlencoded enable DoS",
+   "fixed": [
+    "1.3.1"
+   ],
+   "published": "2026-06-15T20:39:53Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-86qp-5c8j-p5mr",
+   "aliases": [
+    "CVE-2026-48710",
+    "PYSEC-2026-161",
+    "X41-2026-002"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+   ],
+   "summary": "Starlette has missing Host header validation that poisons request.url.path, bypassing path-based security checks",
+   "fixed": [
+    "1.0.1"
+   ],
+   "published": "2026-06-04T13:15:17Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-jp82-jpqv-5vv3",
+   "aliases": [
+    "CVE-2026-54282",
+    "PYSEC-2026-248"
+   ],
+   "severity": "LOW",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+   ],
+   "summary": "Starlette: Unvalidated request path concatenated into authority poisons request.url.hostname",
+   "fixed": [
+    "1.3.0"
+   ],
+   "published": "2026-06-15T20:38:08Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-wqp7-x3pw-xc5r",
+   "aliases": [
+    "CVE-2026-48818",
+    "PYSEC-2026-2281"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+   ],
+   "summary": "Starlette: SSRF and NTLM credential theft via UNC paths in StaticFiles on Windows",
+   "fixed": [
+    "1.1.0"
+   ],
+   "published": "2026-06-15T20:16:30Z"
+  },
+  {
+   "package": "starlette",
+   "version": "0.41.3",
+   "relation": "transitive",
+   "id": "GHSA-x746-7m8f-x49c",
+   "aliases": [
+    "CVE-2026-48817",
+    "PYSEC-2026-2280"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N"
+   ],
+   "summary": "Starlette: Arbitrary HTTP method dispatched to `HTTPEndpoint` attributes via `getattr`",
+   "fixed": [
+    "1.1.0"
+   ],
+   "published": "2026-06-15T20:16:05Z"
+  },
+  {
+   "package": "urllib3",
+   "version": "2.7.0",
+   "relation": "transitive",
+   "id": "GHSA-8988-9cw3-xx77",
+   "aliases": [
+    "CVE-2026-97687",
+    "PYSEC-2026-4175"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N"
+   ],
+   "summary": "urllib3: HTTPS proxy TLS configuration may be ignored or overridden",
+   "fixed": [
+    "2.8.0"
+   ],
+   "published": "2026-09-30T14:46:04Z"
+  },
+  {
+   "package": "urllib3",
+   "version": "2.7.0",
+   "relation": "transitive",
+   "id": "GHSA-gh4c-6fx4-qh6g",
+   "aliases": [
+    "CVE-2026-97688",
+    "PYSEC-2026-4176"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"
+   ],
+   "summary": "urllib3: Chunked Deflate streaming can enter an infinite loop",
+   "fixed": [
+    "2.8.0"
+   ],
+   "published": "2026-09-30T15:00:38Z"
+  },
+  {
+   "package": "urllib3",
+   "version": "2.7.0",
+   "relation": "transitive",
+   "id": "GHSA-vxq7-64xx-v4gw",
+   "aliases": [
+    "CVE-2026-97689",
+    "PYSEC-2026-4177"
+   ],
+   "severity": "HIGH",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H"
+   ],
+   "summary": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
+   "fixed": [
+    "2.8.0"
+   ],
+   "published": "2026-09-30T14:46:18Z"
+  },
+  {
+   "package": "werkzeug",
+   "version": "3.1.8",
+   "relation": "transitive",
+   "id": "GHSA-g6x2-hccm-hh4m",
+   "aliases": [
+    "CVE-2026-102598",
+    "PYSEC-2026-4312"
+   ],
+   "severity": "MODERATE",
+   "cvss": [
+    "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"
+   ],
+   "summary": "Werkzeug safe_join() allows Windows special device names",
+   "fixed": [
+    "3.1.9"
+   ],
+   "published": "2026-10-05T23:48:39Z"
+  }
+ ]
+}

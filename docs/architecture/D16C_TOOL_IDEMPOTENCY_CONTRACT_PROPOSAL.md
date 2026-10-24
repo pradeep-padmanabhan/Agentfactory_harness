@@ -1,6 +1,6 @@
 # Tool idempotency: backward-compatible Core contract extension (proposal)
 
-**Date:** 2026-10-23. **Status:** DESIGN for review ("C5 Acceptance and Next Authorization" §2). **Nothing implemented.** Every change here is additive; no breaking Core contract change is proposed. Implementing it needs separate approval.
+**Date:** 2026-10-23. **Status:** DESIGN for review ("C5 Acceptance" §2; resubmitted for "D16-D Next Decisions" Priority 4 with the exact interface delta and consumer inventory, §3.10). **Nothing implemented; no public interface changed.** Every change here is additive; no breaking Core contract change is proposed. Implementing it needs separate approval.
 
 **Builds on:** `D16C_RECOVERY_AMBIGUOUS_COMMIT.md` (the write-ahead tool journal, reconciliation items and operator reconciliation API, commit `c71ba86`).
 
@@ -173,6 +173,33 @@ Additions: items carry `operation_id` and, for `KEYED`, the `idempotency_key`, s
 | Existing journal rows | Null columns read as `NONE` |
 | An older runtime reading a definition that uses the new field | Refused (`extra="forbid"`). Activation must require a runtime whose contract version supports it: `CONTRACT_VERSION` minor step (`1.0.0-draft.16`, additive) |
 | Approval binding, audit chain, tenant isolation | Unchanged |
+
+### 3.10 Exact public-interface delta (for review before any change)
+
+Everything is **added**; nothing existing is renamed, removed, re-typed or given a new required parameter.
+
+| Package | Addition | Existing interface |
+|---|---|---|
+| `runtime-core` `contracts/tools.py` | `ToolIdempotency` (enum), `ToolOperation` (model), `FailureKind` reason-code constants, `IdempotentToolProvider` (Protocol extending `ToolProvider`), `tool_operation_id(tenant, agent, run, call)` and `tool_idempotency_key(operation_id)` | `ToolCall`, `ToolResult`, `ToolOutcome`, `ToolProvider`, `tool_call_digest`: **unchanged** |
+| `runtime-core` `config/agent_definition.py` | `ToolBinding.idempotency` (default `NONE`), `idempotency_window_s` (default `None`), `operation_idempotency` (default empty), all in `CANONICAL_OMIT_IF_DEFAULT` | All existing fields and defaults, including `retry_count=1`: unchanged. Its **effective** use becomes `0` unless the binding declares `KEYED`/`NATURAL` (today nothing reads it, so no behaviour changes) |
+| `runtime-core` | `CONTRACT_VERSION` 1.0.0-draft.15 → draft.16 (minor, additive) | – |
+| `agent-harness` `tool_journal.py` | `ToolJournal.begin` gains an **optional** keyword `operation: ToolOperation | None = None` (existing implementations keep working); a new `ToolJournal.takeover` is optional, detected with `hasattr` and used only for `KEYED`/`NATURAL` | `begin`/`finish` signatures and semantics for `NONE`: unchanged |
+| `agent-harness` `boundaries.py` | `GuardedToolProvider` forwards `execute_operation`/`lookup_operation` **only when the inner provider implements them**, with the same argument and result guards | Without this forward, a provider's capability would be invisible behind the guard. Found in the consumer inventory |
+
+**Consumer inventory** (every implementer or reader in this repository, 2026-10-24):
+
+| Consumer | Kind | Impact |
+|---|---|---|
+| `providers-local` `tools.py` (LocalToolProvider) | `ToolProvider` | None; may implement `IdempotentToolProvider` later |
+| `runtime-core` `registry/noop.py`, `testing/reference_fakes.py` | Reference providers and kits | None; the kits gain new optional cases |
+| `agent-harness` `boundaries.py` (GuardedToolProvider), `execution.py`, `controls.py` | Wrapper, loop, results | Forwarding (above); the tool step adds the §3.4 policy; the `NONE` path is unchanged except the §3.4 unknown-outcome tightening (decision 2) |
+| `agent-harness` `tool_journal.py`, `providers-postgres` `tool_journal.py`, `providers-aws` `pending.py` | `ToolJournal` | The optional keyword; the PostgreSQL journal gains nullable columns (additive migration, RLS invariants unchanged); the AWS pending placeholder is unchanged |
+| `providers-local` `hitl.py`, `providers-postgres` `runtime_stores.py`, `contracts/hitl.py` | `tool_call_digest` users (approval binding) | None: the digest is unchanged and becomes an input of the operation id |
+| `model-gateway` `service.py` | Reads the **model** `retry_count` (a different field) | None |
+| `control-plane` `legacy_config.py`, `proxies.py` | Map legacy tool config into `ToolBinding` | None: the new fields default; a later Factory change can expose them |
+| `langgraph-adapter` | Runs the Harness steps | None: no tool-specific code |
+
+**Both engines:** the tool step is shared, and the operation id uses only checkpointed values, so the native engine and LangGraph produce the same ids, keys and journal rows. That must be proven by the both-engine tests in §5.
 
 ## 4. Alternatives rejected
 

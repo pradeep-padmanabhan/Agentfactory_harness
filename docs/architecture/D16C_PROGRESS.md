@@ -133,6 +133,16 @@ Not adopted. The dependency register records the re-review checklist for an upst
 | Security | certifi GHSA-6q48-6c7w-9gw2 (CRITICAL) and werkzeug CVE-2026-102598 (MODERATE) **resolved** in the product lockfiles (reviewed constraint sets of `langgraph-adapter` and `runtime` updated after a wheel diff). All 10 product lockfiles: 0 OSV findings. `legacy-reference`: 75 advisories, not changed (protected) |
 | Gate | First run failed one runtime test while the laptop entered Modern Standby (`evidence/d16d/gate_run_failed_standby.txt`); the test passed in 3 isolated runs. Re-run with keep-awake: **all gates passed** (`evidence/d16d/gate_run.txt`): runtime-core 1515, rag-engine 65, agent-harness 523, model-gateway 109, providers-local 96, providers-aws 170, langgraph-adapter 42, runtime 48, control-plane 145, providers-postgres 216, Harness on LangGraph 526; tracing-on 248/248 explained, 0 outbound attempts |
 
+### 0.9 "D16-D Next Decisions" (2026-10-24)
+
+| Priority | Result |
+|---|---|
+| 1. Tenant isolation | `D16C_TENANT_ISOLATION.md` is current: the live catalogue was re-dumped and matches `evidence/d16c5` exactly (tables, policies, grants, functions, roles, memberships); §3a.1 moved next to §3a. **Awaiting final approval; C3 HNSW not started** |
+| 2. Granite embedding | Design only: `D16D_GRANITE_EMBEDDING_INTEGRATION_DESIGN.md` (profile, worker API, limits, pinning, lifecycle, side-by-side reindex generations, rollback, isolation). Gap found: today's reindex replaces vectors in place (outage, no rollback) |
+| 3. Rerankers | Pre-registered: `D16D_RERANKER_V3_PREREGISTRATION.md` (`cc1655c`): held-out datasets, 5 fixed variants, a separate language-aware answer metric. CPU quality matrix running. **The GPU benchmark needs a GPU host (none here)** |
+| 4. Tool idempotency | `D16C_TOOL_IDEMPOTENCY_CONTRACT_PROPOSAL.md` §3.10: exact additive interface delta and the consumer inventory (found: `GuardedToolProvider` must forward the optional methods). No interface changed |
+| 5. Legacy advisories | `LEGACY_ADVISORY_ASSESSMENT.md`: 47 distinct advisories (78 OSV records; the earlier "75" was the record count), risk by cluster and reachability. No legacy file changed |
+
 ## 1. Delivered
 
 | Step | Commit | Content |
