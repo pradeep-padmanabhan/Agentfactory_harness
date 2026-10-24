@@ -60,6 +60,83 @@ SUITES = {
     },
 }
 SUITES["v1diag"] = dict(SUITES["v1"])  # diagnostic rerun of v1 into its own file
+SUITES["v1check"] = {"en": SUITES["v1"]["en"]}  # code-change regression check, own file
+SUITES["v3"] = {
+    "en": HERE.parent / "dataset_v3_heldout.json",
+    "xlingual": HERE.parent / "dataset_v3_heldout_xlingual.json",
+}
+V3_INSTRUCTION = (
+    "Given a customer's question about a retailer's policies and services, judge whether the "
+    "document answers that question"
+)
+V3_MARGIN = 0.10
+# Pre-registered variants (D16D_RERANKER_V3_PREREGISTRATION.md section 4):
+# name -> (model key, extra worker arguments, relative cut-off margin or None)
+VARIANTS: dict[str, tuple[str, list[str], float | None]] = {
+    "bge-reranker-v2-m3": ("bge-reranker-v2-m3", [], None),
+    "qwen3-reranker-0.6b": ("qwen3-reranker-0.6b", [], None),
+    "qwen3-reranker-0.6b+margin": ("qwen3-reranker-0.6b", [], V3_MARGIN),
+    "qwen3-reranker-0.6b+instr": ("qwen3-reranker-0.6b", ["--instruction", V3_INSTRUCTION], None),
+    "qwen3-reranker-0.6b+instr+margin": ("qwen3-reranker-0.6b", ["--instruction", V3_INSTRUCTION], V3_MARGIN),
+}
+DEVICE = {"device": "cpu", "dtype": "float32"}
+SCORE_CACHE: dict[tuple[str, str, str], float] = {}  # (worker config, query, content) -> score
+
+
+class CachedMarginReranker:
+    """Wraps a worker reranker. Scores are cached per (worker configuration, query, passage):
+    the workers are bit-identical across runs and restarts (evaluation_recovery_rerun.json),
+    so a variant that differs only by the cut-off reuses the same scores. With a margin,
+    a score below (top score - margin) becomes 0.0, which the unchanged min_score then
+    excludes: exactly the pre-registered relative cut-off, applied to the same scores."""
+
+    def __init__(self, inner: Any, config_id: str, margin: float | None) -> None:
+        self._inner, self._config, self._margin = inner, config_id, margin
+
+    @property
+    def identity(self) -> Any:
+        return self._inner.identity
+
+    async def rerank(self, query: str, candidates: Any) -> list[float]:
+        missing = [c for c in candidates if (self._config, query, c.content) not in SCORE_CACHE]
+        if missing:
+            fresh = await self._inner.rerank(query, missing)
+            for c, s in zip(missing, fresh, strict=True):
+                SCORE_CACHE[(self._config, query, c.content)] = float(s)
+        scores = [SCORE_CACHE[(self._config, query, c.content)] for c in candidates]
+        if self._margin is not None and scores:
+            top = max(scores)
+            scores = [s if s >= top - self._margin else 0.0 for s in scores]
+        return scores
+
+
+async def semantic_answers(
+    dataset: dict[str, Any], calls: list[dict[str, Any]], traces: list[dict[str, Any]], embedder: Any
+) -> dict[str, Any]:
+    """A-sem (pre-registered): the evidence sentence with the highest cosine similarity to the
+    query under the run's own embedding; passes when every expected fact is in it."""
+    import re
+
+    split = re.compile(r"(?<=[.!?])\s+|\n+")
+    rows, passed, total = [], 0, 0
+    for q, trace in zip(dataset["queries"], traces, strict=False):
+        if q.get("no_answer"):
+            continue
+        call = calls[trace["call"] - 1] if trace["call"] else None
+        by_ref = {c["ref"]: c for c in (call["candidates"] if call else [])}
+        evidence = [by_ref[r]["content"] for r in trace["refs"] if r in by_ref]
+        total += 1
+        if not evidence:
+            rows.append({"id": q["id"], "answer": None, "pass": False})
+            continue
+        sentences = [s.strip() for e in evidence for s in split.split(e) if s.strip() and not s.lstrip().startswith("#")]
+        [qv] = await embedder.embed([q["query"]], "query")
+        vectors = await embedder.embed(sentences, "document")
+        best = max(range(len(sentences)), key=lambda i: sum(a * b for a, b in zip(qv, vectors[i], strict=True)))
+        ok = all(f.lower() in sentences[best].lower() for f in q.get("expected_facts", []))
+        passed += int(ok)
+        rows.append({"id": q["id"], "answer": sentences[best], "pass": ok})
+    return {"answer_text_semantic": round(passed / total, 3) if total else None, "rows": rows}
 DATASETS = SUITES["v1"]
 
 
@@ -157,8 +234,9 @@ def stats(values: list[float]) -> dict[str, float] | None:
 
 
 class Worker:
-    def __init__(self, models: Path, key: str, port: int, logs: Path) -> None:
+    def __init__(self, models: Path, key: str, port: int, logs: Path, extra: list[str] | None = None) -> None:
         self.models, self.key, self.port, self.logs = models, key, port, logs
+        self.extra = list(extra or [])
         self.proc: subprocess.Popen[str] | None = None
         self.ready_s: float | None = None
 
@@ -168,7 +246,8 @@ class Worker:
         self.proc = subprocess.Popen(  # noqa: S603 - fixed argv
             [sys.executable, "-I", str(HERE / "worker.py"), "--models", str(self.models),
              "--key", self.key, "--port", str(self.port), "--threads", str(THREADS),
-             "--parent-pid", str(os.getpid())],
+             "--parent-pid", str(os.getpid()), "--device", DEVICE["device"], "--dtype", DEVICE["dtype"],
+             *self.extra],
             stdout=subprocess.PIPE, stderr=log, text=True,
         )
         line: list[str] = []
@@ -298,6 +377,14 @@ async def quality(models: Path, out: Path, logs: Path, suite: str = "v1") -> dic
         rr_worker = None
         if rr_key == "lexical":
             reranker_inner: Any = LexicalTestReranker(allow_test_use=True)
+        elif suite == "v3":
+            model_key, extra, margin = VARIANTS[rr_key]
+            rr_worker = Worker(models, model_key, PORTS["reranker"], logs, extra)
+            health = rr_worker.start()
+            results["workers"].append({"phase": "quality", "variant": rr_key, **health})
+            reranker_inner = CachedMarginReranker(
+                WorkerReranker(PORTS["reranker"], health), f"{model_key}|{' '.join(extra)}", margin
+            )
         else:
             rr_worker = Worker(models, rr_key, PORTS["reranker"], logs)
             health = rr_worker.start()
@@ -350,6 +437,8 @@ async def quality(models: Path, out: Path, logs: Path, suite: str = "v1") -> dic
                     },
                     "investigation": refusal_analysis(report, dataset, reranker.calls),
                     **({"stages": stage_analysis(dataset, reranker.calls, traces)} if suite != "v1" else {}),
+                    **({"semantic_answer": await semantic_answers(dataset, reranker.calls, traces, embedder_inner)}
+                       if suite == "v3" else {}),
                     "per_query": report["per_query"],
                 }
                 results["runs"].append(run)
@@ -524,7 +613,10 @@ def main() -> None:
     parser.add_argument("--suite", default="v1", choices=sorted(SUITES))
     parser.add_argument("--embeddings", default=",".join(EMBEDDINGS))
     parser.add_argument("--rerankers", default=",".join(RERANKERS))
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--dtype", default="float32", choices=["float32", "bfloat16", "float16"])
     args = parser.parse_args()
+    DEVICE.update(device=args.device, dtype=args.dtype)
     EMBEDDINGS[:] = [e for e in args.embeddings.split(",") if e]
     RERANKERS[:] = [r for r in args.rerankers.split(",") if r]
     args.out.mkdir(parents=True, exist_ok=True)
@@ -558,6 +650,8 @@ def main() -> None:
         (args.out / "evaluation_perf.json").write_text(json.dumps(perf(args.models, logs), indent=1), encoding="utf-8")
     if args.phase == "perf-cpu":  # re-measurement with correct CPU accounting, separate file
         write_json(args.out / "evaluation_perf_cpu.json", perf(args.models, logs))
+    if args.phase == "perf-gpu":  # GPU latency benchmark (pre-registered v3 section 6)
+        write_json(args.out / f"evaluation_perf_gpu_{DEVICE['dtype']}.json", perf(args.models, logs))
     if args.phase == "recovery-rerun":  # re-measurement outside standby, separate file
         write_json(args.out / "evaluation_recovery_rerun.json", recovery(args.models, logs))
     if args.phase in ("all", "recovery"):

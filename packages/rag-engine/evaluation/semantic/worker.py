@@ -126,7 +126,15 @@ def verify(model_dir: Path, spec: dict[str, Any]) -> dict[str, Any]:
 
 
 class Engine:
-    def __init__(self, key: str, spec: dict[str, Any], model_dir: Path) -> None:
+    def __init__(
+        self,
+        key: str,
+        spec: dict[str, Any],
+        model_dir: Path,
+        device: str = "cpu",
+        dtype: str = "float32",
+        instruction: str | None = None,
+    ) -> None:
         import torch
         from transformers import (
             AutoModel,
@@ -138,9 +146,11 @@ class Engine:
         self.torch = torch
         self.key = key
         self.role = spec["role"]
+        self.device = device
+        self.instruction = instruction or QWEN_QUERY_INSTRUCTION
         common = {"local_files_only": True, "trust_remote_code": False}
         self.tokenizer = AutoTokenizer.from_pretrained(model_dir, **common)
-        loaded = {"dtype": torch.float32, "use_safetensors": True, **common}
+        loaded = {"dtype": getattr(torch, dtype), "use_safetensors": True, **common}
         self.kind = key.split("-")[0]
         if self.role == "embedding" and self.kind == "qwen3":
             self.tokenizer.padding_side = "left"
@@ -159,6 +169,7 @@ class Engine:
                 raise SystemExit("integrity: reranker yes/no token ids do not match")
         else:
             self.model = AutoModelForSequenceClassification.from_pretrained(model_dir, **loaded)
+        self.model.to(device)
         self.model.eval()
         self.dimension = (
             int(self.model.config.hidden_size) if self.role == "embedding" else None
@@ -177,8 +188,8 @@ class Engine:
                     truncation=True,
                     max_length=MAX_TOKENS,
                     return_tensors="pt",
-                )
-                hidden = self.model(**batch).last_hidden_state
+                ).to(self.device)
+                hidden = self.model(**batch).last_hidden_state.float()
                 pooled = hidden[:, -1] if self.kind == "qwen3" else hidden[:, 0]
                 pooled = torch.nn.functional.normalize(pooled, p=2, dim=1)
                 out.extend(pooled.tolist())
@@ -192,7 +203,7 @@ class Engine:
                 docs = documents[i : i + RERANK_BATCH]
                 if self.kind == "qwen3":
                     texts = [
-                        f"{QWEN_RERANK_PREFIX}<Instruct>: {QWEN_QUERY_INSTRUCTION}\n"
+                        f"{QWEN_RERANK_PREFIX}<Instruct>: {self.instruction}\n"
                         f"<Query>: {query}\n<Document>: {d}{QWEN_RERANK_SUFFIX}"
                         for d in docs
                     ]
@@ -202,8 +213,8 @@ class Engine:
                         truncation=True,
                         max_length=MAX_TOKENS + 128,
                         return_tensors="pt",
-                    )
-                    logits = self.model(**batch).logits[:, -1, :]
+                    ).to(self.device)
+                    logits = self.model(**batch).logits[:, -1, :].float()
                     pair = torch.stack([logits[:, self.no], logits[:, self.yes]], dim=1)
                     scores.extend(torch.log_softmax(pair, dim=1)[:, 1].exp().tolist())
                 else:
@@ -213,8 +224,8 @@ class Engine:
                         truncation=True,
                         max_length=MAX_TOKENS,
                         return_tensors="pt",
-                    )
-                    logits = self.model(**batch).logits.view(-1)
+                    ).to(self.device)
+                    logits = self.model(**batch).logits.view(-1).float()
                     scores.extend(torch.sigmoid(logits).tolist())
         return scores
 
@@ -296,6 +307,9 @@ def main() -> None:
     parser.add_argument("--port", required=True, type=int)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--parent-pid", type=int, default=None)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--dtype", default="float32", choices=["float32", "bfloat16", "float16"])
+    parser.add_argument("--instruction", default=None)
     args = parser.parse_args()
     if args.parent_pid:
         import threading
@@ -316,7 +330,7 @@ def main() -> None:
 
     torch.set_num_threads(args.threads)
     torch.manual_seed(0)
-    engine = Engine(args.key, spec, args.models / args.key)
+    engine = Engine(args.key, spec, args.models / args.key, args.device, args.dtype, args.instruction)
     loaded = time.perf_counter()
     STATE["engine"] = engine
     STATE["identity"] = {
@@ -327,6 +341,9 @@ def main() -> None:
         "role": spec["role"],
         "dimension": engine.dimension,
         "threads": args.threads,
+        "device": args.device,
+        "dtype": args.dtype,
+        "instruction": args.instruction,
         "verify_ms": round((verified - started) * 1000),
         "load_ms": round((loaded - verified) * 1000),
         "integrity": integrity,
