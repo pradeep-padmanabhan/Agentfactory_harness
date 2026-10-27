@@ -28,7 +28,7 @@
 | **PET** (production-equivalent tested) | Tests pass on the production technologies in the local Docker environment (PostgreSQL + pgvector, ClamAV, reviewed semantic models, real model endpoint) |
 | **PV** (production-validated) | Tests pass in a Panasa or customer VPC deployment |
 
-**Current state:** no component is at PET or PV. The highest level anywhere is LT.
+**Current state (updated 2026-10-27):** several components are **PET** (production-equivalent tested locally): see §21. **No component is PV.** The original 2026-10-18 statement ("no component is at PET or PV; the highest level anywhere is LT") applied before D16-B.
 
 ### 0.2 Does the architecture comply?
 
@@ -490,8 +490,8 @@ Only these values differ between environments. Code, schema, contracts and agent
 |---|---|---|---|
 | 10k "before" | Before the `c924cfb` fix, concurrent with a gate run | Archived | Historical only |
 | 10k "after" | After `c924cfb` | Archived | Historical SQLite baseline |
-| 100k | Before the `c924cfb` fix | Running (80,000 documents indexed at 6,219 s) | Historical only; not comparable |
-| A–E | – | Planned (D16-D, controlled conditions per `D16_DECISION_RECORD.md` §3) | – |
+| 100k | Before the `c924cfb` fix | **Completed and archived** (`evidence/phase6_step6/benchmark_100k_before_c924cfb.json`): 100,000 documents, 145,267 chunks, build 8,027 s; retrieval p50 / p95 / p99 6.1 / 13.5 / 37.6 s at concurrency 4 (test embedding, exact scan) | Historical only; not comparable |
+| A–E | – | Planned (controlled conditions per `D16_DECISION_RECORD.md` §3). Model-only CPU latency is measured (`D16D_EVALUATION_RESULTS.md` §5); end-to-end with a real LLM is not | – |
 
 ## 19. Status after Gate D16-B (2026-10-19)
 
@@ -526,3 +526,42 @@ Details: `D16C_TENANT_ISOLATION.md` and `D16C_PROGRESS.md`.
 | Original document storage | LT (local file store) | Unchanged; SeaweedFS **rejected for now** (decision 5) | Upstream fixed release, then full re-review; AWS: S3 + KMS |
 
 Still **no component is production-validated (PV)**.
+
+## 21. Status after D16-C and the D16-D evaluation (2026-10-27)
+
+Details: `D16C_PROGRESS.md` §0–§0.9 and the documents it names.
+
+### 21.1 Roadmap (§17) progress
+
+| # | Work | Status | Remaining |
+|---|---|---|---|
+| 1 | 100k SQLite benchmark (historical) | **Done**: archived (§18) | – |
+| 2 | D16-A sign-off | **Done** | – |
+| 3 | D16-B: Compose, roles, migrations | **Done** (PET) | – |
+| 4 | D16-C: pgvector index, ClamAV, RLS/ACL/HNSW | **Mostly done**: tenant-bound roles and forced RLS, document ACLs, the knowledge index (exact search), Factory on PostgreSQL, recovery and ambiguous-commit handling (PET); ClamAV integrated locally | C3 HNSW (blocked on the final isolation sign-off); production object store (AWS S3 + KMS); ClamAV signature mirror (designed) and VPC network control |
+| 5 | Semantic embeddings | **Evaluated**: Granite-311M-r2 recommended; integration designed (`D16D_GRANITE_EMBEDDING_INTEGRATION_DESIGN.md`) | Integration (worker image, side-by-side index generations), after approval |
+| 6 | Reranking | **Evaluated** (v1/v2 and pre-registered v3): no candidate passes; bge dropped; Qwen3 + instruction strongest | Answer-metric decision, v4 pre-registration, GPU benchmark |
+| 7 | Evaluation Engine + optional RAGAS | **Not started** (evaluation harness only) | Engine package; RAGAS adapter after review |
+| 8 | Real retrieval and model benchmarks A–E | **Not started** (model-only CPU latency measured) | End-to-end with a real model on target hardware |
+| 9 | Remaining stores to PostgreSQL | **Done** (PET) | Independent WORM audit export; Factory accounts (OIDC) |
+| 10 | Service identity and TLS, OIDC, KMS, OTel, deployment adapter | **Not started** | All |
+| 11 | Reviewed guardrail classifier; real tool executor (SSRF, secrets) | **Not started** | All; tool idempotency proposal pending (`D16C_TOOL_IDEMPOTENCY_CONTRACT_PROPOSAL.md`) |
+| 12 | Acceptance review (PV) | **Not started** | Requires items 4–11 and a VPC deployment |
+
+Summary by item count, not weighted by effort: 4 done, 1 mostly done, 2 evaluated but not integrated, 5 not started. **No component is production-validated (PV).**
+
+### 21.2 Component status changes since §20
+
+| Component | Now | Next |
+|---|---|---|
+| Embeddings / reranking | Unchanged in the product (test adapters). Isolated evaluation done: Granite is the embedding candidate; no reranker passes; reranker CPU latency 12–45 s | §21.1 items 5–6 |
+| Tool execution after a crash | Write-ahead journal; unknown outcomes go to human reconciliation (PET) | Idempotency contract (proposal) |
+| Dependency security | All 10 product lockfiles: 0 OSV findings after the certifi and werkzeug updates (2026-10-23). Legacy snapshot: 47 distinct advisories, assessed, not changed (`LEGACY_ADVISORY_ASSESSMENT.md`) | Re-scan on every lock change |
+
+### 21.3 Decisions pending
+
+1. Final tenant-isolation sign-off (unblocks C3 HNSW).
+2. GPU host for the reranker benchmark.
+3. Granite design decisions (profile, side-by-side generations, mTLS, fail-closed default).
+4. Answer-grounding metric (language-aware measure or an LLM-based check) and the reranker v4 pre-registration.
+5. Tool idempotency contract proposal.
