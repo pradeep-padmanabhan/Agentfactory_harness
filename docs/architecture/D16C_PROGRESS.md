@@ -143,6 +143,10 @@ Not adopted. The dependency register records the re-review checklist for an upst
 | 4. Tool idempotency | `D16C_TOOL_IDEMPOTENCY_CONTRACT_PROPOSAL.md` §3.10: exact additive interface delta and the consumer inventory (found: `GuardedToolProvider` must forward the optional methods). No interface changed |
 | 5. Legacy advisories | `LEGACY_ADVISORY_ASSESSMENT.md`: 47 distinct advisories (78 OSV records; the earlier "75" was the record count), risk by cluster and reachability. No legacy file changed |
 
+### 0.10 Tool idempotency review and plan (2026-10-27)
+
+`D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md`: the exact additive interface changes, affected packages, compatibility impact, 13 failure scenarios, the tests, and decisions D1–D7. **Not implemented; awaiting approval.** New finding F-1: a provider exception is recorded as a definite error and returned to the model, a duplicate-execution path without reconciliation (fixed by the plan, decision D2).
+
 ## 1. Delivered
 
 | Step | Commit | Content |
