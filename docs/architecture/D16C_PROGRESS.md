@@ -147,6 +147,10 @@ Not adopted. The dependency register records the re-review checklist for an upst
 
 `D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md`: the exact additive interface changes, affected packages, compatibility impact, 13 failure scenarios, the tests, and decisions D1–D7. **Not implemented; awaiting approval.** New finding F-1: a provider exception is recorded as a definite error and returned to the model, a duplicate-execution path without reconciliation (fixed by the plan, decision D2).
 
+### 0.11 Tool idempotency plan revision 2 (2026-10-28)
+
+`D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md` revised after the 2026-10-28 review decision (D1, D3, D6, D7 approved; D2, D4 conditional; D5 revised): three failure classes with unclassified = unknown; a reviewed, approved, versioned idempotency capability record required before any automatic retry; the adapter audit (no production external tool adapter exists; D2 affects test/development providers and one test); the journal transaction design (owner token, database-time leases, atomic unknown + reconciliation item); business-level duplicate prevention; restricted lookup; 21 scenarios; remaining decisions N1–N8. New findings F-1b (the same gap inside `LocalToolProvider`), F-8 (the claim token is not kept by the caller; runtime-clock leases) and F-9 (the key covers one logical call only). **Not implemented; awaiting final approval.**
+
 ## 1. Delivered
 
 | Step | Commit | Content |
