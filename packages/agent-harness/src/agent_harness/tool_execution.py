@@ -15,9 +15,15 @@ Rules this module enforces (exactly-once external execution is NOT claimed):
   the adapter (otherwise it is treated as ``NONE``). The same operation id and key every
   time; at most ``min(retry_count, 5)`` retries; full-jitter backoff 0.5-8 s; never after
   80 % of the external retention window or past the run deadline.
-- **Takeover (N8 condition).** Lease expiry proves nothing about an earlier request. A new
-  owner resends only under an approved ``takeover_resend`` guarantee, and only after its
-  stale-request bound has passed; otherwise it opens a reconciliation item and stops.
+- **Takeover (N8 condition, D-2).** Lease expiry proves nothing about an earlier request. A
+  new owner resends only under an approved ``takeover_resend`` guarantee, only after its
+  stale-request bound has passed (measured again on fresh database time), and only through
+  the SAME pre-send checks as a normal retry: the durable attempt count against the retry
+  limit, the run deadline, key consistency, the current capability, the 80 % window and
+  activation. Otherwise it sends nothing, marks the attempt unknown and stops.
+- **Pre-send checks (``_send_refusal``)** run on fresh database time (a lease renewal)
+  immediately before an attempt is recorded as sent, for every retry and every takeover
+  resend.
 - **Capability expiry (N2 condition).** Expiry or revocation stops new attempts and
   retries; an attempt already sent keeps its journal state and is reconciled if uncertain.
 - **Lookups** run only in the reconciliation sweep (plan §5.6), never inside a run.
@@ -76,6 +82,15 @@ ALERT_CAPABILITY_UNAVAILABLE: Final = "tool_idempotency_capability_unavailable"
 ALERT_OWNERSHIP_LOST: Final = "tool_attempt_ownership_lost"
 ALERT_NOT_FINISHED: Final = "tool_attempt_not_finished"
 ALERT_TAKEOVER_NO_RESEND: Final = "tool_takeover_without_resend"
+
+TAKEOVER_NO_GUARANTEE: Final = "takeover_without_resend"
+TAKEOVER_BOUND_TOO_FAR: Final = "takeover_bound_too_far"
+TAKEOVER_RETRY_POLICY: Final = "takeover_retry_policy"
+TAKEOVER_BOUND_NOT_PASSED: Final = "takeover_bound_not_passed"
+SEND_KEY_MISMATCH: Final = "idempotency_key_mismatch"
+SEND_RETENTION_WINDOW: Final = "retention_window_exceeded"
+SEND_DEADLINE: Final = "run_deadline"
+SEND_ACTIVATION_REFUSED: Final = "activation_refused"
 
 AuditFn = Callable[[AuditEventType, ToolCall, AuditResult, dict[str, str | int]], Awaitable[None]]
 AlertFn = Callable[[str, dict[str, str | int]], Awaitable[None]]
@@ -230,25 +245,56 @@ class ToolCallExecutor:
         lease: AttemptLease,
         effective: ToolIdempotency,
     ) -> ToolResult:
-        """N8 condition: the earlier owner's request may still be in flight."""
+        """N8 condition: the earlier owner's request may still be in flight. A resend is a
+        retry: the attempts already recorded count against the retry limit (D-2)."""
         guarantee = plan.op.idempotency_capability
         resend = None if guarantee is None else guarantee.takeover_resend
-        wait = None
-        if resend is not None and lease.last_attempt_at is not None:
-            since = (lease.db_now - lease.last_attempt_at).total_seconds()
-            wait = max(0.0, resend.stale_request_bound_s - since)
-            if wait > MAX_TAKEOVER_WAIT_SECONDS or not self._before_deadline(plan, wait):
-                wait = None
-        if wait is None:
-            await self._alert(ALERT_TAKEOVER_NO_RESEND, self._attrs(plan))
-            await self._unknown(journal, plan, lease, operation, "takeover_without_resend")
-        await self._sleep(wait)
-        state = _Attempts(lease, operation, uncertain=True)
-        if not await self._activation_ok():
-            await self._unknown(journal, plan, lease, operation, "activation_refused")
-        if not await self._record(journal, plan, state, lease.attempt + 1):
+        state = _Attempts(lease, operation, retries=lease.attempt - 1, uncertain=True)
+        if resend is None or lease.last_attempt_at is None:
+            await self._no_resend(journal, plan, state, TAKEOVER_NO_GUARANTEE)
+        since = (lease.db_now - lease.last_attempt_at).total_seconds()
+        wait = max(0.0, resend.stale_request_bound_s - since)
+        if wait > MAX_TAKEOVER_WAIT_SECONDS:
+            await self._no_resend(journal, plan, state, TAKEOVER_BOUND_TOO_FAR)
+        if not await self._may_retry(tools, plan, state, effective, wait=wait):
+            await self._no_resend(journal, plan, state, TAKEOVER_RETRY_POLICY)
+        await self._wait_holding_lease(journal, plan, state, wait)
+        # Fresh database time: the stale bound is measured again, then the same pre-send
+        # checks as every retry (key, capability, window, deadline, activation).
+        last = state.lease.last_attempt_at
+        if last is None or (
+            (state.lease.db_now - last).total_seconds() < resend.stale_request_bound_s
+        ):
+            await self._no_resend(journal, plan, state, TAKEOVER_BOUND_NOT_PASSED)
+        refusal = await self._send_refusal(tools, plan, state, effective)
+        if refusal is not None:
+            await self._no_resend(journal, plan, state, refusal)
+        if not await self._record(journal, plan, state, state.lease.attempt + 1):
             await self._ownership_lost(plan)
         return await self._attempt_loop(journal, tools, plan, state, effective)
+
+    async def _wait_holding_lease(
+        self, journal: OperationJournal, plan: ToolCallPlan, state: _Attempts, wait: float
+    ) -> None:
+        """Sleep ``wait`` seconds without losing the lease (T2 refuses an expired lease,
+        D-3): renew at least every ``LEASE_MARGIN_SECONDS / 2``, and once at the end for
+        fresh database time."""
+        remaining = wait
+        while True:
+            chunk = min(remaining, LEASE_MARGIN_SECONDS / 2)
+            await self._sleep(chunk)
+            remaining -= chunk
+            if not await self._record(journal, plan, state, state.lease.attempt):
+                await self._ownership_lost(plan)
+            if remaining <= 0:
+                return
+
+    async def _no_resend(
+        self, journal: OperationJournal, plan: ToolCallPlan, state: _Attempts, reason: str
+    ) -> NoReturn:
+        """Takeover without a resend: nothing is sent; the attempt becomes unknown."""
+        await self._alert(ALERT_TAKEOVER_NO_RESEND, {**self._attrs(plan), "reason": reason})
+        await self._unknown(journal, plan, state.lease, state.operation, reason)
 
     async def _attempt_loop(
         self,
@@ -288,7 +334,7 @@ class ToolCallExecutor:
                 # reaches a running agent through its activation status).
                 if not await self._record(journal, plan, state, state.lease.attempt):
                     await self._ownership_lost(plan)
-                if self._inside_window(plan, state, effective) and await self._activation_ok():
+                if await self._send_refusal(tools, plan, state, effective) is None:
                     if not await self._record(journal, plan, state, state.lease.attempt + 1):
                         await self._ownership_lost(plan)
                     continue
@@ -308,7 +354,12 @@ class ToolCallExecutor:
         plan: ToolCallPlan,
         state: _Attempts,
         effective: ToolIdempotency,
+        *,
+        wait: float | None = None,
     ) -> bool:
+        """Before waiting for the next attempt: retry limit (durable attempt count),
+        current capability, and whether the wait (``wait``, or the backoff upper bound) and
+        one more attempt still fit before the run deadline."""
         if effective is ToolIdempotency.NONE:
             return False
         if state.retries >= min(plan.retry_count, MAX_RETRIES):
@@ -319,8 +370,33 @@ class ToolCallExecutor:
             return False  # N2: expiry or revocation stops retries; nothing is cancelled
         if capability is None:
             return False
-        upper = _backoff(state.retries + 1, lambda: 1.0)
+        upper = _backoff(state.retries + 1, lambda: 1.0) if wait is None else wait
         return self._before_deadline(plan, upper + plan.timeout_seconds)
+
+    async def _send_refusal(
+        self,
+        tools: GuardedToolProvider,
+        plan: ToolCallPlan,
+        state: _Attempts,
+        effective: ToolIdempotency,
+    ) -> str | None:
+        """The checks made on FRESH database time immediately before an attempt is
+        recorded as sent (every retry and every takeover resend). ``None``: send."""
+        operation = state.operation
+        if operation.idempotency_key != tool_idempotency_key(operation.operation_id):
+            return SEND_KEY_MISMATCH
+        if not self.capability_usable(
+            tools, plan.op.idempotency_capability, operation.idempotency_key
+        ):
+            await self._alert(ALERT_CAPABILITY_UNAVAILABLE, self._attrs(plan))
+            return ALERT_CAPABILITY_UNAVAILABLE
+        if not self._inside_window(plan, state, effective):
+            return SEND_RETENTION_WINDOW
+        if not self._before_deadline(plan, plan.timeout_seconds):
+            return SEND_DEADLINE
+        if not await self._activation_ok():
+            return SEND_ACTIVATION_REFUSED
+        return None
 
     @staticmethod
     def _inside_window(plan: ToolCallPlan, state: _Attempts, effective: ToolIdempotency) -> bool:

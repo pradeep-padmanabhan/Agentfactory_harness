@@ -20,6 +20,7 @@ from panasa_runtime_core.contracts import (
 )
 from panasa_runtime_core.contracts.tool_idempotency import (
     DuplicateApprovalRequest,
+    ReconciliationAttemptActiveError,
     ToolFailureClass,
     ToolIdempotency,
     ToolOperation,
@@ -297,6 +298,152 @@ async def test_the_sweep_waits_for_an_active_lease(pools: ResolvedTenantPools) -
         utc_now() + timedelta(hours=1), NOW
     )
     assert all(i.run_id != "run-live" for i in opened)
+
+
+# --- D-3: fencing once reconciliation is open ---------------------------------------------
+
+
+async def _business_state(pools: ResolvedTenantPools, run: str) -> str:
+    [row] = await _fetch(
+        pools,
+        CTX.tenant_id,
+        "SELECT state FROM panasa.business_operations WHERE run_id = $1",
+        run,
+    )
+    return str(row["state"])
+
+
+async def _attempt(pools: ResolvedTenantPools, run: str) -> Any:
+    [row] = await _fetch(
+        pools,
+        CTX.tenant_id,
+        "SELECT state, attempts, last_failure FROM panasa.tool_attempts WHERE run_id = $1",
+        run,
+    )
+    return row
+
+
+async def test_d3_the_sweep_fences_a_stalled_owner_and_resolution_is_then_safe(
+    pools: ResolvedTenantPools,
+) -> None:
+    """The review's D-3 sequence: the sweep opens an item for a stalled owner; the owner
+    then tries to renew, resend, finish. Before the fix its resend was recorded and a
+    ``not_executed`` resolution could release the business claim while it was in flight."""
+    journal, guard = PgToolJournal(pools), PgBusinessOperations(pools)
+    reconciliation = PgReconciliation(pools, CTX.tenant_id, CTX.agent_id)
+    call = make_call("c-d3", "pay")
+    ref = _ref(CTX.tenant_id, "inv-d3")
+    claim: dict[str, Any] = {
+        "reference": ref,
+        "scope_agent": "",
+        "operation_class": "transfer",
+        "window_s": 3600,
+    }
+    assert await guard.claim(CTX, run_id="run-d3", call_id="c-d3", **claim) == "claimed"
+    stale = await journal.begin_operation(CTX, "run-d3", call, _op("run-d3", call), 0.1)
+    assert stale is not None
+    await asyncio.sleep(0.3)
+    opened = await reconciliation.detect(utc_now() + timedelta(hours=1), NOW)
+    [item] = [i for i in opened if i.run_id == "run-d3"]
+    row = await _attempt(pools, "run-d3")
+    assert (row["state"], row["attempts"], row["last_failure"]) == (
+        "unknown",
+        1,
+        journal_module.FENCED_REASON,
+    )
+    assert await _business_state(pools, "run-d3") == "unknown"
+    # the stalled owner wakes: nothing it does can initiate another attempt
+    assert await journal.record_attempt(CTX, "run-d3", "c-d3", stale, 2, 30) is None
+    assert await journal.record_attempt(CTX, "run-d3", "c-d3", stale, 1, 30) is None
+    assert await journal.takeover(CTX, "run-d3", call, _op("run-d3", call), 30) is None
+    await journal.finish_operation(
+        CTX, "run-d3", "c-d3", stale, ToolOutcome.SUCCESS, None
+    )  # its late result does not overwrite UNKNOWN
+    assert await journal.mark_unknown(CTX, "run-d3", "c-d3", stale, "tool_outcome_unknown")
+    row = await _attempt(pools, "run-d3")
+    assert (row["state"], row["attempts"]) == ("unknown", 1)
+    assert [i.item_id for i in await reconciliation.items() if i.run_id == "run-d3"] == [
+        item.item_id
+    ]
+    opened_events = [
+        e
+        for e in await _events(pools, CTX.tenant_id)
+        if e["resource"] == item.item_id and e["action"] == "reconciliation.opened"
+    ]
+    assert len(opened_events) == 1
+    # resolution now releases the claim, and the stale owner still cannot send
+    assert await reconciliation.resolve(item.item_id, "not_executed", "operator-1", NOW)
+    assert await guard.claim(CTX, run_id="run-d3b", call_id="c-d3b", **claim) == "claimed"
+    assert await journal.record_attempt(CTX, "run-d3", "c-d3", stale, 2, 30) is None
+
+
+async def test_d3_an_expired_lease_is_never_renewed_before_the_sweep(
+    pools: ResolvedTenantPools,
+) -> None:
+    journal = PgToolJournal(pools)
+    call = make_call("c-exp", "pay")
+    lease = await journal.begin_operation(CTX, "run-exp", call, _op("run-exp", call), 0.1)
+    assert lease is not None
+    await asyncio.sleep(0.3)
+    assert await journal.record_attempt(CTX, "run-exp", "c-exp", lease, 1, 30) is None
+    assert await journal.record_attempt(CTX, "run-exp", "c-exp", lease, 2, 30) is None
+    row = await _attempt(pools, "run-exp")
+    assert (row["state"], row["attempts"]) == ("started", 1)  # left for the sweep
+    # its own definite outcome may still be recorded (finish needs no live lease)
+    await journal.finish_operation(CTX, "run-exp", "c-exp", lease, ToolOutcome.SUCCESS, None)
+    assert (await _attempt(pools, "run-exp"))["state"] == "finished"
+
+
+async def test_d3_a_resolution_is_refused_while_the_attempt_holds_a_live_lease(
+    pools: ResolvedTenantPools,
+) -> None:
+    """An item next to a LIVE lease (an item opened by an earlier version, before the
+    fence): the owner cannot send, and the resolution is refused until the lease expires,
+    then fences the attempt in its own transaction."""
+    journal, guard = PgToolJournal(pools), PgBusinessOperations(pools)
+    reconciliation = PgReconciliation(pools, CTX.tenant_id, CTX.agent_id)
+    call = make_call("c-live-item", "pay")
+    claim: dict[str, Any] = {
+        "reference": _ref(CTX.tenant_id, "inv-live-item"),
+        "scope_agent": "",
+        "operation_class": "transfer",
+        "window_s": 3600,
+    }
+    assert await guard.claim(CTX, run_id="run-li", call_id="c-live-item", **claim) == "claimed"
+    lease = await journal.begin_operation(CTX, "run-li", call, _op("run-li", call), 1.5)
+    assert lease is not None
+    async with tenant_tx(pools, CTX.tenant_id) as db:
+        done = await journal_module._open_item(
+            db,
+            tenant=CTX.tenant_id,
+            agent=CTX.agent_id,
+            kind=journal_module.KEYED_KIND,
+            run_id="run-li",
+            call_id="c-live-item",
+            review_id=None,
+            tool_name="pay",
+            operation_id=_op("run-li", call).operation_id,
+            runtime_version=None,
+        )
+    assert done is not None
+    item_id = done[0]
+    assert await journal.record_attempt(CTX, "run-li", "c-live-item", lease, 2, 30) is None
+    with pytest.raises(ReconciliationAttemptActiveError):
+        await reconciliation.resolve(item_id, "not_executed", "operator-1", NOW)
+    [item] = [i for i in await reconciliation.items() if i.item_id == item_id]
+    assert item.resolution is None
+    assert await _business_state(pools, "run-li") == "claimed"  # not released
+    assert not [
+        e
+        for e in await _events(pools, CTX.tenant_id)
+        if e["resource"] == item_id and e["action"] == "reconciliation.resolved"
+    ]
+    await asyncio.sleep(1.7)
+    assert await reconciliation.resolve(item_id, "not_executed", "operator-1", NOW)
+    row = await _attempt(pools, "run-li")
+    assert (row["state"], row["last_failure"]) == ("unknown", journal_module.FENCED_REASON)
+    assert await _business_state(pools, "run-li") == "not_executed"
+    assert await journal.record_attempt(CTX, "run-li", "c-live-item", lease, 2, 30) is None
 
 
 # --- lookup and resolution (N1, F-10) -----------------------------------------------------

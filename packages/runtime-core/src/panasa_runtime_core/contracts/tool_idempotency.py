@@ -77,6 +77,12 @@ class ToolNotExecutedError(Exception):
     system (for example a connection refused before any byte was written)."""
 
 
+class ReconciliationAttemptActiveError(Exception):
+    """A reconciliation resolution was refused because the item's attempt still holds a
+    live owner lease: a request may be in flight right now, so releasing its business
+    claim could allow a duplicate (D-3). Retry after the lease has expired."""
+
+
 class ToolRejectedError(Exception):
     """Raised by an adapter ONLY when the external system explicitly confirmed a rejection
     with no effect, under a mapping recorded in the adapter's classification record."""
@@ -358,6 +364,7 @@ __all__ = [
     "IdempotentToolProvider",
     "LookupResult",
     "OperationJournal",
+    "ReconciliationAttemptActiveError",
     "ToolFailureClass",
     "ToolIdempotency",
     "ToolNotExecutedError",

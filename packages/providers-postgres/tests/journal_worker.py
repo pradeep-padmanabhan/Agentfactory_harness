@@ -6,9 +6,12 @@ import asyncio
 import json
 import sys
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from panasa_runtime_core.contracts.tool_idempotency import (
+    AttemptLease,
+    ReconciliationAttemptActiveError,
     ToolIdempotency,
     ToolOperation,
     tool_idempotency_key,
@@ -19,7 +22,7 @@ from panasa_runtime_core.testing.builders import make_call, make_ctx
 from panasa_providers_postgres.business_operations import PgBusinessOperations
 from panasa_providers_postgres.pools import SingleTenantPools
 from panasa_providers_postgres.settings import DatabaseSettings
-from panasa_providers_postgres.tool_journal import PgToolJournal
+from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 
 
 async def main(request: dict[str, Any]) -> dict[str, Any]:
@@ -50,6 +53,26 @@ async def main(request: dict[str, Any]) -> dict[str, Any]:
         if kind == "takeover":
             lease = await PgToolJournal(pools).takeover(sc, request["run_id"], call, operation, 30)
             return {"won": lease is not None, "at": at}
+        if kind == "renew_send":  # the stalled owner records its next attempt (D-3)
+            stale = AttemptLease.model_validate(request["lease"])
+            lease = await PgToolJournal(pools).record_attempt(
+                sc, request["run_id"], call.call_id, stale, stale.attempt + 1, 30
+            )
+            return {"won": lease is not None, "at": at}
+        reconciliation = PgReconciliation(pools, tenant, sc.agent_id)
+        if kind == "detect":
+            opened = await reconciliation.detect(
+                datetime.fromtimestamp(time.time() + 3600, UTC), datetime.now(UTC)
+            )
+            return {"won": any(i.run_id == request["run_id"] for i in opened), "at": at}
+        if kind == "resolve":
+            try:
+                resolved = await reconciliation.resolve(
+                    request["item_id"], "not_executed", "operator-race", datetime.now(UTC)
+                )
+            except ReconciliationAttemptActiveError:
+                return {"won": False, "active": True, "at": at}
+            return {"won": resolved, "at": at}
         claim = await PgBusinessOperations(pools).claim(
             sc,
             reference=request["reference"],

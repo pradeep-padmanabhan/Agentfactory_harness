@@ -21,6 +21,12 @@ item's ``reconciliation.opened`` audit event. If that transaction never commits,
 stays ``started`` and the sweep (``PgReconciliation.detect``) opens the item after the
 lease, again with its audit event in the same transaction.
 
+**Fencing (D-3).** An open item always means its attempt can no longer be initiated: the
+sweep turns the attempt ``unknown`` in the same transaction that opens the item, T2
+requires a LIVE lease and no open item, and T3 requires no open item. A resolution is
+refused while the attempt still holds a live lease, so a business claim is never released
+while another attempt could still be sent. A request already sent is not cancelled.
+
 **Resolution (F-10).** An operator's resolution and its ``reconciliation.resolved`` audit
 event commit in ONE transaction; if the audit append fails, the resolution is not recorded.
 
@@ -44,6 +50,7 @@ from panasa_runtime_core.contracts import (
 )
 from panasa_runtime_core.contracts.tool_idempotency import (
     AttemptLease,
+    ReconciliationAttemptActiveError,
     ToolFailureClass,
     ToolOperation,
     tool_idempotency_key,
@@ -62,6 +69,13 @@ _LEASE: Final = (
     "first_attempt_at, last_attempt_at"
 )
 _KEY: Final = "tenant_id = $1 AND agent_id = $2 AND run_id = $3 AND call_id = $4"
+_NO_ITEM: Final = (
+    "NOT EXISTS (SELECT 1 FROM panasa.reconciliation_items r WHERE "
+    "r.tenant_id = tool_attempts.tenant_id AND r.agent_id = tool_attempts.agent_id AND "
+    "r.run_id = tool_attempts.run_id AND r.call_id = tool_attempts.call_id)"
+)
+FENCED_REASON: Final = "reconciliation_opened"
+"""``last_failure`` of an attempt fenced by the sweep (D-3)."""
 
 
 def _utc(value: datetime) -> datetime:
@@ -363,8 +377,10 @@ class PgToolJournal:
                     "last_attempt_at = CASE WHEN $8 THEN clock_timestamp() "
                     f"ELSE last_attempt_at END WHERE {_KEY} AND claim_token = $5 AND "
                     "state = 'started' AND attempts = $9 AND operation_id IS NOT NULL AND "
-                    "(NOT $8 OR idempotency IN ('keyed', 'natural')) "
-                    f"RETURNING {_LEASE}",
+                    "(NOT $8 OR idempotency IN ('keyed', 'natural')) AND "
+                    # D-3 fence: an expired lease is lost authority (the owner may only
+                    # finish or mark unknown), and an open item always stops new attempts.
+                    f"lease_until > clock_timestamp() AND {_NO_ITEM} RETURNING {_LEASE}",
                     *key,
                     token,
                     attempt,
@@ -375,7 +391,11 @@ class PgToolJournal:
                 if row is not None:
                     return _lease(row)
                 current = await self._read_lease(db, key, token)
-                if current is not None and current.attempt == attempt:
+                if (
+                    current is not None
+                    and current.attempt == attempt
+                    and current.lease_until > current.db_now  # D-3: never a stale lease
+                ):
                     return current  # this call's own committed write (ambiguous retry)
                 return None
 
@@ -397,14 +417,11 @@ class PgToolJournal:
         async def once() -> AttemptLease | None:
             async with tenant_tx(self._pools, tenant) as db:
                 row = await db.fetchrow(
-                    "UPDATE panasa.tool_attempts AS a SET claim_token = $5, "
+                    "UPDATE panasa.tool_attempts SET claim_token = $5, "
                     "lease_until = clock_timestamp() + make_interval(secs => $8) "
                     f"WHERE {_KEY} AND state = 'started' AND call_digest = $6 AND "
                     "operation_id = $7 AND idempotency IN ('keyed', 'natural') AND "
-                    "lease_until < clock_timestamp() AND NOT EXISTS (SELECT 1 FROM "
-                    "panasa.reconciliation_items r WHERE r.tenant_id = a.tenant_id AND "
-                    "r.agent_id = a.agent_id AND r.run_id = a.run_id AND "
-                    f"r.call_id = a.call_id) RETURNING {_LEASE}",
+                    f"lease_until < clock_timestamp() AND {_NO_ITEM} RETURNING {_LEASE}",
                     *key,
                     token,
                     tool_call_digest(call),
@@ -526,18 +543,37 @@ class PgReconciliation:
         """Open an item (idempotently, audited in the same transaction) for every attempt
         that started before ``started_before``, never finished and whose owner lease (if
         any) has expired, and every APPROVED review claimed before it whose call never
-        reached an attempt. Returns the items opened by THIS call."""
+        reached an attempt. Returns the items opened by THIS call.
+
+        D-3 fence: in the SAME transaction each such attempt becomes ``unknown`` (as T5
+        would) and its business claim ``unknown``. The conditional UPDATE takes the row
+        lock, so it serialises with the owner's T2: either the owner renewed first (the
+        lease is live again and the attempt is not touched) or the fence committed first
+        and every later renewal, retry, takeover or finish of that attempt is refused. A
+        request the owner already sent is not cancelled; its outcome stays unknown."""
         opened: list[ReconciliationItem] = []
         async with tenant_tx(self._pools, self._tenant) as db:
             attempts = await db.fetch(
-                "SELECT run_id, call_id, tool_name, operation_id, idempotency FROM "
-                "panasa.tool_attempts WHERE tenant_id = $1 AND agent_id = $2 AND "
+                "UPDATE panasa.tool_attempts SET state = 'unknown', failure_class = 'unknown', "
+                "last_failure = $4 WHERE tenant_id = $1 AND agent_id = $2 AND "
                 "state = 'started' AND started_at < $3 AND "
-                "(lease_until IS NULL OR lease_until < clock_timestamp())",
+                "(lease_until IS NULL OR lease_until < clock_timestamp()) "
+                "RETURNING run_id, call_id, tool_name, operation_id, idempotency",
                 self._tenant,
                 self._agent,
                 _utc(started_before),
+                FENCED_REASON,
             )
+            for r in attempts:
+                await db.execute(
+                    "UPDATE panasa.business_operations SET state = 'unknown', "
+                    "settled_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND run_id = $3 AND call_id = $4 AND state = 'claimed'",
+                    self._tenant,
+                    self._agent,
+                    r["run_id"],
+                    r["call_id"],
+                )
             claims = await db.fetch(
                 "SELECT r.review_id, r.run_id, r.tool_name FROM panasa.reviews r WHERE "
                 "r.tenant_id = $1 AND r.agent_id = $2 AND r.claimed AND r.status = 'approved' "
@@ -659,16 +695,52 @@ class PgReconciliation:
             await _append_audit(db, event, self._version)
         return True
 
+    async def _fence_for_resolution(self, db: Any, item_id: str) -> None:
+        """D-3: before a resolution can release a business claim, no attempt of the item's
+        call may still be initiated. Locks the attempt row (same order as T2 and the sweep:
+        attempt, then item). A live owner lease refuses the resolution
+        (``ReconciliationAttemptActiveError``); an attempt still ``started`` with an expired
+        lease (an item opened before the fence existed) is fenced here, in this
+        transaction."""
+        attempt = await db.fetchrow(
+            "SELECT a.state, a.lease_until > clock_timestamp() AS live FROM "
+            "panasa.tool_attempts a JOIN panasa.reconciliation_items r ON "
+            "r.tenant_id = a.tenant_id AND r.agent_id = a.agent_id AND r.run_id = a.run_id "
+            "AND r.call_id = a.call_id WHERE r.tenant_id = $1 AND r.agent_id = $2 AND "
+            "r.item_id = $3 AND r.resolution IS NULL FOR UPDATE OF a",
+            self._tenant,
+            self._agent,
+            item_id,
+        )
+        if attempt is None or attempt["state"] != "started":
+            return
+        if attempt["live"]:
+            raise ReconciliationAttemptActiveError()
+        await db.execute(
+            "UPDATE panasa.tool_attempts a SET state = 'unknown', failure_class = 'unknown', "
+            "last_failure = $4 FROM panasa.reconciliation_items r WHERE r.tenant_id = $1 AND "
+            "r.agent_id = $2 AND r.item_id = $3 AND a.tenant_id = r.tenant_id AND "
+            "a.agent_id = r.agent_id AND a.run_id = r.run_id AND a.call_id = r.call_id AND "
+            "a.state = 'started'",
+            self._tenant,
+            self._agent,
+            item_id,
+            FENCED_REASON,
+        )
+
     async def resolve(
         self, item_id: str, resolution: Resolution, resolved_by: str, at: datetime
     ) -> bool:
         """Record a human's resolution once, with its ``reconciliation.resolved`` audit event
         in the SAME transaction (F-10): if the audit append fails, nothing is recorded and
         the error propagates (the caller refuses the request). False: unknown item, or
-        already resolved. A resolution is never changed afterwards (append-only)."""
+        already resolved. A resolution is never changed afterwards (append-only).
+        ``ReconciliationAttemptActiveError``: the attempt still holds a live lease (D-3);
+        nothing is recorded."""
         if resolution not in RESOLUTIONS:
             raise ValueError("unknown resolution")
         async with tenant_tx(self._pools, self._tenant) as db:
+            await self._fence_for_resolution(db, item_id)
             row = await db.fetchrow(
                 "UPDATE panasa.reconciliation_items SET resolution = $4, resolved_by = $5, "
                 "resolved_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 AND "
@@ -718,6 +790,7 @@ class PgReconciliation:
 
 
 __all__ = [
+    "FENCED_REASON",
     "KEYED_KIND",
     "RESOLUTIONS",
     "UNKNOWN_KIND",

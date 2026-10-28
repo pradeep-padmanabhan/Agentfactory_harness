@@ -177,6 +177,9 @@ class InMemoryOperationJournal(InMemoryToolJournal):
             or row.state != "started"
             or row.attempts != lease.attempt
             or (send and row.idempotency not in ("keyed", "natural"))
+            or row.lease_until is None
+            or row.lease_until <= self._clock()  # D-3: an expired lease is lost authority
+            or row.items
         ):
             return None
         now = self._clock()
@@ -251,6 +254,28 @@ class InMemoryOperationJournal(InMemoryToolJournal):
             self.items.append((kind, run_id, call_id, row.operation_id))
             self._sync(key)
         return row.state == "unknown"
+
+    def sweep(self) -> list[tuple[str, str, str, str | None]]:
+        """Test stand-in for the reconciliation sweep with the D-3 fence: every
+        ``started`` attempt whose lease has expired becomes ``unknown`` and gets its item,
+        so its owner can no longer renew, retry or finish it. Returns the items opened."""
+        opened: list[tuple[str, str, str, str | None]] = []
+        now = self._clock()
+        for key, row in self.rows.items():
+            if row.state != "started" or (row.lease_until is not None and row.lease_until >= now):
+                continue
+            row.state, row.failure_class = "unknown", "unknown"
+            kind = (
+                "tool_outcome_unknown_keyed"
+                if row.idempotency in ("keyed", "natural")
+                else "tool_outcome_unknown"
+            )
+            row.items.append(kind)
+            item = (kind, key[2], key[3], row.operation_id)
+            self.items.append(item)
+            opened.append(item)
+            self._sync(key)
+        return opened
 
     def expire_leases(self) -> None:
         """Test helper: every lease has expired (as after a crash or a stall)."""

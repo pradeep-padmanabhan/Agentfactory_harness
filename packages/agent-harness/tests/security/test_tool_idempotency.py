@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from panasa_runtime_core.config import ActivationState
-from panasa_runtime_core.contracts import ReviewStatus, utc_now
+from panasa_runtime_core.contracts import ReviewStatus, ToolOutcome, utc_now
 from panasa_runtime_core.contracts.tool_idempotency import (
     ToolIdempotency,
     ToolOperation,
@@ -165,14 +165,14 @@ async def test_s10_no_keyed_attempt_after_80_percent_of_the_window() -> None:
 
     class Ticking(KeyedTools):
         async def execute_operation(self, call: Any, sc: Any, operation: Any) -> Any:
-            clock.advance(50)  # each attempt "takes" 50 s of database time
+            clock.advance(20)  # each attempt "takes" 20 s of database time (lease: 31 s)
             return await super().execute_operation(call, sc, operation)
 
     system = KeyHonouringSystem(["timeout"] * 10)
-    d = await keyed(tools=Ticking(system), journal=journal, retry_count=5, retention_window_s=200)
+    d = await keyed(tools=Ticking(system), journal=journal, retry_count=5, retention_window_s=80)
     d.system = system
     await d.loop.start(d.request(), make_ctx())
-    assert len(system.received) == 4  # 150 s elapsed + next attempt would pass 160 s
+    assert len(system.received) == 4  # attempts at 0/20/40/60 s; at 80 s >= 64 s: no 5th
 
 
 async def test_s10_no_retry_that_cannot_finish_before_the_run_deadline() -> None:
@@ -257,7 +257,9 @@ async def test_an_adapter_that_does_not_match_the_capability_runs_as_none() -> N
 # --- takeover (N8: S24, S25, S26; S9) ---------------------------------------------------------
 
 
-async def _paused_with_earlier_attempt(**artifact: Any) -> tuple[Any, Any, Any]:
+async def _paused_with_earlier_attempt(
+    stalled_for: float = 120, **artifact: Any
+) -> tuple[Any, Any, Any]:
     """A HIGH-risk keyed call paused for approval; an earlier process then SENT attempt 1
     and stalled (its lease expired). Returns (deployment, paused result, stale lease)."""
     clock = MovableClock(utc_now())
@@ -278,7 +280,8 @@ async def _paused_with_earlier_attempt(**artifact: Any) -> tuple[Any, Any, Any]:
     d.system.received.append((operation.idempotency_key, "pay"))  # the stalled request
     d.system.in_flight.add(operation.idempotency_key)
     d.system.script = []
-    clock.advance(120)  # lease (30 s) expired; the request may still be in flight
+    clock.advance(stalled_for)  # lease (30 s) expired; the request may still be in flight
+    d.db_clock = clock
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
     return d, paused, stale
 
@@ -326,6 +329,245 @@ async def test_s1_a_live_owner_is_never_taken_over() -> None:
     assert await journal.takeover(sc, "run-live", call, operation, 30) is None
     clock.advance(31)
     assert await journal.takeover(sc, "run-live", call, operation, 30) is not None
+
+
+# --- D-3: fencing an attempt once it is in reconciliation ---------------------------------
+
+
+async def test_d3_an_attempt_that_outlives_its_lease_is_not_retried() -> None:
+    """An expired lease is lost authority: the owner may finish or mark unknown, but never
+    renew or send another attempt. The attempt is left for the sweep (one item)."""
+    clock = MovableClock(utc_now())
+    journal = InMemoryOperationJournal(clock)
+
+    class Stalling(KeyedTools):
+        async def execute_operation(self, call: Any, sc: Any, operation: Any) -> Any:
+            clock.advance(40)  # longer than the 31 s lease
+            return await super().execute_operation(call, sc, operation)
+
+    system = KeyHonouringSystem(["timeout"] * 5)
+    d = await keyed(tools=Stalling(system), journal=journal, retry_count=3)
+    d.system = system
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.FAILED and len(system.received) == 1
+    assert tool_execution.ALERT_OWNERSHIP_LOST in alerts(d)
+    assert [i[0] for i in journal.sweep()] == ["tool_outcome_unknown_keyed"]
+    assert journal.sweep() == []  # one item only
+
+
+async def test_d3_the_sweep_fences_a_stalled_owner_while_its_request_is_in_flight() -> None:
+    """The sweep runs while the owner's request is in flight (its lease expired): the
+    attempt becomes unknown in the same step that opens the item, and the owner's retry is
+    refused when it wakes. The in-flight request itself is not cancelled."""
+    clock = MovableClock(utc_now())
+    journal = InMemoryOperationJournal(clock)
+    opened: list[Any] = []
+
+    class SweptMidFlight(KeyedTools):
+        async def execute_operation(self, call: Any, sc: Any, operation: Any) -> Any:
+            clock.advance(40)
+            opened.extend(journal.sweep())
+            return await super().execute_operation(call, sc, operation)
+
+    system = KeyHonouringSystem(["lost_ack"] * 5)
+    d = await keyed(tools=SweptMidFlight(system), journal=journal, retry_count=3)
+    d.system = system
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.FAILED
+    assert len(system.received) == 1 and len(system.effects) == 1  # never resent
+    assert [i[0] for i in opened] == ["tool_outcome_unknown_keyed"]
+    assert len(journal.items) == 1  # the owner's mark_unknown adds no second item
+    [row] = journal.rows.values()
+    assert (row.state, row.attempts) == ("unknown", 1)
+
+
+async def test_d3_a_swept_attempt_cannot_be_renewed_retried_taken_over_or_finished() -> None:
+    clock = MovableClock(utc_now())
+    journal = InMemoryOperationJournal(clock)
+    sc, call = make_ctx(), pay()
+    op_id = tool_operation_id(sc.tenant_id, sc.agent_id, "run-f", call)
+    operation = ToolOperation(
+        operation_id=op_id,
+        idempotency_key=tool_idempotency_key(op_id),
+        idempotency=ToolIdempotency.KEYED,
+        attempt=1,
+    )
+    lease = await journal.begin_operation(sc, "run-f", call, operation, 30)
+    assert lease is not None
+    clock.advance(31)
+    assert len(journal.sweep()) == 1
+    assert await journal.record_attempt(sc, "run-f", call.call_id, lease, 1, 30) is None
+    assert await journal.record_attempt(sc, "run-f", call.call_id, lease, 2, 30) is None
+    assert await journal.takeover(sc, "run-f", call, operation, 30) is None
+    await journal.finish_operation(sc, "run-f", call.call_id, lease, ToolOutcome.SUCCESS, None)
+    [row] = journal.rows.values()
+    assert (row.state, row.attempts) == ("unknown", 1)  # the outcome stays UNKNOWN
+    assert await journal.mark_unknown(sc, "run-f", call.call_id, lease, "x")  # idempotent
+    assert len(journal.items) == 1
+
+
+async def test_d3_a_live_lease_with_an_open_item_cannot_send_again() -> None:
+    """Defence in depth: even with a live lease, an open item stops T2."""
+    clock = MovableClock(utc_now())
+    journal = InMemoryOperationJournal(clock)
+    sc, call = make_ctx(), pay()
+    op_id = tool_operation_id(sc.tenant_id, sc.agent_id, "run-g", call)
+    operation = ToolOperation(
+        operation_id=op_id,
+        idempotency_key=tool_idempotency_key(op_id),
+        idempotency=ToolIdempotency.KEYED,
+        attempt=1,
+    )
+    lease = await journal.begin_operation(sc, "run-g", call, operation, 30)
+    assert lease is not None
+    journal.rows[(sc.tenant_id, sc.agent_id, "run-g", call.call_id)].items.append("legacy")
+    assert await journal.record_attempt(sc, "run-g", call.call_id, lease, 2, 30) is None
+
+
+# --- D-2: a takeover resend goes through the retry policy ---------------------------------
+
+
+def _fake_sleep(monkeypatch: pytest.MonkeyPatch, fn: Any) -> None:
+    defaults = tool_execution.ToolCallExecutor.__init__.__kwdefaults__
+    assert defaults is not None
+    monkeypatch.setitem(defaults, "sleep", fn)
+
+
+def _no_resend_reasons(d: Any) -> list[Any]:
+    return [
+        attrs.get("reason")
+        for code, attrs in d.alerts.alerts
+        if code == tool_execution.ALERT_TAKEOVER_NO_RESEND
+    ]
+
+
+async def _resume(d: Any, paused: Any) -> Any:
+    return await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
+
+
+async def test_d2_earlier_attempts_count_against_the_retry_limit() -> None:
+    d, paused, _ = await _paused_with_earlier_attempt(takeover_resend=True, retry_count=0)
+    d.system.in_flight.clear()
+    done = await _resume(d, paused)
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_RETRY_POLICY]
+    assert items(d)[0][0] == "tool_outcome_unknown_keyed"
+
+
+@pytest.mark.parametrize(("window", "resent"), [(150, False), (151, True)])
+async def test_d2_the_80_percent_window_bounds_a_takeover_resend(window: int, resent: bool) -> None:
+    """The first attempt was 120 s ago (database time): 120 < 0.8 x window is required."""
+    d, paused, _ = await _paused_with_earlier_attempt(
+        takeover_resend=True, retention_window_s=window
+    )
+    d.system.in_flight.clear()
+    done = await _resume(d, paused)
+    if resent:
+        assert done.status is LoopStatus.COMPLETED and len(d.system.received) == 2
+        assert _no_resend_reasons(d) == []
+    else:
+        assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+        assert _no_resend_reasons(d) == [tool_execution.SEND_RETENTION_WINDOW]
+        assert items(d)[0][0] == "tool_outcome_unknown_keyed"
+
+
+async def test_d2_capability_expiry_before_the_resend_stops_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    d, paused, _ = await _paused_with_earlier_attempt(takeover_resend=True)
+    d.system.in_flight.clear()
+
+    async def expire(_seconds: float) -> None:  # the capability expires while waiting
+        d.world.clock.now = d.world.clock.now + timedelta(days=400)
+
+    _fake_sleep(monkeypatch, expire)
+    done = await _resume(d, paused)
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert _no_resend_reasons(d) == [tool_execution.ALERT_CAPABILITY_UNAVAILABLE]
+
+
+async def test_d2_revocation_before_the_resend_stops_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    d, paused, _ = await _paused_with_earlier_attempt(takeover_resend=True)
+    d.system.in_flight.clear()
+
+    async def revoke(_seconds: float) -> None:
+        d.world.status.states[1] = ActivationState.REVOKED
+
+    _fake_sleep(monkeypatch, revoke)
+    done = await _resume(d, paused)
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert _no_resend_reasons(d) == [tool_execution.SEND_ACTIVATION_REFUSED]
+
+
+async def test_d2_the_stale_bound_is_measured_again_on_database_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stalled 57 s, bound 60 s: the new owner waits 3 s, but database time did not move
+    (a stalled clock or a short sleep): the bound has not passed, so nothing is resent."""
+    d, paused, _ = await _paused_with_earlier_attempt(stalled_for=57, takeover_resend=True)
+    d.system.in_flight.clear()
+    slept: list[float] = []
+
+    async def record(seconds: float) -> None:
+        slept.append(seconds)
+
+    _fake_sleep(monkeypatch, record)
+    done = await _resume(d, paused)
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert slept == [3.0]
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_BOUND_NOT_PASSED]
+
+
+async def test_d2_waiting_for_the_bound_keeps_the_lease_then_resends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stalled 56 s: a 4 s wait, longer than the new owner's 2.5 s lease (0.5 s timeout +
+    a 2 s margin here). Renewing every second keeps the lease (T2 refuses an expired one)."""
+    monkeypatch.setattr(tool_execution, "LEASE_MARGIN_SECONDS", 2.0)
+    d, paused, _ = await _paused_with_earlier_attempt(
+        stalled_for=56, takeover_resend=True, timeout_ms=500
+    )
+    d.system.in_flight.clear()
+    slept: list[float] = []
+
+    async def advance(seconds: float) -> None:
+        slept.append(seconds)
+        d.db_clock.advance(seconds)
+
+    _fake_sleep(monkeypatch, advance)
+    done = await _resume(d, paused)
+    assert done.status is LoopStatus.COMPLETED
+    assert slept[:4] == [1.0, 1.0, 1.0, 1.0] and len(d.system.effects) == 1
+    [row] = d.journal.rows.values()
+    assert (row.state, row.attempts) == ("finished", 2)
+
+
+async def test_d2_a_resend_that_cannot_finish_before_the_deadline_is_not_sent() -> None:
+    d, paused, _ = await _paused_with_earlier_attempt(takeover_resend=True, timeout_ms=6000)
+    d.system.in_flight.clear()
+    done = await _resume(d, paused)
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_RETRY_POLICY]
+
+
+async def test_d2_a_key_that_does_not_match_its_operation_is_never_sent() -> None:
+    executor = tool_execution.ToolCallExecutor(journal=None, audit=_noop, alert=_noop, now=utc_now)
+    sc, call = make_ctx(), pay()
+    op_id = tool_operation_id(sc.tenant_id, sc.agent_id, "run-k", call)
+    other = tool_operation_id(sc.tenant_id, sc.agent_id, "run-other", call)
+    operation = ToolOperation(
+        operation_id=op_id,
+        idempotency_key=tool_idempotency_key(other),
+        idempotency=ToolIdempotency.KEYED,
+        attempt=1,
+    )
+    state = tool_execution._Attempts(lease=None, operation=operation)  # type: ignore[arg-type]
+    refusal = await executor._send_refusal(None, None, state, ToolIdempotency.KEYED)  # type: ignore[arg-type]
+    assert refusal == tool_execution.SEND_KEY_MISMATCH
+
+
+async def _noop(*_args: Any) -> None:
+    return None
 
 
 # --- business duplicates (S18, S19, S27-S29) --------------------------------------------------

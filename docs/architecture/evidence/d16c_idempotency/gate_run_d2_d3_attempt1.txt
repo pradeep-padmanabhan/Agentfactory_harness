@@ -1,0 +1,6 @@
+runtime-core: 1561 passed in 8.43s
+rag-engine: 65 passed in 16.81s
+agent-harness: 1 failed, 567 passed, 3 skipped in 420.11s (0:07:00)
+GATE FAILED: pytest (agent-harness)
+FAILED tests/security/test_recovery_principal.py::test_the_recovery_principal_never_starts_or_resumes_a_run
+exit=1

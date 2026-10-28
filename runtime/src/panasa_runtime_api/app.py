@@ -27,6 +27,7 @@ from panasa_runtime_core.contracts import (
     SecurityContext,
     require_operator_scope,
 )
+from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
 from panasa_runtime_core.errors import AuthorizationError, CheckpointError, PanasaRuntimeError
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -448,6 +449,9 @@ def create_app(
             resolved = await store.resolve(
                 item_id, body.resolution, body.reviewer_id, c.runtime.now()
             )
+        except ReconciliationAttemptActiveError:
+            # D-3: an attempt may still be in flight; nothing was recorded. Retry later.
+            return _fixed(409, "attempt_in_progress")
         except Exception:
             return _fixed(503, "audit_unavailable")
         if not resolved:

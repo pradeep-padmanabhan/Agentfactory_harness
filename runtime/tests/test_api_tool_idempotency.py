@@ -10,6 +10,7 @@ import pytest
 from panasa_providers_local.auth_context import local_token
 from panasa_providers_local.runner import write_example
 from panasa_providers_postgres.tool_journal import ReconciliationItem
+from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
 
 from panasa_runtime_api.app import create_app
 from panasa_runtime_api.composition import OPERATOR_TOKEN_FILE, compose_runtime
@@ -68,6 +69,8 @@ async def _composition(data: Path, store: Store) -> tuple[Any, Any]:
     [
         (ConnectionError("audit store unavailable"), (503, {"detail": "audit_unavailable"})),
         (False, (409, {"detail": "already_resolved"})),
+        # D-3: the attempt still holds a live lease: refused, nothing recorded
+        (ReconciliationAttemptActiveError(), (409, {"detail": "attempt_in_progress"})),
         (True, (200, {"item_id": "RCN-1", "resolution": "executed"})),
     ],
 )
