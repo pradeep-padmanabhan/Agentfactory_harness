@@ -402,9 +402,12 @@ class PgHITLProvider:
         except UnknownTenantError:
             return False
 
-    async def decide(self, review_id: str, status: ReviewStatus) -> bool:
+    async def decide(
+        self, review_id: str, status: ReviewStatus, decided_by: str | None = None
+    ) -> bool:
         """The reviewer API of THIS runtime: only the first decision on a pending, unexpired
-        review counts; anything else changes nothing."""
+        review counts; anything else changes nothing. ``decided_by`` (draft.16): the
+        deciding operator principal, recorded with the decision."""
         if status not in (ReviewStatus.APPROVED, ReviewStatus.REJECTED):
             raise ValueError("a reviewer can only approve or reject")
         token = uuid.uuid4().hex
@@ -422,15 +425,16 @@ class PgHITLProvider:
                 if effective.status is not ReviewStatus.PENDING:
                     return False
                 updated = await db.fetchval(
-                    "UPDATE panasa.reviews SET status = $4, decided_at = $5, decision_token = $6 "
-                    "WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3 AND "
-                    "status = 'pending' RETURNING 1",
+                    "UPDATE panasa.reviews SET status = $4, decided_at = $5, decision_token = $6, "
+                    "decided_by = $7 WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3 "
+                    "AND status = 'pending' RETURNING 1",
                     self._tenant,
                     self._agent,
                     review_id,
                     status.value,
                     _utc(self._clock()),
                     token,
+                    decided_by,
                 )
                 return updated is not None
 

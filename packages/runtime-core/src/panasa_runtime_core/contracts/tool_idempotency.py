@@ -21,7 +21,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, Any, Final, Literal, Protocol, runtime_checkable
 
-from pydantic import PositiveInt, StringConstraints
+from pydantic import AwareDatetime, PositiveInt, StringConstraints
 
 from panasa_runtime_core.contracts.common import (
     CoreModel,
@@ -204,6 +204,142 @@ class IdempotentToolProvider(ToolProvider, Protocol):
     ) -> LookupResult: ...
 
 
+class AttemptLease(CoreModel):
+    """Proof that THIS process owns a journalled attempt (plan §5.4). Times are DATABASE
+    time. The claim token is opaque and never logged or audited."""
+
+    claim_token: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    attempt: PositiveInt
+    lease_until: AwareDatetime
+    db_now: AwareDatetime
+    first_attempt_at: AwareDatetime
+    last_attempt_at: AwareDatetime | None = None
+    """When the latest attempt was recorded as sent (T1/T2); the takeover stale bound is
+    measured from here."""
+
+    def __repr__(self) -> str:
+        return f"AttemptLease(attempt={self.attempt}, lease_until={self.lease_until.isoformat()})"
+
+
+@runtime_checkable
+class OperationJournal(Protocol):
+    """Write-ahead journal with owner leases (plan §5.3). Every method that precedes an
+    external attempt returns ``None`` unless ownership is CONFIRMED: ``None`` always means
+    "not owned: do not execute"."""
+
+    async def begin_operation(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call: ToolCall,
+        operation: ToolOperation,
+        lease_seconds: float,
+    ) -> AttemptLease | None:
+        """T1: exactly one owner per (run, call); attempt 1 recorded as sent."""
+        ...
+
+    async def record_attempt(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        lease: AttemptLease,
+        attempt: int,
+        lease_seconds: float,
+    ) -> AttemptLease | None:
+        """T2: before attempt ``attempt`` (= lease.attempt + 1) is sent; or a lease renewal
+        when ``attempt == lease.attempt``. Owner token required."""
+        ...
+
+    async def takeover(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call: ToolCall,
+        operation: ToolOperation,
+        lease_seconds: float,
+    ) -> AttemptLease | None:
+        """T3: transfer ownership of a keyed/natural attempt whose lease expired (same
+        digest and operation id; no open reconciliation item). Sends NOTHING."""
+        ...
+
+    async def finish_operation(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        lease: AttemptLease,
+        outcome: ToolOutcome,
+        failure_class: ToolFailureClass | None,
+    ) -> None:
+        """T4: owner token required; idempotent."""
+        ...
+
+    async def mark_unknown(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        lease: AttemptLease,
+        reason: ReasonCode,
+    ) -> bool:
+        """T5: in ONE transaction the attempt becomes ``unknown`` and its reconciliation
+        item (carrying the key for keyed/natural operations) and its audited
+        ``reconciliation.opened`` event are written. Owner token required. True once
+        confirmed (idempotent)."""
+        ...
+
+
+class DuplicateApprovalRequest(CoreModel):
+    """What a durable duplicate approval is bound to (plan §6.1). Recomputed from the
+    verified definition and the CURRENT call immediately before execution."""
+
+    review_id: Identifier
+    run_id: Identifier
+    call: ToolCall
+    provider: Annotated[str, StringConstraints(min_length=1, max_length=512)]
+    operation: Identifier
+    business_reference: BusinessReference
+    arguments_digest: ArgumentsDigest
+    scope_agent: Annotated[str, StringConstraints(max_length=256)]
+    operation_class: Identifier
+    window_s: PositiveInt
+
+
+@runtime_checkable
+class BusinessOperationGuard(Protocol):
+    """Generic business-level duplicate prevention (plan §6)."""
+
+    async def claim(
+        self,
+        security_context: SecurityContext,
+        *,
+        reference: str,
+        scope_agent: str,
+        operation_class: str,
+        run_id: str,
+        call_id: str,
+        window_s: int,
+    ) -> Literal["claimed", "duplicate"]: ...
+
+    async def consume_duplicate_approval(
+        self, security_context: SecurityContext, request: DuplicateApprovalRequest
+    ) -> bool:
+        """In ONE transaction: revalidate the approved review and the approval's binding
+        against ``request``, consume it once, and claim the reference for this call.
+        False: refused (nothing executed)."""
+        ...
+
+    async def settle(
+        self,
+        security_context: SecurityContext,
+        *,
+        run_id: str,
+        call_id: str,
+        state: Literal["executed", "not_executed", "unknown"],
+    ) -> None: ...
+
+
 __all__ = [
     "DEFINITE_REASON_CODES",
     "IDEMPOTENCY_KEY_DOMAIN",
@@ -213,10 +349,14 @@ __all__ = [
     "TOOL_TRANSIENT",
     "AdapterIdentity",
     "ArgumentsDigest",
+    "AttemptLease",
+    "BusinessOperationGuard",
     "BusinessReference",
+    "DuplicateApprovalRequest",
     "IdempotencyKey",
     "IdempotentToolProvider",
     "LookupResult",
+    "OperationJournal",
     "ToolFailureClass",
     "ToolIdempotency",
     "ToolNotExecutedError",

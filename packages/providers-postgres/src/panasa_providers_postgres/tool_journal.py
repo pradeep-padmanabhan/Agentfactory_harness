@@ -1,33 +1,67 @@
-"""Tool execution journal and reconciliation items (D16-C recovery review).
+"""Tool execution journal and reconciliation items (D16-C recovery review; tool idempotency
+plan revision 3, §5).
 
 **Write-ahead attempts.** The Harness records an attempt BEFORE it executes a tool call and
-finishes it afterwards. ``begin`` succeeds for exactly one caller per (run, call): a second
-attempt for the same call (a recovery re-entry, a racing duplicate) is refused, so a tool is
-never executed twice by the platform. The winning call's operation token makes its own
-retry after an ambiguous commit succeed.
+finishes it afterwards. ``begin`` / ``begin_operation`` succeed for exactly one caller per
+(run, call): a second attempt for the same call (a recovery re-entry, a racing duplicate)
+is refused. The winning call's operation token makes its own retry after an ambiguous
+commit succeed.
 
-**Unknown outcomes.** A runtime can die after the external effect happened and before the
-attempt was finished. That outcome is UNKNOWN: exactly-once external execution is NOT
-claimed. The reconciliation sweep turns such attempts (and approved reviews whose resume
-claim never reached the tool) into reconciliation items for a human to resolve; nothing
-is executed again automatically.
+**Owner leases (draft.16).** ``begin_operation`` returns an ``AttemptLease``: proof of
+ownership (the claim token) and a lease measured in DATABASE time. Every write that
+precedes an external attempt (``record_attempt``) is conditional on the token; a lost
+acknowledgement is resolved by reading the row back. ``None`` always means "not owned: do
+not execute". ``takeover`` transfers ownership of a keyed/natural attempt whose lease
+expired, and only when no reconciliation item is open for it. It sends nothing: lease
+expiry never proves that an earlier request stopped.
+
+**Unknown outcomes.** Exactly-once external execution is NOT claimed. An uncertain outcome
+is recorded by ``mark_unknown`` in ONE transaction with its reconciliation item and the
+item's ``reconciliation.opened`` audit event. If that transaction never commits, the attempt
+stays ``started`` and the sweep (``PgReconciliation.detect``) opens the item after the
+lease, again with its audit event in the same transaction.
+
+**Resolution (F-10).** An operator's resolution and its ``reconciliation.resolved`` audit
+event commit in ONE transaction; if the audit append fails, the resolution is not recorded.
 
 Every row is tenant-bound by row-level security through the runtime's own credential.
 """
 
 import hashlib
+import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
-from panasa_runtime_core.contracts import SecurityContext, ToolCall, ToolOutcome
+from panasa_runtime_core.contracts import (
+    AuditEvent,
+    AuditEventType,
+    AuditResult,
+    SecurityContext,
+    ToolCall,
+    ToolOutcome,
+)
+from panasa_runtime_core.contracts.tool_idempotency import (
+    AttemptLease,
+    ToolFailureClass,
+    ToolOperation,
+    tool_idempotency_key,
+)
 from panasa_runtime_core.contracts.tools import tool_call_digest
 
 from panasa_providers_postgres.pools import TenantPools, retry_ambiguous, tenant_tx
 
 Resolution = Literal["executed", "not_executed", "dismissed"]
 RESOLUTIONS: Final = ("executed", "not_executed", "dismissed")
+LookupStatus = Literal["executed", "not_executed", "unknown"]
+KEYED_KIND: Final = "tool_outcome_unknown_keyed"
+UNKNOWN_KIND: Final = "tool_outcome_unknown"
+_LEASE: Final = (
+    "claim_token, attempts, lease_until, clock_timestamp() AS db_now, "
+    "first_attempt_at, last_attempt_at"
+)
+_KEY: Final = "tenant_id = $1 AND agent_id = $2 AND run_id = $3 AND call_id = $4"
 
 
 def _utc(value: datetime) -> datetime:
@@ -37,6 +71,107 @@ def _utc(value: datetime) -> datetime:
 def _item_id(kind: str, run_id: str, key: str) -> str:
     digest = hashlib.sha256(f"{kind}|{run_id}|{key}".encode()).hexdigest()[:24]
     return f"RCN-{digest}"
+
+
+def _lease(row: Any) -> AttemptLease:
+    return AttemptLease(
+        claim_token=row["claim_token"],
+        attempt=row["attempts"],
+        lease_until=_utc(row["lease_until"]),
+        db_now=_utc(row["db_now"]),
+        first_attempt_at=_utc(row["first_attempt_at"]),
+        last_attempt_at=None if row["last_attempt_at"] is None else _utc(row["last_attempt_at"]),
+    )
+
+
+def _audit_document(event: AuditEvent, runtime_version: int | None) -> str:
+    document = event.model_dump(mode="json")
+    if runtime_version is not None:
+        document["runtime_version"] = runtime_version
+    return json.dumps(document, sort_keys=True, separators=(",", ":"))
+
+
+async def _append_audit(db: Any, event: AuditEvent, runtime_version: int | None) -> None:
+    """Inside the caller's transaction: the event commits with the change it records, or
+    neither does (deduplicated by event id on an ambiguous retry)."""
+    await db.fetchval(
+        "SELECT panasa.append_audit_event($1)", _audit_document(event, runtime_version)
+    )
+
+
+def _item_event(
+    *,
+    tenant: str,
+    agent: str,
+    item_id: str,
+    kind: str,
+    run_id: str,
+    operation_id: str | None,
+    at: datetime,
+) -> AuditEvent:
+    attributes: dict[str, str | int | bool | float] = {"kind": kind, "run_id": run_id}
+    if operation_id is not None:
+        attributes["operation_id"] = operation_id
+    return AuditEvent(
+        event_id=f"{item_id}.opened",
+        timestamp=_utc(at),
+        tenant_id=tenant,
+        agent_id=agent,
+        event_type=AuditEventType.TOOL_FAILED,
+        principal_id="system",
+        action="reconciliation.opened",
+        resource=item_id,
+        result=AuditResult.ERROR,
+        attributes=attributes,
+    )
+
+
+async def _open_item(
+    db: Any,
+    *,
+    tenant: str,
+    agent: str,
+    kind: str,
+    run_id: str,
+    call_id: str | None,
+    review_id: str | None,
+    tool_name: str | None,
+    operation_id: str | None,
+    runtime_version: int | None,
+) -> tuple[str, datetime] | None:
+    """Insert one reconciliation item (idempotent) and, when THIS call inserted it, its
+    audit event in the same transaction. Returns ``(item_id, detected_at)`` if inserted."""
+    item_id = _item_id(kind, run_id, call_id or review_id or "")
+    key = tool_idempotency_key(operation_id) if kind == KEYED_KIND and operation_id else None
+    detected_at = await db.fetchval(
+        "INSERT INTO panasa.reconciliation_items (tenant_id, agent_id, item_id, kind, run_id, "
+        "call_id, review_id, tool_name, detected_at, operation_id, idempotency_key) VALUES "
+        "($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp(), $9, $10) "
+        "ON CONFLICT DO NOTHING RETURNING detected_at",
+        tenant,
+        agent,
+        item_id,
+        kind,
+        run_id,
+        call_id,
+        review_id,
+        tool_name,
+        operation_id,
+        key,
+    )
+    if detected_at is None:
+        return None
+    event = _item_event(
+        tenant=tenant,
+        agent=agent,
+        item_id=item_id,
+        kind=kind,
+        run_id=run_id,
+        operation_id=operation_id,
+        at=detected_at,
+    )
+    await _append_audit(db, event, runtime_version)
+    return item_id, _utc(detected_at)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +186,10 @@ class ReconciliationItem:
     resolution: str | None
     resolved_by: str | None
     resolved_at: datetime | None
+    operation_id: str | None = None
+    idempotency_key: str | None = None
+    lookup_status: str | None = None
+    lookup_evidence: str | None = None
 
     def summary(self) -> dict[str, Any]:
         """Ids and codes only: never tool arguments or results."""
@@ -65,14 +204,23 @@ class ReconciliationItem:
             "resolution": self.resolution,
             "resolved_by": self.resolved_by,
             "resolved_at": None if self.resolved_at is None else self.resolved_at.isoformat(),
+            "operation_id": self.operation_id,
+            "idempotency_key": self.idempotency_key,
+            "lookup_status": self.lookup_status,
+            "lookup_evidence": self.lookup_evidence,
         }
 
 
 class PgToolJournal:
+    """``ToolJournal`` (legacy ``begin``/``finish``) and ``OperationJournal`` (T1-T5)."""
+
     production_ready = True
 
-    def __init__(self, pools: TenantPools) -> None:
+    def __init__(self, pools: TenantPools, *, runtime_version: int | None = None) -> None:
         self._pools = pools
+        self._version = runtime_version
+
+    # --- legacy NONE path (0009, unchanged) ---------------------------------------------
 
     async def begin(
         self, security_context: SecurityContext, run_id: str, call: ToolCall, at: datetime
@@ -100,8 +248,7 @@ class PgToolJournal:
                 if inserted is not None:
                     return True
                 owner = await db.fetchval(
-                    "SELECT claim_token FROM panasa.tool_attempts WHERE tenant_id = $1 AND "
-                    "agent_id = $2 AND run_id = $3 AND call_id = $4",
+                    f"SELECT claim_token FROM panasa.tool_attempts WHERE {_KEY}",
                     tenant,
                     agent,
                     run_id,
@@ -126,8 +273,7 @@ class PgToolJournal:
             async with tenant_tx(self._pools, tenant) as db:
                 await db.execute(
                     "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $5, "
-                    "finished_at = $6 WHERE tenant_id = $1 AND agent_id = $2 AND run_id = $3 "
-                    "AND call_id = $4 AND state = 'started'",
+                    f"finished_at = $6 WHERE {_KEY} AND state = 'started'",
                     tenant,
                     agent,
                     run_id,
@@ -138,26 +284,256 @@ class PgToolJournal:
 
         await retry_ambiguous(finish_once)
 
+    # --- OperationJournal (draft.16) -----------------------------------------------------
+
+    async def _read_lease(
+        self, db: Any, key: tuple[str, str, str, str], token: str
+    ) -> AttemptLease | None:
+        row = await db.fetchrow(
+            f"SELECT {_LEASE}, state FROM panasa.tool_attempts WHERE {_KEY}", *key
+        )
+        if row is None or row["claim_token"] != token or row["state"] != "started":
+            return None
+        return _lease(row)
+
+    async def begin_operation(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call: ToolCall,
+        operation: ToolOperation,
+        lease_seconds: float,
+    ) -> AttemptLease | None:
+        """T1. Attempt 1 is recorded as sent; the lease is database time + lease_seconds."""
+        if operation.attempt != 1:
+            raise ValueError("an operation begins with attempt 1")
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        key = (tenant, agent, run_id, call.call_id)
+        token = uuid.uuid4().hex
+
+        async def once() -> AttemptLease | None:
+            async with tenant_tx(self._pools, tenant) as db:
+                row = await db.fetchrow(
+                    "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
+                    "tool_name, call_digest, claim_token, state, started_at, operation_id, "
+                    "idempotency, capability_id, capability_version, attempts, lease_until, "
+                    "first_attempt_at, last_attempt_at) VALUES ($1, $2, $3, $4, $5, $6, $7, "
+                    "'started', clock_timestamp(), $8, $9, $10, $11, 1, "
+                    "clock_timestamp() + make_interval(secs => $12), clock_timestamp(), "
+                    f"clock_timestamp()) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
+                    *key,
+                    call.tool_name,
+                    tool_call_digest(call),
+                    token,
+                    operation.operation_id,
+                    operation.idempotency.value,
+                    operation.capability_id,
+                    operation.capability_version,
+                    float(lease_seconds),
+                )
+                if row is not None:
+                    return _lease(row)
+                return await self._read_lease(db, key, token)
+
+        return await retry_ambiguous(once)
+
+    async def record_attempt(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        lease: AttemptLease,
+        attempt: int,
+        lease_seconds: float,
+    ) -> AttemptLease | None:
+        """T2. ``attempt == lease.attempt + 1``: the next attempt is recorded as sent
+        (keyed/natural only). ``attempt == lease.attempt``: the lease is renewed only."""
+        send = attempt == lease.attempt + 1
+        if not send and attempt != lease.attempt:
+            raise ValueError("attempts are recorded one at a time")
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        key = (tenant, agent, run_id, call_id)
+        token = lease.claim_token
+
+        async def once() -> AttemptLease | None:
+            async with tenant_tx(self._pools, tenant) as db:
+                row = await db.fetchrow(
+                    "UPDATE panasa.tool_attempts SET attempts = $6, "
+                    "lease_until = clock_timestamp() + make_interval(secs => $7), "
+                    "last_attempt_at = CASE WHEN $8 THEN clock_timestamp() "
+                    f"ELSE last_attempt_at END WHERE {_KEY} AND claim_token = $5 AND "
+                    "state = 'started' AND attempts = $9 AND operation_id IS NOT NULL AND "
+                    "(NOT $8 OR idempotency IN ('keyed', 'natural')) "
+                    f"RETURNING {_LEASE}",
+                    *key,
+                    token,
+                    attempt,
+                    float(lease_seconds),
+                    send,
+                    lease.attempt,
+                )
+                if row is not None:
+                    return _lease(row)
+                current = await self._read_lease(db, key, token)
+                if current is not None and current.attempt == attempt:
+                    return current  # this call's own committed write (ambiguous retry)
+                return None
+
+        return await retry_ambiguous(once)
+
+    async def takeover(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call: ToolCall,
+        operation: ToolOperation,
+        lease_seconds: float,
+    ) -> AttemptLease | None:
+        """T3. Ownership only; the attempt count is NOT incremented and nothing is sent."""
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        key = (tenant, agent, run_id, call.call_id)
+        token = uuid.uuid4().hex
+
+        async def once() -> AttemptLease | None:
+            async with tenant_tx(self._pools, tenant) as db:
+                row = await db.fetchrow(
+                    "UPDATE panasa.tool_attempts AS a SET claim_token = $5, "
+                    "lease_until = clock_timestamp() + make_interval(secs => $8) "
+                    f"WHERE {_KEY} AND state = 'started' AND call_digest = $6 AND "
+                    "operation_id = $7 AND idempotency IN ('keyed', 'natural') AND "
+                    "lease_until < clock_timestamp() AND NOT EXISTS (SELECT 1 FROM "
+                    "panasa.reconciliation_items r WHERE r.tenant_id = a.tenant_id AND "
+                    "r.agent_id = a.agent_id AND r.run_id = a.run_id AND "
+                    f"r.call_id = a.call_id) RETURNING {_LEASE}",
+                    *key,
+                    token,
+                    tool_call_digest(call),
+                    operation.operation_id,
+                    float(lease_seconds),
+                )
+                if row is not None:
+                    return _lease(row)
+                return await self._read_lease(db, key, token)
+
+        return await retry_ambiguous(once)
+
+    async def finish_operation(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        lease: AttemptLease,
+        outcome: ToolOutcome,
+        failure_class: ToolFailureClass | None,
+    ) -> None:
+        """T4. Owner token required; idempotent."""
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+
+        async def once() -> None:
+            async with tenant_tx(self._pools, tenant) as db:
+                await db.execute(
+                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $6, "
+                    "failure_class = $7, finished_at = clock_timestamp() "
+                    f"WHERE {_KEY} AND claim_token = $5 AND state = 'started'",
+                    tenant,
+                    agent,
+                    run_id,
+                    call_id,
+                    lease.claim_token,
+                    outcome.value,
+                    None if failure_class is None else failure_class.value,
+                )
+
+        await retry_ambiguous(once)
+
+    async def mark_unknown(
+        self,
+        security_context: SecurityContext,
+        run_id: str,
+        call_id: str,
+        lease: AttemptLease,
+        reason: str,
+    ) -> bool:
+        """T5. One transaction: ``unknown`` + reconciliation item + its audit event."""
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        key = (tenant, agent, run_id, call_id)
+
+        async def once() -> bool:
+            async with tenant_tx(self._pools, tenant) as db:
+                row = await db.fetchrow(
+                    "UPDATE panasa.tool_attempts SET state = 'unknown', last_failure = $6, "
+                    f"failure_class = 'unknown' WHERE {_KEY} AND claim_token = $5 AND "
+                    "state = 'started' RETURNING tool_name, operation_id, idempotency",
+                    *key,
+                    lease.claim_token,
+                    reason,
+                )
+                if row is None:
+                    row = await db.fetchrow(
+                        "SELECT tool_name, operation_id, idempotency, state, claim_token "
+                        f"FROM panasa.tool_attempts WHERE {_KEY}",
+                        *key,
+                    )
+                    if (
+                        row is None
+                        or row["state"] != "unknown"
+                        or row["claim_token"] != lease.claim_token
+                    ):
+                        return False  # not ours: never mark another owner's attempt
+                keyed = row["idempotency"] in ("keyed", "natural")
+                await _open_item(
+                    db,
+                    tenant=tenant,
+                    agent=agent,
+                    kind=KEYED_KIND if keyed else UNKNOWN_KIND,
+                    run_id=run_id,
+                    call_id=call_id,
+                    review_id=None,
+                    tool_name=row["tool_name"],
+                    operation_id=row["operation_id"],
+                    runtime_version=self._version,
+                )
+                await db.execute(
+                    "UPDATE panasa.business_operations SET state = 'unknown', "
+                    "settled_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND run_id = $3 AND call_id = $4 AND state = 'claimed'",
+                    *key,
+                )
+                return True
+
+        return await retry_ambiguous(once)
+
 
 class PgReconciliation:
-    """Detection (the sweep) and human resolution of unknown outcomes."""
+    """Detection (the sweep), lookup recording and audited human resolution."""
 
     production_ready = True
 
-    def __init__(self, pools: TenantPools, tenant_id: str, agent_id: str) -> None:
+    def __init__(
+        self,
+        pools: TenantPools,
+        tenant_id: str,
+        agent_id: str,
+        *,
+        runtime_version: int | None = None,
+    ) -> None:
         self._pools = pools
         self._tenant = tenant_id
         self._agent = agent_id
+        self._version = runtime_version
 
     async def detect(self, started_before: datetime, now: datetime) -> list[ReconciliationItem]:
-        """Open an item (idempotently) for every attempt that started before
-        ``started_before`` and never finished, and every APPROVED review claimed before it
-        whose call never reached an attempt. Returns the items opened by THIS call."""
+        """Open an item (idempotently, audited in the same transaction) for every attempt
+        that started before ``started_before``, never finished and whose owner lease (if
+        any) has expired, and every APPROVED review claimed before it whose call never
+        reached an attempt. Returns the items opened by THIS call."""
         opened: list[ReconciliationItem] = []
         async with tenant_tx(self._pools, self._tenant) as db:
             attempts = await db.fetch(
-                "SELECT run_id, call_id, tool_name FROM panasa.tool_attempts WHERE "
-                "tenant_id = $1 AND agent_id = $2 AND state = 'started' AND started_at < $3",
+                "SELECT run_id, call_id, tool_name, operation_id, idempotency FROM "
+                "panasa.tool_attempts WHERE tenant_id = $1 AND agent_id = $2 AND "
+                "state = 'started' AND started_at < $3 AND "
+                "(lease_until IS NULL OR lease_until < clock_timestamp())",
                 self._tenant,
                 self._agent,
                 _utc(started_before),
@@ -172,71 +548,180 @@ class PgReconciliation:
                 self._agent,
                 _utc(started_before),
             )
-            candidates = [
-                ("tool_outcome_unknown", r["run_id"], r["call_id"], None, r["tool_name"])
+            candidates: list[tuple[str, str, str | None, str | None, str | None, str | None]] = [
+                (
+                    KEYED_KIND if r["idempotency"] in ("keyed", "natural") else UNKNOWN_KIND,
+                    r["run_id"],
+                    r["call_id"],
+                    None,
+                    r["tool_name"],
+                    r["operation_id"],
+                )
                 for r in attempts
             ] + [
-                ("approved_resume_interrupted", r["run_id"], None, r["review_id"], r["tool_name"])
+                (
+                    "approved_resume_interrupted",
+                    r["run_id"],
+                    None,
+                    r["review_id"],
+                    r["tool_name"],
+                    None,
+                )
                 for r in claims
             ]
-            for kind, run_id, call_id, review_id, tool in candidates:
-                item_id = _item_id(kind, run_id, call_id or review_id or "")
-                inserted = await db.fetchval(
-                    "INSERT INTO panasa.reconciliation_items (tenant_id, agent_id, item_id, "
-                    "kind, run_id, call_id, review_id, tool_name, detected_at) VALUES "
-                    "($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING RETURNING 1",
-                    self._tenant,
-                    self._agent,
-                    item_id,
-                    kind,
-                    run_id,
-                    call_id,
-                    review_id,
-                    tool,
-                    _utc(now),
+            for kind, run_id, call_id, review_id, tool, operation_id in candidates:
+                done = await _open_item(
+                    db,
+                    tenant=self._tenant,
+                    agent=self._agent,
+                    kind=kind,
+                    run_id=run_id,
+                    call_id=call_id,
+                    review_id=review_id,
+                    tool_name=tool,
+                    operation_id=operation_id,
+                    runtime_version=self._version,
                 )
-                if inserted is not None:
+                if done is not None:
+                    item_id, detected_at = done
+                    key = (
+                        tool_idempotency_key(operation_id)
+                        if kind == KEYED_KIND and operation_id
+                        else None
+                    )
                     opened.append(
                         ReconciliationItem(
-                            item_id, kind, run_id, call_id, review_id, tool, now, None, None, None
+                            item_id,
+                            kind,
+                            run_id,
+                            call_id,
+                            review_id,
+                            tool,
+                            detected_at,
+                            None,
+                            None,
+                            None,
+                            operation_id,
+                            key,
                         )
                     )
+        del now  # detection uses database time; kept for interface compatibility
         return opened
 
     async def items(self) -> list[ReconciliationItem]:
         async with tenant_tx(self._pools, self._tenant) as db:
             rows = await db.fetch(
                 "SELECT item_id, kind, run_id, call_id, review_id, tool_name, detected_at, "
-                "resolution, resolved_by, resolved_at FROM panasa.reconciliation_items WHERE "
+                "resolution, resolved_by, resolved_at, operation_id, idempotency_key, "
+                "lookup_status, lookup_evidence FROM panasa.reconciliation_items WHERE "
                 "tenant_id = $1 AND agent_id = $2 ORDER BY detected_at, item_id",
                 self._tenant,
                 self._agent,
             )
         return [ReconciliationItem(*r.values()) for r in rows]
 
+    async def record_lookup(
+        self, item_id: str, status: LookupStatus, evidence_code: str, at: datetime
+    ) -> bool:
+        """Record a lookup result on an OPEN item, audited in the same transaction. Never
+        closes the item (N1) and never changes the attempt."""
+        if status not in ("executed", "not_executed", "unknown"):
+            raise ValueError("unknown lookup status")
+        async with tenant_tx(self._pools, self._tenant) as db:
+            updated = await db.fetchval(
+                "UPDATE panasa.reconciliation_items SET lookup_status = $4, "
+                "lookup_evidence = $5, lookup_at = clock_timestamp() WHERE tenant_id = $1 AND "
+                "agent_id = $2 AND item_id = $3 AND resolution IS NULL RETURNING run_id",
+                self._tenant,
+                self._agent,
+                item_id,
+                status,
+                evidence_code,
+            )
+            if updated is None:
+                return False
+            event = AuditEvent(
+                event_id=uuid.uuid4().hex,
+                timestamp=_utc(at),
+                tenant_id=self._tenant,
+                agent_id=self._agent,
+                event_type=AuditEventType.TOOL_FAILED,
+                principal_id="system",
+                action="tool.reconciliation_lookup",
+                resource=item_id,
+                result=AuditResult.ERROR,
+                attributes={
+                    "run_id": updated,
+                    "lookup_status": status,
+                    "evidence_code": evidence_code,
+                },
+            )
+            await _append_audit(db, event, self._version)
+        return True
+
     async def resolve(
         self, item_id: str, resolution: Resolution, resolved_by: str, at: datetime
     ) -> bool:
-        """Record a human's resolution once. False: unknown, or already resolved."""
+        """Record a human's resolution once, with its ``reconciliation.resolved`` audit event
+        in the SAME transaction (F-10): if the audit append fails, nothing is recorded and
+        the error propagates (the caller refuses the request). False: unknown item, or
+        already resolved. A resolution is never changed afterwards (append-only)."""
         if resolution not in RESOLUTIONS:
             raise ValueError("unknown resolution")
         async with tenant_tx(self._pools, self._tenant) as db:
-            updated = await db.fetchval(
+            row = await db.fetchrow(
                 "UPDATE panasa.reconciliation_items SET resolution = $4, resolved_by = $5, "
-                "resolved_at = $6 WHERE tenant_id = $1 AND agent_id = $2 AND item_id = $3 AND "
-                "resolution IS NULL RETURNING 1",
+                "resolved_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 AND "
+                "item_id = $3 AND resolution IS NULL RETURNING kind, run_id, call_id, "
+                "operation_id",
                 self._tenant,
                 self._agent,
                 item_id,
                 resolution,
                 resolved_by,
-                _utc(at),
             )
-        return updated is not None
+            if row is None:
+                return False
+            if row["call_id"] is not None:
+                settled = "not_executed" if resolution == "not_executed" else "executed"
+                await db.execute(
+                    "UPDATE panasa.business_operations SET state = $5, "
+                    "settled_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND run_id = $3 AND call_id = $4 AND state IN ('claimed', 'unknown')",
+                    self._tenant,
+                    self._agent,
+                    row["run_id"],
+                    row["call_id"],
+                    settled,
+                )
+            attributes: dict[str, str | int | bool | float] = {
+                "kind": row["kind"],
+                "run_id": row["run_id"],
+                "resolution": resolution,
+            }
+            if row["operation_id"] is not None:
+                attributes["operation_id"] = row["operation_id"]
+            event = AuditEvent(
+                event_id=uuid.uuid4().hex,
+                timestamp=_utc(at),
+                tenant_id=self._tenant,
+                agent_id=self._agent,
+                event_type=AuditEventType.TOOL_FAILED,
+                principal_id=resolved_by,
+                action="reconciliation.resolved",
+                resource=item_id,
+                result=AuditResult.SUCCESS,
+                attributes=attributes,
+            )
+            await _append_audit(db, event, self._version)
+        return True
 
 
 __all__ = [
+    "KEYED_KIND",
     "RESOLUTIONS",
+    "UNKNOWN_KIND",
+    "LookupStatus",
     "PgReconciliation",
     "PgToolJournal",
     "ReconciliationItem",
