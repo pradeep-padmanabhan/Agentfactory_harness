@@ -28,7 +28,7 @@ def operator(*scopes: str, agent_id: str = "agent-a") -> SecurityContext:
 
 
 def test_contract_version() -> None:
-    assert CONTRACT_VERSION == "1.0.0-draft.15"
+    assert CONTRACT_VERSION == "1.0.0-draft.16"
 
 
 def test_only_an_operator_with_exactly_run_recover_for_this_agent_qualifies() -> None:

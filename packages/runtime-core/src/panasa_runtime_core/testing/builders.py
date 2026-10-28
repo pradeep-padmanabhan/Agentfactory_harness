@@ -166,3 +166,114 @@ def pinned_orchestration(*agent_ids: str, **overrides: Any) -> dict[str, Any]:
         "specialists": [specialist(a, i) for i, a in enumerate(agent_ids or ("specialist-1",))],
         **overrides,
     }
+
+
+# --- tool idempotency (draft.16) ------------------------------------------------------
+
+
+def evidence(*covers: str, evidence_id: str = "ev-1") -> dict[str, Any]:
+    return {
+        "evidence_id": evidence_id,
+        "kind": "sandbox_integration_test",
+        "covers": list(covers),
+        "adapter_version": "1.0.0",
+        "result_digest": "sha256:" + "e" * 64,
+        "recorded_at": NOW,
+    }
+
+
+def capability_record(
+    tool: str = "pay",
+    operation: str = "invoke",
+    *,
+    idempotency: str = "keyed",
+    takeover_resend: bool = False,
+    lookup: bool = False,
+    **overrides: Any,
+) -> dict[str, Any]:
+    """A valid, approved idempotency capability record for ``tool_binding(tool)``."""
+    covers = ["duplicate", "concurrent", "parameter_mismatch", "expiry"]
+    if lookup:
+        covers.append("lookup")
+    record: dict[str, Any] = {
+        "capability_id": f"cap-{tool}-{operation}",
+        "version": 1,
+        "provider": f"panasa-agent-a-tool-{tool}",
+        "tool_name": tool,
+        "operation": operation,
+        "adapter_id": "local-keyed-fake",
+        "adapter_versions": ["1.0.0"],
+        "idempotency": idempotency,
+        "documentation_ref": "https://example.invalid/docs/idempotency (retrieved 2026-10-28)",
+        "key_transport": "header:Idempotency-Key",
+        "key_max_length": 255,
+        "key_charset": "alnum_dash",
+        "key_scope": "per account",
+        "retention_window_s": 86_400,
+        "duplicate_behaviour": "returns_original_result",
+        "parameter_mismatch_behaviour": "rejects",
+        "concurrent_request_behaviour": "rejects_in_progress",
+        "expired_key_behaviour": "treated_as_new",
+        "lookup": (
+            {
+                "side_effect_free": True,
+                "authoritative_for": ["executed", "not_executed"],
+                "consistency": "strong",
+                "max_visibility_delay_s": 0,
+            }
+            if lookup
+            else None
+        ),
+        "takeover_resend": (
+            {
+                "concurrent_same_key": "rejects_in_progress",
+                "stale_request_bound_s": 60,
+                "documentation_ref": "https://example.invalid/docs/deadlines",
+                "evidence": [evidence("concurrent", "takeover_stale_request", evidence_id="ev-2")],
+            }
+            if takeover_resend
+            else None
+        ),
+        "evidence": [evidence(*covers)],
+        "authored_by": "author-1",
+        "approved_by": "approver-1",
+        "approved_at": NOW,
+        "valid_until": datetime(2027, 10, 8, 12, 0, tzinfo=UTC),
+        "status": "approved",
+    }
+    record.update(overrides)
+    return record
+
+
+def capability_ref(record: dict[str, Any]) -> dict[str, Any]:
+    from panasa_runtime_core.config import ToolIdempotencyCapability, capability_digest
+
+    model = ToolIdempotencyCapability.model_validate(record)
+    return {
+        "capability_id": model.capability_id,
+        "version": model.version,
+        "digest": capability_digest(model),
+    }
+
+
+def keyed_tools(
+    record: dict[str, Any] | None = None,
+    *,
+    risk: str = "LOW",
+    business_dedupe: dict[str, Any] | None = None,
+    extra_bindings: tuple[str, ...] = ("lookup",),
+) -> dict[str, Any]:
+    """Tool settings with a ``pay`` tool whose ``invoke`` is keyed (or ``NONE`` when
+    ``record`` is ``None``), plus plain ``NONE`` tools."""
+    pay = policy("pay", risk)
+    op = pay["operations"][0]
+    if record is not None:
+        op["idempotency"] = record["idempotency"]
+        op["idempotency_capability"] = capability_ref(record)
+    if business_dedupe is not None:
+        op["business_dedupe"] = business_dedupe
+    return {
+        "bindings": [tool_binding("pay"), *(tool_binding(n) for n in extra_bindings)],
+        "policies": [pay, *(policy(n) for n in extra_bindings)],
+        "idempotency_capabilities": [record] if record is not None else [],
+    }

@@ -11,6 +11,8 @@ Decisions applied (DECISIONS_AND_CONFLICTS.md, approved 2026-10-08):
 No secret values appear anywhere in a definition; credentials are references only.
 """
 
+import hashlib
+import json
 import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -48,7 +50,9 @@ from panasa_runtime_core.contracts.common import (
     Identifier,
     ReasonCode,
     TenantId,
+    VersionLabel,
 )
+from panasa_runtime_core.contracts.tool_idempotency import ToolIdempotency
 
 __all__ = ["WILDCARD_SCOPES", "ToolRisk", "is_wildcard_scope"]  # re-exported (moved to catalog)
 from panasa_runtime_core.contracts.hitl import MAX_APPROVAL_TIMEOUT_HOURS
@@ -302,7 +306,182 @@ class ToolEffect(StrEnum):
     DENY = "deny"
 
 
+# --- tool idempotency (draft.16; D16-C tool idempotency plan revision 3) ------------------
+
+EvidenceTopic = Literal[
+    "duplicate", "parameter_mismatch", "concurrent", "expiry", "lookup", "takeover_stale_request"
+]
+JsonPointer = Annotated[
+    str, StringConstraints(min_length=2, max_length=256, pattern=r"^(/([^/~]|~[01])*)+$")
+]
+_CONCURRENCY_GUARANTEES: Final = frozenset({"rejects_in_progress", "serialises"})
+
+
+class EvidenceRef(CoreModel):
+    """Evidence for one or more documented behaviours: an adapter integration test against
+    a real provider sandbox, or an equivalent authoritative verification."""
+
+    evidence_id: Identifier
+    kind: Literal["sandbox_integration_test", "authoritative_verification"]
+    covers: tuple[EvidenceTopic, ...] = Field(min_length=1, max_length=6)
+    adapter_version: VersionLabel
+    result_digest: Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+    recorded_at: AwareDatetime
+
+
+def _covered(evidence: tuple[EvidenceRef, ...]) -> set[str]:
+    return {topic for item in evidence for topic in item.covers}
+
+
+class LookupCapability(CoreModel):
+    side_effect_free: bool
+    """Documented and tested: the lookup call changes nothing."""
+    authoritative_for: tuple[Literal["executed", "not_executed"], ...] = Field(max_length=2)
+    consistency: Literal["strong", "eventual"]
+    max_visibility_delay_s: NonNegativeInt = Field(le=86_400)
+    """Eventual consistency: an "absent" answer is not authoritative before this delay."""
+
+
+class TakeoverResendGuarantee(CoreModel):
+    """Provider-specific guarantee that a request still in flight from an earlier owner
+    cannot cause a second effect when a new owner resends with the same key (§5.3)."""
+
+    concurrent_same_key: Literal["rejects_in_progress", "serialises"]
+    stale_request_bound_s: PositiveInt = Field(le=7 * 86_400)
+    """A provider-ENFORCED limit after which an earlier request can no longer take effect."""
+    documentation_ref: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    evidence: tuple[EvidenceRef, ...] = Field(min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def _evidenced(self) -> Self:
+        if not {"concurrent", "takeover_stale_request"} <= _covered(self.evidence):
+            raise ValueError("takeover_resend needs concurrent and stale-request evidence")
+        return self
+
+
+class ToolIdempotencyCapability(CoreModel):
+    """A reviewed, approved, versioned record of an external API's idempotency behaviour
+    (D5 revised). Immutable once approved; embedded in the definition so the definition
+    hash (and the customer-signed activation over it) covers it."""
+
+    capability_id: Identifier
+    version: PositiveInt
+    provider: ProviderRef
+    """The tool binding's ``executor_ref``."""
+    tool_name: ToolName
+    operation: OperationName
+    adapter_id: Identifier
+    adapter_versions: tuple[VersionLabel, ...] = Field(min_length=1, max_length=32)
+    idempotency: Literal["keyed", "natural"]
+
+    documentation_ref: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    key_transport: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    key_max_length: PositiveInt = Field(le=4096)
+    key_charset: Literal["lower_hex_dash", "alnum_dash", "printable_ascii"]
+    key_scope: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    retention_window_s: PositiveInt = Field(le=400 * 86_400)
+    duplicate_behaviour: Literal[
+        "returns_original_result", "returns_conflict", "returns_success_no_body"
+    ]
+    parameter_mismatch_behaviour: Literal["rejects", "ignores_new_parameters", "undocumented"]
+    concurrent_request_behaviour: Literal["rejects_in_progress", "serialises", "undocumented"]
+    expired_key_behaviour: Literal["treated_as_new", "rejected", "undocumented"]
+    lookup: LookupCapability | None = None
+    takeover_resend: TakeoverResendGuarantee | None = None
+    """``None``: a takeover after lease expiry never resends (§5.3)."""
+
+    evidence: tuple[EvidenceRef, ...] = Field(min_length=1, max_length=64)
+    authored_by: Identifier
+    approved_by: Identifier
+    approved_at: AwareDatetime
+    valid_until: AwareDatetime
+    status: Literal["draft", "approved", "revoked"]
+
+    @model_validator(mode="after")
+    def _approval_criteria(self) -> Self:
+        if self.authored_by == self.approved_by:
+            raise ValueError("a capability must be approved by someone other than its author")
+        if self.valid_until <= self.approved_at:
+            raise ValueError("valid_until must be after approved_at")
+        if len(set(self.adapter_versions)) != len(self.adapter_versions):
+            raise ValueError("adapter versions must be unique")
+        if self.concurrent_request_behaviour not in _CONCURRENCY_GUARANTEES:
+            raise ValueError("a documented concurrent-request guarantee is required")
+        if self.idempotency == "keyed" and self.parameter_mismatch_behaviour != "rejects":
+            raise ValueError("keyed idempotency requires that a parameter mismatch is rejected")
+        covered = _covered(self.evidence)
+        required = {"duplicate", "concurrent"}
+        if self.idempotency == "keyed":
+            required.add("parameter_mismatch")
+        if self.lookup is not None:
+            required.add("lookup")
+        if not required <= covered:
+            raise ValueError(f"missing evidence for: {sorted(required - covered)}")
+        if (
+            self.takeover_resend is not None
+            and self.takeover_resend.stale_request_bound_s >= self.retention_window_s
+        ):
+            raise ValueError("stale_request_bound_s must be shorter than the retention window")
+        return self
+
+    def accepts_key(self, key: str) -> bool:
+        if len(key) > self.key_max_length:
+            return False
+        if self.key_charset == "lower_hex_dash":
+            return re.fullmatch(r"[0-9a-f-]+", key) is not None
+        if self.key_charset == "alnum_dash":
+            return re.fullmatch(r"[A-Za-z0-9-]+", key) is not None
+        return re.fullmatch(r"[\x21-\x7e]+", key) is not None
+
+    def is_current(self, at: datetime) -> bool:
+        """Approved and inside [approved_at, valid_until)."""
+        return self.status == "approved" and self.approved_at <= at < self.valid_until
+
+
+def capability_digest(capability: ToolIdempotencyCapability) -> str:
+    """``sha256:`` over the record's canonical JSON (sorted keys, no whitespace)."""
+    canonical = json.dumps(
+        capability.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class CapabilityRef(CoreModel):
+    capability_id: Identifier
+    version: PositiveInt
+    digest: Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+
+
+class BusinessDedupePolicy(CoreModel):
+    """Generic business-level duplicate prevention (§6). No payment logic: the policy names
+    which argument fields (or a caller reference) identify one business operation."""
+
+    operation_class: Identifier
+    reference_source: Literal["arguments", "caller", "arguments_or_caller"]
+    reference_fields: tuple[JsonPointer, ...] = Field(default=(), max_length=32)
+    scope: Literal["tenant", "agent"]
+    window_s: PositiveInt = Field(le=400 * 86_400)
+    on_duplicate: Literal["deny", "require_approval"]
+
+    @model_validator(mode="after")
+    def _fields(self) -> Self:
+        uses_arguments = self.reference_source in ("arguments", "arguments_or_caller")
+        if uses_arguments != bool(self.reference_fields):
+            raise ValueError("reference_fields are required for, and only for, argument sources")
+        if len(set(self.reference_fields)) != len(self.reference_fields):
+            raise ValueError("reference_fields must be unique")
+        return self
+
+
 class OperationPolicy(CoreModel):
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset(
+        {"idempotency", "idempotency_capability", "business_dedupe"}
+    )
+
     operation: OperationName
     registry_tool_id: Identifier | None
     """Registry entry of this operation. ``None`` only for DENY policies or under a
@@ -312,11 +491,21 @@ class OperationPolicy(CoreModel):
     """``max(declared_risk, registry risk_level)``; every control uses this value."""
     requires_human_approval: bool = False
     """Can only ADD an approval requirement (LD-4)."""
+    # draft.16 (hash-neutral at default)
+    idempotency: ToolIdempotency = ToolIdempotency.NONE
+    idempotency_capability: CapabilityRef | None = None
+    """Required for ``KEYED``/``NATURAL``; forbidden for ``NONE``. Must match a record in
+    ``ToolSettings.idempotency_capabilities``."""
+    business_dedupe: BusinessDedupePolicy | None = None
 
     @model_validator(mode="after")
     def _effective_not_lower(self) -> Self:
         if risk_rank(self.effective_risk) < risk_rank(self.declared_risk):
             raise ValueError("effective_risk can never be lower than declared_risk")
+        if (self.idempotency is ToolIdempotency.NONE) != (self.idempotency_capability is None):
+            raise ValueError(
+                "an idempotency capability is required for, and only for, keyed/natural"
+            )
         return self
 
     @property
@@ -359,8 +548,42 @@ class ToolPolicy(CoreModel):
 
 
 class ToolSettings(CoreModel):
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset({"idempotency_capabilities"})
+
     bindings: tuple[ToolBinding, ...] = Field(min_length=1, max_length=128)
     policies: tuple[ToolPolicy, ...] = ()
+    # draft.16 (hash-neutral at default)
+    idempotency_capabilities: tuple[ToolIdempotencyCapability, ...] = Field(
+        default=(), max_length=256
+    )
+    """Approved capability records referenced by keyed/natural operation policies (C-1)."""
+
+    @model_validator(mode="after")
+    def _capabilities(self) -> Self:
+        records = {(c.capability_id, c.version): c for c in self.idempotency_capabilities}
+        if len(records) != len(self.idempotency_capabilities):
+            raise ValueError("capability records must be unique by id and version")
+        bindings = {b.tool_name: b for b in self.bindings}
+        for policy in self.policies:
+            binding = bindings.get(policy.tool_name)
+            for op in policy.operations:
+                ref = op.idempotency_capability
+                if ref is None:
+                    continue
+                record = records.get((ref.capability_id, ref.version))
+                if record is None or capability_digest(record) != ref.digest:
+                    raise ValueError("an operation refers to a missing or different capability")
+                if record.status != "approved":
+                    raise ValueError("an operation refers to a capability that is not approved")
+                if (
+                    binding is None
+                    or record.provider != binding.executor_ref
+                    or record.tool_name != policy.tool_name
+                    or record.operation != op.operation
+                    or record.idempotency != op.idempotency.value
+                ):
+                    raise ValueError("a capability does not match its operation")
+        return self
 
     @model_validator(mode="after")
     def _names(self) -> Self:
@@ -417,6 +640,12 @@ class ExposedOperation(CoreModel):
     effective_risk: ToolRisk
     needs_approval: bool
     migration_exception: MigrationException | None = None
+    # draft.16: derived from the verified definition, never supplied by a caller
+    provider: ProviderRef | None = None
+    """The binding's ``executor_ref``."""
+    idempotency: ToolIdempotency = ToolIdempotency.NONE
+    idempotency_capability: ToolIdempotencyCapability | None = None
+    business_dedupe: BusinessDedupePolicy | None = None
 
     def is_executable_at(self, at: datetime) -> bool:
         """An expired migration exception never authorizes execution (D4-Q6)."""
@@ -435,12 +664,14 @@ def exposed_operations(tools: "ToolSettings | None") -> tuple[ExposedOperation, 
     if tools is None:
         return ()
     bindings = {b.tool_name: b for b in tools.bindings}
+    records = {(c.capability_id, c.version): c for c in tools.idempotency_capabilities}
     exposed: list[ExposedOperation] = []
     for policy in tools.policies:
         if policy.effect is not ToolEffect.ALLOW:
             continue
         binding = bindings[policy.tool_name]
         for op in policy.operations:
+            ref = op.idempotency_capability
             exposed.append(
                 ExposedOperation(
                     model_visible_name=model_visible_name(binding, op.operation),
@@ -449,6 +680,12 @@ def exposed_operations(tools: "ToolSettings | None") -> tuple[ExposedOperation, 
                     effective_risk=op.effective_risk,
                     needs_approval=op.needs_approval,
                     migration_exception=policy.review.migration_exception,
+                    provider=binding.executor_ref,
+                    idempotency=op.idempotency,
+                    idempotency_capability=(
+                        None if ref is None else records[(ref.capability_id, ref.version)]
+                    ),
+                    business_dedupe=op.business_dedupe,
                 )
             )
     return tuple(exposed)
