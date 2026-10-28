@@ -143,9 +143,13 @@ class SqliteHITLProvider:
 
     # --- local reviewer API (CLI) ---------------------------------------------------------
 
-    async def decide(self, review_id: str, status: ReviewStatus) -> bool:
+    async def decide(
+        self, review_id: str, status: ReviewStatus, decided_by: str | None = None
+    ) -> bool:
         """Record a human decision. Only the first decision on a pending, unexpired review
-        counts; anything else (expired, decided, claimed, unknown) changes nothing."""
+        counts; anything else (expired, decided, claimed, unknown) changes nothing.
+        ``decided_by`` (draft.16) is accepted for interface parity; the local SQLite store
+        does not support business duplicate approvals, which need it."""
         if status not in (ReviewStatus.APPROVED, ReviewStatus.REJECTED):
             raise ValueError("a reviewer can only approve or reject")
 

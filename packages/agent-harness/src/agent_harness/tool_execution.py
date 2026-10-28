@@ -48,6 +48,7 @@ from panasa_runtime_core.contracts.tool_idempotency import (
     TOOL_OUTCOME_UNKNOWN,
     TOOL_REJECTED,
     AttemptLease,
+    LookupResult,
     OperationJournal,
     ToolFailureClass,
     ToolIdempotency,
@@ -496,6 +497,35 @@ class ToolCallExecutor:
         }
 
 
+LOOKUP_NOT_YET_AUTHORITATIVE: Final = "not_yet_authoritative"
+
+
+def honoured_lookup(
+    capability: ToolIdempotencyCapability,
+    result: LookupResult | None,
+    since_last_attempt_seconds: float,
+) -> tuple[Literal["executed", "not_executed", "unknown"], str]:
+    """plan §5.6 (D4 as conditionally approved): which lookup answer may be RECORDED as
+    definite. Only a side-effect-free lookup that the capability declares authoritative for
+    that answer counts; ``not_executed`` additionally needs strong consistency or the
+    documented visibility delay to have passed. Everything else is ``unknown``. Recording
+    never closes the item (N1) and never continues a run."""
+    lookup = capability.lookup
+    if lookup is None or not lookup.side_effect_free or result is None:
+        return "unknown", "lookup_unavailable"
+    if not result.authoritative or result.status == "unknown":
+        return "unknown", result.evidence_code
+    if result.status not in lookup.authoritative_for:
+        return "unknown", "not_authoritative_for_answer"
+    if (
+        result.status == "not_executed"
+        and lookup.consistency == "eventual"
+        and since_last_attempt_seconds < lookup.max_visibility_delay_s
+    ):
+        return "unknown", LOOKUP_NOT_YET_AUTHORITATIVE
+    return result.status, result.evidence_code
+
+
 __all__ = [
     "ALERT_CAPABILITY_UNAVAILABLE",
     "ALERT_NOT_FINISHED",
@@ -504,8 +534,10 @@ __all__ = [
     "BACKOFF_BASE_SECONDS",
     "BACKOFF_CAP_SECONDS",
     "LEASE_MARGIN_SECONDS",
+    "LOOKUP_NOT_YET_AUTHORITATIVE",
     "MAX_RETRIES",
     "WINDOW_FRACTION",
     "ToolCallExecutor",
     "ToolCallPlan",
+    "honoured_lookup",
 ]

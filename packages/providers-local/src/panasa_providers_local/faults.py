@@ -8,7 +8,11 @@
 - ``exit_after_tool:N``: the process hard-exits right after its N-th tool execution
   returned, before the attempt is finished or the step checkpointed (D16-C recovery);
 - ``exit_after_claim:N``: the process hard-exits right after its N-th successful resume
-  claim, before the run continues (D16-C recovery).
+  claim, before the run continues (D16-C recovery);
+- ``exit_before_begin:N`` / ``exit_after_begin:N``: the process hard-exits right before /
+  right after its N-th write-ahead journal ``begin`` (draft.16 tool idempotency);
+- ``exit_after_attempt_record:N``: the process hard-exits right after the N-th retry
+  attempt was recorded as sent and before it is sent (draft.16).
 
 Refused unless ``RUNTIME_ENVIRONMENT`` is ``development`` or ``test`` and the deployment
 target is ``local``; local providers are refused in production regardless.
@@ -47,6 +51,9 @@ def faults(env: Mapping[str, str]) -> dict[str, int]:
             "exit_after_delegations",
             "exit_after_tool",
             "exit_after_claim",
+            "exit_before_begin",
+            "exit_after_begin",
+            "exit_after_attempt_record",
         ):
             raise ValueError(f"unknown fault: {name}")
         parsed[name] = max(1, int(count or "1"))
@@ -123,7 +130,64 @@ def with_tool_faults(tools: Any, env: Mapping[str, str]) -> Any:
         return result
 
     tools.execute = execute
+    inner_operation = getattr(tools, "execute_operation", None)
+    if inner_operation is not None:  # draft.16: keyed sends count too
+
+        async def execute_operation(
+            call: Any, security_context: SecurityContext, operation: Any
+        ) -> Any:
+            result = await inner_operation(call, security_context, operation)
+            left[0] -= 1
+            if left[0] <= 0:
+                _crash()
+            return result
+
+        tools.execute_operation = execute_operation
     return tools
+
+
+def with_journal_faults(journal: Any, env: Mapping[str, str]) -> Any:
+    """draft.16: hard-exit around the write-ahead journal (same instance patching)."""
+    chosen = faults(env)
+    before = chosen.get("exit_before_begin")
+    after = chosen.get("exit_after_begin")
+    recorded = chosen.get("exit_after_attempt_record")
+    if before is None and after is None and recorded is None:
+        return journal
+    counts = {"before": before or 0, "after": after or 0, "recorded": recorded or 0}
+
+    def tick(name: str) -> None:
+        if counts[name] <= 0:
+            return
+        counts[name] -= 1
+        if counts[name] == 0:
+            _crash()
+
+    for method in ("begin", "begin_operation"):
+        inner = getattr(journal, method)
+
+        def wrap(inner: Any = inner) -> Any:
+            async def begin(*args: Any, **kwargs: Any) -> Any:
+                tick("before")
+                result = await inner(*args, **kwargs)
+                tick("after")
+                return result
+
+            return begin
+
+        setattr(journal, method, wrap())
+    inner_record = journal.record_attempt
+
+    async def record_attempt(*args: Any, **kwargs: Any) -> Any:
+        lease = args[3] if len(args) > 3 else kwargs.get("lease")
+        attempt = args[4] if len(args) > 4 else kwargs.get("attempt")
+        result = await inner_record(*args, **kwargs)
+        if result is not None and lease is not None and attempt == lease.attempt + 1:
+            tick("recorded")
+        return result
+
+    journal.record_attempt = record_attempt
+    return journal
 
 
 def with_claim_faults(hitl: Any, env: Mapping[str, str]) -> Any:
@@ -161,6 +225,7 @@ __all__ = [
     "ENV_FAULT",
     "faults",
     "with_claim_faults",
+    "with_journal_faults",
     "with_model_faults",
     "with_tool_faults",
     "with_transport_faults",

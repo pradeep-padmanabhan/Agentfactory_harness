@@ -30,7 +30,7 @@ from panasa_providers_local.rag import retrieval_service_from_env
 from panasa_providers_local.settings import LocalSettings, load_local_settings
 from panasa_providers_local.stores import Stores, build_stores
 from panasa_providers_local.telemetry import LocalTelemetry
-from panasa_providers_local.tools import LocalToolProvider
+from panasa_providers_local.tools import LocalToolProvider, local_tools
 
 FAMILY: Final = "local"
 
@@ -106,9 +106,7 @@ def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
         stores=build_stores(settings, env),
         guardrails=RulesGuardrailProvider(),
         telemetry=LocalTelemetry(),
-        tools=with_tool_faults(
-            LocalToolProvider(env.get("TENANT_ID", ""), env.get("AGENT_ID", "")), env
-        ),
+        tools=with_tool_faults(local_tools(settings, env), env),
         keys=LocalKeyFile(settings.data_dir / "subject_keys.json"),
         authenticator=LocalDeveloperAuthenticator(
             settings.data_dir / "developer_token",
@@ -144,6 +142,7 @@ def bundle_of(providers: LocalProviders) -> ProviderBundle:
         reconciliation_recovery=providers.recovery,
         alerts=providers.alerts,
         tool_journal=providers.stores.tool_journal,
+        business_guard=providers.stores.business_guard,
         drift_alerts=providers.alerts,
         capabilities={c: ProviderRegistration(_descriptor(c), p) for c, p in capabilities.items()},
         not_production_ready=frozenset(

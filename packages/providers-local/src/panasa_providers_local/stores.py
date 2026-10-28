@@ -28,7 +28,7 @@ from panasa_providers_local.delegation import (
     SqliteDelegationLedger,
     SqliteNonceCache,
 )
-from panasa_providers_local.faults import with_claim_faults
+from panasa_providers_local.faults import with_claim_faults, with_journal_faults
 from panasa_providers_local.hitl import SqliteHITLProvider
 from panasa_providers_local.memory import SqliteMemoryProvider
 from panasa_providers_local.orchestration import (
@@ -99,6 +99,8 @@ class Stores:
     """Write-ahead tool attempts (PostgreSQL only; the local SQLite backend has none)."""
     reconciliation: Any = None
     """Unknown-outcome reconciliation items (PostgreSQL only)."""
+    business_guard: Any = None
+    """draft.16 business duplicate prevention (PostgreSQL only)."""
 
     def nonces(self, clock: _Clock = utc_now) -> Any:
         if self.pools is not None:
@@ -165,6 +167,7 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
             PgAuditSink,
             PgReconciliationRecovery,
         )
+        from panasa_providers_postgres.business_operations import PgBusinessOperations
         from panasa_providers_postgres.runtime_stores import (
             PgHITLProvider,
             PgMemoryProvider,
@@ -194,8 +197,9 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
             alerts=PgAlerts(pools, tenant),
             pools=pools,
             version=version,
-            tool_journal=PgToolJournal(pools),
-            reconciliation=PgReconciliation(pools, tenant, agent),
+            tool_journal=with_journal_faults(PgToolJournal(pools, runtime_version=version), env),
+            reconciliation=PgReconciliation(pools, tenant, agent, runtime_version=version),
+            business_guard=PgBusinessOperations(pools),
         )
     db = LocalDatabase(settings.database)
     return Stores(

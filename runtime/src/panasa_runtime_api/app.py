@@ -44,6 +44,11 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MESSAGE_MAX_CHARS)
     session_id: str = Field(min_length=1, max_length=128)
     user_id: str | None = Field(default=None, max_length=128)
+    business_reference: str | None = Field(
+        default=None, min_length=1, max_length=256, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+    )
+    """draft.16 (N7): optional caller reference for business duplicate prevention. Never
+    placed in a prompt; only its tenant-scoped digest is ever audited."""
 
 
 class Decision(BaseModel):
@@ -260,7 +265,12 @@ def create_app(
             return _fixed(401, UNAUTHORIZED)
         try:
             result = await c.loop.start(
-                LoopRequest(session_id=body.session_id, message=body.message), ctx
+                LoopRequest(
+                    session_id=body.session_id,
+                    message=body.message,
+                    business_reference=body.business_reference,
+                ),
+                ctx,
             )
         except (PanasaRuntimeError, LookupError) as error:
             return _refused(error)
@@ -385,7 +395,7 @@ def create_app(
         ):
             return _fixed(409, "approval_binding_mismatch")
         status = ReviewStatus.APPROVED if body.decision == "approved" else ReviewStatus.REJECTED
-        if not await c.providers.hitl.decide(review_id, status):
+        if not await c.providers.hitl.decide(review_id, status, decided_by=body.reviewer_id):
             return _fixed(409, "already_decided")
         return {"review_id": review_id, "status": status.value}
 
@@ -410,7 +420,11 @@ def create_app(
     async def resolve_reconciliation(
         item_id: str, body: Resolution, authorization: Annotated[str | None, Header()] = None
     ) -> Any:
-        """A human records what happened to an unknown outcome. Nothing is re-executed."""
+        """A human records what happened to an unknown outcome. Nothing is re-executed.
+
+        F-10: the resolution and its ``reconciliation.resolved`` audit event commit in ONE
+        transaction in the store; if the audit cannot be persisted nothing is recorded and
+        the request is refused (503), so a resolution never exists without its audit."""
         ctx = operator_context(authorization)
         if ctx is None:
             return _fixed(401, UNAUTHORIZED)
@@ -430,11 +444,14 @@ def create_app(
         known = {item.item_id: item for item in await store.items()}
         if item_id not in known:
             return _fixed(404, NOT_FOUND)
-        if not await store.resolve(item_id, body.resolution, body.reviewer_id, c.runtime.now()):
+        try:
+            resolved = await store.resolve(
+                item_id, body.resolution, body.reviewer_id, c.runtime.now()
+            )
+        except Exception:
+            return _fixed(503, "audit_unavailable")
+        if not resolved:
             return _fixed(409, "already_resolved")
-        await c.audit_reconciliation(
-            "reconciliation.resolved", known[item_id], body.reviewer_id, body.resolution
-        )
         return {"item_id": item_id, "resolution": body.resolution}
 
     async def _runs(ctx: SecurityContext | None) -> dict[str, dict[str, Any]] | JSONResponse:

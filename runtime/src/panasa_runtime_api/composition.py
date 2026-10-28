@@ -14,19 +14,20 @@ milestone; the Harness and the local factory refuse local providers in productio
 import contextlib
 import json
 import os
-import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Final, Literal
 
+from agent_harness.boundaries import GuardedToolProvider
 from agent_harness.delegation_receiver import DelegationReceiver
 from agent_harness.errors import HarnessStartupError
 from agent_harness.execution import HarnessExecutionLoop
 from agent_harness.orchestration import RECOVERY_MARGIN, OrchestratorExecutionLoop
 from agent_harness.resume_refusal import ResumeRefusedError
 from agent_harness.runtime import HarnessRuntime
+from agent_harness.tool_execution import LOOKUP_NOT_YET_AUTHORITATIVE, honoured_lookup
 from panasa_providers_local.auth_context import (
     LocalOperatorAuthenticator,
     local_recovery_context,
@@ -40,16 +41,19 @@ from panasa_providers_local.orchestrator import LocalOrchestrator
 from panasa_providers_local.runner import LocalRunner, runner_environment
 from panasa_providers_local.settings import load_local_settings
 from panasa_providers_local.stores import build_stores
-from panasa_runtime_core.config import DefinitionArtifact, FileDefinitionSource
+from panasa_runtime_core.config import (
+    DefinitionArtifact,
+    FileDefinitionSource,
+    exposed_operations,
+)
 from panasa_runtime_core.contracts import (
     AgentIdentity,
-    AuditEvent,
-    AuditEventType,
-    AuditResult,
     Credentials,
     SecurityContext,
+    ToolCall,
 )
 from panasa_runtime_core.contracts.lineage import SpecialistPin
+from panasa_runtime_core.contracts.tool_idempotency import ToolIdempotency, ToolOperation
 from panasa_runtime_core.errors import PanasaRuntimeError
 from pydantic import SecretStr
 
@@ -57,6 +61,7 @@ ENV_TRUST_FILES: Final = "PANASA_DELEGATION_TRUST_FILES"
 ENV_APPROVED_ORCHESTRATORS: Final = "PANASA_APPROVED_ORCHESTRATORS"
 ENV_SPECIALIST_ENDPOINTS: Final = "PANASA_SPECIALIST_ENDPOINTS"
 OPERATOR_TOKEN_FILE: Final = "operator_token"
+KEYED_KIND: Final = "tool_outcome_unknown_keyed"
 DELEGATION_KEY_FILE: Final = "delegation_key.pem"
 
 Role = Literal["standard", "orchestrator"]
@@ -122,9 +127,16 @@ class RuntimeComposition:
 
     async def reconciliation_sweep(self) -> list[dict[str, Any]]:
         """D16-C recovery review: open a reconciliation item for every tool attempt that
-        started and never finished, and every approved review whose claimed resume never
-        reached its tool, once the lease has passed. Nothing is executed again: an
-        unknown external outcome is for a human to resolve. Alerted and audited."""
+        started and never finished (and whose owner lease expired), and every approved
+        review whose claimed resume never reached its tool, once the lease has passed.
+        Nothing is executed again: an unknown external outcome is for a human to resolve.
+        Each item and its ``reconciliation.opened`` audit event commit together in the store;
+        alerts are raised here.
+
+        draft.16 (plan §5.6): for an open KEYED item whose approved capability declares a
+        side-effect-free lookup, the adapter is asked by key and the honoured answer is
+        RECORDED (audited) on the item. It never closes the item (N1), never sends the
+        operation and never resumes or continues a run."""
         reconciliation = self.providers.stores.reconciliation
         if reconciliation is None:
             return []
@@ -140,30 +152,58 @@ class RuntimeComposition:
             }
             with contextlib.suppress(Exception):
                 await self.providers.alerts.raise_alert(item.kind, attributes)
-            await self.audit_reconciliation("reconciliation.opened", item, "system", None)
+        with contextlib.suppress(Exception):
+            await self._record_lookups(reconciliation)
         return [item.summary() for item in opened]
 
-    async def audit_reconciliation(
-        self, action: str, item: Any, principal: str, resolution: str | None
-    ) -> None:
-        event = AuditEvent(
-            event_id=uuid.uuid4().hex,
-            timestamp=self.runtime.now(),
-            tenant_id=self.tenant_id,
-            agent_id=self.agent_id,
-            event_type=AuditEventType.TOOL_FAILED,
-            principal_id=principal,
-            action=action,
-            resource=item.item_id,
-            result=AuditResult.ERROR if resolution is None else AuditResult.SUCCESS,
-            attributes={
-                "kind": item.kind,
-                "run_id": item.run_id,
-                **({"resolution": resolution} if resolution else {}),
-            },
-        )
-        with contextlib.suppress(Exception):
-            await self.providers.audit.write(event)
+    async def _record_lookups(self, reconciliation: Any) -> None:
+        exposed = {
+            op.model_visible_name: op
+            for op in exposed_operations(self.runtime.definition.definition.capabilities.tools)
+        }
+        tools = GuardedToolProvider(self.providers.tools)
+        context = local_recovery_context(self.tenant_id, self.agent_id)
+        for item in await reconciliation.items():
+            if (
+                item.kind != KEYED_KIND
+                or item.resolution is not None
+                or item.call_id is None
+                or item.operation_id is None
+                or item.idempotency_key is None
+                or item.lookup_status not in (None, "unknown")
+                or (
+                    item.lookup_status == "unknown"
+                    and item.lookup_evidence != LOOKUP_NOT_YET_AUTHORITATIVE
+                )
+            ):
+                continue
+            op = exposed.get(item.tool_name or "")
+            capability = None if op is None else op.idempotency_capability
+            if capability is None or capability.lookup is None:
+                continue
+            identity = tools.operation_adapter_identity()
+            if (
+                not capability.lookup.side_effect_free
+                or identity is None
+                or identity.adapter_id != capability.adapter_id
+                or identity.adapter_version not in capability.adapter_versions
+            ):
+                continue
+            operation = ToolOperation(
+                operation_id=item.operation_id,
+                idempotency_key=item.idempotency_key,
+                idempotency=ToolIdempotency.KEYED,
+                attempt=1,
+            )
+            # Lookup is BY KEY: the journal never stores tool arguments (C-7).
+            call = ToolCall(call_id=item.call_id, tool_name=item.tool_name or "", arguments={})
+            try:
+                result = await tools.lookup_operation(call, context, operation)
+            except Exception:
+                result = None
+            since = (now := self.runtime.now()) - item.detected_at
+            status, evidence = honoured_lookup(capability, result, since.total_seconds())
+            await reconciliation.record_lookup(item.item_id, status, evidence, now)
 
 
 async def _artifact(env: Mapping[str, str]) -> DefinitionArtifact | None:
