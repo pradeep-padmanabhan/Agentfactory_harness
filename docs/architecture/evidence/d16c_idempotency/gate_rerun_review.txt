@@ -1,0 +1,16 @@
+rerun on 8a2b070 (clean tree), 2026-10-28, for the architecture review
+runtime-core: 1561 passed in 6.99s
+rag-engine: 65 passed in 15.95s
+agent-harness: 555 passed, 3 skipped in 10.51s
+model-gateway: 109 passed in 4.36s
+providers-local: 96 passed in 14.55s
+providers-aws: 170 passed, 3 skipped in 30.78s
+langgraph-adapter: 42 passed in 6.23s
+../runtime: 61 passed in 814.58s (0:13:34)
+../control-plane: 158 passed, 1 skipped in 418.80s (0:06:58)
+providers-postgres: 243 passed in 120.59s (0:02:00)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=494 outbound_attempts=0 | 558 passed in 24.69s
+ALL GATES PASSED
+harness-on-langgraph TRACING=on: panasa_lg_guard: tracing-on classification failed=275 explained_by_refusal=275 unexplained=0 refusals_observed=288 | 275 failed, 283 passed in 30.53s
+TRACING-ON PASSED
+
