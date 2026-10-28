@@ -99,8 +99,20 @@ async def test_an_unfinished_attempt_is_left_for_reconciliation_not_retried() ->
     assert "tool_attempt_not_finished" in [code for code, _ in d.alerts.alerts]
 
 
-async def test_a_failing_tool_finishes_its_attempt_with_the_error_outcome() -> None:
+async def test_an_unknown_tool_failure_leaves_its_attempt_for_reconciliation() -> None:
+    """F-1: an unclassified failure is UNKNOWN. The attempt is not finished as a definite
+    error; the sweep turns it into a reconciliation item. The run stops."""
     tools = ScriptedTools({"lookup": RuntimeError("upstream down")})
+    d = await deployment(ModelReply(tool_calls=(tool_call("lookup"),)), "done", tools=tools)
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.FAILED
+    assert set(d.journal.attempts.values()) == {"started"}
+
+
+async def test_a_definite_tool_failure_finishes_its_attempt_with_the_error_outcome() -> None:
+    from panasa_runtime_core.contracts.tool_idempotency import ToolRejectedError
+
+    tools = ScriptedTools({"lookup": ToolRejectedError()})
     d = await deployment(ModelReply(tool_calls=(tool_call("lookup"),)), "done", tools=tools)
     await d.loop.start(d.request(), make_ctx())
     assert set(d.journal.attempts.values()) == {"finished:error"}

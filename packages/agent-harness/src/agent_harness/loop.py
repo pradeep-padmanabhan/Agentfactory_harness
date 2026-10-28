@@ -25,6 +25,7 @@ from panasa_runtime_core.contracts import Citation, SecurityContext, ToolCall, U
 from panasa_runtime_core.contracts.common import (
     CoreModel,
     FrozenJsonValue,
+    Identifier,
     ReasonCode,
     ReviewId,
     RunId,
@@ -105,6 +106,10 @@ class LoopRequest(CoreModel):
 
     session_id: SessionId
     message: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
+    business_reference: Identifier | None = None
+    """draft.16 (N7): an optional caller-supplied business reference for duplicate
+    prevention. Validated, stored in run state, never placed in a prompt; audited and
+    logged only as the derived ``br1-`` digest."""
 
 
 class LoopStatus(StrEnum):

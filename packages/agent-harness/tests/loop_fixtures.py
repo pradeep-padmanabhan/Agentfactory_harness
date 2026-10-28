@@ -249,7 +249,10 @@ class Deployment:
         planner: ScriptedPlanner | None = None,
         without: tuple[CapabilityName, ...] = (),
         env: dict[str, str] | None = None,
+        journal: Any = None,
+        business_guard: Any = None,
     ) -> None:
+        self.business_guard = business_guard
         self.guardrails = guardrails or ScriptedGuardrail()
         self.quota = InMemoryQuotaProvider()
         self.memory = InMemoryMemoryProvider()
@@ -257,7 +260,7 @@ class Deployment:
         self.planner = planner or ScriptedPlanner()
         self.recovery = RecordingRecovery()
         self.alerts = RecordingAlerts()
-        self.journal = InMemoryToolJournal()
+        self.journal = journal if journal is not None else InMemoryToolJournal()
         self.without = without
         self.env = dict(env or {})
         self.world = World(artifact, clock=Clock(utc_now()))
@@ -305,10 +308,11 @@ class Deployment:
             reconciliation_recovery=self.recovery,
             alerts=self.alerts,
             tool_journal=self.journal,
+            business_guard=self.business_guard,
         )
 
-    def request(self, message: str = "hello") -> LoopRequest:
-        return LoopRequest(session_id="session-1", message=message)
+    def request(self, message: str = "hello", **extra: Any) -> LoopRequest:
+        return LoopRequest(session_id="session-1", message=message, **extra)
 
 
 async def deployment(*replies: Any, **kw: Any) -> Deployment:

@@ -26,10 +26,15 @@ concurrent resumes. Every refusal is classified and audited as ``run.resume_refu
 import contextlib
 import uuid
 from collections.abc import Callable, Mapping
-from typing import Any, Final
+from datetime import datetime, timedelta
+from typing import Any, Final, Literal
 
 from panasa_runtime_core.config import VerifiedDefinition, exposed_operations
-from panasa_runtime_core.config.agent_definition import ExposedOperation
+from panasa_runtime_core.config.agent_definition import (
+    BusinessDedupePolicy,
+    ExposedOperation,
+    ToolBinding,
+)
 from panasa_runtime_core.contracts import (
     AuditEvent,
     AuditEventType,
@@ -64,6 +69,11 @@ from panasa_runtime_core.contracts.delegation import (
 )
 from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
+from panasa_runtime_core.contracts.tool_idempotency import (
+    BusinessOperationGuard,
+    DuplicateApprovalRequest,
+    tool_arguments_digest,
+)
 from panasa_runtime_core.errors import (
     AuthorizationError,
     BudgetExceededError,
@@ -110,6 +120,10 @@ from agent_harness.boundaries import (
     guard_step,
     paused_seconds,
 )
+from agent_harness.business_dedupe import (
+    BUSINESS_REFERENCE_DATA_KEY,
+    resolve_business_reference,
+)
 from agent_harness.controls import (
     INSUFFICIENT_EVIDENCE_TEXT,
     MAX_CONTEXT_CHARS,
@@ -134,7 +148,7 @@ from agent_harness.delegated_run import (
     service_principal,
     tree_ref_from_data,
 )
-from agent_harness.errors import ActivationRefusedError, RuntimeObjectLeakError
+from agent_harness.errors import ActivationRefusedError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
 from agent_harness.loop import (
     CostEstimatingGateway,
@@ -156,7 +170,8 @@ from agent_harness.resume_refusal import (
 )
 from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
-from agent_harness.tool_journal import TOOL_OUTCOME_UNKNOWN, ToolJournal
+from agent_harness.tool_execution import ToolCallExecutor, ToolCallPlan
+from agent_harness.tool_journal import ToolJournal
 
 EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
 """H-3: in PRODUCTION the factory must declare ``production_grade = True`` (the approved
@@ -302,6 +317,19 @@ def _first_user(messages: list[Any]) -> str:
     raise InternalError()
 
 
+DUPLICATE_PURPOSE: Final = "duplicate"
+DUPLICATE_REASON: Final = "duplicate_business_operation"
+
+
+def _caller_reference(data: Mapping[str, Any]) -> str | None:
+    value = data.get(BUSINESS_REFERENCE_DATA_KEY)
+    return value if isinstance(value, str) and value else None
+
+
+def _scope_agent(policy: BusinessDedupePolicy, sc: SecurityContext) -> str:
+    return sc.agent_id if policy.scope == "agent" else ""
+
+
 def _call_from(data: Mapping[str, Any]) -> ToolCall:
     return ToolCall.model_validate(
         {"call_id": data["call_id"], "tool_name": data["tool_name"], "arguments": data["arguments"]}
@@ -323,6 +351,7 @@ class HarnessExecutionLoop:
         reconciliation_recovery: ReconciliationRecovery | None = None,
         alerts: RecoveryAlerts | None = None,
         tool_journal: ToolJournal | None = None,
+        business_guard: BusinessOperationGuard | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
             raise TypeError("HarnessExecutionLoop requires a HarnessRuntime")
@@ -344,6 +373,7 @@ class HarnessExecutionLoop:
         self._recovery = reconciliation_recovery
         self._alerts = alerts
         self._journal = tool_journal
+        self._business = business_guard
         self._quota_safety = QuotaSafety()
         self._reservation_usd = runtime.model_call_reservation_usd
         self._runtime = runtime
@@ -434,6 +464,11 @@ class HarnessExecutionLoop:
                     "context_segments": [],
                     "pending": [],
                     "run_ref": run_ref,  # persisted: stable across resume, restart, rotation
+                    **(
+                        {BUSINESS_REFERENCE_DATA_KEY: request.business_reference}
+                        if request.business_reference is not None
+                        else {}
+                    ),
                     **({DELEGATION_DATA_KEY: grant.run_data()} if grant is not None else {}),
                 },
                 security_context,
@@ -1004,6 +1039,13 @@ class HarnessExecutionLoop:
         while pending:
             call = pending[0]
             op = exposed.get(call.tool_name)
+            duplicate_resumed = (
+                state.resume is not None
+                and isinstance(awaiting, Mapping)
+                and awaiting.get("purpose") == DUPLICATE_PURPOSE
+                and awaiting.get("review_id") == state.resume.review_id
+                and awaiting.get("call_id") == call.call_id
+            )
             if op is None or not op.is_executable_at(now) or tools is None:
                 result = ToolResult(
                     call_id=call.call_id,
@@ -1021,6 +1063,10 @@ class HarnessExecutionLoop:
                 await self._audit_tool(
                     audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
                 )
+            elif duplicate_resumed and hitl is not None:
+                result = await self._resume_duplicate(ctx, state, tools, hitl, audit, call, op)
+                awaiting = None
+                data.pop("awaiting", None)
             elif op.needs_approval:
                 if hitl is None:
                     raise ToolError()  # Core resolution makes HITL REQUIRED; never bypass
@@ -1066,9 +1112,12 @@ class HarnessExecutionLoop:
                     await self._audit_tool(
                         audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
                     )
-                    result = await self._execute_checked(
-                        ctx, tools, call, audit, state.execution.run_id
+                    outcome = await self._execute_checked(
+                        ctx, state, tools, hitl, audit, call, op, data, messages, pending
                     )
+                    if isinstance(outcome, StepResult):
+                        return outcome  # a business duplicate now needs its own approval
+                    result = outcome
                 else:
                     event = (
                         AuditEventType.HUMAN_APPROVAL_TIMEOUT
@@ -1084,9 +1133,12 @@ class HarnessExecutionLoop:
                 awaiting = None
                 data.pop("awaiting", None)
             else:
-                result = await self._execute_checked(
-                    ctx, tools, call, audit, state.execution.run_id
+                outcome = await self._execute_checked(
+                    ctx, state, tools, hitl, audit, call, op, data, messages, pending
                 )
+                if isinstance(outcome, StepResult):
+                    return outcome
+                result = outcome
             content: Any = (
                 result.content
                 if result.outcome is ToolOutcome.SUCCESS
@@ -1118,16 +1170,176 @@ class HarnessExecutionLoop:
     async def _execute_checked(
         self,
         ctx: StepContext,
+        state: RunState,
         tools: GuardedToolProvider,
-        call: ToolCall,
+        hitl: HITLProvider | None,
         audit: AuditSink | None,
-        run_id: str,
-    ) -> ToolResult:
+        call: ToolCall,
+        op: ExposedOperation,
+        data: dict[str, Any],
+        messages: list[dict[str, Any]],
+        pending: list[ToolCall],
+    ) -> ToolResult | StepResult:
         """RV-1 (approved 2026-10-12): the authoritative activation status is read
         immediately before EVERY tool call. Revoked, unknown, mismatched or unavailable
         status denies the call (audited) and fails the run closed — no further model or tool
-        work happens under a revoked activation. The only remaining window is between this
-        status read and the provider call (no other I/O in between)."""
+        work happens under a revoked activation.
+
+        draft.16: a business duplicate (plan §6) is claimed before the write-ahead journal;
+        a duplicate is denied or paused for its own approval. The call then runs through
+        ``ToolCallExecutor`` (classification, journal ownership, retries)."""
+        await self._verify_before_tool(ctx, audit, call)
+        sc = ctx.security_context
+        policy = op.business_dedupe
+        reference: str | None = None
+        if policy is not None:
+            guard = self._business
+            if guard is None:
+                raise ToolError()  # start-up refuses this; never bypassed
+            reference = resolve_business_reference(policy, sc, call, _caller_reference(state.data))
+            if reference is None:
+                await self._audit_tool(
+                    audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+                )
+                return ToolResult(
+                    call_id=call.call_id,
+                    outcome=ToolOutcome.DENIED,
+                    reason_code="business_reference_missing",
+                )
+            try:
+                claim = await guard.claim(
+                    sc,
+                    reference=reference,
+                    scope_agent=_scope_agent(policy, sc),
+                    operation_class=policy.operation_class,
+                    run_id=state.execution.run_id,
+                    call_id=call.call_id,
+                    window_s=policy.window_s,
+                )
+            except Exception:
+                await self._audit_tool(
+                    audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
+                )
+                raise ToolError() from None  # not executed (fail closed)
+            if claim != "claimed":
+                await self._audit_tool(
+                    audit,
+                    sc,
+                    AuditEventType.TOOL_DENIED,
+                    call,
+                    AuditResult.DENIED,
+                    {"reason": DUPLICATE_REASON},
+                )
+                if policy.on_duplicate == "deny" or hitl is None:
+                    return ToolResult(
+                        call_id=call.call_id,
+                        outcome=ToolOutcome.DENIED,
+                        reason_code=DUPLICATE_REASON,
+                    )
+                review = await hitl.request_review(
+                    HITLRequest(
+                        security_context=sc,
+                        run_id=state.execution.run_id,
+                        kind=ReviewKind.TOOL_APPROVAL,
+                        trigger_code=DUPLICATE_REASON,
+                        tool_call=call,
+                        timeout_hours=self._approval_hours(ctx.definition),
+                    )
+                )
+                await self._audit_tool(
+                    audit, sc, AuditEventType.HUMAN_APPROVAL_REQUESTED, call, AuditResult.PENDING
+                )
+                data["messages"] = messages
+                data["pending"] = [_call_json(c) for c in pending]
+                data["awaiting"] = {
+                    "review_id": review.review_id,
+                    "call_id": call.call_id,
+                    "purpose": DUPLICATE_PURPOSE,
+                }
+                return StepResult(
+                    data=data,
+                    next="tools",
+                    interrupt=InterruptRequest(
+                        kind=ReviewKind.TOOL_APPROVAL, review_id=review.review_id
+                    ),
+                )
+        return await self._run_tool(ctx, state, tools, audit, call, op, reference)
+
+    async def _resume_duplicate(
+        self,
+        ctx: StepContext,
+        state: RunState,
+        tools: GuardedToolProvider,
+        hitl: HITLProvider,
+        audit: AuditSink | None,
+        call: ToolCall,
+        op: ExposedOperation,
+    ) -> ToolResult:
+        """plan §6.1: a durable duplicate approval, bound to tenant, provider, operation,
+        business reference and argument digest, revalidated and consumed ONCE in the same
+        transaction that claims the reference, immediately before execution."""
+        sc = ctx.security_context
+        resume = state.resume
+        if resume is None:
+            raise InternalError()
+        decision = await hitl.get_decision(resume.review_id, sc)
+        if not (resume.status is ReviewStatus.APPROVED and approved_call_matches(decision, call)):
+            event = (
+                AuditEventType.HUMAN_APPROVAL_TIMEOUT
+                if decision.status is ReviewStatus.TIMED_OUT
+                else AuditEventType.HUMAN_APPROVAL_REJECTED
+            )
+            await self._audit_tool(audit, sc, event, call, AuditResult.DENIED)
+            return ToolResult(
+                call_id=call.call_id, outcome=ToolOutcome.DENIED, reason_code="approval_denied"
+            )
+        await self._audit_tool(
+            audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
+        )
+        await self._verify_before_tool(ctx, audit, call)
+        policy, guard = op.business_dedupe, self._business
+        reference = (
+            None
+            if policy is None
+            else resolve_business_reference(policy, sc, call, _caller_reference(state.data))
+        )
+        consumed = False
+        if policy is not None and guard is not None and reference is not None and op.provider:
+            request = DuplicateApprovalRequest(
+                review_id=resume.review_id,
+                run_id=state.execution.run_id,
+                call=call,
+                provider=op.provider,
+                operation=op.operation,
+                business_reference=reference,
+                arguments_digest=tool_arguments_digest(call.tool_name, call.arguments),
+                scope_agent=_scope_agent(policy, sc),
+                operation_class=policy.operation_class,
+                window_s=policy.window_s,
+            )
+            try:
+                consumed = await guard.consume_duplicate_approval(sc, request)
+            except Exception:
+                consumed = False
+        if not consumed:
+            await self._audit_tool(
+                audit,
+                sc,
+                AuditEventType.TOOL_DENIED,
+                call,
+                AuditResult.DENIED,
+                {"reason": "duplicate_approval_invalid"},
+            )
+            return ToolResult(
+                call_id=call.call_id,
+                outcome=ToolOutcome.DENIED,
+                reason_code="duplicate_approval_invalid",
+            )
+        return await self._run_tool(ctx, state, tools, audit, call, op, reference)
+
+    async def _verify_before_tool(
+        self, ctx: StepContext, audit: AuditSink | None, call: ToolCall
+    ) -> None:
         try:
             await self._runtime.verify_activation_now(ctx.definition)
         except ActivationRefusedError:
@@ -1135,75 +1347,101 @@ class HarnessExecutionLoop:
                 audit, ctx.security_context, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
             )
             raise
+
+    async def _run_tool(
+        self,
+        ctx: StepContext,
+        state: RunState,
+        tools: GuardedToolProvider,
+        audit: AuditSink | None,
+        call: ToolCall,
+        op: ExposedOperation,
+        reference: str | None,
+    ) -> ToolResult:
         sc = ctx.security_context
-        journal = self._journal
-        if journal is not None:
-            # D16-C recovery review: write ahead. Exactly one attempt per (run, call); a
-            # journal that cannot be written means the tool is NOT executed (fail closed).
-            try:
-                owned = await journal.begin(sc, run_id, call, self._runtime.now())
-            except Exception:
-                await self._audit_tool(
-                    audit, sc, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
-                )
-                raise ToolError() from None
-            if not owned:
-                # An earlier attempt exists: its external outcome may already have
-                # happened. Never executed again; a human reconciles it.
-                await self._audit_tool(
-                    audit, sc, AuditEventType.TOOL_FAILED, call, AuditResult.ERROR
-                )
-                await self._raise_alert(
-                    TOOL_OUTCOME_UNKNOWN,
-                    {"run_id": run_id, "call_id": call.call_id, "tool_name": call.tool_name},
-                )
-                raise ToolError()
-        result = await self._execute(tools, call, sc, audit)
-        if journal is not None:
-            try:
-                await journal.finish(sc, run_id, call.call_id, result.outcome, self._runtime.now())
-            except Exception:
-                # The attempt stays "started": the sweep reports it as unknown (safe side).
-                await self._raise_alert(
-                    "tool_attempt_not_finished",
-                    {"run_id": run_id, "call_id": call.call_id, "tool_name": call.tool_name},
-                )
+        binding = self._binding(ctx.definition, op)
+        executor = ToolCallExecutor(
+            journal=self._journal,
+            audit=lambda event, c, outcome, attrs: self._audit_tool(
+                audit, sc, event, c, outcome, attrs
+            ),
+            alert=self._raise_alert,
+            now=self._runtime.now,
+            verify=lambda: self._verify_before_tool(ctx, audit, call),
+        )
+        plan = ToolCallPlan(
+            security_context=sc,
+            run_id=state.execution.run_id,
+            call=call,
+            op=op,
+            timeout_seconds=binding.timeout_ms / 1000.0 if binding is not None else 10.0,
+            retry_count=binding.retry_count if binding is not None else 0,
+            deadline=self._tool_deadline(state),
+        )
+        try:
+            result = await executor.execute(tools, plan)
+        except ToolError:
+            if reference is not None:
+                await self._settle(sc, state, call, executor.business_state_after_stop)
+            raise
+        if reference is not None:
+            await self._settle(
+                sc,
+                state,
+                call,
+                "executed" if result.outcome is ToolOutcome.SUCCESS else "not_executed",
+            )
         return result
+
+    async def _settle(
+        self,
+        sc: SecurityContext,
+        state: RunState,
+        call: ToolCall,
+        outcome: Literal["executed", "not_executed", "unknown"],
+    ) -> None:
+        guard = self._business
+        if guard is None:
+            return
+        try:
+            await guard.settle(
+                sc, run_id=state.execution.run_id, call_id=call.call_id, state=outcome
+            )
+        except Exception:
+            # A claim left "claimed" keeps blocking duplicates (safe side); alerted.
+            await self._raise_alert(
+                "business_operation_not_settled",
+                {"run_id": state.execution.run_id, "call_id": call.call_id},
+            )
+
+    @staticmethod
+    def _binding(definition: VerifiedDefinition, op: ExposedOperation) -> ToolBinding | None:
+        tools = definition.definition.capabilities.tools
+        if tools is None:
+            return None
+        return next((b for b in tools.bindings if b.tool_name == op.tool_name), None)
+
+    def _tool_deadline(self, state: RunState) -> datetime:
+        """Retries stop at the run deadline (active time; paused time excluded) and, for a
+        delegated run, at its envelope deadline."""
+        deadline = state.execution.started_at + timedelta(
+            seconds=self._settings.timeout_seconds + paused_seconds(state.data)
+        )
+        envelope = self._envelope(state)
+        if envelope is not None:
+            deadline = min(
+                deadline,
+                effective_deadline(
+                    envelope.deadline, envelope.hard_deadline, paused_seconds(state.data)
+                ),
+            )
+        return deadline
 
     async def _raise_alert(self, code: str, attributes: dict[str, str | int]) -> None:
         if self._alerts is None:
             return
         with contextlib.suppress(Exception):  # best effort; the run already fails closed
             await self._alerts.raise_alert(code, attributes)
-
-    async def _execute(
-        self,
-        tools: GuardedToolProvider,
-        call: ToolCall,
-        sc: SecurityContext,
-        audit: AuditSink | None,
-    ) -> ToolResult:
-        try:
-            result = await tools.execute(call, sc)
-        except (PanasaRuntimeError, RuntimeObjectLeakError):
-            raise  # a leak attempt fails the run; it is never downgraded to a tool error
-        except Exception:
-            await self._audit_tool(audit, sc, AuditEventType.TOOL_FAILED, call, AuditResult.ERROR)
-            return ToolResult(
-                call_id=call.call_id, outcome=ToolOutcome.ERROR, reason_code="tool_failed"
-            )
-        if result.call_id != call.call_id:
-            raise ToolError()  # provider must echo the call id (LD-1)
-        event = (
-            AuditEventType.TOOL_INVOKED
-            if result.outcome is ToolOutcome.SUCCESS
-            else AuditEventType.TOOL_FAILED
-        )
-        outcome = (
-            AuditResult.SUCCESS if result.outcome is ToolOutcome.SUCCESS else AuditResult.ERROR
-        )
-        await self._audit_tool(audit, sc, event, call, outcome)
-        return result
 
     def _approval_hours(self, definition: VerifiedDefinition) -> int:
         hitl = definition.definition.capabilities.hitl
@@ -1248,6 +1486,7 @@ class HarnessExecutionLoop:
         event_type: AuditEventType,
         call: ToolCall,
         result: AuditResult,
+        extra: Mapping[str, str | int] | None = None,
     ) -> None:
         await self._write(
             audit,
@@ -1257,7 +1496,7 @@ class HarnessExecutionLoop:
                 "tool.execute",
                 f"tool:{call.tool_name}",
                 result,
-                {"tool_name": call.tool_name, "call_id": call.call_id},
+                {"tool_name": call.tool_name, "call_id": call.call_id, **(extra or {})},
             ),
         )
 

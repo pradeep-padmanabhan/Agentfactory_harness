@@ -196,7 +196,9 @@ async def test_session_memory_is_bound_to_the_session() -> None:
 
 
 def test_callers_cannot_supply_a_user_identity() -> None:
-    assert set(LoopRequest.model_fields) == {"session_id", "message"}
+    # draft.16 (N7, approved): an optional business reference for duplicate prevention. It
+    # is never an identity: it scopes nothing and authorises nothing.
+    assert set(LoopRequest.model_fields) == {"session_id", "message", "business_reference"}
     with pytest.raises(ValueError):
         LoopRequest.model_validate({"session_id": "s", "message": "m", "user_id": "x"})
     with pytest.raises(ValueError):  # H-5: a caller can never choose the run id either

@@ -32,6 +32,12 @@ from panasa_runtime_core.contracts import (
     ToolResult,
 )
 from panasa_runtime_core.contracts.common import RunId
+from panasa_runtime_core.contracts.tool_idempotency import (
+    AdapterIdentity,
+    IdempotentToolProvider,
+    LookupResult,
+    ToolOperation,
+)
 from panasa_runtime_core.framework import (
     CheckpointPayloadStore,
     ExecutionStep,
@@ -144,6 +150,42 @@ class GuardedToolProvider:
 
     async def list_tools(self, security_context: SecurityContext) -> list[ToolDefinition]:
         return await self._inner.list_tools(security_context)
+
+    def operation_adapter_identity(self) -> AdapterIdentity | None:
+        """draft.16 (F-7): the inner adapter's identity if it implements
+        ``IdempotentToolProvider``; ``None`` otherwise (its operations stay ``NONE``)."""
+        if not isinstance(self._inner, IdempotentToolProvider):
+            return None
+        identity = self._inner.adapter_identity()
+        return identity if isinstance(identity, AdapterIdentity) else None
+
+    async def execute_operation(
+        self, call: ToolCall, security_context: SecurityContext, operation: ToolOperation
+    ) -> ToolResult:
+        """Same argument and result guards as ``execute`` (F-7)."""
+        if not isinstance(self._inner, IdempotentToolProvider):
+            raise RuntimeObjectLeakError(Boundary.TOOL_ARGUMENTS.value, "not_idempotent_provider")
+        ensure_boundary_safe(call.arguments, boundary=Boundary.TOOL_ARGUMENTS)
+        result = await self._inner.execute_operation(call, security_context, operation)
+        return self._checked(result)
+
+    async def lookup_operation(
+        self, call: ToolCall, security_context: SecurityContext, operation: ToolOperation
+    ) -> LookupResult:
+        if not isinstance(self._inner, IdempotentToolProvider):
+            raise RuntimeObjectLeakError(Boundary.TOOL_ARGUMENTS.value, "not_idempotent_provider")
+        ensure_boundary_safe(call.arguments, boundary=Boundary.TOOL_ARGUMENTS)
+        result = await self._inner.lookup_operation(call, security_context, operation)
+        if not isinstance(result, LookupResult):
+            raise RuntimeObjectLeakError(Boundary.TOOL_ARGUMENTS.value, "invalid_lookup_result")
+        return result
+
+    @staticmethod
+    def _checked(result: object) -> ToolResult:
+        if not isinstance(result, ToolResult):
+            raise RuntimeObjectLeakError(Boundary.TOOL_ARGUMENTS.value, "invalid_tool_result")
+        ensure_boundary_safe(result.content, boundary=Boundary.EXECUTION_PAYLOAD)
+        return result
 
     async def execute(self, call: ToolCall, security_context: SecurityContext) -> ToolResult:
         ensure_boundary_safe(call.arguments, boundary=Boundary.TOOL_ARGUMENTS)

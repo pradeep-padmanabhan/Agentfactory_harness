@@ -22,9 +22,18 @@ from panasa_runtime_core.config import (
     ActivationRecordSource,
     ActivationStatusProvider,
     AgentDefinitionSource,
+    VerifiedDefinition,
+    exposed_operations,
 )
 from panasa_runtime_core.contracts import AuditSink, ExecutionSettings
 from panasa_runtime_core.contracts.common import utc_now
+from panasa_runtime_core.contracts.tool_idempotency import (
+    BusinessOperationGuard,
+    IdempotentToolProvider,
+    OperationJournal,
+    ToolIdempotency,
+    tool_idempotency_key,
+)
 from panasa_runtime_core.framework import CheckpointPayloadStore
 from panasa_runtime_core.registry import (
     CapabilityName,
@@ -32,6 +41,7 @@ from panasa_runtime_core.registry import (
     CapabilityRegistry,
     CapabilityResolutionError,
     ProviderDescriptor,
+    ResolvedCapabilities,
     RuntimeEnvironment,
 )
 
@@ -75,6 +85,9 @@ class ProviderBundle:
     reconciliation_recovery: ReconciliationRecovery | None = None
     alerts: RecoveryAlerts | None = None
     tool_journal: ToolJournal | None = None
+    business_guard: BusinessOperationGuard | None = None
+    """draft.16: generic business duplicate prevention; required by any operation whose
+    verified policy declares ``business_dedupe``."""
     drift_alerts: DriftAlerts | None = None
     time_reference: TimeReference | None = None
     capabilities: Mapping[CapabilityName, ProviderRegistration] = field(default_factory=dict)
@@ -145,6 +158,58 @@ def bundle_problems(bundle: ProviderBundle, environment: RuntimeEnvironment) -> 
     return sorted(set(problems))
 
 
+_SAMPLE_KEY = tool_idempotency_key("op1-" + "0" * 64)
+
+
+def tool_idempotency_problems(
+    definition: VerifiedDefinition,
+    capabilities: ResolvedCapabilities,
+    journal: ToolJournal | None,
+    business_guard: BusinessOperationGuard | None,
+    now: datetime,
+) -> list[str]:
+    """draft.16 start-up check (fail closed; plan revision 3, §3.4-§3.5). A keyed or natural
+    operation needs an approved, current capability that names THIS tool adapter (and
+    version), a key format the external API accepts and an ``OperationJournal``. A business
+    dedupe policy needs a ``BusinessOperationGuard`` and, for ``require_approval``, HITL."""
+    tools = definition.definition.capabilities.tools
+    provider = capabilities.tools if capabilities.is_bound(CapabilityName.TOOLS) else None
+    problems: list[str] = []
+    for op in exposed_operations(tools):
+        name = op.model_visible_name
+        if op.idempotency is not ToolIdempotency.NONE:
+            cap = op.idempotency_capability
+            if not isinstance(journal, OperationJournal):
+                problems.append(f"tool_idempotency:operation_journal_required:{name}")
+            if cap is None or cap.status != "approved":
+                problems.append(f"tool_idempotency:capability_unapproved:{name}")
+            elif not cap.is_current(now):
+                problems.append(f"tool_idempotency:capability_expired:{name}")
+            elif not cap.accepts_key(_SAMPLE_KEY):
+                problems.append(f"tool_idempotency:key_format_incompatible:{name}")
+            identity = (
+                provider.adapter_identity()
+                if isinstance(provider, IdempotentToolProvider)
+                else None
+            )
+            if (
+                cap is None
+                or identity is None
+                or identity.adapter_id != cap.adapter_id
+                or identity.adapter_version not in cap.adapter_versions
+            ):
+                problems.append(f"tool_idempotency:adapter_mismatch:{name}")
+        policy = op.business_dedupe
+        if policy is not None:
+            if business_guard is None:
+                problems.append(f"business_dedupe:guard_required:{name}")
+            if policy.on_duplicate == "require_approval" and not capabilities.is_bound(
+                CapabilityName.HITL
+            ):
+                problems.append(f"business_dedupe:hitl_required:{name}")
+    return sorted(set(problems))
+
+
 @dataclass(frozen=True, slots=True)
 class ComposedHarness:
     runtime: HarnessRuntime
@@ -197,12 +262,17 @@ async def compose_harness(
     except CapabilityRegistrationError:
         raise HarnessStartupError(["capability:registration_refused"]) from None
     try:
-        runtime.resolve_capabilities(registry)
+        resolved = runtime.resolve_capabilities(registry)
     except CapabilityResolutionError as exc:
         raise HarnessStartupError(
             [f"capability:{capability}:{code}" for capability, code in exc.problems]
             or ["capability:resolution_failed"]
         ) from None
+    problems = tool_idempotency_problems(
+        runtime.definition, resolved, bundle.tool_journal, bundle.business_guard, runtime.now()
+    )
+    if problems:
+        raise HarnessStartupError(problems)
     loop = HarnessExecutionLoop(
         runtime=runtime,
         registry=registry,
@@ -213,6 +283,7 @@ async def compose_harness(
         reconciliation_recovery=bundle.reconciliation_recovery,
         alerts=bundle.alerts,
         tool_journal=bundle.tool_journal,
+        business_guard=bundle.business_guard,
     )
     monitor = None
     if bundle.time_reference is not None:

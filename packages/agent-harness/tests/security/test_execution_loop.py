@@ -301,13 +301,39 @@ async def test_model_runtime_error_keeps_its_code() -> None:
     assert (await d.loop.start(d.request(), make_ctx())).error_code == "model_error"
 
 
-async def test_tool_exception_becomes_a_tool_error_result() -> None:
+async def test_f1_a_tool_exception_is_an_unknown_outcome_never_shown_to_the_model() -> None:
+    """F-1 (plan revision 3, D2): an unclassified provider exception may have taken effect
+    externally. It is never returned to the model as a definite error (which could make it
+    call the tool again): the run stops and the outcome is reconciled."""
     tools = ScriptedTools({"lookup": RuntimeError("SECRET backend detail")})
     d = await deployment(ModelReply(tool_calls=(tool_call(),)), "recovered", tools=tools)
     result = await d.loop.start(d.request(), make_ctx())
-    assert result.status is LoopStatus.COMPLETED
-    assert json.loads(d.model.requests[1])["messages"][-1]["content"] == "tool_failed"
+    assert result.status is LoopStatus.FAILED and result.error_code == "tool_error"
+    assert len(d.model.requests) == 1  # the model never saw the uncertain outcome
     assert "tool.failed" in d.audit.types()
+    assert "tool_outcome_unknown" in [code for code, _ in d.alerts.alerts]
+    assert all("SECRET" not in e.model_dump_json() for e in d.audit.events)
+
+
+async def test_a_provably_unexecuted_call_is_returned_to_the_model_as_an_error() -> None:
+    from panasa_runtime_core.contracts.tool_idempotency import ToolNotExecutedError
+
+    tools = ScriptedTools({"lookup": ToolNotExecutedError()})
+    d = await deployment(ModelReply(tool_calls=(tool_call(),)), "recovered", tools=tools)
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.COMPLETED
+    assert json.loads(d.model.requests[1])["messages"][-1]["content"] == "tool_not_executed"
+
+
+async def test_a_confirmed_rejection_is_returned_to_the_model_without_reconciliation() -> None:
+    from panasa_runtime_core.contracts.tool_idempotency import ToolRejectedError
+
+    tools = ScriptedTools({"lookup": ToolRejectedError()})
+    d = await deployment(ModelReply(tool_calls=(tool_call(),)), "recovered", tools=tools)
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.COMPLETED
+    assert json.loads(d.model.requests[1])["messages"][-1]["content"] == "tool_rejected"
+    assert "tool_outcome_unknown" not in [code for code, _ in d.alerts.alerts]
 
 
 async def test_tool_result_with_wrong_call_id_fails_the_run() -> None:
