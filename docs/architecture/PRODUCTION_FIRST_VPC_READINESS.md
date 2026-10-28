@@ -545,7 +545,7 @@ Details: `D16C_PROGRESS.md` §0–§0.9 and the documents it names.
 | 8 | Real retrieval and model benchmarks A–E | **Not started** (model-only CPU latency measured) | End-to-end with a real model on target hardware |
 | 9 | Remaining stores to PostgreSQL | **Done** (PET) | Independent WORM audit export; Factory accounts (OIDC) |
 | 10 | Service identity and TLS, OIDC, KMS, OTel, deployment adapter | **Not started** | All |
-| 11 | Reviewed guardrail classifier; real tool executor (SSRF, secrets) | **Not started.** Tool idempotency: contract **reviewed and planned only** (`D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md`, revision 2, 2026-10-28). Design decisions D1, D3, D6, D7 approved; D2, D4 conditionally approved and revised; D5 revised; final approval pending. **Not implemented**; design approval is not implementation | All; idempotency implementation after final approval (revision 2, decisions N1–N8). No production external tool adapter exists yet |
+| 11 | Reviewed guardrail classifier; real tool executor (SSRF, secrets) | **Not started.** Tool idempotency: contract **reviewed and planned only** (`D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md`, revision 3, 2026-10-28). Design decisions: D1, D3, D6, D7, N1, N3–N7 approved; D2, D4, N2, N8 conditionally approved, with the conditions applied; D5 revised. The finalised plan awaits the final review. **Not implemented**; design approval is not implementation | All; idempotency implementation after the final review. No production external tool adapter exists yet |
 | 12 | Acceptance review (PV) | **Not started** | Requires items 4–11 and a VPC deployment |
 
 Summary by item count, not weighted by effort: 4 done, 1 mostly done, 2 evaluated but not integrated, 5 not started. **No component is production-validated (PV).**
@@ -555,7 +555,7 @@ Summary by item count, not weighted by effort: 4 done, 1 mostly done, 2 evaluate
 | Component | Now | Next |
 |---|---|---|
 | Embeddings / reranking | Unchanged in the product (test adapters). Isolated evaluation done: Granite is the embedding candidate; no reranker passes; reranker CPU latency 12–45 s | §21.1 items 5–6 |
-| Tool execution after a crash | Write-ahead journal; unknown outcomes after a **crash** go to human reconciliation (PET). **Known gap (F-1, 2026-10-27):** a provider exception during a call (for example a timeout after sending) is recorded as a definite error and returned to the model, which may call the tool again; no reconciliation item is opened | Idempotency plan revision 2 fixes F-1 (three failure classes, unclassified = unknown); **still open, not implemented** |
+| Tool execution after a crash | Write-ahead journal; unknown outcomes after a **crash** go to human reconciliation (PET). **Known gap (F-1, 2026-10-27):** a provider exception during a call (for example a timeout after sending) is recorded as a definite error and returned to the model, which may call the tool again; no reconciliation item is opened | Idempotency plan revision 3 fixes F-1 (three failure classes, unclassified = unknown). **Also known (F-10, 2026-10-28):** an operator's reconciliation resolution is audited best-effort after it commits. Both **still open, not implemented** |
 | Dependency security | All 10 product lockfiles: 0 OSV findings after the certifi and werkzeug updates (2026-10-23). Legacy snapshot: 47 distinct advisories, assessed, not changed (`LEGACY_ADVISORY_ASSESSMENT.md`) | Re-scan on every lock change |
 
 ### 21.3 Decisions pending
@@ -564,4 +564,4 @@ Summary by item count, not weighted by effort: 4 done, 1 mostly done, 2 evaluate
 2. GPU host for the reranker benchmark.
 3. Granite design decisions (profile, side-by-side generations, mTLS, fail-closed default).
 4. Answer-grounding metric (language-aware measure or an LLM-based check) and the reranker v4 pre-registration.
-5. Tool idempotency: final approval of `D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md` revision 2 (remaining decisions N1–N8) before implementation.
+5. Tool idempotency: final review of `D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md` revision 3 (all decisions have a status; no open decision) before implementation.

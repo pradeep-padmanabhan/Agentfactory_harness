@@ -1,17 +1,18 @@
-# Tool idempotency: contract review and implementation plan (revision 2)
+# Tool idempotency: contract review and implementation plan (revision 3)
 
-**Date:** 2026-10-28. **Status:** REVISED REVIEW AND PLAN, awaiting final approval.
+**Date:** 2026-10-28. **Status:** FINALISED PLAN for review. Every design decision (D1–D7, N1–N8) has an approval status (§2, §8); the plan is submitted for the final review before any implementation.
 
-**Not implemented.** No code, contract, schema or interface has changed. Implementation starts only after final approval.
+**Not implemented.** No code, contract, schema or interface has changed. **Design approval is not implementation.** Implementation starts only after the final review of this revision.
 
 **Revision history:**
 
 | Rev | Date | Change |
 |---|---|---|
 | 1 | 2026-10-27 | First review and plan (commit `f2c0a10`) |
-| 2 | 2026-10-28 | Revised after the review decision of 2026-10-28: D1, D3, D6 and D7 approved; D2 and D4 conditionally approved; D5 to be revised. Adds three failure classes (§3.2), a reviewed idempotency capability record (§3.4), the adapter audit (§4), the journal transaction design (§5), business-level duplicate prevention (§6) and the revised D4 lookup rules (§5.6) |
+| 2 | 2026-10-28 | Revised after the review decision of 2026-10-28: D1, D3, D6 and D7 approved; D2 and D4 conditionally approved; D5 to be revised. Adds three failure classes (§3.2), a reviewed idempotency capability record (§3.4), the adapter audit (§4), the journal transaction design (§5), business-level duplicate prevention (§6) and the revised D4 lookup rules (§5.6) (commit `70f2934`) |
+| 3 | 2026-10-28 | Finalised after the second review decision: N1, N3–N7 approved; N2 and N8 conditionally approved. Applies the final clarifications: capability expiry stops new attempts but preserves dispatched operations (§3.4); lease expiry does not prove the earlier request stopped, so a takeover never resends without an approved provider-specific guarantee (§3.4, §5.3); durable, bound and revalidated duplicate approvals (§6.1); operator closure only through audited actions, with the audit failing closed (F-10, §5.7). New scenarios S22–S30 and their tests |
 
-**Reviews:** `D16C_TOOL_IDEMPOTENCY_CONTRACT_PROPOSAL.md` (the proposal), against the code as of commit `f2c0a10`. Where this document differs from the proposal, **this document is the plan**.
+**Reviews:** `D16C_TOOL_IDEMPOTENCY_CONTRACT_PROPOSAL.md` (the proposal), against the code as of commit `f2c0a10` (re-checked at `70f2934`; F-10 found then). Where this document differs from the proposal, **this document is the plan**.
 
 **Preserved guarantees.** Every one has a regression test in §9.
 
@@ -22,10 +23,11 @@
 | Write-ahead journal | One owner per (run, call), with claim-token protection |
 | Unknown outcomes | Go to human reconciliation |
 | HITL approvals | Single-use and bound to `tool_call_digest` |
-| Audit | Immutable audit chain |
+| Audit | Immutable, append-only audit chain; no audit record is changed or deleted by any step in this plan |
 | Tracing | Restrictions unchanged: ids and codes only |
 | Budget and deadlines | Budget accounting and deadline controls |
-| Tenant isolation | Forced RLS and tenant-bound roles |
+| Tenant isolation | Forced RLS and tenant-bound roles on every new table |
+| Default deny | Unknown tools, unclassified failures, missing or invalid capabilities and unconfirmed ownership all deny or stop; nothing is enabled by default |
 | Existing definitions | Backward compatible; definition hashes unchanged |
 | Crash recovery scope | No automatic retry of a crashed standard run in this phase |
 
@@ -45,6 +47,7 @@
 | F-7 | `GuardedToolProvider` forwards only `list_tools`/`execute`; the fault wrapper `with_tool_faults` patches only `execute` | `agent_harness/boundaries.py`, `providers-local/faults.py` | Both must cover the new methods, with the same guards and crash points |
 | F-8 | **The journal's per-call claim token is not kept by the caller.** `begin` generates it internally and returns only a boolean; the lease and the clock are the runtime's own (`at`) | `PgToolJournal.begin`; `_execute_checked` passes `self._runtime.now()` | An in-step retry cannot prove that it still owns the attempt, and lease comparisons across processes would depend on unsynchronised clocks. The plan returns an owner handle and uses database time for every lease (§5) |
 | F-9 | `tool_call_digest` covers `call_id`, `tool_name` and `arguments` | `contracts/tools.py` | A key derived from it protects **one logical tool call** only. A fresh call by the model gets a new `call_id` and a new key (§6) |
+| F-10 | **Reconciliation resolution is audited best-effort.** The operator endpoint commits the resolution first, then writes `reconciliation.resolved` inside `contextlib.suppress(Exception)`; `reconciliation.opened` is written the same way | `runtime/src/panasa_runtime_api/app.py` (resolve endpoint), `composition.py` `audit_reconciliation` | A resolution can be recorded with no audit event. Fixed by §5.7: the audit event is a precondition of the resolution (fail closed) |
 
 ## 2. Status of the decisions after the 2026-10-28 review
 
@@ -58,7 +61,7 @@
 | D6 | `CONTRACT_VERSION` draft.16 and migration 0010 (additive) | **Approved** | §3.3, §5.2 |
 | D7 | External key `ik1-…`, derived from the internal operation id | **Approved** | §3.1 |
 
-New decisions raised by this revision: **N1–N8** (§8).
+Decisions raised by revision 2: **N1–N8**. Their status after the second review decision (2026-10-28) is in §8.
 
 ## 3. Exact interface changes (all additive)
 
@@ -197,6 +200,7 @@ class ToolIdempotencyCapability(CoreModel):          # a reviewed artifact, vers
     concurrent_request_behaviour: Literal["rejects_in_progress", "serialises", "undocumented"]
     expired_key_behaviour: Literal["treated_as_new", "rejected", "undocumented"]
     lookup: LookupCapability | None                   # §5.6
+    takeover_resend: TakeoverResendGuarantee | None   # §5.3; None (the default) = a takeover never resends
 
     # Evidence
     evidence: list[EvidenceRef]                       # adapter integration tests against a real provider sandbox
@@ -214,10 +218,22 @@ class LookupCapability(CoreModel):
     authoritative_for: list[Literal["executed", "not_executed"]]
     consistency: Literal["strong", "eventual"]
     max_visibility_delay_s: NonNegativeInt   # eventual consistency: "absent" is not authoritative before this
+
+class TakeoverResendGuarantee(CoreModel):
+    """A provider-specific guarantee that a request still in flight from an earlier owner cannot
+    cause a second effect when a new owner resends with the same key."""
+    concurrent_same_key: Literal["rejects_in_progress", "serialises"]   # documented and tested
+    stale_request_bound_s: PositiveInt   # a provider-ENFORCED limit after which an earlier request can no
+                                         # longer take effect (for example a server-side request deadline the
+                                         # adapter sends with every request); must be < retention_window_s
+    documentation_ref: str
+    evidence: list[EvidenceRef]          # sandbox tests: two simultaneous same-key requests; a delayed
+                                         # request arriving after the bound is refused
 ```
 
 **Approval criteria** (the reviewer refuses the record otherwise):
 - `KEYED` requires `parameter_mismatch_behaviour = "rejects"` **and** `concurrent_request_behaviour ∈ {"rejects_in_progress", "serialises"}`. An `"undocumented"` value in either field cannot be approved for `KEYED`.
+- **Any resend after an `UNKNOWN` attempt** (an in-step retry after a timeout, or a takeover) may overlap a request that is still in flight. An in-step retry relies on the `concurrent_request_behaviour` guarantee above, and the same guarantee is required for `NATURAL`. A **takeover resend** additionally needs an approved `takeover_resend` guarantee with a provider-enforced `stale_request_bound_s` (§5.3).
 - `expired_key_behaviour = "treated_as_new"` is acceptable only because the Harness never attempts after 80 % of `retention_window_s` (§3.6).
 - `NATURAL` requires evidence that a repeat produces no additional effect (for example a set-to-value or read-only operation), with the same evidence and approval rules.
 - Every enumerated behaviour must be backed by `documentation_ref` and by at least one evidence test that exercises it: duplicate, mismatch, concurrent, and expiry where the sandbox allows it.
@@ -238,10 +254,11 @@ class LookupCapability(CoreModel):
 
 Refusal reason codes: `capability_missing`, `capability_unapproved`, `capability_expired`, `capability_mismatch`, `capability_adapter_mismatch`.
 
-**During a run:**
-- The capability is re-checked immediately before each attempt, next to the existing activation check (RV-1).
-- If it **expired or was revoked** after activation, the operation is treated as `NONE` from that moment: no further retry. An outcome that is not definite becomes `UNKNOWN` and goes to reconciliation. An alert is raised.
-- It does not refuse a call that `NONE` semantics would allow (N2).
+**During a run** (N2, as approved with its condition):
+- The capability is re-checked immediately before each **new** attempt (first attempt, retry or takeover), next to the existing activation check (RV-1).
+- If it **expired or was revoked** after activation, **no new attempt and no retry** is made under it. The operation is treated as `NONE` from that moment: a first call proceeds only as `NONE` would (once, never retried); a pending retry is not sent. An alert is raised.
+- **Already dispatched operations are not cancelled retroactively.** An attempt already sent keeps its journal state (`started`, with its operation id, key and attempt count). If its outcome is definite, it is finished normally. If it is uncertain, or the retry it needed is now forbidden, it becomes `unknown` with a reconciliation item carrying the key (T5). Nothing in the journal, the reconciliation items or the audit is rewritten.
+- Expiry or revocation never enables anything: it only removes retries.
 
 ### 3.5 `agent-harness`
 
@@ -263,7 +280,7 @@ Refusal reason codes: `capability_missing`, `capability_unapproved`, `capability
 | `NONE` | `FAILED` | Finish; return `tool_rejected` to the model |
 | `NONE` | `UNKNOWN` (including `tool_transient`) | **No retry.** `mark_unknown` and the reconciliation item in one transaction; alert; **the run stops** |
 | `KEYED`/`NATURAL` | `FAILED` | Finish; return `tool_rejected`; never retried |
-| `KEYED`/`NATURAL` | `NOT_EXECUTED`, `UNKNOWN`, `tool_transient` | Retried with the **same** `operation_id`/`idempotency_key`. **Before every attempt** the attempt number and lease are made durable (§5.3); a failed or unconfirmed record means **no** attempt. Limits: at most `min(retry_count, 5)` retries; full-jitter backoff (base 0.5 s, cap 8 s); the per-attempt `timeout_ms`; the run deadline (active time); for `KEYED`, **no attempt after 80 % of `retention_window_s`** since the first attempt. When the limit is reached: `lookup_operation` if the capability allows it (§5.6); if it is still unknown, `mark_unknown` and an item **carrying the key**; the run stops |
+| `KEYED`/`NATURAL` | `NOT_EXECUTED`, `UNKNOWN`, `tool_transient` | Retried with the **same** `operation_id`/`idempotency_key`. **Before every attempt** the attempt number and lease are made durable (§5.3); a failed or unconfirmed record means **no** attempt. Limits: at most `min(retry_count, 5)` retries; full-jitter backoff (base 0.5 s, cap 8 s); the per-attempt `timeout_ms`; the run deadline (active time); for `KEYED`, **no attempt after 80 % of `retention_window_s`** since the first attempt. When the limit is reached: `lookup_operation` if the capability allows it (§5.6); if it is still unknown, `mark_unknown` and an item **carrying the key**; the run stops. A retry after an `UNKNOWN` attempt relies on the approved concurrent-request guarantee (§3.4) |
 
 Each attempt is audited (`tool.invoked`/`tool.failed` with `operation_id`, `attempt`, `idempotency`, `failure_class`).
 
@@ -329,13 +346,15 @@ The adapter's test suite asserts every row against a fake transport (not a mock 
 | T1 `begin_operation` | `INSERT … (state 'started', claim_token $t, operation_id, attempts 1, first_attempt_at = clock_timestamp(), lease_until = clock_timestamp() + lease) ON CONFLICT DO NOTHING RETURNING 1`; on conflict, read `claim_token` | Returned row, or the read-back token equals `$t` | Not owned: **no execution**; the existing "attempt exists" path (alert, run stops, reconciliation) |
 | T2 `record_attempt(n)` (before attempt n ≥ 2 in the same step) | `UPDATE … SET attempts = n, lease_until = clock_timestamp() + lease WHERE key AND claim_token = $t AND state = 'started' AND attempts = n − 1 AND operation_id = $op RETURNING 1`; on an ambiguous result, read back `(claim_token, attempts)` | The row, or the read-back shows `($t, n)` | Ownership lost or unknown: **no attempt**; `mark_unknown` is attempted (T5); the run stops |
 | External attempt n | No transaction. Hard client timeout `timeout_ms` < `lease`; the lease is checked to have ≥ `timeout_ms` + margin remaining before sending (database time returned by T1/T2) | – | Not enough lease left: renew (T2 semantics without incrementing) or stop |
-| T3 `takeover` (resume only: orchestrator recovery or HITL resume) | `UPDATE … SET claim_token = $new, attempts = attempts + 1, lease_until = clock_timestamp() + lease WHERE key AND state = 'started' AND call_digest = $digest AND operation_id = $op AND idempotency IN ('keyed', 'natural') AND lease_until < clock_timestamp() RETURNING attempts`; on an ambiguous result, read back the token | The row, or the read-back token equals `$new` | Not taken over: **no execution**; the existing "attempt exists" path |
+| T3 `takeover` (resume only: orchestrator recovery or HITL resume) | `UPDATE … SET claim_token = $new, lease_until = clock_timestamp() + lease WHERE key AND state = 'started' AND call_digest = $digest AND operation_id = $op AND idempotency IN ('keyed', 'natural') AND lease_until < clock_timestamp() RETURNING attempts`; on an ambiguous result, read back the token. **Takeover transfers ownership only; it does not send.** A resend is a separate T2 (`attempts + 1`) and is allowed only under the takeover rule below | The row, or the read-back token equals `$new` | Not taken over: **no execution**; the existing "attempt exists" path |
 | T4 `finish` | `UPDATE … SET state = 'finished', outcome, failure_class, finished_at WHERE key AND claim_token = $t AND state = 'started'` (idempotent) | – | The attempt stays `started`; the sweep opens an item after the lease (conservative; may be a false positive); alert `tool_attempt_not_finished` (unchanged) |
 | T5 `mark_unknown` | **One transaction:** `UPDATE … SET state = 'unknown', last_failure WHERE key AND state = 'started'` **and** `INSERT INTO reconciliation_items … ON CONFLICT DO NOTHING` (deterministic `item_id`, the existing `_item_id`) | Idempotent; confirmed by read-back | The attempt stays `started`; the sweep opens the item after the lease. The run stops either way |
 
 **Owner protection:**
 - **An active owner cannot be replaced.** T3 requires `lease_until < clock_timestamp()`, and the owner keeps the lease ahead of every attempt (T2).
-- **A hung owner** (alive, but stalled past its lease) is the one case where two senders could overlap. The external system's `concurrent_request_behaviour` must then be `rejects_in_progress` or `serialises`, which is an approval criterion for `KEYED` (§3.4). The stalled owner's next T2 or T4 fails on the token, so it never records or continues.
+- **Lease expiry proves nothing about the earlier request.** It means only that the earlier owner stopped renewing. Its request may still be in flight (a stalled process, a network delay, a server still working). The stalled owner's next T2 or T4 fails on the token, so it never records or continues, but its request already sent cannot be recalled.
+- **Takeover rule (N8 condition):** after T3, the new owner **does not resend automatically**. It resends (T2, then the attempt) only if the capability has an approved `takeover_resend` guarantee and at least `stale_request_bound_s` has passed since the earlier owner's last recorded attempt (database time). Otherwise it calls `lookup_operation` if the capability allows it (§5.6, record only), then T5: `unknown` and a reconciliation item carrying the key; the run stops.
+- The lease length (N8: `timeout_ms + 30 s`) governs ownership only; it is never treated as proof that a request has stopped.
 - **`NONE` operations** use T1 (with `operation_id` stored for audit) and T4/T5 only. T2 and T3 are refused for them by the `idempotency` condition.
 
 ### 5.4 `OperationJournal` (new optional protocol, `agent-harness`)
@@ -362,8 +381,8 @@ class OperationJournal(ToolJournal, Protocol):
 
 | Path | `NONE` | `KEYED`/`NATURAL` |
 |---|---|---|
-| Orchestrator recovery (`recovery_sweep`) | T1 is refused, so the attempt is not executed and goes to reconciliation (unchanged) | T3 with the same operation id, digest and key, only after the lease has expired; then the same retry bounds (the attempts count and `first_attempt_at` are durable) |
-| HITL resume | The single-use claim (unchanged), then T1. A crash after the claim leads to `approved_resume_interrupted` (unchanged) | The same; on a re-entry after a crash during the call, T3. **The approval is not consumed twice**: the claim was consumed once, and T3 continues the same operation, not a new approval |
+| Orchestrator recovery (`recovery_sweep`) | T1 is refused, so the attempt is not executed and goes to reconciliation (unchanged) | T3 with the same operation id, digest and key, only after the lease has expired. **No resend** unless the takeover rule (§5.3) allows it; otherwise lookup (record only) and reconciliation. When allowed, the same retry bounds apply (the attempts count and `first_attempt_at` are durable) |
+| HITL resume | The single-use claim (unchanged), then T1. A crash after the claim leads to `approved_resume_interrupted` (unchanged) | The same; on a re-entry after a crash during the call, T3 under the same takeover rule. **The approval is not consumed twice**: the claim was consumed once, and T3 continues the same operation, not a new approval |
 | Crashed **standard** run | Reconciliation (unchanged) | Reconciliation (F-3; no automatic retry in this phase) |
 | Attempt `finished` but the step not checkpointed (crash between T4 and the checkpoint) | Refused; reconciliation (unchanged) | Refused; reconciliation. Re-sending to fetch the original result is **not** done in this phase, because the platform does not store tool results (N5) |
 | Attempt `unknown` | The run has stopped; no resume | The same |
@@ -380,6 +399,14 @@ class OperationJournal(ToolJournal, Protocol):
 - **Recorded:** an honoured result is stored as `lookup_status` plus `lookup_evidence` (a code). By default the item is **not** closed (N1). Any other answer (`unknown`, not authoritative, too early, an error, a timeout) is recorded as `lookup_status = 'unknown'` and the item stays open.
 - **Never:** the lookup never continues, retries or repeats the run, and never changes the attempt to `finished`.
 - **Audit:** every lookup writes `tool.reconciliation_lookup` (ids and codes only).
+- **Non-executing and non-resuming:** the lookup is a read through the adapter's documented side-effect-free call. It never sends the operation, never resumes, continues or retries a run, and never closes an item (N1).
+
+### 5.7 Operator closure (audited, fail closed)
+
+- **Only an authorised operator closes an item**, through the existing operator API (`resolve`, scope `HITL_DECIDE`, tenant- and agent-bound). There is no system resolution (N1): `resolved_by` is always a human principal.
+- **The audit event is a precondition (fixes F-10).** With the PostgreSQL audit store, the resolution and `reconciliation.resolved` are written in **one tenant transaction** (`append_audit_event`). With any other audit sink, the event is written first, and the resolution is refused (HTTP 503, nothing changed) if the write fails. The same applies to `reconciliation.opened` for the item writes in T5 and the sweep: an item whose audit write fails raises an alert and is retried by the next sweep (the item is idempotent).
+- **Append-only:** a resolution is recorded once (`resolution IS NULL` condition, unchanged); a later correction is a new audited note, never an update of the earlier resolution or its audit record.
+- The audit event carries ids and codes only: item id, kind, run id, operation id, the resolution, and the operator principal.
 
 ## 6. Business-level duplicate prevention (generic mechanism)
 
@@ -418,11 +445,39 @@ class BusinessOperationGuard(Protocol):
 1. After policy and approval and before T1, the Harness calls `claim` (one transaction with a unique `(tenant_id, scope, operation_class, reference)` row in `business_operations`, `expires_at` in database time). A lost acknowledgement is resolved by reading back the owning `(run_id, call_id)`.
 2. **Duplicate:**
    - with `deny`: `DENIED "duplicate_business_operation"` to the model (audited); nothing is executed;
-   - with `require_approval`: the existing HITL tool approval (single-use, digest-bound) with reason `duplicate_business_operation`. An approved duplicate is claimed under a new suffix bound to the review id.
+   - with `require_approval`: a **durable duplicate approval** (§6.1) through the existing HITL review flow with reason `duplicate_business_operation`. Nothing is executed until it is approved and revalidated.
 3. **Settle:**
    - `NOT_EXECUTED` or `FAILED` releases the reference (`not_executed`);
    - `SUCCESS` keeps it (`executed`);
    - `UNKNOWN` keeps it blocked until reconciliation resolves the item.
+
+### 6.1 Durable duplicate approval (high-risk operations)
+
+```python
+def tool_arguments_digest(tool_name: str, arguments: JsonObject) -> str:
+    """'sha256:' over canonical JSON {tool_name, arguments}: unlike tool_call_digest it excludes
+    call_id, so the binding survives a fresh model-generated call with identical arguments."""
+
+class DuplicateApproval(CoreModel):      # stored in business_operations' companion table, forced RLS
+    approval_id: str
+    review_id: ReviewId                  # the HITL review that recorded the human decision
+    tenant_id: str
+    provider: str
+    operation: str
+    business_reference: BusinessReference
+    arguments_digest: Sha256Digest
+    approved_by: str                     # a reviewer holding a grant for this agent (0008 rule)
+    approved_at: datetime                # database time
+    expires_at: datetime                 # database time; at most the HITL timeout
+    consumed_by: tuple[str, str] | None  # (run_id, call_id); set exactly once
+```
+
+- **Durable:** the approval is a committed row, not process memory, so it survives crashes and restarts. It is created only from an approved HITL review decision.
+- **Bound** to tenant, provider, operation, business reference and argument digest. An approval for one binding never authorises any other: different arguments, a different operation, provider or tenant all need a new approval.
+- **Revalidated immediately before execution**, in the same transaction that consumes it and claims the business reference: the approval exists, is approved, is not expired (database time), is not consumed, and its binding equals the binding recomputed from the call **now**. The review is still in its approved state, and the business reference row still shows the duplicate it was approved for. Any mismatch denies the call (`duplicate_approval_invalid`, audited); nothing is executed.
+- **Single use:** consuming sets `consumed_by` with a compare-and-set (`consumed_by IS NULL`). A lost acknowledgement is resolved by reading back `consumed_by`; only the matching `(run_id, call_id)` proceeds.
+- **Crash after consumption, before T1:** the approval is not reusable. The case appears as `approved_resume_interrupted` for reconciliation, as for tool approvals today.
+- **Audited:** `human.approval.requested/granted/rejected/timeout` as for tool approvals, plus `business_duplicate.approval_consumed` (ids and codes only).
 
 **Adapters:**
 - Where the external API supports a business-level reference (for example a client reference or invoice id), the adapter may send `br1-…` as well, as declared in its capability record.
@@ -435,30 +490,45 @@ class BusinessOperationGuard(Protocol):
 | # | Scenario | `NONE` | `KEYED`/`NATURAL` (approved capability) |
 |---|---|---|---|
 | S1 | Two processes resume the same run and call concurrently | One T1 winner; the other is refused and does not execute | One T3 winner (CAS); the same key either way; the loser executes nothing |
-| S2 | The same `call_id` is re-entered after a resume | Refused; reconciliation | T3 only after lease expiry; the same key; the external system deduplicates |
+| S2 | The same `call_id` is re-entered after a resume | Refused; reconciliation | T3 only after lease expiry; resend only under the takeover rule (§5.3); otherwise reconciliation |
 | S3 | A journal acknowledgement is lost (T1–T5) | Read-back by token; only the owner proceeds; if unconfirmed, no execution | The same, for T2 and T3 as well |
 | S4 | The external acknowledgement is lost (effect applied, then a timeout) | `UNKNOWN`: T5, run stops, never shown to the model | Retried with the same key (T2 first); applied once |
 | S5 | Crash before T1 | Nothing ran; a resume executes normally | The same |
-| S6 | Crash after T1, before the call | Unknown by design; reconciliation after the lease | Orchestrator or HITL resume: T3 after the lease. Standard run: reconciliation (F-3) |
+| S6 | Crash after T1, before the call | Unknown by design; reconciliation after the lease | Orchestrator or HITL resume: T3 after the lease, resend only under the takeover rule; otherwise reconciliation. Standard run: reconciliation (F-3) |
 | S7 | Crash after the external effect, before T4 | Reconciliation (unchanged) | As S6; the external system deduplicates |
 | S8 | HITL: approved, crash after the claim, before T1 | `approved_resume_interrupted` (unchanged) | The same |
-| S9 | HITL: approved, crash during the call | Reconciliation | Resume, T3, the same key; the approval is not consumed twice |
+| S9 | HITL: approved, crash during the call | Reconciliation | Resume, T3, the same key, resend only under the takeover rule; the approval is not consumed twice |
 | S10 | Retry limits reached, or 80 % of the window | – | Lookup (§5.6), then an item with the key; the run stops |
 | S11 | `KEYED` declared without a valid capability, protocol, adapter match or `OperationJournal` | – | Activation or start-up refused |
 | S12 | The external system does not support keys | `NONE`: never retried; `UNKNOWN` is reconciled | No capability can be approved, so it stays `NONE` |
 | S13 | The same `run_id`/`call_id` in two tenants | Different operation ids, keys and business references; RLS isolates rows | Tenant B cannot read, take over or settle A's rows |
 | S14 | A definite rejection (`FAILED`) | Returned to the model as `tool_rejected`; no reconciliation | The same; never retried |
 | S15 | A response the adapter cannot classify | `UNKNOWN`; reconciliation; run stops | Retried within bounds (same key), then reconciliation |
-| S16 | An owner stalls past its lease while its request is in flight; another process takes over | – | Two in-flight requests with the same key; the capability's concurrent behaviour (`rejects_in_progress`/`serialises`) prevents a double effect; the stalled owner's T2/T4 fail on the token |
-| S17 | A capability expires or is revoked during a run | – | Treated as `NONE` from the next attempt; no retry; uncertain outcomes reconciled; alert |
+| S16 | An owner stalls past its lease while its request is in flight; another process takes over | – | T3 succeeds, but **no resend** without an approved `takeover_resend` guarantee: lookup (record only), then reconciliation. With the guarantee, the resend waits `stale_request_bound_s`. The stalled owner's T2/T4 fail on the token |
+| S17 | A capability expires or is revoked during a run | – | No new attempt or retry under it; the operation behaves as `NONE`; alert (§3.4) |
 | S18 | The model issues a fresh call for the same business operation (new `call_id`) | With `business_dedupe`: duplicate, denied or approval required | The same |
 | S19 | A user repeats the request in a new session or run | With a caller reference or argument fields: duplicate | The same |
 | S20 | An ambiguous lookup result | – | The item stays open; `lookup_status = unknown` |
 | S21 | The database is unavailable at T5 | The run stops; the attempt stays `started`; the sweep opens the item after the lease | The same |
+| S22 | The capability expires while attempt 1 is **in flight** | – | Attempt 1 is not cancelled; a definite outcome finishes it; an uncertain one, or a needed retry, becomes `unknown` with an item carrying the key. Journal and audit rows are preserved |
+| S23 | The capability is revoked between a failed attempt and its scheduled retry | – | The retry is not sent; `unknown` and an item; alert |
+| S24 | Takeover after lease expiry, capability **without** `takeover_resend` | – | Ownership moves (T3); nothing is resent; lookup (record only); `unknown` and an item; the run stops |
+| S25 | Takeover after lease expiry, capability **with** `takeover_resend` | – | The resend waits until `stale_request_bound_s` has passed since the last recorded attempt; one effect even if the stalled request arrives late (provider refuses it) |
+| S26 | A stalled owner wakes after a takeover | – | Its T2/T4 fail on the token; it records nothing, sends nothing further and stops |
+| S27 | A high-risk duplicate is approved, then the model changes the arguments | Approval binding mismatch: denied (`duplicate_approval_invalid`); a new approval is needed | The same |
+| S28 | A duplicate approval is used across tenants, providers or operations | Denied: the binding includes tenant, provider and operation | The same |
+| S29 | A duplicate approval expires, or is replayed after consumption | Denied at revalidation; nothing executed | The same |
+| S30 | The audit write fails while an operator resolves an item | The resolution is refused (503); nothing changes; it can be retried | The same |
 
-## 8. Remaining decisions requiring approval
+## 8. Decisions N1–N8: final status (second review decision, 2026-10-28)
 
-| # | Decision | Recommendation |
+| Status | Decisions |
+|---|---|
+| **Approved** | N1, N3, N4, N5, N6, N7 |
+| **Conditionally approved** | N2 (condition: expiry or revocation stops new attempts and retries but never cancels a dispatched operation; its journal state is kept and uncertain outcomes reconciled, §3.4); N8 (condition: lease expiry does not prove the earlier request stopped; a takeover never resends without an approved provider-specific guarantee, §5.3) |
+| **Open** | None. The plan as a whole awaits the final review before implementation |
+
+| # | Decision | As recorded in revision 2 (applied as above) |
 |---|---|---|
 | N1 | Does an **authoritative** lookup result close a reconciliation item automatically (`resolved_by = system:lookup`), or only record it for an operator to confirm? | **Record only; an authorised operator closes it.** It is safer, and the run is never continued either way |
 | N2 | A capability expiring or being revoked **during** a run: degrade the operation to `NONE` (no further retries), or refuse further calls? | Degrade to `NONE` with an alert (never less safe than `NONE`) |
@@ -487,13 +557,18 @@ class BusinessOperationGuard(Protocol):
 | Retry bounds (S10) | The deadline, the 80 % window rule, the maximum attempts and a refused T2 each stop retries; each attempt is recorded before it is sent (verified by the fake external system's receipt log against the journal) |
 | Compatibility | Existing `ToolJournal`/`ToolProvider` fakes unchanged and passing (except the one F-1 test, rewritten); old journal rows and old checkpoints resume; standard runs are never auto-retried; the full gate (all packages, the Harness on LangGraph, tracing-on classification); a tracing test that no key, token or argument appears in spans |
 | Budget and deadline | Retries consume no budget; the active-time deadline stops retries; paused time is excluded (unchanged) |
+| Capability expiry during dispatch (S17, S22, S23) | Expire or revoke the capability (a) while attempt 1 is held in flight by the fake external system, (b) between a failed attempt and its retry, (c) before the first call: no new attempt or retry is sent (the fake's receipt log), the in-flight attempt is not cancelled, its journal row keeps state, operation id, key and attempts, an uncertain outcome becomes `unknown` with an item carrying the key, the audit chain is unchanged except for appended events, and an alert is raised |
+| Takeover without resend (S16, S24–S26) | Real processes against PostgreSQL: owner A sends and stalls (paused) past its lease; B takes over. Without `takeover_resend`, B sends nothing (receipt log shows one request), records a lookup, opens an item and stops. With `takeover_resend`, B waits `stale_request_bound_s`, A's late request is refused by the fake, one effect results. A's later T2/T4 fail on the token. Activation refuses a `takeover_resend` without evidence or with `stale_request_bound_s ≥ retention_window_s` |
+| Duplicate approval binding (S27–S29) | An approval is created only from an approved HITL review; it survives a process restart; changed arguments, another provider, operation or tenant (raw SQL as tenant B) are refused; an expired approval and a replay after consumption are refused; two concurrent consumers: exactly one wins (CAS); a lost acknowledgement on consumption is resolved by read-back; a crash after consumption gives `approved_resume_interrupted` |
+| Operator closure (S20, S30) | Lookup never sends, resumes or closes; only the operator API closes an item; the resolution and its audit event commit together (PostgreSQL) or the resolution is refused when the audit write fails (other sinks); a second resolution is refused; no audit row is updated or deleted (the chain verifies) |
+| Default deny and classification (unchanged rules) | Unclassified errors remain `UNKNOWN` in every new path (takeover, expiry, duplicate approval); an unknown tool or tenant remains `DENIED` |
 
 ## 10. Implementation order (after final approval)
 
 1. **`runtime-core`:** §3.1, §3.3, the capability and business-dedupe models, kits. No behaviour change.
 2. **`providers-postgres`:** migration 0010 (including `business_operations`); `OperationJournal` T1–T5; `BusinessOperationGuard`; lookup recording; isolation tests; catalogue re-dump.
 3. **`agent-harness`:** `classify_tool_failure` (D2), guard and fault-wrapper forwarding, start-up and activation capability checks, the retry policy, the journal transactions, the business guard; the rewritten F-1 test.
-4. **`providers-local`:** the key-honouring fake with configurable behaviours, the test-mode exceptions, fault points. **`runtime`:** operator API fields (`operation_id`, `idempotency_key`, `lookup_status`), the optional `business_reference` request field (N7). **`control-plane`:** the capability record type, its approval API and its embedding in the activation bundle (N6); the protected UI is not changed.
+4. **`providers-local`:** the key-honouring fake with configurable behaviours, the test-mode exceptions, fault points. **`runtime`:** operator API fields (`operation_id`, `idempotency_key`, `lookup_status`), the optional `business_reference` request field (N7), and the fail-closed audit of reconciliation resolution (F-10, §5.7). **`control-plane`:** the capability record type, its approval API and its embedding in the activation bundle (N6); the protected UI is not changed.
 5. The full gate, documentation, and a stop for review. No push, merge or deploy.
 
 **Affected packages:**
@@ -506,5 +581,5 @@ class BusinessOperationGuard(Protocol):
 | `providers-local` | Fakes and faults | None in production (refused there) |
 | `providers-aws` | None (placeholders) | None |
 | `langgraph-adapter` | None | Both-engine tests only |
-| `runtime` | Additive operator fields and an optional request field | Auth, scopes and audit unchanged |
+| `runtime` | Additive operator fields, an optional request field, fail-closed resolution audit (F-10) | Auth and scopes unchanged. Behaviour change: a resolution is refused (503) when its audit event cannot be written, where today it succeeds without the event |
 | `control-plane` | The capability record type (API) | None; the protected UI is not changed |

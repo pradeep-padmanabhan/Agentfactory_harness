@@ -151,6 +151,10 @@ Not adopted. The dependency register records the re-review checklist for an upst
 
 `D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md` revised after the 2026-10-28 review decision (D1, D3, D6, D7 approved; D2, D4 conditional; D5 revised): three failure classes with unclassified = unknown; a reviewed, approved, versioned idempotency capability record required before any automatic retry; the adapter audit (no production external tool adapter exists; D2 affects test/development providers and one test); the journal transaction design (owner token, database-time leases, atomic unknown + reconciliation item); business-level duplicate prevention; restricted lookup; 21 scenarios; remaining decisions N1–N8. New findings F-1b (the same gap inside `LocalToolProvider`), F-8 (the claim token is not kept by the caller; runtime-clock leases) and F-9 (the key covers one logical call only). **Not implemented; awaiting final approval.**
 
+### 0.12 Tool idempotency plan revision 3 (2026-10-28)
+
+Finalised after the second review decision (N1, N3–N7 approved; N2, N8 conditionally approved). Applied: capability expiry or revocation stops new attempts and retries but never cancels a dispatched operation (journal state kept, uncertain outcomes reconciled); lease expiry is not proof that an earlier request stopped, so a takeover transfers ownership only and resends only under an approved provider-specific `takeover_resend` guarantee; durable duplicate approvals bound to tenant, provider, operation, business reference and argument digest, revalidated and consumed atomically before execution; operator-only, audited closure. New finding F-10: reconciliation resolution is audited best-effort today (fixed by the plan, fail closed). Scenarios S22–S30 and their tests added. Failure classification unchanged. **Not implemented; awaiting the final review.**
+
 ## 1. Delivered
 
 | Step | Commit | Content |
