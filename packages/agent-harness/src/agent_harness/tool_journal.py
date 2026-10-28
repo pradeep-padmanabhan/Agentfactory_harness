@@ -95,7 +95,7 @@ class InMemoryToolJournal:
         if row.lease_until is None or row.first_attempt_at is None:
             raise ValueError("not an operation attempt")
         return AttemptLease(
-            claim_token=row.token,
+            owner_nonce=row.token,
             attempt=row.attempts,
             lease_until=row.lease_until,
             db_now=now,
@@ -173,7 +173,7 @@ class InMemoryOperationJournal(InMemoryToolJournal):
         row = self.rows.get(self._key(security_context, run_id, call_id))
         if (
             row is None
-            or row.token != lease.claim_token
+            or row.token != lease.owner_nonce
             or row.state != "started"
             or row.attempts != lease.attempt
             or (send and row.idempotency not in ("keyed", "natural"))
@@ -223,7 +223,7 @@ class InMemoryOperationJournal(InMemoryToolJournal):
     ) -> None:
         key = self._key(security_context, run_id, call_id)
         row = self.rows.get(key)
-        if row is not None and row.token == lease.claim_token and row.state == "started":
+        if row is not None and row.token == lease.owner_nonce and row.state == "started":
             row.state, row.outcome = "finished", outcome.value
             row.failure_class = None if failure_class is None else failure_class.value
             self._sync(key)
@@ -238,7 +238,7 @@ class InMemoryOperationJournal(InMemoryToolJournal):
     ) -> bool:
         key = self._key(security_context, run_id, call_id)
         row = self.rows.get(key)
-        if row is None or row.token != lease.claim_token:
+        if row is None or row.token != lease.owner_nonce:
             return False
         if row.state == "started":
             row.state, row.failure_class = "unknown", "unknown"

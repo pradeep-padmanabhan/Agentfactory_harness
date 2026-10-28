@@ -155,6 +155,10 @@ Not adopted. The dependency register records the re-review checklist for an upst
 
 Finalised after the second review decision (N1, N3–N7 approved; N2, N8 conditionally approved). Applied: capability expiry or revocation stops new attempts and retries but never cancels a dispatched operation (journal state kept, uncertain outcomes reconciled); lease expiry is not proof that an earlier request stopped, so a takeover transfers ownership only and resends only under an approved provider-specific `takeover_resend` guarantee; durable duplicate approvals bound to tenant, provider, operation, business reference and argument digest, revalidated and consumed atomically before execution; operator-only, audited closure. New finding F-10: reconciliation resolution is audited best-effort today (fixed by the plan, fail closed). Scenarios S22–S30 and their tests added. Failure classification unchanged. **Not implemented; awaiting the final review.**
 
+### 0.13 Tool idempotency implemented (2026-10-28)
+
+Plan revision 3 implemented in P1-P6 (`D16C_TOOL_IDEMPOTENCY_IMPLEMENTATION.md`): Core draft.16 contracts; migrations 0010 (journal leases, unknown state, business operations, duplicate approvals) and 0011 (Factory capability records, approver grants); the Harness tool executor (classification, keyed retries, takeover rule, business duplicates, start-up checks); the runtime (atomic, audited resolution; lookup recording; optional business reference); the Factory capability API (four eyes, immutable, embedded in definitions). **F-1 and F-10 closed** (implemented and tested, PET local). Full gate passed. Stopped for architecture review; not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

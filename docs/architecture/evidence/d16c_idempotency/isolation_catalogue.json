@@ -36,6 +36,11 @@
       "forced": true
     },
     {
+      "relname": "capability_approvers",
+      "enabled": true,
+      "forced": true
+    },
+    {
       "relname": "checkpoint_payloads",
       "enabled": true,
       "forced": true
@@ -214,6 +219,11 @@
       "relname": "tool_attempts",
       "enabled": true,
       "forced": true
+    },
+    {
+      "relname": "tool_capabilities",
+      "enabled": true,
+      "forced": true
     }
   ],
   "policies": [
@@ -322,6 +332,18 @@
     },
     {
       "tablename": "business_operations",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "capability_approvers",
       "policyname": "tenant_isolation",
       "permissive": "PERMISSIVE",
       "roles": [
@@ -725,6 +747,18 @@
       "cmd": "ALL",
       "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
       "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
+    },
+    {
+      "tablename": "tool_capabilities",
+      "policyname": "tenant_isolation",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "panasa_factory",
+        "panasa_runtime"
+      ],
+      "cmd": "ALL",
+      "qual": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))",
+      "with_check": "((tenant_id = ( SELECT session_tenant() AS session_tenant)) AND (tenant_id = current_setting('app.tenant_id'::text, true)))"
     }
   ],
   "grants": [
@@ -1111,6 +1145,61 @@
     {
       "table_name": "business_operations",
       "grantee": "panasa_runtime",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_factory",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "capability_approvers",
+      "grantee": "panasa_migrator",
       "privilege_type": "UPDATE"
     },
     {
@@ -3227,6 +3316,61 @@
       "table_name": "tool_attempts",
       "grantee": "panasa_runtime",
       "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_factory",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_factory",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_factory",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "DELETE"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "INSERT"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "MAINTAIN"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "REFERENCES"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "SELECT"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRIGGER"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "TRUNCATE"
+    },
+    {
+      "table_name": "tool_capabilities",
+      "grantee": "panasa_migrator",
+      "privilege_type": "UPDATE"
     }
   ],
   "functions": [
@@ -3251,6 +3395,15 @@
     {
       "proname": "session_tenant",
       "definer": true,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "public_execute": false,
+      "args": ""
+    },
+    {
+      "proname": "tool_capabilities_immutable",
+      "definer": false,
       "config": [
         "search_path=pg_catalog"
       ],

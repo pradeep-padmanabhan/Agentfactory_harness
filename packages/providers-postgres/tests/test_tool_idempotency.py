@@ -128,7 +128,7 @@ async def test_record_attempt_needs_the_owner_token_and_a_keyed_operation(
     assert await journal.record_attempt(CTX, "run-none", "c-none", lease, 2, 30) is None
     renewed = await journal.record_attempt(CTX, "run-none", "c-none", lease, 1, 30)
     assert renewed is not None and renewed.attempt == 1  # a NONE lease may only be renewed
-    forged = lease.model_copy(update={"claim_token": "f" * 32})
+    forged = lease.model_copy(update={"owner_nonce": "f" * 32})
     keyed = make_call("c-k", "pay")
     owned = await journal.begin_operation(CTX, "run-k", keyed, _op("run-k", keyed), 30)
     assert owned is not None
@@ -208,7 +208,7 @@ async def test_finish_needs_the_owner_and_records_the_failure_class(
     call = make_call("c-fin", "pay")
     lease = await journal.begin_operation(CTX, "run-fin", call, _op("run-fin", call), 30)
     assert lease is not None
-    forged = lease.model_copy(update={"claim_token": "0" * 32})
+    forged = lease.model_copy(update={"owner_nonce": "0" * 32})
     await journal.finish_operation(CTX, "run-fin", "c-fin", forged, ToolOutcome.SUCCESS, None)
     await journal.finish_operation(
         CTX, "run-fin", "c-fin", lease, ToolOutcome.ERROR, ToolFailureClass.FAILED

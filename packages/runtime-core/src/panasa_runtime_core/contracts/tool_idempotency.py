@@ -206,9 +206,10 @@ class IdempotentToolProvider(ToolProvider, Protocol):
 
 class AttemptLease(CoreModel):
     """Proof that THIS process owns a journalled attempt (plan §5.4). Times are DATABASE
-    time. The claim token is opaque and never logged or audited."""
+    time. The owner nonce (the journal row's claim token) is opaque and never logged or
+    audited."""
 
-    claim_token: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    owner_nonce: Annotated[str, StringConstraints(min_length=1, max_length=128)]
     attempt: PositiveInt
     lease_until: AwareDatetime
     db_now: AwareDatetime

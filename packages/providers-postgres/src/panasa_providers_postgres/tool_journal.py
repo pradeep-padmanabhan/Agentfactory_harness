@@ -75,7 +75,7 @@ def _item_id(kind: str, run_id: str, key: str) -> str:
 
 def _lease(row: Any) -> AttemptLease:
     return AttemptLease(
-        claim_token=row["claim_token"],
+        owner_nonce=row["claim_token"],
         attempt=row["attempts"],
         lease_until=_utc(row["lease_until"]),
         db_now=_utc(row["db_now"]),
@@ -353,7 +353,7 @@ class PgToolJournal:
             raise ValueError("attempts are recorded one at a time")
         tenant, agent = security_context.tenant_id, security_context.agent_id
         key = (tenant, agent, run_id, call_id)
-        token = lease.claim_token
+        token = lease.owner_nonce
 
         async def once() -> AttemptLease | None:
             async with tenant_tx(self._pools, tenant) as db:
@@ -439,7 +439,7 @@ class PgToolJournal:
                     agent,
                     run_id,
                     call_id,
-                    lease.claim_token,
+                    lease.owner_nonce,
                     outcome.value,
                     None if failure_class is None else failure_class.value,
                 )
@@ -465,7 +465,7 @@ class PgToolJournal:
                     f"failure_class = 'unknown' WHERE {_KEY} AND claim_token = $5 AND "
                     "state = 'started' RETURNING tool_name, operation_id, idempotency",
                     *key,
-                    lease.claim_token,
+                    lease.owner_nonce,
                     reason,
                 )
                 if row is None:
@@ -477,7 +477,7 @@ class PgToolJournal:
                     if (
                         row is None
                         or row["state"] != "unknown"
-                        or row["claim_token"] != lease.claim_token
+                        or row["claim_token"] != lease.owner_nonce
                     ):
                         return False  # not ours: never mark another owner's attempt
                 keyed = row["idempotency"] in ("keyed", "natural")
