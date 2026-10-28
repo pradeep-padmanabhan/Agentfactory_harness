@@ -124,6 +124,32 @@ def _merged(defaults: Mapping[str, Any], value: Any, field: str, errors: list[Fi
     return out
 
 
+def _capability_refs(value: Any, field: str, errors: list[FieldError]) -> list[dict[str, Any]]:
+    """draft.16: ``[{capability_id, version}]`` naming APPROVED idempotency capability
+    records for operations of this connector (checked against the registry at save)."""
+    path = f"{field}.idempotency_capabilities"
+    if not isinstance(value, list) or len(value) > 16:
+        errors.append(FieldError(path, "must be a list of at most 16", "invalid_type"))
+        return []
+    refs = []
+    for index, item in enumerate(value):
+        if (
+            not isinstance(item, Mapping)
+            or set(item) != {"capability_id", "version"}
+            or not isinstance(item["capability_id"], str)
+            or not 0 < len(item["capability_id"]) <= 256
+            or isinstance(item["version"], bool)
+            or not isinstance(item["version"], int)
+            or item["version"] < 1
+        ):
+            errors.append(
+                FieldError(f"{path}[{index}]", "{capability_id, version}", "invalid_value")
+            )
+            continue
+        refs.append({"capability_id": item["capability_id"], "version": item["version"]})
+    return refs
+
+
 def _string(cfg: Mapping[str, Any], key: str, limit: int, errors: list[FieldError]) -> None:
     value = cfg.get(key)
     if not isinstance(value, str) or not value.strip():
@@ -174,9 +200,18 @@ def normalise_configuration(raw: Any) -> tuple[dict[str, Any], list[FieldError]]
     cfg["tool_instances"] = []
     for index, instance in enumerate(instances):
         field = f"tool_instances[{index}]"
+        capabilities = None
+        if isinstance(instance, Mapping) and "idempotency_capabilities" in instance:
+            # draft.16: kept only when set, so existing stored configurations are unchanged
+            instance = {k: v for k, v in instance.items() if k != "idempotency_capabilities"}
+            capabilities = _capability_refs(
+                raw["tool_instances"][index]["idempotency_capabilities"], field, errors
+            )
         merged = _merged({"connector_id": None, **_TOOL_INSTANCE}, instance, field, errors)
         if merged is None:
             continue
+        if capabilities:
+            merged["idempotency_capabilities"] = capabilities
         if not isinstance(merged.get("connector_id"), str) or not merged["connector_id"]:
             errors.append(FieldError(f"{field}.connector_id", "is required", "required"))
         cfg["tool_instances"].append(merged)

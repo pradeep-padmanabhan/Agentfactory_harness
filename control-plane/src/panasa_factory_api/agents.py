@@ -27,6 +27,7 @@ from panasa_runtime_core.config import (
     AgentDefinition,
     DefinitionArtifact,
     Severity,
+    capability_digest,
     validate_definition,
 )
 from panasa_runtime_core.config.errors import ProjectionError
@@ -119,6 +120,63 @@ def _identity(body: Mapping[str, Any], errors: list[FieldError]) -> dict[str, An
 
 
 class AgentService:
+    def _embed_capabilities(
+        self,
+        tenant_id: str,
+        data: dict[str, Any],
+        refs: list[tuple[int, dict[str, Any]]],
+        errors: list[FieldError],
+    ) -> None:
+        """draft.16 (plan revision 3, §3.4): each named record must be APPROVED (digest
+        re-verified) and current; it is embedded in the definition and its operation
+        declared keyed/natural. The definition validator then checks it matches the
+        binding's executor and the operation exactly (fail closed)."""
+        if not refs:
+            return
+        tools = data["capabilities"].get("tools") or {}
+        now = datetime.now(UTC)
+        for index, ref in refs:
+            field = f"tool_instances[{index}].idempotency_capabilities"
+            record = (
+                None
+                if self._capabilities is None
+                else self._capabilities.approved(tenant_id, ref["capability_id"], ref["version"])
+            )
+            if record is None:
+                errors.append(
+                    FieldError(field, "not an approved capability", "capability_unapproved")
+                )
+                continue
+            if not record.is_current(now):
+                errors.append(FieldError(field, "the capability has expired", "capability_expired"))
+                continue
+            target = next(
+                (
+                    op
+                    for policy in tools.get("policies") or []
+                    if policy.get("tool_name") == record.tool_name
+                    for op in policy.get("operations") or []
+                    if op.get("operation") == record.operation
+                ),
+                None,
+            )
+            if target is None:
+                errors.append(
+                    FieldError(
+                        field,
+                        "names an operation this agent does not use",
+                        "capability_operation_not_bound",
+                    )
+                )
+                continue
+            target["idempotency"] = record.idempotency
+            target["idempotency_capability"] = {
+                "capability_id": record.capability_id,
+                "version": record.version,
+                "digest": capability_digest(record),
+            }
+            tools.setdefault("idempotency_capabilities", []).append(record.model_dump(mode="json"))
+
     def __init__(
         self,
         db: PgBridge,
@@ -126,7 +184,10 @@ class AgentService:
         catalog: ModelCatalog,
         audit: FactoryAudit,
         knowledge: KnowledgeService | None = None,
+        capabilities: Any = None,
     ) -> None:
+        self._capabilities = capabilities
+        """draft.16: the reviewed idempotency capability records (``ToolCapabilityStore``)."""
         self._db = db
         self._registry = registry
         self._catalog = catalog
@@ -327,6 +388,7 @@ class AgentService:
                     )
 
         grants: dict[str, tuple[str, ...]] = {}
+        capability_refs: list[tuple[int, dict[str, Any]]] = []
         derived_policies: list[dict[str, Any]] = []
         risks: dict[str, str] = {}
         for index, instance in enumerate(cfg.get("tool_instances") or []):
@@ -348,6 +410,9 @@ class AgentService:
                 )
                 continue
             grants[connector_id] = tuple(op.operation for op in approved)
+            capability_refs += [
+                (index, ref) for ref in instance.get("idempotency_capabilities") or []
+            ]
             risk = max((op.risk_level.value for op in approved), key=_RISK_ORDER.index)
             risks[connector_id] = risk
             derived_policies.append({"tool": connector_id, "allowed": True, "risk": risk})
@@ -400,6 +465,8 @@ class AgentService:
         policies = cfg.get("tool_policies") or derived_policies
         source = projection_input(cfg)
         source["tool_policies"] = policies
+        for instance in source.get("tool_instances") or []:
+            instance.pop("idempotency_capabilities", None)  # applied after the projection
         try:
             projected = project_legacy_configuration(
                 LegacyAgentFields(
@@ -448,6 +515,9 @@ class AgentService:
                 }
                 for a in acceptance
             ]
+        self._embed_capabilities(tenant_id, data, capability_refs, errors)
+        if errors:
+            return None
         if orchestration_settings is not None:
             data["capabilities"]["orchestration"] = orchestration_settings
             if any(

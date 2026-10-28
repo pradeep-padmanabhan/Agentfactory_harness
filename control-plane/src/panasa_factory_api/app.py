@@ -59,6 +59,7 @@ from panasa_factory_api.registry import ConnectorRegistry
 from panasa_factory_api.review_authority import ReviewAuthority, parse_grants
 from panasa_factory_api.settings import FactorySettings, load_settings
 from panasa_factory_api.supervisor import Supervisor
+from panasa_factory_api.tool_capabilities import ToolCapabilityStore
 
 AuthHeader = Annotated[str | None, Header()]
 ROLE_PLAYGROUND: Final = frozenset({Role.ADMIN, Role.DEVELOPER, Role.ANALYST})
@@ -94,6 +95,7 @@ class Services:
     knowledge: KnowledgeService
     authority: ReviewAuthority
     cursor_key: bytes
+    capabilities: ToolCapabilityStore | None = None
 
     def close(self) -> None:
         self.db.close()
@@ -134,7 +136,10 @@ def build_services(env: Mapping[str, str]) -> Services:
     audit = FactoryAudit(db, settings.platform_security_log)
     registry = ConnectorRegistry(db)
     knowledge = KnowledgeService(settings.tenants_dir, db, audit, env)
-    agents = AgentService(db, registry, ModelCatalog(settings.catalog_file), audit, knowledge)
+    capabilities = ToolCapabilityStore(db, registry)
+    agents = AgentService(
+        db, registry, ModelCatalog(settings.catalog_file), audit, knowledge, capabilities
+    )
     supervisor = Supervisor(settings, db)
     authority = ReviewAuthority(db)
     return Services(
@@ -151,6 +156,7 @@ def build_services(env: Mapping[str, str]) -> Services:
         knowledge=knowledge,
         authority=authority,
         cursor_key=hashlib.sha256(b"panasa-factory-cursor:" + key).digest(),
+        capabilities=capabilities,
     )
 
 
@@ -932,6 +938,137 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             grants=len(grants),
         )
         return {"user_id": target.user_id, "review_grants": [g.as_dict() for g in grants]}
+
+    # --- draft.16: reviewed tool idempotency capability records (N6; API only) -------
+
+    def capability_store() -> ToolCapabilityStore:
+        if s.capabilities is None:
+            raise ApiError(501, "Not implemented in this milestone")
+        return s.capabilities
+
+    @app.get("/api/v1/tool-capabilities")
+    async def list_capabilities(authorization: AuthHeader = None) -> dict[str, Any]:
+        who = await authorize(authorization, ROLE_READ)
+        return {"items": await off(capability_store().list, who.tenant_id)}
+
+    @app.post("/api/v1/tool-capabilities", status_code=201)
+    async def draft_capability(request: Request, authorization: AuthHeader = None) -> Any:
+        who = await authorize(authorization, ROLE_WRITE)
+        body = await json_body(request)
+        created = await off(capability_store().create_draft, who.tenant_id, who.user_id, body)
+        await off(
+            s.audit.write,
+            "tool_capability.drafted",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            capability_id=str(created["capability_id"]),
+            version=int(created["version"]),
+        )
+        return created
+
+    @app.post("/api/v1/tool-capabilities/{capability_id}/versions/{version}/approve")
+    async def approve_capability(
+        capability_id: str, version: int, request: Request, authorization: AuthHeader = None
+    ) -> Any:
+        """Four eyes: an approver grant (issued by another admin) and not the author."""
+        who = await authorize(authorization, ROLE_READ)
+        store = capability_store()
+        body = await json_body(request)
+        if not await off(store.is_approver, who.tenant_id, who.user_id):
+            await off(
+                s.audit.write,
+                "tool_capability.approval_refused",
+                tenant_id=who.tenant_id,
+                actor=who.user_id,
+                result="denied",
+                capability_id=capability_id,
+                version=version,
+                reason_code="no_approver_grant",
+            )
+            raise ApiError(403, "Forbidden")
+        try:
+            approved = await off(
+                store.approve,
+                who.tenant_id,
+                capability_id,
+                version,
+                who.user_id,
+                body.get("valid_until"),
+            )
+        except ApiError as error:
+            await off(
+                s.audit.write,
+                "tool_capability.approval_refused",
+                tenant_id=who.tenant_id,
+                actor=who.user_id,
+                result="denied",
+                capability_id=capability_id,
+                version=version,
+                reason_code=str(error.detail) if isinstance(error.detail, str) else "invalid",
+            )
+            raise
+        await off(
+            s.audit.write,
+            "tool_capability.approved",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            capability_id=capability_id,
+            version=version,
+            digest=str(approved["digest"]),
+        )
+        return approved
+
+    @app.post("/api/v1/tool-capabilities/{capability_id}/versions/{version}/revoke")
+    async def revoke_capability(
+        capability_id: str, version: int, authorization: AuthHeader = None
+    ) -> Any:
+        who = await authorize(authorization, ROLE_ADMIN)
+        if not await off(
+            capability_store().revoke, who.tenant_id, capability_id, version, who.user_id
+        ):
+            raise ApiError(409, "capability_not_approved")
+        await off(
+            s.audit.write,
+            "tool_capability.revoked",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            capability_id=capability_id,
+            version=version,
+        )
+        return {"capability_id": capability_id, "version": version, "status": "revoked"}
+
+    @app.put("/api/v1/admin/accounts/{user_id}/capability-approver")
+    async def account_capability_approver(
+        user_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        """A tenant admin grants ANOTHER account in the same tenant the right to approve
+        capability records. Self-grants are refused (and by the database)."""
+        who = await authorize(authorization, ROLE_ADMIN)
+        target = await off(s.accounts.get, user_id)
+        if target is None or target.tenant_id != who.tenant_id:
+            raise not_found()
+        body = await json_body(request)
+        grant = body.get("approver")
+        if not isinstance(grant, bool):
+            raise _field_errors([FieldError("approver", "true or false", "invalid")])
+        if target.user_id == who.user_id:
+            raise ApiError(403, "self_grant_refused")
+        await off(
+            capability_store().set_approver, who.tenant_id, target.user_id, grant, who.user_id
+        )
+        await off(
+            s.audit.write,
+            "account.capability_approver.changed",
+            tenant_id=who.tenant_id,
+            actor=who.user_id,
+            result="success",
+            target_user=target.user_id,
+            approver=grant,
+        )
+        return {"user_id": target.user_id, "capability_approver": grant}
 
     @app.get("/api/v1/admin/audit-log")
     async def audit_log(authorization: AuthHeader = None) -> dict[str, Any]:
