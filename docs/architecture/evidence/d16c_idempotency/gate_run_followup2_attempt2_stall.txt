@@ -1,0 +1,6 @@
+runtime-core: 1606 passed in 7.27s
+rag-engine: 65 passed in 17.14s
+agent-harness: 1 failed, 572 passed, 3 skipped in 6931.70s (1:55:31)
+GATE FAILED: pytest (agent-harness)
+FAILED tests/security/test_orchestrator_graph.py::test_specialist_slices_are_enforced_inside_each_specialist[cost]
+exit=1

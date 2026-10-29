@@ -178,6 +178,18 @@ The 420 s agent-harness run is investigated but its cause is unexplained (§6).
 
 Full gate passed. Not pushed, merged or deployed.
 
+### 0.16 Follow-up decisions: D-A (P1) and E-1 implemented (2026-10-29)
+
+`D16C_TOOL_IDEMPOTENCY_REMEDIATION.md` §9:
+
+- **Migration 0014:** column-level runtime privileges; database guards making decisions, claims and resolutions final and rows born undecided; an unknown business outcome released only by its resolution; append-only decision evidence.
+- **Detective verifier** with public keys only.
+- **E-1** named-subject separation of duties.
+- **Tests:** 65 adversarial direct-SQL tests with the runtime credential.
+- **D-B designed** (`D16C_DB_DECISION_AUTHORITY_DESIGN.md`; DB-1 to DB-5 pending). K-2a proposed; K-1, K-2 and E-2 not implemented.
+
+Full gate passed on the third attempt; the earlier attempts are retained with their causes (an overlapping gate run; an unexplained host stall). Not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

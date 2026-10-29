@@ -21,6 +21,7 @@ from panasa_runtime_core.contracts.operator_assertion import (
     signing_input,
     verified_operator,
     verify_assertion,
+    verify_recorded_assertion,
 )
 
 NOW = 1_800_000_000
@@ -81,6 +82,9 @@ def test_a_valid_assertion_verifies_and_maps_to_the_verified_operator() -> None:
         OperatorAction.HITL_DECIDE,
     )
     assert operator.expires_at.timestamp() == NOW + 60
+    assert operator.assertion is None  # the token is attached only when given
+    token = _token(_claims())
+    assert verified_operator(_verify(token), "0" * 32, token).assertion == token
 
 
 @pytest.mark.parametrize("token", [None, ""])
@@ -174,3 +178,41 @@ def test_any_other_binding_is_refused(field: str, value: Any) -> None:
     with pytest.raises(OperatorAssertionError) as raised:
         check_binding(claims, **{**BINDING, field: value})  # type: ignore[arg-type]
     assert raised.value.refusal is AssertionRefusal.BINDING_MISMATCH
+
+
+def _recorded(token: str, recorded_at: float) -> OperatorAssertionClaims:
+    return verify_recorded_assertion(
+        token, check_signature=_check, issuer=ISSUER, expected_audience=AUD, recorded_at=recorded_at
+    )
+
+
+@pytest.mark.parametrize(
+    "recorded_at",
+    [NOW - CLOCK_SKEW_SECONDS, NOW, NOW + 60, NOW + 60 + CLOCK_SKEW_SECONDS],
+)
+def test_a_recorded_assertion_verifies_at_its_recording_time_long_after_expiry(
+    recorded_at: int,
+) -> None:
+    """The detective control re-verifies evidence long after the assertion expired: the
+    lifetime is checked against the time the decision was recorded, not now."""
+    assert _recorded(_token(_claims()), recorded_at).n == "n" * 24
+
+
+@pytest.mark.parametrize(
+    "token, recorded_at",
+    [
+        (_token(_claims()), NOW - CLOCK_SKEW_SECONDS - 1),  # recorded before it was issued
+        (_token(_claims()), NOW + 60 + CLOCK_SKEW_SECONDS + 1),  # recorded after it expired
+        (_token(_claims(iss="panasa-factory:other")), NOW),
+        (_token(_claims(aud=audience("tenant-a", "agent-b"))), NOW),
+        (_token(_claims(exp=NOW + MAX_LIFETIME_SECONDS + 1)), NOW),
+        (_token(_claims(kid="k2")), NOW),  # unknown key
+        (_token(_claims())[:-2] + "AA", NOW),  # forged signature
+    ],
+)
+def test_a_recorded_assertion_that_was_not_live_or_is_not_genuine_is_invalid(
+    token: str, recorded_at: int
+) -> None:
+    with pytest.raises(OperatorAssertionError) as raised:
+        _recorded(token, recorded_at)
+    assert raised.value.refusal is AssertionRefusal.INVALID

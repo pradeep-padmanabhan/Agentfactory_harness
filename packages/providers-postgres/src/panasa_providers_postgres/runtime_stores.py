@@ -56,6 +56,7 @@ from panasa_providers_postgres.operator_identity import (
     NotRecordedError,
     consume_nonce,
     identity_attributes,
+    named_subject,
     own_commit_or_replay,
     require_current_grant,
     require_separation,
@@ -321,7 +322,8 @@ class PgHITLProvider:
         await db.execute(
             "INSERT INTO panasa.reviews (tenant_id, agent_id, review_id, run_id, kind, "
             "tool_name, digest, status, requested_at, expires_at, agent_version, "
-            "requested_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            "requested_by, requested_subject, requested_subject_source) VALUES ($1, $2, $3, "
+            "$4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
             ctx.tenant_id,
             ctx.agent_id,
             review_id,
@@ -334,6 +336,7 @@ class PgHITLProvider:
             _utc(expires),
             self._version,
             ctx.principal_id,  # D-1: the authenticated requester, never a body field
+            *named_subject(ctx),  # E-1: the end user the caller named (not verified)
         )
 
     async def _effective(self, db: Any, tenant: str, agent: str, row: Any) -> ReviewDecision:
@@ -480,13 +483,13 @@ class PgHITLProvider:
                 if effective.status is not ReviewStatus.PENDING:
                     raise NotRecordedError()
                 detail = await db.fetchrow(
-                    "SELECT run_id, tool_name, requested_by FROM panasa.reviews WHERE "
-                    "tenant_id = $1 AND agent_id = $2 AND review_id = $3",
+                    "SELECT run_id, tool_name, requested_by, requested_subject FROM "
+                    "panasa.reviews WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3",
                     self._tenant,
                     self._agent,
                     review_id,
                 )
-                require_separation(detail["requested_by"], operator)
+                require_separation(detail["requested_by"], operator, detail["requested_subject"])
                 await require_current_grant(db, self._tenant, self._agent, version, operator)
                 decided_at = _utc(self._clock())
                 updated = await db.fetchval(

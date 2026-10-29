@@ -33,6 +33,7 @@ from panasa_providers_postgres.pools import SingleTenantPools
 from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
+from tests.assertion_signing import sign
 
 
 async def main(request: dict[str, Any]) -> dict[str, Any]:
@@ -90,6 +91,7 @@ async def main(request: dict[str, Any]) -> dict[str, Any]:
                 expires_at=datetime.now(UTC) + timedelta(seconds=60),
                 key_id="oa-test",
                 request_token=uuid.uuid4().hex,
+                assertion=raw["assertion"],  # the SAME signed assertion in every process
             )
             hitl = PgHITLProvider(pools, tenant, sc.agent_id)
             try:
@@ -114,6 +116,15 @@ async def main(request: dict[str, Any]) -> dict[str, Any]:
                 expires_at=datetime.now(UTC) + timedelta(seconds=60),
                 key_id="oa-test",
                 request_token=uuid.uuid4().hex,
+                assertion=raw["assertion"]
+                if kind == "resolve_same"
+                else sign(
+                    subject=raw["subject"],
+                    action=OperatorAction.RECONCILIATION_RESOLVE,
+                    resource=request["item_id"],
+                    decision="not_executed",
+                    nonce=nonce,
+                ),
             )
             try:
                 resolved = await reconciliation.resolve(

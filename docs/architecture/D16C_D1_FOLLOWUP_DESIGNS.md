@@ -231,3 +231,43 @@ end_user_identity: none | delegated | verified
 | D-B | Preventive control beyond detection: (a) database-side Ed25519 extension or (b) a separate decision credential and service, or accept detection only | Decide; (b) is architecturally cleaner, (a) smaller |
 | E-1 | Refuse reviewers equal to the delegated subject as well as the principal | Approve (fail-safe, small) |
 | E-2 | Per-agent `end_user_identity: verified` with customer-IdP token verification at the runtime | Approve where required by the customer's risk assessment |
+
+---
+
+## 5. Decisions taken (2026-10-29) and what was done with each
+
+| Id | Decision | Status after this step |
+|---|---|---|
+| K-1 | Keep Ed25519 on AWS KMS; validate the exact key spec and signing algorithm in the target account; no algorithm-contract change | **Not implemented.** Needs the target AWS account (validation item PV-K1). No contract change made. |
+| K-2 | Versioned, write-protected trust documents; 60 s polling; 15 min maximum staleness for ordinary refresh failures; emergency revocation must fail closed promptly and not depend only on the 15 min timeout | **Not implemented.** The emergency-revocation mechanism (§5.1) is a new design element and is proposed for approval (K-2a). |
+| D-A | P1 privilege tightening | **Implemented** as migration 0014 (`D16C_TOOL_IDEMPOTENCY_REMEDIATION.md` §9), with three corrections to §2.2 (§5.2). |
+| D-B | Preventive isolation: a decision authority with its own database principal | **Design only:** `D16C_DB_DECISION_AUTHORITY_DESIGN.md` (decisions DB-1 to DB-5). |
+| E-1 | Also refuse a reviewer equal to the end user the caller named; that name is not verified identity | **Implemented** (migration 0014, PostgreSQL stores). |
+| E-2 | Opt-in customer-IdP verification for end-user-sensitive workflows; fail closed when required | **Not implemented in this step.** It changes the signed definition contract (`end_user_identity`) and adds a JWKS egress path (R17), so it is not independent of other work. Planned as its own change. |
+
+### 5.1 K-2a: prompt emergency revocation (proposal)
+
+A runtime (and, after D-B, the Decision Authority) already opens a database transaction for
+every decision. Revocation can therefore be enforced there, independently of trust-document
+refresh:
+
+- A table `panasa.operator_key_revocations (issuer, key_id, revoked_at, reason)`, containing no tenant data:
+  - **INSERT** only for the key-administration path (the Factory role may add a row; adding can only deny);
+  - **no UPDATE or DELETE** for any application role (un-revoking is a reviewed migration);
+  - **SELECT** for the runtime and decider roles.
+- The decision transaction refuses (`401 identity_assertion_invalid`) when the assertion's `(issuer, kid)` is revoked. This is checked in the same transaction as the nonce, so it takes effect on the **next decision** after the revocation commits. It does not wait for the 60 s poll or the 15 min staleness, and needs no network path other than the database the decision already requires. If the database is unavailable, no decision can be recorded at all (fail closed).
+- The Factory refuses to sign with a revoked key, and the detective verifier reports evidence signed with a key revoked before the decision was recorded.
+- The trust document is still republished without the key (K-2), so the stale-cache path also converges.
+
+### 5.2 Corrections to §2.2 made during implementation
+
+1. **Evidence location.** §2.2 step 4 proposed storing the signed assertion with its nonce. Migration 0013 deletes nonces an hour after expiry, so the evidence would be lost. Instead it is a separate append-only table (`operator_decision_evidence`) kept permanently: the runtime may insert but not update or delete, and may not supply `recorded_at`.
+2. **"Restrictive policy refusing approved or rejected".** §2.2 step 2 is not expressible as a policy: a `WITH CHECK` sees only the new row, so it cannot distinguish a claim on an approved review from a fresh approval. Implemented instead as triggers that see both rows:
+   - a recorded decision, claim or resolution is final for every role;
+   - rows are inserted undecided and unresolved.
+3. **Gaps found while writing the D-B proof, fixed in 0014:**
+   - **Pre-decided rows.** The runtime role could INSERT a review that was already approved, or an item that was already resolved, bypassing every UPDATE guard.
+   - **Releasing an unknown outcome.** It could also move a business claim from `unknown` to released without any resolution. That frees the business reference for a duplicate execution and leaves no decision row for a verifier to see.
+
+   Both are now refused by the database.
+4. **SECURITY DEFINER decision functions (§2.2 step 3) not built.** Under D-B they would be replaced by the decider principal. Building them now would have given the runtime role an `EXECUTE` route that D-B must then remove.

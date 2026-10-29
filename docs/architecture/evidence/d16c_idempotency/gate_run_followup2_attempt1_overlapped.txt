@@ -1,0 +1,14 @@
+runtime-core: 1606 passed in 9.41s
+rag-engine: 65 passed in 15.68s
+agent-harness: 573 passed, 3 skipped in 12.84s
+model-gateway: 109 passed in 4.92s
+providers-local: 107 passed in 15.54s
+providers-aws: 170 passed, 3 skipped in 30.98s
+langgraph-adapter: 42 passed in 7.51s
+../runtime: 4 failed, 92 passed in 825.80s (0:13:45)
+GATE FAILED: pytest (../runtime)
+FAILED tests/test_processes_pg_stores.py::test_the_postgres_tree_cap_refuses_before_any_model_call[local]
+FAILED tests/test_processes_pg_stores.py::test_the_postgres_tree_cap_refuses_before_any_model_call[langgraph]
+FAILED tests/test_processes_pg_stores.py::test_a_crash_after_a_tool_ran_is_reconciled_and_never_re_executed[langgraph]
+FAILED tests/test_processes_pg_stores.py::test_a_crash_after_the_approval_claim_is_reconciled_never_executed[local]
+exit=1

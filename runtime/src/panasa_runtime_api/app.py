@@ -267,7 +267,7 @@ def create_app(
         )
         if reviewer_id is not None and reviewer_id != claims.sub:
             raise OperatorAssertionError(AssertionRefusal.REVIEWER_MISMATCH)
-        return verified_operator(claims, uuid.uuid4().hex)
+        return verified_operator(claims, uuid.uuid4().hex, assertion)
 
     def _identity_refused(error: OperatorAssertionError) -> JSONResponse:
         return _fixed(_REFUSAL_STATUS[error.refusal], error.refusal.value)

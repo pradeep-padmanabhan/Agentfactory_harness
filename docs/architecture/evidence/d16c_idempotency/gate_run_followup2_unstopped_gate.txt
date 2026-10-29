@@ -1,0 +1,15 @@
+runtime-core: 1606 passed in 7.06s
+rag-engine: 65 passed in 14.56s
+agent-harness: 573 passed, 3 skipped in 10.50s
+model-gateway: 109 passed in 5.08s
+providers-local: 107 passed in 13.58s
+providers-aws: 170 passed, 3 skipped in 28.05s
+langgraph-adapter: 42 passed in 7.91s
+../runtime: 6 failed, 90 passed in 790.72s (0:13:10)
+GATE FAILED: pytest (../runtime)
+FAILED tests/test_processes_pg_stores.py::test_a_crash_after_a_tool_ran_is_reconciled_and_never_re_executed[local]
+FAILED tests/test_processes_pg_stores.py::test_a_crash_after_a_tool_ran_is_reconciled_and_never_re_executed[langgraph]
+FAILED tests/test_processes_pg_stores.py::test_a_crash_after_the_approval_claim_is_reconciled_never_executed[local]
+FAILED tests/test_processes_pg_stores.py::test_a_crash_after_the_approval_claim_is_reconciled_never_executed[langgraph]
+FAILED tests/test_processes_postgres_rag.py::test_both_engines_answer_from_postgres_with_document_acls[langgraph]
+FAILED tests/test_processes_tool_idempotency.py::test_s6_a_crash_after_the_write_ahead_record_is_reconciled_and_never_sent[langgraph]

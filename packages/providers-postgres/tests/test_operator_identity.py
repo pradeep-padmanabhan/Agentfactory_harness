@@ -192,10 +192,15 @@ async def test_a_review_without_a_recorded_requester_cannot_be_decided(
     """Rows written before 0012 cannot prove separation of duties: refused."""
     await grant(database, CTX.tenant_id, "reviewer-1", CTX.agent_id)
     hitl, review_id = await _review(pools, "run-legacy")
-    async with tenant_tx(pools, CTX.tenant_id) as db:
-        await db.execute(
+    # test setup as the database owner would see legacy data: since 0014 the runtime role
+    # can no longer write requested_by at all (test_runtime_credential_bypass)
+    admin = await database.connection("postgres")
+    try:
+        await admin.execute(
             "UPDATE panasa.reviews SET requested_by = NULL WHERE review_id = $1", review_id
         )
+    finally:
+        await admin.close()
     await _refused(
         hitl.decide_verified(
             review_id, ReviewStatus.APPROVED, _decision("reviewer-1", review_id), 1

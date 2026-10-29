@@ -103,6 +103,10 @@ class VerifiedOperator:
     expires_at: datetime
     key_id: str
     request_token: str
+    assertion: str | None = None
+    """The verified ``pa1`` token itself, recorded with the decision as evidence that can be
+    re-verified later (public keys only). Never logged. A store refuses a decision without
+    it."""
 
 
 def audience(tenant_id: str, agent_id: str) -> str:
@@ -148,6 +152,46 @@ def verify_assertion(
     transaction. Raises ``OperatorAssertionError``."""
     if token is None or not token:
         raise OperatorAssertionError(AssertionRefusal.REQUIRED)
+    claims = _signed_claims(token, check_signature)
+    if (
+        claims.iss != issuer
+        or claims.aud != expected_audience
+        or claims.iat > now + CLOCK_SKEW_SECONDS
+        or claims.exp <= now
+        or not _lifetime_ok(claims)
+    ):
+        raise OperatorAssertionError(AssertionRefusal.INVALID)
+    return claims
+
+
+def verify_recorded_assertion(
+    token: str,
+    *,
+    check_signature: SignatureCheck,
+    issuer: str,
+    expected_audience: str,
+    recorded_at: float,
+) -> OperatorAssertionClaims:
+    """AFTER THE FACT (the detective control): the same signature, issuer and audience
+    checks, and the assertion was live when the decision was recorded (database time,
+    within the clock skew), rather than now. Raises ``OperatorAssertionError``."""
+    claims = _signed_claims(token, check_signature)
+    if (
+        claims.iss != issuer
+        or claims.aud != expected_audience
+        or not _lifetime_ok(claims)
+        or not claims.iat - CLOCK_SKEW_SECONDS <= recorded_at <= claims.exp + CLOCK_SKEW_SECONDS
+    ):
+        raise OperatorAssertionError(AssertionRefusal.INVALID)
+    return claims
+
+
+def _lifetime_ok(claims: OperatorAssertionClaims) -> bool:
+    return claims.iat < claims.exp <= claims.iat + MAX_LIFETIME_SECONDS
+
+
+def _signed_claims(token: str, check_signature: SignatureCheck) -> OperatorAssertionClaims:
+    """Format, signature and canonical encoding; nothing time- or audience-dependent."""
     invalid = OperatorAssertionError(AssertionRefusal.INVALID)
     if len(token) > MAX_TOKEN_CHARS or not token.startswith(PREFIX):
         raise invalid
@@ -169,15 +213,6 @@ def verify_assertion(
         raise invalid from None
     if encode_payload(claims) != payload:
         raise invalid  # only the canonical encoding is accepted
-    if (
-        claims.iss != issuer
-        or claims.aud != expected_audience
-        or claims.iat > now + CLOCK_SKEW_SECONDS
-        or claims.exp <= now
-        or claims.exp <= claims.iat
-        or claims.exp - claims.iat > MAX_LIFETIME_SECONDS
-    ):
-        raise invalid
     return claims
 
 
@@ -207,7 +242,9 @@ def check_binding(
         raise OperatorAssertionError(AssertionRefusal.BINDING_MISMATCH)
 
 
-def verified_operator(claims: OperatorAssertionClaims, request_token: str) -> VerifiedOperator:
+def verified_operator(
+    claims: OperatorAssertionClaims, request_token: str, assertion: str | None = None
+) -> VerifiedOperator:
     return VerifiedOperator(
         subject=claims.sub,
         issuer=claims.iss,
@@ -218,6 +255,7 @@ def verified_operator(claims: OperatorAssertionClaims, request_token: str) -> Ve
         expires_at=datetime.fromtimestamp(claims.exp, UTC),
         key_id=claims.kid,
         request_token=request_token,
+        assertion=assertion,
     )
 
 
@@ -239,4 +277,5 @@ __all__ = [
     "signing_input",
     "verified_operator",
     "verify_assertion",
+    "verify_recorded_assertion",
 ]

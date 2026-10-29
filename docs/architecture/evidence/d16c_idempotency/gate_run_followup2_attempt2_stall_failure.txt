@@ -1,0 +1,60 @@
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 37%]
+........................................................................ [ 50%]
+...........F............................................................ [ 62%]
+.......................................sss.............................. [ 75%]
+........................................................................ [ 87%]
+........................................................................ [100%]
+================================== FAILURES ===================================
+______ test_specialist_slices_are_enforced_inside_each_specialist[cost] _______
+
+limits = {'tree_cost_budget_usd': 0.002}, first = {'cost_usd': 0.002}
+reason = 'cost_exhausted'
+
+    @pytest.mark.parametrize(
+        ("limits", "first", "reason"),
+        [
+            (
+                {"tree_max_tokens": 50},
+                {"input_tokens": 20, "output_tokens": 5},
+                "tokens_exhausted",
+            ),
+            ({"tree_cost_budget_usd": 0.002}, {"cost_usd": 0.002}, "cost_exhausted"),
+        ],
+        ids=["tokens", "cost"],
+    )
+    async def test_specialist_slices_are_enforced_inside_each_specialist(
+        limits: dict[str, Any], first: dict[str, Any], reason: str
+    ) -> None:
+        """Two parallel specialists share the tree equally; each uses its whole slice on its
+        first model call, so its second call is refused INSIDE the specialist's own Harness."""
+        o = Orchestra()
+        for name in ("alpha", "beta"):
+            await o.add_specialist(
+                name,
+                ModelReply(tool_calls=(tool_call("lookup"),), **first),
+                ModelReply(text="never reached"),
+            )
+        await o.start(strategy="parallel", limits=limits)
+        result = await o.loop.start(o.request(), o.ctx())  # type: ignore[union-attr]
+        _, state = await o.parent_state(result.run_id)
+        entries = state.data["orchestration"]["results"]
+>       assert {(e["agent_id"], e["status"], e["reason"]) for e in entries} == {
+            ("alpha", "limit_exceeded", reason),
+            ("beta", "limit_exceeded", reason),
+        }
+E       AssertionError: assert set() == {('alpha', 'l...t_exhausted')}
+E         
+E         Extra items in the right set:
+E         ('alpha', 'limit_exceeded', 'cost_exhausted')
+E         ('beta', 'limit_exceeded', 'cost_exhausted')
+E         Use -v to get more diff
+
+tests\security\test_orchestrator_graph.py:519: AssertionError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\security\test_production_tracing_refusal.py:33: LangSmith tracing exists only on the LangGraph engine
+SKIPPED [1] tests\security\test_production_tracing_refusal.py:43: LangSmith tracing exists only on the LangGraph engine
+SKIPPED [1] tests\security\test_production_tracing_refusal.py:55: LangSmith tracing exists only on the LangGraph engine
+FAILED tests/security/test_orchestrator_graph.py::test_specialist_slices_are_enforced_inside_each_specialist[cost]
+1 failed, 572 passed, 3 skipped in 6931.70s (1:55:31)

@@ -418,3 +418,110 @@ D-1, D-2, D-3, F-1, F-10 and S1–S30 tests are all included and passing.
 
 F-3, production adapter validation and real-VPC production validation remain open. No
 production readiness is claimed.
+
+---
+
+## 9. Follow-up architecture decisions (2026-10-29): D-A (P1) and E-1 implemented
+
+Decisions K-1, K-2, D-A, D-B, E-1 and E-2 were taken. What was done with each is recorded in
+`D16C_D1_FOLLOWUP_DESIGNS.md` §5:
+
+- **Implemented:** D-A (P1) and E-1.
+- **Not implemented:** K-1 (needs the target AWS account), K-2 (its emergency-revocation mechanism, K-2a, is proposed for approval) and E-2 (changes the signed definition contract).
+- **Design only:** D-B, in `D16C_DB_DECISION_AUTHORITY_DESIGN.md` (decisions DB-1 to DB-5).
+
+### 9.1 Migration 0014: what the database now refuses for the runtime role
+
+| Change | Effect |
+|---|---|
+| `REVOKE DELETE` on `reviews` | Unused privilege removed |
+| Column-level `UPDATE` on `reviews`, `tool_attempts`, `reconciliation_items`, `duplicate_approvals`, `business_operations` | Exactly the columns the runtime's code writes. Who asked or initiated, what was approved (digest, run, tool, kind, version), the approval window, a duplicate approval's business binding and an operation's reference are fixed at insert |
+| `reviews_decision_guard` (trigger, every role) | Status only `pending → approved \| rejected` (with a new decision token) or `pending \| approved (unclaimed) → timed_out`. A recorded decision, decider, decision time or claim is final: a rejected review can never become approved |
+| `reviews_insert_guard`, `reconciliation_insert_guard` | Rows are born pending and unclaimed, or unresolved. Without these, an INSERT bypassed every UPDATE guard; found while writing the D-B proof |
+| `reconciliation_resolution_guard` | A resolution is final and names its resolver |
+| `business_unknown_release_guard` | A business claim leaves `unknown` only when its reconciliation item is resolved. Without it, a direct UPDATE freed the business reference with no resolution, so a duplicate could execute, with no decision row for any verifier to see; also found while writing the D-B proof |
+| `operator_decision_evidence` (new, append-only) | The verified `pa1` assertion behind every decision and resolution, written in the decision's transaction. The runtime may insert but not update or delete, and may not set `recorded_at` (database time). At most one row per nonce and per decided resource. Kept permanently: nonces are pruned (0013), so they cannot hold evidence |
+| E-1 columns | `reviews.requested_subject(_source)` and `tool_attempts.initiated_subject(_source)`: the end-user subject the caller named, with its source |
+
+### 9.2 Code changes
+
+**Core (`operator_assertion`):**
+
+- `VerifiedOperator.assertion`: the verified token, attached by the runtime route and never logged.
+- `verify_recorded_assertion`: the same signature, issuer and audience checks, with the lifetime checked against the recording time (database time), so evidence can be re-verified long after expiry.
+
+**Stores (PostgreSQL):**
+
+- `consume_nonce` also writes the evidence and refuses an operator without its assertion (`identity_assertion_required`).
+- Separation of duties refuses a reviewer or resolver equal to the recorded principal **or** the named subject (E-1). That name is never treated as verified identity: it only refuses more, and its absence refuses nothing.
+
+**Detective verifier (`decision_evidence.verify_decision_evidence`):**
+
+- Run with the tenant's Factory credential, which the runtime does not hold, and public keys only.
+- Re-verifies every recorded decision, resolution and duplicate approval, and reports: `missing_evidence`, `invalid_assertion`, `binding_mismatch`, `separation_violated`, `no_current_grant`, `orphan_evidence`, `approval_without_verified_decision`.
+- It is a library function; scheduling it in production is not part of this step.
+
+**Not built:** the `SECURITY DEFINER` decision functions of P1 step 3. D-B's decider principal replaces them, and building them now would have given the runtime role an `EXECUTE` route that D-B must then remove.
+
+### 9.3 Tests
+
+- **`providers-postgres/tests/test_runtime_credential_bypass.py`** (65 tests): adversarial direct SQL with the tenant's own **runtime** login role. The refusal tests assert the specific database error (privilege or check violation).
+  - **Refused:**
+    - deleting a review;
+    - rewriting any of 28 identity, binding or evidence columns;
+    - granting itself review authority;
+    - deleting or backdating evidence;
+    - changing a decision, claim or resolution once recorded (9 transitions);
+    - inserting a pre-decided review (5 ways) or a pre-resolved item;
+    - recording a resolution without a resolver;
+    - releasing an unknown business outcome without a resolution.
+  - **Still possible until D-B, asserted to succeed and shown to be reported by the verifier:**
+    - a direct approval for a granted non-requester;
+    - a direct resolution;
+    - a release that follows a direct resolution;
+    - a forged evidence row (attacker key) or a misbound one (genuine signature, different decision);
+    - a genuine assertion the runtime would refuse (no grant, requester, named end user);
+    - a pre-inserted duplicate approval, which consumption also refuses.
+  - **Genuine path:** decisions and resolutions verify clean, with evidence timestamped by the database; a decision without its assertion is refused and records nothing.
+  - **E-1:** recorded but labelled delegated; a reviewer or resolver equal to the named end user is refused; without a named subject nothing more is refused.
+- **Core:** recorded-assertion verification (lifetime at recording time, issuer, audience, unknown key, forged signature): 11 new tests.
+- **Existing tests:** all assertions unchanged.
+  - Store-level operators now carry real signed assertions: `tests/assertion_signing.py`, one fixed test-only Ed25519 key, using the already-locked `cryptography`; no new dependency.
+  - Two existing tests had set up state with the runtime role on columns 0014 now protects (`requested_by`, `expires_at`). Their setup moved to the test database's owner connection; their assertions are unchanged.
+
+### 9.4 Gate
+
+| Package | Before → after |
+|---|---|
+| runtime-core | 1595 → **1606** |
+| rag-engine | 65 → 65 |
+| agent-harness | 573 → 573 (+3 skipped) |
+| model-gateway | 109 → 109 |
+| providers-local | 107 → 107 |
+| providers-aws | 170 → 170 (+3 skipped) |
+| langgraph-adapter | 42 → 42 |
+| runtime | 96 → 96 |
+| control-plane | 171 → 171 (+1 skipped) |
+| providers-postgres | 271 → **336** |
+| Harness on LangGraph | 576, 0 outbound attempts |
+| Tracing-on classification | 285 failed, 285 explained by refusals, 0 unexplained |
+
+`evidence/d16c_idempotency/gate_run_followup2.txt`: **all gates passed** on the final tree,
+on the third full attempt. The earlier attempts are retained:
+
+- **Two deliberately stopped gates** (code was changed mid-run). The first stop left an empty failure capture, labelled as such.
+- **The second "stopped" gate did not stop.** On Windows, stopping the shell left the gate running, and it overlapped the next gate's runtime suite. Both suites provision and drop the same cluster-wide test tenant login roles (`tenant-local`), so each broke the other's role membership:
+  - the unstopped gate failed 6 runtime tests (`gate_run_followup2_unstopped_gate.txt`);
+  - attempt 1 failed 4 (`gate_run_followup2_attempt1_overlapped*.txt`).
+
+  The runtime's own log (`gate_run_followup2_attempt1_runtime_log.txt`) shows `permission denied for schema panasa` on a plain `SELECT`: membership was missing, which 0014 cannot cause (it changes no schema or role grant). The runtime suite then passed alone (96/96), and the PostgreSQL process-test file alone (18/18). This was a test-environment error of mine, not a product defect. A gate must never run concurrently with another.
+- **Attempt 2** (`gate_run_followup2_attempt2_stall*.txt`): agent-harness took **6931 s** (normally about 11 s), and one test failed (`test_specialist_slices_are_enforced_inside_each_specialist[cost]`, an empty orchestration result). This is the same failure class as the 420 s run (§6, mechanism A: a host stall consumes a real-loop deadline); this test is not on the virtual clock. Neither agent-harness nor langgraph-adapter changed in this step, and neither imports the changed Core module. It passed on rerun in 12.8 s. **The cause of the host stall remains unexplained**; a successful rerun does not establish it.
+
+### 9.5 Remaining risks
+
+- **Until D-B, the runtime credential can still record a new decision or resolution directly.** It is detected, not prevented. The verifier is not yet scheduled.
+- Decisions recorded before 0014 have no evidence and are reported as `missing_evidence`.
+- The verifier cannot re-check a resolution's agent version (items carry none). Its grant check is current, not historical.
+- K-1, K-2 (with K-2a) and E-2 are not implemented.
+- The cause of the host stalls (§6, §9.4) is unexplained.
+- F-3, production adapter validation and real-VPC production validation remain open. No production readiness is claimed.

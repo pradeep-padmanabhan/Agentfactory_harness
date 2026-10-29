@@ -705,7 +705,7 @@ async def test_a_changed_binding_is_refused(pools: ResolvedTenantPools, change: 
 
 
 async def test_an_unapproved_expired_or_foreign_review_is_refused(
-    pools: ResolvedTenantPools,
+    pools: ResolvedTenantPools, database: ProvisionedDatabase
 ) -> None:
     guard = PgBusinessOperations(pools)
     ref = _ref(CTX.tenant_id, "inv-refused")
@@ -725,12 +725,17 @@ async def test_an_unapproved_expired_or_foreign_review_is_refused(
         CTX, _request(pending.review_id, "run-ref", call, ref)
     )  # not decided
     review_id = await _approved_review(pools, "run-exp", call)
-    async with tenant_tx(pools, CTX.tenant_id) as db:  # the approval window has passed
-        await db.execute(
+    # the approval window has passed (test setup through the owner connection: since 0014
+    # the runtime role can no longer move a review's expiry)
+    admin = await database.connection("postgres")
+    try:
+        await admin.execute(
             "UPDATE panasa.reviews SET expires_at = clock_timestamp() - interval '1 second' "
             "WHERE review_id = $1",
             review_id,
         )
+    finally:
+        await admin.close()
     assert not await guard.consume_duplicate_approval(
         CTX, _request(review_id, "run-exp", call, ref)
     )

@@ -62,6 +62,7 @@ from panasa_providers_postgres.operator_identity import (
     NotRecordedError,
     consume_nonce,
     identity_attributes,
+    named_subject,
     own_commit_or_replay,
     prune_expired_nonces,
     require_current_grant,
@@ -257,9 +258,9 @@ class PgToolJournal:
             async with tenant_tx(self._pools, tenant) as db:
                 inserted = await db.fetchval(
                     "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
-                    "tool_name, call_digest, claim_token, state, started_at, initiated_by) "
-                    "VALUES ($1, $2, $3, $4, $5, $6, $7, 'started', $8, $9) ON CONFLICT DO "
-                    "NOTHING RETURNING 1",
+                    "tool_name, call_digest, claim_token, state, started_at, initiated_by, "
+                    "initiated_subject, initiated_subject_source) VALUES ($1, $2, $3, $4, $5, "
+                    "$6, $7, 'started', $8, $9, $10, $11) ON CONFLICT DO NOTHING RETURNING 1",
                     tenant,
                     agent,
                     run_id,
@@ -269,6 +270,7 @@ class PgToolJournal:
                     token,
                     _utc(at),
                     security_context.principal_id,
+                    *named_subject(security_context),
                 )
                 if inserted is not None:
                     return True
@@ -342,10 +344,11 @@ class PgToolJournal:
                     "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
                     "tool_name, call_digest, claim_token, state, started_at, operation_id, "
                     "idempotency, capability_id, capability_version, attempts, lease_until, "
-                    "first_attempt_at, last_attempt_at, initiated_by) VALUES ($1, $2, $3, $4, "
-                    "$5, $6, $7, 'started', clock_timestamp(), $8, $9, $10, $11, 1, "
-                    "clock_timestamp() + make_interval(secs => $12), clock_timestamp(), "
-                    f"clock_timestamp(), $13) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
+                    "first_attempt_at, last_attempt_at, initiated_by, initiated_subject, "
+                    "initiated_subject_source) VALUES ($1, $2, $3, $4, $5, $6, $7, 'started', "
+                    "clock_timestamp(), $8, $9, $10, $11, 1, clock_timestamp() + "
+                    "make_interval(secs => $12), clock_timestamp(), clock_timestamp(), $13, "
+                    f"$14, $15) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
                     *key,
                     call.tool_name,
                     tool_call_digest(call),
@@ -356,6 +359,7 @@ class PgToolJournal:
                     operation.capability_version,
                     float(lease_seconds),
                     security_context.principal_id,  # D-1: who started the work
+                    *named_subject(security_context),  # E-1: who it was for (not verified)
                 )
                 if row is not None:
                     return _lease(row)
@@ -744,11 +748,14 @@ class PgReconciliation:
             FENCED_REASON,
         )
 
-    async def _initiator(self, db: Any, item_id: str) -> str | None:
+    async def _initiator(self, db: Any, item_id: str) -> tuple[str | None, str | None]:
         """Who started the work the item is about (migration 0012): the tool attempt's
-        initiator, or the requester of the interrupted review. None: not recorded."""
+        initiator, or the requester of the interrupted review (None: not recorded), and the
+        end-user subject that caller named (E-1, migration 0014; not verified)."""
         row = await db.fetchrow(
-            "SELECT a.initiated_by AS attempt_by, v.requested_by AS review_by FROM "
+            "SELECT a.initiated_by AS attempt_by, v.requested_by AS review_by, "
+            "a.initiated_subject AS attempt_subject, v.requested_subject AS review_subject "
+            "FROM "
             "panasa.reconciliation_items r LEFT JOIN panasa.tool_attempts a ON "
             "a.tenant_id = r.tenant_id AND a.agent_id = r.agent_id AND a.run_id = r.run_id "
             "AND a.call_id = r.call_id LEFT JOIN panasa.reviews v ON v.tenant_id = r.tenant_id "
@@ -759,9 +766,12 @@ class PgReconciliation:
             item_id,
         )
         if row is None:
-            return None
-        found = row["attempt_by"] if row["attempt_by"] is not None else row["review_by"]
-        return None if found is None else str(found)
+            return None, None
+        if row["attempt_by"] is not None:
+            return str(row["attempt_by"]), row["attempt_subject"]
+        if row["review_by"] is not None:
+            return str(row["review_by"]), row["review_subject"]
+        return None, None
 
     async def resolve(
         self,
@@ -799,7 +809,8 @@ class PgReconciliation:
                 )
                 if pending is None:
                     raise NotRecordedError()
-                require_separation(await self._initiator(db, item_id), operator)
+                initiator, named = await self._initiator(db, item_id)
+                require_separation(initiator, operator, named)
                 await require_current_grant(db, self._tenant, self._agent, version, operator)
                 row = await db.fetchrow(
                     "UPDATE panasa.reconciliation_items SET resolution = $4, resolved_by = $5, "

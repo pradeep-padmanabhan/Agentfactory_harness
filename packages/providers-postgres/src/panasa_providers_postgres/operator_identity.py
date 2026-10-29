@@ -8,11 +8,16 @@ not at all:
   acknowledgement) is recognised by its request token; any other committed use of the
   nonce is a replay and is refused before anything else happens.
 * ``consume_nonce`` (SECOND): concurrent requests presenting the same assertion serialise
-  on the nonce's primary key; every one but the first is a replay.
+  on the nonce's primary key; every one but the first is a replay. It also records the
+  signed assertion as permanent decision EVIDENCE (migration 0014; append-only, database
+  time), so every decision can be re-verified later with public keys only
+  (``decision_evidence``). An operator without its assertion is refused.
 * ``require_current_grant``: the verified subject holds a review grant for this agent and
   version NOW (a revoked grant refuses), read through the runtime's read-only column grant.
 * ``require_separation``: the subject is not the recorded initiator; an unknown initiator
-  cannot prove separation and is refused.
+  cannot prove separation and is refused. E-1: nor is it the end-user subject the caller
+  NAMED (a delegated subject). That name is not verified identity: it only ever refuses
+  more, and its absence refuses nothing.
 
 Every refusal raises ``OperatorAssertionError`` and every "nothing to record" outcome
 raises ``NotRecordedError``; both roll the transaction back, so nothing is recorded and the
@@ -27,6 +32,7 @@ from panasa_runtime_core.contracts.operator_assertion import (
     OperatorAssertionError,
     VerifiedOperator,
 )
+from panasa_runtime_core.contracts.security import SecurityContext, SubjectSource
 
 from panasa_providers_postgres.pools import TenantPools, tenant_tx
 
@@ -62,12 +68,25 @@ async def require_current_grant(
         raise OperatorAssertionError(AssertionRefusal.NOT_AUTHORISED)
 
 
-def require_separation(initiator: str | None, operator: VerifiedOperator) -> None:
-    if initiator is None or initiator == operator.subject:
+def require_separation(
+    initiator: str | None, operator: VerifiedOperator, named_subject: str | None = None
+) -> None:
+    if initiator is None or operator.subject in (initiator, named_subject):
         raise OperatorAssertionError(AssertionRefusal.SELF_APPROVAL)
 
 
+def named_subject(ctx: SecurityContext) -> tuple[str | None, str | None]:
+    """E-1: the end-user subject a request named and its source, for recording beside the
+    authenticated principal. Never verified identity; used only to refuse more."""
+    subject = ctx.subject
+    if subject.source is SubjectSource.NONE or subject.subject_id is None:
+        return None, None
+    return subject.subject_id, subject.source.value
+
+
 async def consume_nonce(db: Any, tenant: str, agent: str, operator: VerifiedOperator) -> None:
+    if not operator.assertion:
+        raise OperatorAssertionError(AssertionRefusal.REQUIRED)  # no evidence, no decision
     inserted = await db.fetchval(
         "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, agent_id, "
         "subject, action, resource, expires_at, request_token) VALUES ($1, $2, $3, $4, $5, "
@@ -84,6 +103,33 @@ async def consume_nonce(db: Any, tenant: str, agent: str, operator: VerifiedOper
     )
     if inserted is None:
         raise OperatorAssertionError(AssertionRefusal.REPLAYED)
+    recorded = await db.fetchval(
+        "INSERT INTO panasa.operator_decision_evidence (tenant_id, agent_id, issuer, nonce, "
+        "action, resource, subject, decision, key_id, assertion) VALUES ($1, $2, $3, $4, $5, "
+        "$6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING 1",
+        tenant,
+        agent,
+        operator.issuer,
+        operator.nonce,
+        operator.action.value,
+        operator.resource,
+        operator.subject,
+        operator.decision,
+        operator.key_id,
+        operator.assertion,
+    )
+    if recorded is None:
+        # this resource already carries a recorded decision (or, after its nonce was
+        # pruned, this very assertion): nothing new can be recorded for it
+        if await db.fetchval(
+            "SELECT 1 FROM panasa.operator_decision_evidence WHERE tenant_id = $1 AND "
+            "issuer = $2 AND nonce = $3",
+            tenant,
+            operator.issuer,
+            operator.nonce,
+        ):
+            raise OperatorAssertionError(AssertionRefusal.REPLAYED)
+        raise NotRecordedError()
 
 
 class NotRecordedError(Exception):
@@ -143,6 +189,7 @@ __all__ = [
     "NotRecordedError",
     "consume_nonce",
     "identity_attributes",
+    "named_subject",
     "own_commit_or_replay",
     "prune_expired_nonces",
     "require_current_grant",

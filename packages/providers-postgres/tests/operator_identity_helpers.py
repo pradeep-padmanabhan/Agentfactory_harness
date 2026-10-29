@@ -13,10 +13,9 @@ from typing import Any
 from panasa_runtime_core.contracts.operator_assertion import OperatorAction, VerifiedOperator
 
 from panasa_providers_postgres.pools import tenant_tx
+from tests.assertion_signing import ISSUER, KID, sign
 from tests.conftest import ProvisionedDatabase
 from tests.test_runtime_stores import tenant_pools
-
-ISSUER = "panasa-factory:test"
 
 
 def operator(
@@ -28,17 +27,39 @@ def operator(
     nonce: str | None = None,
     request_token: str | None = None,
     issuer: str = ISSUER,
+    tenant: str = "tenant-test",
+    agent: str = "agent-a",
+    version: int = 1,
+    run: str | None = None,
+    tool: str | None = None,
 ) -> VerifiedOperator:
+    """An operator as the runtime hands it to the store, with its signed assertion (the
+    store records it as evidence). Bindings default to placeholders: the store does not
+    re-check them; the detective verifier does, so its tests pass the real ones."""
+    nonce = nonce or secrets.token_urlsafe(24)
     return VerifiedOperator(
         subject=subject,
         issuer=issuer,
-        nonce=nonce or secrets.token_urlsafe(24),
+        nonce=nonce,
         action=action,
         resource=resource,
         decision=decision,
         expires_at=datetime.now(UTC) + timedelta(seconds=60),
-        key_id="oa-test",
+        key_id=KID,
         request_token=request_token or uuid.uuid4().hex,
+        assertion=sign(
+            subject=subject,
+            action=action,
+            resource=resource,
+            decision=decision,
+            nonce=nonce,
+            tenant=tenant,
+            agent=agent,
+            version=version,
+            run=run,
+            tool=tool,
+            issuer=issuer,
+        ),
     )
 
 
@@ -84,6 +105,7 @@ def as_json(op: VerifiedOperator) -> dict[str, Any]:
         "decision": op.decision,
         "expires_at": op.expires_at.isoformat(),
         "key_id": op.key_id,
+        "assertion": op.assertion,
     }
 
 
@@ -99,4 +121,5 @@ def from_json(raw: dict[str, Any]) -> VerifiedOperator:
         expires_at=datetime.fromisoformat(raw["expires_at"]),
         key_id=raw["key_id"],
         request_token=uuid.uuid4().hex,
+        assertion=raw["assertion"],
     )
