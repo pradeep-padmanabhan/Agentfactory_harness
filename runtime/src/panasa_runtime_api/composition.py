@@ -157,6 +157,10 @@ class RuntimeComposition:
                 await self.providers.alerts.raise_alert(item.kind, attributes)
         with contextlib.suppress(Exception):
             await self._record_lookups(reconciliation)
+        prune = getattr(reconciliation, "prune_operator_nonces", None)
+        if prune is not None:
+            with contextlib.suppress(Exception):  # retention only: never blocks a sweep
+                await prune()
         return [item.summary() for item in opened]
 
     async def _record_lookups(self, reconciliation: Any) -> None:

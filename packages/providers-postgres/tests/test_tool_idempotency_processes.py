@@ -5,9 +5,11 @@ claim a business reference."""
 
 import asyncio
 import json
+import secrets
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +28,7 @@ from panasa_runtime_core.testing.builders import make_call, make_ctx
 
 from panasa_providers_postgres.audit_stores import PgAuditSink
 from panasa_providers_postgres.business_operations import PgBusinessOperations
+from panasa_providers_postgres.operator_identity import prune_expired_nonces
 from panasa_providers_postgres.pools import tenant_tx
 from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
@@ -348,3 +351,49 @@ async def test_d1_one_decision_assertion_used_concurrently_is_consumed_once(
     assert sum(results) == 1
     assert _outcomes(details) == REPLAYED_ALL_BUT_ONE
     assert await _audit_count(database, review.review_id, "review.decided") == 1
+
+
+async def test_d1_nonce_retention_sweepers_in_separate_processes_delete_each_row_once(
+    database: ProvisionedDatabase,
+) -> None:
+    """Migration 0013: six OS processes prune the same tenant's long-expired nonces at once;
+    every row is deleted exactly once and younger rows are kept."""
+    agent = make_ctx(tenant_id=TENANT).agent_id
+    pools = tenant_pools(database)
+
+    async def count() -> int:
+        async with tenant_tx(pools, TENANT) as db:
+            return int(
+                await db.fetchval(
+                    "SELECT count(*) FROM panasa.operator_assertion_nonces WHERE agent_id = $1",
+                    agent,
+                )
+            )
+
+    try:
+        before = await count()
+        async with tenant_tx(pools, TENANT) as db:
+            await db.executemany(
+                "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, "
+                "agent_id, subject, action, resource, expires_at, request_token) VALUES ($1, "
+                "'iss-seed', $2, $3, 'usr-seed', 'hitl.decide', 'TAPR-seed', "
+                "clock_timestamp() - make_interval(secs => $4), $5)",
+                [
+                    (TENANT, secrets.token_urlsafe(24), agent, age, uuid.uuid4().hex)
+                    for age in [7200.0] * 1500 + [60.0] * 20
+                ],
+            )
+        details: list[dict[str, Any]] = []
+        await _race(database, kinds=["prune"] * PROCESSES, details=details, run_id="r", call_id="c")
+        raced = sum(int(d["deleted"]) for d in details)
+        # each sweep is bounded (batches x max_batches): contention can leave rows for the
+        # next sweep, but never deletes a row twice or a young row
+        assert 0 < raced <= 1500
+        assert await count() == before + 20 + (1500 - raced)
+        finishing = 0
+        while (step := await prune_expired_nonces(pools, TENANT, agent)) > 0:
+            finishing += step
+        assert raced + finishing == 1500
+        assert await count() == before + 20  # only the long-expired rows went
+    finally:
+        await pools.close()

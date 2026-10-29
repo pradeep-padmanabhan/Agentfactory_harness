@@ -1,0 +1,71 @@
+.........................................F                               [100%]
+================================== FAILURES ===================================
+_______ test_finished_result_collected_after_tree_deadline_on_langgraph _______
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/Temp/pytest-of-panasa156user/pytest-89/test_finished_result_collected0')
+
+    async def test_finished_result_collected_after_tree_deadline_on_langgraph(tmp_path: Path) -> None:
+        o = await LocalOrchestra(tmp_path, engine="langgraph").setup(["orders-local"])
+        first = await o.start_orchestrator()
+        o.crash_after(1)
+        with pytest.raises(ProcessCrash):
+            await first.run("What is the status of order 42?")
+        restarted = await o.start_orchestrator()
+        o.clock.advance(400)
+>       recovered = await restarted.loop.recover(_routed_run(o), await restarted.context())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_orchestrator_local_mock.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <agent_harness.orchestration.OrchestratorExecutionLoop object at 0x0000022C9E7F3CB0>
+run_id = 'run-f4317dfb1e20fd8ed115f8b105dee9e0'
+security_context = SecurityContext(tenant_id='tenant-local', agent_id='orchestrator-local', principal_id='local-developer', principal_typ..., asserted_by=None), authenticated_at=datetime.datetime(2026, 10, 29, 9, 36, 23, 777006, tzinfo=datetime.timezone.utc))
+
+    async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+        """Continue an orchestrator run whose process crashed mid-step (draft.12 engine
+        ``recover``). Only after the lease (one engine call's timeout plus a margin) has
+        passed since its last checkpoint; claimed exactly once. A re-run ``dispatch`` re-sends
+        the SAME delegation keys, so no specialist ever executes twice.
+    
+        draft.14: the caller is either the run's own initiator or the runtime's
+        least-privilege RECOVERY principal (``run:recover`` only), which continues the run
+        as the checkpointed initiator; the audit records it as ``recovered_by``."""
+        recovered_by: str | None = None
+        if security_context.principal_type is PrincipalType.OPERATOR:
+            recovered_by = security_context.principal_id
+            try:
+                security_context = await self._recovered_context(run_id, security_context)
+            except AuthorizationError as error:
+                active = self._runtime.resolve_resume_capabilities(self._registry)
+                await self._refused(active, security_context, run_id, None, None, error)
+                raise
+        ensure_agent_run_principal(security_context)
+        active = self._runtime.resolve_resume_capabilities(self._registry)
+        try:
+            capabilities, ctx, _, _state, definition = await self._load(run_id, security_context)
+            await self._entry_checks(capabilities, security_context, definition, run_id)
+            stale_before = self._runtime.now() - (
+                timedelta(seconds=self._settings.timeout_seconds) + RECOVERY_MARGIN
+            )
+            try:
+                outcome = await self._engine(capabilities).recover(
+                    self._graph,
+                    self._steps(capabilities),
+                    run_id,
+                    ctx,
+                    self._settings,
+                    stale_before=stale_before,
+                )
+            except CheckpointError:
+>               raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE) from None
+E               agent_harness.resume_refusal.ResumeRefusedError: Agent execution failed
+
+..\agent-harness\src\agent_harness\orchestration.py:1312: ResumeRefusedError
+------------------------------ Captured log call ------------------------------
+WARNING  panasa_runtime_core.config.startup:startup.py:98 pin-only definition loading outside production
+WARNING  panasa_runtime_core.config.startup:startup.py:98 pin-only definition loading outside production
+WARNING  panasa_runtime_core.config.startup:startup.py:98 pin-only definition loading outside production
+=========================== short test summary info ===========================
+FAILED tests/test_orchestrator_local_mock.py::test_finished_result_collected_after_tree_deadline_on_langgraph
+1 failed, 41 passed in 987.02s (0:16:27)

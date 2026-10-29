@@ -170,6 +170,14 @@ Plan revision 3 implemented in P1-P6 (`D16C_TOOL_IDEMPOTENCY_IMPLEMENTATION.md`)
 Full gate passed. PET local; not production-validated; not pushed, merged or deployed.
 The 420 s agent-harness run is investigated but its cause is unexplained (§6).
 
+### 0.15 D-1 follow-up (2026-10-29)
+
+- **Test clocks:** crash-recovery tests run on a virtual-clock loop with anchored fixture clocks (test support only; deadlines and assertions unchanged).
+- **Nonce retention:** migration 0013, a restrictive DELETE policy and a batched sweep.
+- **Designs only** (decisions K-1, K-2, D-A, D-B, E-1, E-2 pending): production signing keys and trust distribution, the runtime database-role review, end-user identity (`D16C_D1_FOLLOWUP_DESIGNS.md`).
+
+Full gate passed. Not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

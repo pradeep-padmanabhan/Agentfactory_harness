@@ -250,6 +250,7 @@ class Deployment:
         without: tuple[CapabilityName, ...] = (),
         env: dict[str, str] | None = None,
         journal: Any = None,
+        clock: Any = None,
         business_guard: Any = None,
     ) -> None:
         self.business_guard = business_guard
@@ -263,7 +264,7 @@ class Deployment:
         self.journal = journal if journal is not None else InMemoryToolJournal()
         self.without = without
         self.env = dict(env or {})
-        self.world = World(artifact, clock=Clock(utc_now()))
+        self.world = World(artifact, clock=clock if clock is not None else Clock(utc_now()))
         self.world.activate(artifact, approved_at=utc_now() - timedelta(hours=1))
         self.artifact = artifact
         self.model = model

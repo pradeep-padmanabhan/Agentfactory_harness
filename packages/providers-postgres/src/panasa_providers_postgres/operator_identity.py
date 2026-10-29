@@ -20,13 +20,15 @@ nonce stays unused (the same assertion may be retried before it expires). A nonc
 ever consumed together with a recorded decision.
 """
 
-from typing import Any
+from typing import Any, Final
 
 from panasa_runtime_core.contracts.operator_assertion import (
     AssertionRefusal,
     OperatorAssertionError,
     VerifiedOperator,
 )
+
+from panasa_providers_postgres.pools import TenantPools, tenant_tx
 
 
 async def own_commit_or_replay(db: Any, tenant: str, operator: VerifiedOperator) -> bool:
@@ -88,6 +90,50 @@ class NotRecordedError(Exception):
     """Nothing to record (unknown, claimed or already decided): roll back the nonce."""
 
 
+NONCE_RETENTION_GRACE: Final = "1 hour"
+"""Mirrors migration 0013's restrictive policy (the database enforces it either way)."""
+PRUNE_BATCH: Final = 500
+PRUNE_MAX_BATCHES: Final = 20
+
+
+async def prune_expired_nonces(
+    pools: TenantPools,
+    tenant: str,
+    agent: str,
+    *,
+    batch: int = PRUNE_BATCH,
+    max_batches: int = PRUNE_MAX_BATCHES,
+) -> int:
+    """Delete this runtime's (tenant, agent) nonces whose assertion expired more than an
+    hour ago, in short transactions of at most ``batch`` rows. The runtime holds no UPDATE
+    privilege (so no ``FOR UPDATE SKIP LOCKED``): concurrent sweepers that pick the same row
+    serialise on its row lock, and the later one finds it gone; ``RETURNING`` counts only
+    real deletions, so nothing is counted twice. Stops when a batch finds fewer than
+    ``batch`` candidates. Returns the number deleted. Migration 0013's restrictive policy
+    refuses anything younger even if this query were wrong."""
+    if not 1 <= batch <= 5000 or not 1 <= max_batches <= 1000:
+        raise ValueError("prune bounds")
+    deleted = 0
+    for _ in range(max_batches):
+        async with tenant_tx(pools, tenant) as db:
+            row = await db.fetchrow(
+                "WITH doomed AS (SELECT issuer, nonce FROM panasa.operator_assertion_nonces "
+                "WHERE tenant_id = $1 AND agent_id = $2 AND expires_at < clock_timestamp() - "
+                f"interval '{NONCE_RETENTION_GRACE}' ORDER BY expires_at LIMIT $3), "
+                "gone AS (DELETE FROM panasa.operator_assertion_nonces n USING doomed d WHERE "
+                "n.tenant_id = $1 AND n.issuer = d.issuer AND n.nonce = d.nonce RETURNING 1) "
+                "SELECT (SELECT count(*) FROM doomed) AS found, (SELECT count(*) FROM gone) "
+                "AS removed",
+                tenant,
+                agent,
+                batch,
+            )
+        deleted += int(row["removed"])
+        if int(row["found"]) < batch:
+            break
+    return deleted
+
+
 def identity_attributes(operator: VerifiedOperator) -> dict[str, str | int | bool | float]:
     """Audit attributes that tie a decision to the verified assertion (never the nonce)."""
     return {"issuer": operator.issuer, "key_id": operator.key_id}
@@ -98,6 +144,7 @@ __all__ = [
     "consume_nonce",
     "identity_attributes",
     "own_commit_or_replay",
+    "prune_expired_nonces",
     "require_current_grant",
     "require_separation",
 ]

@@ -63,6 +63,7 @@ from panasa_providers_postgres.operator_identity import (
     consume_nonce,
     identity_attributes,
     own_commit_or_replay,
+    prune_expired_nonces,
     require_current_grant,
     require_separation,
 )
@@ -654,6 +655,10 @@ class PgReconciliation:
                     )
         del now  # detection uses database time; kept for interface compatibility
         return opened
+
+    async def prune_operator_nonces(self) -> int:
+        """Retention of this runtime's long-expired operator-assertion nonces (0013)."""
+        return await prune_expired_nonces(self._pools, self._tenant, self._agent)
 
     async def items(self) -> list[ReconciliationItem]:
         async with tenant_tx(self._pools, self._tenant) as db:

@@ -190,11 +190,11 @@ gate.
 
 ### 4.5 Residual risks and open items
 
-- **Production signer and trust distribution: open (PV).** The local key ring stores private keys as owner-only files. The `Signer` protocol is the seam for the customer's KMS/HSM. The runtime reads its trust document from its data directory; production needs the customer configuration store.
-- **The runtime's database credential.** Whoever holds the runtime role's credential can still update `reviews` directly; the runtime needs that to claim reviews. The trust boundary for that credential is the runtime itself. Unchanged by D-1.
+- **Production signer and trust distribution: open (PV); designed in `D16C_D1_FOLLOWUP_DESIGNS.md` §1.** The local key ring stores private keys as owner-only files. The `Signer` protocol is the seam for the customer's KMS/HSM. The runtime reads its trust document from its data directory; production needs the customer configuration store.
+- **The runtime's database credential (reviewed in `D16C_D1_FOLLOWUP_DESIGNS.md` §2).** Whoever holds the runtime role's credential can still update `reviews` directly; the runtime needs that to claim reviews. The trust boundary for that credential is the runtime itself. Unchanged by D-1.
 - **The Factory's word on authentication.** The runtime verifies that the Factory signed for this human and independently re-checks the grant and separation of duties. It does not re-authenticate the human (decision 6: no IdP token validation by default).
-- **Separation of duties uses the authenticated principal** (the Factory user for playground runs, the calling application for API-key calls). A subject delegated by an application is not verified and is not used.
-- **Nonce table growth.** The runtime may only insert. A retention job for expired nonces is not implemented (open).
+- **Separation of duties uses the authenticated principal (`D16C_D1_FOLLOWUP_DESIGNS.md` §3)** (the Factory user for playground runs, the calling application for API-key calls). A subject delegated by an application is not verified and is not used.
+- **Nonce table growth:** closed by the follow-up (§8.2, migration 0013).
 - **Clock skew.** Lifetime checks use each host's wall clock with ±5 s tolerance.
 
 ## 5. Gate for D-2 and D-3
@@ -279,6 +279,142 @@ before this work because the PostgreSQL container was down after the date change
 
 D-2, D-3, F-1, F-10 and S1–S30 tests are all included and passing. The agent-harness package
 took 11.2 s in this run.
+
+## 8. Follow-up after conditional acceptance (2026-10-29)
+
+D-1 was conditionally accepted at the development and PostgreSQL integration-test level.
+There were five follow-up items:
+
+- items 1 and 2 are implemented (§8.1, §8.2);
+- items 3–5 are designs and reviews only, in `D16C_D1_FOLLOWUP_DESIGNS.md`, with the decisions that need approval in its §4.
+
+### 8.1 Injectable test clocks for crash-recovery tests (item 1; test code only)
+
+**Two mechanisms make crash-recovery tests fail during a host stall.** Both are closed here,
+in test-support code only. No engine, Harness or production code changed.
+
+| # | Mechanism | Fix |
+|---|---|---|
+| A | Both engines bound a run with `asyncio.timeout(settings.timeout_seconds)` on the event loop's clock. A host stall consumes the 10 s run deadline, and the test fails with `DID NOT RAISE _Crash` (§6, experiment 2). | `VirtualTimeLoop` |
+| B | Checkpoint timestamps are written with Core's real `utc_now()` (deferred C4A-5), while lease and staleness decisions use the fixture's deployment clock, which was **frozen** at setup and only moved by the test. A stall long enough lets real timestamps overtake "frozen now + advances", so a checkpoint the test aged past its lease looks fresh and `recover` refuses (`NOT_RECOVERABLE`). | `AnchoredClock` |
+
+**Mechanism B occurred during this follow-up's first gate run.** Evidence:
+`evidence/d16c_idempotency/gate_run_followup_attempt1.txt`, with the full failure output in
+`gate_run_followup_attempt1_failure.txt`:
+
+- langgraph-adapter took **987 s** instead of about 8 s;
+- `test_finished_result_collected_after_tree_deadline_on_langgraph` failed at `recover` with `NOT_RECOVERABLE`, after the test had advanced its frozen clock by 400 s;
+- the package passed on an immediate rerun (42 in 8.1 s; that test 0.66 s);
+- host CPU load at the time of the check was 9 %.
+
+As in §6, the cause of the 100-fold slowdown itself is **not established**. That run was not
+modified by any change in this follow-up: the failing test was not yet on the new clocks.
+
+**Fixes** (both in `panasa_runtime_core.testing`, Core's shared test-support package, which
+production code never imports):
+
+- **`virtual_time.VirtualTimeLoop` (mechanism A).** Virtual time advances only while the loop is idle waiting for a timer, and jumps to it. Computation and host stalls take no virtual time; real waiting takes its full duration.
+  - **Worker threads** (the LangGraph engine runs nodes in the executor; local SQLite uses `to_thread`): while executor work is in flight the loop waits for it in real time, and advances virtual time if the thread genuinely takes that long, so a hung thread still meets the deadline.
+  - **Shutdown:** the executor is joined without a virtual-time timeout.
+  - **Selection:** tests marked `virtual_time` get the loop through pytest-asyncio's `pytest_asyncio_loop_factories` hook (`packages/agent-harness/tests/conftest.py`, `packages/langgraph-adapter/tests/conftest.py`). Every other test keeps the default loop.
+- **`clocks.AnchoredClock` (mechanism B).** Real time plus the test's accumulated advances, still assignable (`clock.now += delta`). `advance(400)` still means 400 s later, but no stall can make a real timestamp newer than the fixture's "now".
+  - It is used by the Harness `Orchestra` fixture for the orchestrator and every specialist (`Deployment` gained an optional `clock`).
+  - It is also used by `SharedClock` in the providers-local `LocalOrchestra` test kit, which langgraph-adapter and providers-local use.
+
+**Scope.**
+
+- Virtual loop: the 8 tests in `test_recovery_principal.py`, the 5 crash tests in `test_orchestrator_graph.py` (every test that raises `_Crash`), and the 2 crash tests in langgraph-adapter's `test_orchestrator_local_mock.py`.
+- Anchored clock: every test built on `Orchestra` or `LocalOrchestra`.
+- **No assertion changed, no deadline changed** (`ORCH_SETTINGS.timeout_seconds == 10.0`), **no test skipped**.
+
+**Proof tests:**
+
+| Test | Proves |
+|---|---|
+| `packages/agent-harness/tests/security/test_virtual_time_deadlines.py:45`, `:50` | Marked tests run on the virtual loop; unmarked tests keep the default loop |
+| `:55` | A 0.3 s blocking host stall against a 0.2 s deadline: the crash still surfaces on the virtual loop |
+| `:61` | The same stall on the default loop times the run out (mechanism A reproduced) |
+| `:72` | A delegation that really **waits** 11 s still trips the unchanged 10 s deadline, in virtual time, with no wall-clock wait (virtual ≥ 10 s, wall < 5 s) |
+| `packages/runtime-core/tests/unit/test_testing_clocks.py` | The anchored clock follows real time plus advances; a timestamp written after a stall is never newer than the fixture's now (mechanism B) |
+
+All pass on both engines (native, and LangGraph under `panasa_lg_guard`).
+
+**What this does and does not establish.** It removes both identified failure mechanisms
+for these tests. It does not explain the host slowdowns (§6). Tests outside these fixtures
+that combine a frozen clock with real timestamps may share mechanism B; none has been
+observed failing.
+
+### 8.2 Retention of expired operator-assertion nonces (item 2)
+
+**Migration 0013** (`pg/migrations/0013_operator_nonce_retention.sql`):
+
+- Grants the runtime `DELETE` on `operator_assertion_nonces`, but only through a **restrictive** policy (AND-ed with the existing tenant policy): rows whose assertion expired more than **one hour** ago (database time).
+- The grace is far beyond the 60 s lifetime and ±5 s skew, so a deleted nonce's assertion is always refused by verification first.
+- Even a direct `DELETE` with no age condition cannot remove a nonce that might still verify, or another tenant's row.
+- Adds an index on `(tenant_id, agent_id, expires_at)`.
+
+**The sweep.** `prune_expired_nonces` (`pg/operator_identity.py:99`) deletes the runtime's own
+(tenant, agent) rows:
+
+- in short transactions of at most 500 rows;
+- at most 20 batches per sweep;
+- stopping when a batch finds fewer candidates than its size.
+
+**Concurrency.** The runtime has no `UPDATE` privilege, so `FOR UPDATE SKIP LOCKED` is not
+available. Instead, concurrent sweepers serialise on row locks, and `RETURNING` counts only real
+deletions: nothing is counted or deleted twice.
+
+**Wiring.** The runtime's periodic reconciliation sweep calls it through
+`PgReconciliation.prune_operator_nonces` (`pg/tool_journal.py:659`; `runtime/composition.py:160`).
+A cleanup failure never blocks the sweep.
+
+**Tests** (real PostgreSQL unless noted):
+
+| Test | Proves |
+|---|---|
+| `packages/providers-postgres/tests/test_operator_identity.py:400` | Only rows older than the grace are deleted (rows 30 min old and live rows kept); batching and the per-sweep bound (1000, then 200, then 0) |
+| `:414` | Tenant and agent scoping; tenant A's role deletes nothing of tenant B's, even directly |
+| `:430` | A direct `DELETE` with no age condition removes only the long-expired rows (the policy decides) |
+| `:447` | A replay is still refused after pruning |
+| `:464` | Six concurrent pruners (2000 rows, batch 100) delete each row exactly once while four verified decisions commit concurrently |
+| `packages/providers-postgres/tests/test_tool_idempotency_processes.py:356` | Six **OS processes** prune concurrently: no double deletion, young rows kept; follow-up sweeps remove the remainder (each sweep is bounded) |
+| `runtime/tests/test_api_tool_idempotency.py:145` | The runtime sweep calls the retention and is never failed by it |
+
+**One D-1 assertion moved, not weakened.** `test_the_runtime_role_reads_only_the_grant_columns_it_needs`
+asserted that the runtime cannot `DELETE` nonces at all. 0013 deliberately grants a restricted
+`DELETE`, so that line was replaced by the stronger property: a live nonce can never be deleted
+(`:430`).
+
+### 8.3 Gate for the follow-up
+
+**First attempt failed and is kept** (`gate_run_followup_attempt1.txt`): the langgraph-adapter
+mechanism B failure described in §8.1, which led to extending the fix to that package.
+
+**Rerun on the final tree** (`evidence/d16c_idempotency/gate_run_followup.txt`): **all gates
+passed**, including ruff, format and mypy for every package.
+
+| Package | After D-1 → after follow-up |
+|---|---|
+| runtime-core | 1593 → **1595** |
+| rag-engine | 65 → 65 |
+| agent-harness | 568 → **573** (+3 skipped) |
+| model-gateway | 109 → 109 |
+| providers-local | 107 → 107 |
+| providers-aws | 170 → 170 (+3 skipped) |
+| langgraph-adapter | 42 → 42 (6.6 s) |
+| runtime | 94 → **96** |
+| control-plane | 171 → 171 (+1 skipped) |
+| providers-postgres | 265 → **271** |
+| Harness on LangGraph | 571 → **576**, 0 outbound attempts |
+| Tracing-on classification | 285 failed, 285 explained by refusals, 0 unexplained |
+
+D-1, D-2, D-3, F-1, F-10 and S1–S30 tests are all included and passing.
+
+### 8.4 Remaining risks
+
+- Production keys and trust distribution; the runtime database credential (detection and prevention options); application API-key identity. Designs and decisions are in `D16C_D1_FOLLOWUP_DESIGNS.md`.
+- The cause of the 420 s run is unexplained (§6).
+- F-3, production adapter validation and real-VPC production validation remain open.
 
 F-3, production adapter validation and real-VPC production validation remain open. No
 production readiness is claimed.

@@ -6,6 +6,9 @@ consumed exactly once and only together with a recorded decision and its audit e
 grant is current; the decider is never the recorded requester; and the runtime role's new
 access is read-only, column-limited and tenant-isolated."""
 
+import asyncio
+import secrets
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -26,6 +29,7 @@ from panasa_runtime_core.testing.builders import make_call, make_ctx
 
 from panasa_providers_postgres import tool_journal as journal_module
 from panasa_providers_postgres.audit_stores import PgAuditSink
+from panasa_providers_postgres.operator_identity import prune_expired_nonces
 from panasa_providers_postgres.pools import ResolvedTenantPools, tenant_tx
 from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
@@ -322,7 +326,8 @@ async def test_the_runtime_role_reads_only_the_grant_columns_it_needs(
             "DELETE FROM panasa.review_grants",
             "UPDATE panasa.review_grants SET version = 0",
             "UPDATE panasa.operator_assertion_nonces SET subject = 'x'",
-            "DELETE FROM panasa.operator_assertion_nonces",
+            # DELETE is granted by 0013 only for long-expired rows: see
+            # test_a_direct_delete_can_never_remove_a_nonce_that_might_still_verify
         ):
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 async with tenant_tx(pools, CTX.tenant_id) as db:
@@ -354,3 +359,123 @@ async def test_grants_and_nonces_are_tenant_isolated(
                 utc_now(),
                 "0" * 32,
             )
+
+
+# --- nonce retention (migration 0013) -------------------------------------------------------
+
+
+async def _seed_nonces(
+    pools: ResolvedTenantPools, tenant: str, agent: str, count: int, age_seconds: float
+) -> None:
+    """``count`` nonces whose assertion expired ``age_seconds`` ago (negative: still live)."""
+    async with tenant_tx(pools, tenant) as db:
+        await db.executemany(
+            "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, agent_id, "
+            "subject, action, resource, expires_at, request_token) VALUES ($1, 'iss-seed', $2, "
+            "$3, 'usr-seed', 'hitl.decide', 'TAPR-seed', clock_timestamp() - "
+            "make_interval(secs => $4), $5)",
+            [
+                (tenant, secrets.token_urlsafe(24), agent, age_seconds, uuid.uuid4().hex)
+                for _ in range(count)
+            ],
+        )
+
+
+async def _count_nonces(pools: ResolvedTenantPools, tenant: str, agent: str) -> int:
+    async with tenant_tx(pools, tenant) as db:
+        return int(
+            await db.fetchval(
+                "SELECT count(*) FROM panasa.operator_assertion_nonces WHERE tenant_id = $1 "
+                "AND agent_id = $2",
+                tenant,
+                agent,
+            )
+        )
+
+
+RETENTION = make_ctx(tenant_id="tenant-oid-ret")
+RETENTION_B = make_ctx(tenant_id="tenant-oid-ret-b")
+
+
+async def test_pruning_deletes_only_long_expired_nonces_in_batches(
+    pools: ResolvedTenantPools,
+) -> None:
+    tenant, agent = RETENTION.tenant_id, RETENTION.agent_id
+    await _seed_nonces(pools, tenant, agent, 1200, 7200)  # expired 2 h ago: prunable
+    await _seed_nonces(pools, tenant, agent, 5, 1800)  # expired 30 min ago: kept (grace)
+    await _seed_nonces(pools, tenant, agent, 5, -60)  # still live: kept
+    deleted = await prune_expired_nonces(pools, tenant, agent, batch=500, max_batches=2)
+    assert deleted == 1000  # two full batches, then the bound stops it
+    assert await prune_expired_nonces(pools, tenant, agent, batch=500) == 200
+    assert await prune_expired_nonces(pools, tenant, agent, batch=500) == 0
+    assert await _count_nonces(pools, tenant, agent) == 10
+
+
+async def test_pruning_is_tenant_and_agent_scoped(pools: ResolvedTenantPools) -> None:
+    await _seed_nonces(pools, RETENTION_B.tenant_id, RETENTION_B.agent_id, 7, 7200)
+    await _seed_nonces(pools, RETENTION.tenant_id, "agent-other", 3, 7200)
+    await prune_expired_nonces(pools, RETENTION.tenant_id, RETENTION.agent_id)
+    assert await _count_nonces(pools, RETENTION_B.tenant_id, RETENTION_B.agent_id) == 7
+    assert await _count_nonces(pools, RETENTION.tenant_id, "agent-other") == 3
+    # tenant A's role cannot even see (so never delete) tenant B's rows
+    async with tenant_tx(pools, RETENTION.tenant_id) as db:
+        status = await db.execute(
+            "DELETE FROM panasa.operator_assertion_nonces WHERE tenant_id = $1",
+            RETENTION_B.tenant_id,
+        )
+    assert status == "DELETE 0"
+    assert await _count_nonces(pools, RETENTION_B.tenant_id, RETENTION_B.agent_id) == 7
+
+
+async def test_a_direct_delete_can_never_remove_a_nonce_that_might_still_verify(
+    pools: ResolvedTenantPools,
+) -> None:
+    tenant, agent = RETENTION.tenant_id, "agent-direct"
+    await _seed_nonces(pools, tenant, agent, 4, 7200)
+    await _seed_nonces(pools, tenant, agent, 3, 1800)
+    await _seed_nonces(pools, tenant, agent, 2, -60)
+    async with tenant_tx(pools, tenant) as db:  # no WHERE on age: the policy decides
+        status = await db.execute(
+            "DELETE FROM panasa.operator_assertion_nonces WHERE tenant_id = $1 AND agent_id = $2",
+            tenant,
+            agent,
+        )
+    assert status == "DELETE 4"
+    assert await _count_nonces(pools, tenant, agent) == 5
+
+
+async def test_a_replay_is_still_refused_after_pruning(
+    pools: ResolvedTenantPools, database: ProvisionedDatabase
+) -> None:
+    await grant(database, CTX.tenant_id, "reviewer-prune", CTX.agent_id)
+    hitl, first = await _review(pools, "run-prune1")
+    _, second = await _review(pools, "run-prune2")
+    op = _decision("reviewer-prune", first)
+    assert await hitl.decide_verified(first, ReviewStatus.APPROVED, op, VERSION)
+    await prune_expired_nonces(pools, CTX.tenant_id, CTX.agent_id)
+    await _refused(
+        hitl.decide_verified(
+            second, ReviewStatus.APPROVED, _decision("reviewer-prune", second, nonce=op.nonce), 1
+        ),
+        AssertionRefusal.REPLAYED,
+    )
+
+
+async def test_concurrent_pruners_delete_each_row_once_while_decisions_continue(
+    pools: ResolvedTenantPools, database: ProvisionedDatabase
+) -> None:
+    tenant, agent = CTX.tenant_id, CTX.agent_id
+    await grant(database, tenant, "reviewer-conc", agent)
+    before = await _count_nonces(pools, tenant, agent)
+    await _seed_nonces(pools, tenant, agent, 2000, 7200)
+    reviews = [await _review(pools, f"run-conc-{i}") for i in range(4)]
+    pruners = [prune_expired_nonces(pools, tenant, agent, batch=100) for _ in range(6)]
+    decisions = [
+        hitl.decide_verified(rid, ReviewStatus.APPROVED, _decision("reviewer-conc", rid), 1)
+        for hitl, rid in reviews
+    ]
+    results = await asyncio.gather(*pruners, *decisions)
+    assert sum(results[:6]) == 2000  # every expired row exactly once, none twice
+    assert all(results[6:])  # decisions were never blocked or refused by the sweep
+    # the rows from earlier tests are young (kept); the 4 decisions added theirs
+    assert await _count_nonces(pools, tenant, agent) == before + 4

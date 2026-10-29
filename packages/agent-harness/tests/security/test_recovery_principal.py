@@ -15,6 +15,10 @@ from agent_harness.resume_refusal import ResumeRefusedError
 from tests.delegation_fixtures import TENANT, initiator
 from tests.orchestration_fixtures import Orchestra
 
+# crash recovery: the crashed run is bounded by a real-clock deadline; run it on the
+# virtual-clock loop so a host stall cannot consume it (panasa_runtime_core.testing.virtual_time)
+pytestmark = pytest.mark.virtual_time
+
 SUBJECT = "subject-alice-7"
 
 

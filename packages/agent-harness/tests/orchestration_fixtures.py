@@ -14,6 +14,7 @@ from panasa_runtime_core.contracts.delegation import (
     DelegationResult,
 )
 from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor
+from panasa_runtime_core.testing.clocks import AnchoredClock
 from panasa_runtime_core.testing.delegation import (
     InMemoryDelegationLedger,
     InMemoryNonceCache,
@@ -40,7 +41,7 @@ from tests.delegation_fixtures import (
     initiator,
     specialist_artifact,
 )
-from tests.helpers import DEV, Clock, World, environment, make_artifact, registry
+from tests.helpers import DEV, World, environment, make_artifact, registry
 from tests.loop_fixtures import (
     Deployment,
     RecordingAlerts,
@@ -161,7 +162,7 @@ class Orchestra:
             agent_id=agent_id, accept_risk=accept_risk, version=version, tenant_id=tenant_id
         )
         deployment = await Deployment(
-            ScriptedModel(*replies), tools=tools, artifact=artifact
+            ScriptedModel(*replies), tools=tools, artifact=artifact, clock=AnchoredClock()
         ).start_runtime()
         if approve:
             self.pins.approve(artifact)
@@ -218,7 +219,8 @@ class Orchestra:
             identity={"high_risk_initiator_scopes": [HIGH_SCOPE]},
         )
         self.pins.approve(self.artifact)
-        self.world = World(self.artifact, clock=Clock(utc_now()))
+        # never behind real time: checkpoints carry real timestamps (testing.clocks)
+        self.world = World(self.artifact, clock=AnchoredClock())
         self.world.activate(self.artifact, DEV, approved_at=utc_now() - timedelta(hours=1))
         runtime = await start_orchestrator_test_runtime(
             environment(self.artifact, DEV, **TEST_ACTIVATION), self.world.deps()

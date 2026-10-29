@@ -77,6 +77,7 @@ async def test_h6_default_refusal_holds_on_langgraph(tmp_path: Path) -> None:
         await o.start_orchestrator(PANASA_ORCHESTRATOR_TEST_ACTIVATION="")
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_parent_restart_on_langgraph_never_re_executes(tmp_path: Path) -> None:
     o = await LocalOrchestra(tmp_path, engine="langgraph").setup(["orders-local", "billing-local"])
     first = await o.start_orchestrator()
@@ -92,6 +93,7 @@ async def test_parent_restart_on_langgraph_never_re_executes(tmp_path: Path) -> 
     assert not ATTEMPTS
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_finished_result_collected_after_tree_deadline_on_langgraph(tmp_path: Path) -> None:
     o = await LocalOrchestra(tmp_path, engine="langgraph").setup(["orders-local"])
     first = await o.start_orchestrator()

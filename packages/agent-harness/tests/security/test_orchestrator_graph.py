@@ -194,6 +194,7 @@ async def test_llm_routing_outside_the_pinned_set_is_refused(
     assert _routed(o)[-1]["reason_code"] == reason
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_parent_model_attempt_interrupted_by_a_crash_is_charged_in_full() -> None:
     """D12-6: the parent crashes inside its own (LLM routing) model call. On recovery the
     interrupted attempt, reserved but never reconciled, is charged IN FULL and audited;
@@ -283,6 +284,7 @@ async def test_blocked_specialist_output_is_withheld_but_reported() -> None:
 # --- 7. durable parent checkpoints before dispatch; 10. recovery and idempotency ---------
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_reservation_is_checkpointed_before_any_dispatch_and_recovery_never_re_executes() -> (
     None
 ):
@@ -308,6 +310,7 @@ async def test_reservation_is_checkpointed_before_any_dispatch_and_recovery_neve
         await o.loop.recover(run_id, o.ctx())  # type: ignore[union-attr]
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_finished_result_is_collected_after_the_tree_deadline_never_lost() -> None:
     o = Orchestra()
     await o.add_specialist("alpha", "alpha output")
@@ -323,6 +326,7 @@ async def test_finished_result_is_collected_after_the_tree_deadline_never_lost()
     assert o.calls("alpha") == 1
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_tree_deadline_stops_new_stages_fail_closed() -> None:
     o = await _three("alpha output", "beta output", "gamma output")
     o.transport.crash_after = 1
@@ -337,6 +341,7 @@ async def test_tree_deadline_stops_new_stages_fail_closed() -> None:
     assert [o.calls(n) for n in ("alpha", "beta", "gamma")] == [1, 0, 0]
 
 
+@pytest.mark.virtual_time  # crash recovery: run deadline in virtual time
 async def test_specialist_that_died_mid_run_is_settled_once_never_re_executed() -> None:
     """Specialist recovery (draft.13): the specialist process dies inside its own model
     call. After the lease, the recovered parent's re-sent delegation gets a typed

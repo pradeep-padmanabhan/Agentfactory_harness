@@ -123,3 +123,29 @@ async def test_chat_accepts_a_valid_business_reference_only(data_dir: Path) -> N
     assert (await call(app, "POST", "/chat", body=good, token=token))[0] == 200
     bad = {**good, "business_reference": "has spaces"}
     assert (await call(app, "POST", "/chat", body=bad, token=token))[0] == 422
+
+
+class SweptStore(Store):
+    def __init__(self, prune_error: Exception | None = None) -> None:
+        super().__init__(True)
+        self.pruned = 0
+        self.prune_error = prune_error
+
+    async def detect(self, started_before: Any, now: Any) -> list[ReconciliationItem]:
+        return []
+
+    async def prune_operator_nonces(self) -> int:
+        self.pruned += 1
+        if self.prune_error is not None:
+            raise self.prune_error
+        return 3
+
+
+@pytest.mark.parametrize("error", [None, ConnectionError("database unavailable")])
+async def test_the_sweep_prunes_expired_operator_nonces_and_never_fails_on_it(
+    data_dir: Path, error: Exception | None
+) -> None:
+    store = SweptStore(error)
+    composition, _ = await _composition(data_dir, store)
+    assert await composition.reconciliation_sweep() == []  # retention never blocks a sweep
+    assert store.pruned == 1

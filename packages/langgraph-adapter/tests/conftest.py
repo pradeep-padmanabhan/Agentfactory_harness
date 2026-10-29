@@ -1,11 +1,13 @@
 """Every adapter test runs with outbound network refused (loopback only, which the Windows
 asyncio loop uses internally) and with no AWS environment."""
 
+import asyncio
 import socket
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 import pytest
+from panasa_runtime_core.testing.virtual_time import virtual_time_loop
 
 AWS_VARIABLES = (
     "AWS_PROFILE",
@@ -39,3 +41,18 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setattr(socket, "create_connection", refuse)
     yield ATTEMPTS
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "virtual_time: run on the virtual-clock loop (deadlines in virtual time; test only)",
+    )
+
+
+def pytest_asyncio_loop_factories(config: pytest.Config, item: pytest.Item) -> Mapping[str, Any]:
+    """Crash-recovery tests marked ``virtual_time`` run on the virtual-clock loop
+    (``panasa_runtime_core.testing.virtual_time``); every other test on the default loop."""
+    if item.get_closest_marker("virtual_time") is None:
+        return {"default": asyncio.new_event_loop}
+    return {"virtual_time": virtual_time_loop}

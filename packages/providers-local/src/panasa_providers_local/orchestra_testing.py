@@ -9,7 +9,6 @@ providers-local and LangGraph adapter end-to-end tests (the engine follows
 
 import json
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +17,7 @@ from panasa_runtime_core.config import AgentDefinition, DefinitionArtifact, File
 from panasa_runtime_core.contracts import utc_now
 from panasa_runtime_core.contracts.lineage import SpecialistPin
 from panasa_runtime_core.registry import RuntimeEnvironment
+from panasa_runtime_core.testing.clocks import AnchoredClock
 
 from panasa_providers_local.delegation import (
     LocalDelegationSigner,
@@ -37,17 +37,10 @@ class ProcessCrash(BaseException):
     """A simulated parent process crash (not an ``Exception``: nothing converts it)."""
 
 
-class SharedClock:
-    """One wall clock for every local process in a scenario (moved together)."""
-
-    def __init__(self) -> None:
-        self.now = utc_now()
-
-    def __call__(self) -> datetime:
-        return self.now
-
-    def advance(self, seconds: float) -> None:
-        self.now += timedelta(seconds=seconds)
+class SharedClock(AnchoredClock):
+    """One wall clock for every local process in a scenario (moved together). Anchored to
+    real time plus the scenario's advances (``panasa_runtime_core.testing.clocks``), so a
+    host stall can never make a real checkpoint timestamp newer than the scenario's now."""
 
 
 def _env(data: Path, artifact: DefinitionArtifact, **extra: str) -> dict[str, str]:

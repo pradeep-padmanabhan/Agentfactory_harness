@@ -28,6 +28,7 @@ from panasa_runtime_core.contracts.tool_idempotency import (
 from panasa_runtime_core.testing.builders import make_call, make_ctx
 
 from panasa_providers_postgres.business_operations import PgBusinessOperations
+from panasa_providers_postgres.operator_identity import prune_expired_nonces
 from panasa_providers_postgres.pools import SingleTenantPools
 from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.settings import DatabaseSettings
@@ -68,6 +69,9 @@ async def main(request: dict[str, Any]) -> dict[str, Any]:
                 sc, request["run_id"], call.call_id, stale, stale.attempt + 1, 30
             )
             return {"won": lease is not None, "at": at}
+        if kind == "prune":  # D-1 retention: concurrent sweepers in separate processes
+            deleted = await prune_expired_nonces(pools, tenant, sc.agent_id, batch=50)
+            return {"won": deleted > 0, "deleted": deleted, "at": at}
         reconciliation = PgReconciliation(pools, tenant, sc.agent_id)
         if kind == "detect":
             opened = await reconciliation.detect(
