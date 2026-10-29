@@ -1,0 +1,41 @@
+Investigation of the 420 s agent-harness run (gate_run_d2_d3_attempt1.txt), 2026-10-29.
+Host: 8 logical processors. Baseline: test_recovery_principal.py 8 passed in ~1 s; the failing test 0.07 s.
+
+== Experiment 1: 32 busy processes (burn.py) while the recovery file ran 30 times ==
+runs=30 failures=0 elapsed=196s
+per-run pytest summaries:
+8 passed in 22.05s
+8 passed in 30.98s
+8 passed in 24.53s
+8 passed in 1.54s
+8 passed in 1.10s
+8 passed in 1.00s
+8 passed in 0.93s
+8 passed in 0.87s
+8 passed in 0.89s
+8 passed in 0.82s
+8 passed in 0.97s
+8 passed in 0.89s
+8 passed in 0.91s
+8 passed in 1.01s
+8 passed in 0.85s
+8 passed in 0.90s
+8 passed in 1.16s
+8 passed in 1.22s
+8 passed in 1.23s
+8 passed in 0.98s
+8 passed in 1.04s
+8 passed in 1.08s
+8 passed in 0.90s
+8 passed in 0.98s
+8 passed in 0.95s
+8 passed in 0.83s
+8 passed in 0.90s
+8 passed in 0.90s
+8 passed in 0.84s
+8 passed in 0.89s
+
+== Experiment 2: run deadline shrunk (temporary probe test, deleted) ==
+E       Failed: DID NOT RAISE _Crash
+FAILED tests/security/test_zz_i420_probe.py::test_probe - Failed: DID NOT RAI...
+1 failed in 0.91s

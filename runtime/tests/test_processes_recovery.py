@@ -116,7 +116,9 @@ def test_specialist_hitl_survives_restarts_of_both_runtimes(cluster: Cluster) ->
     _, reviews = cluster.operator("payer-local", "GET", "/operator/reviews")
     [review] = [r for r in reviews["items"] if r["status"] == "pending"]
     assert review["tool_name"] == "wire_transfer"
-    assert cluster.decide("payer-local", review["review_id"]) == 200
+    # D-1: refused on the SQLite development store (proven recorded on PostgreSQL)
+    assert cluster.decide("payer-local", review["review_id"]) == 503
+    cluster.decide_in_dev_store("payer-local", review["review_id"])
     status, done = cluster.resume(ORCHESTRATOR, wait_id)
     assert status == 200 and done["status"] == "completed", done
     assert done["run_id"] == paused["run_id"]

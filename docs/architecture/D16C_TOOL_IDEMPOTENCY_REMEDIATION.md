@@ -1,13 +1,13 @@
-# D16-C Tool Idempotency: Remediation of D-2 and D-3; D-1 Options
+# D16-C Tool Idempotency: Remediation of D-1, D-2 and D-3
 
-**Date:** 2026-10-28. **Branch:** `p0/runtime-delegation-slice` (local commits only; not pushed,
+**Dates:** D-2 and D-3 2026-10-28 (`d5a3c66`); D-1 2026-10-29. **Branch:** `p0/runtime-delegation-slice` (local commits only; not pushed,
 merged or deployed). **Basis:** the architecture review
 (`D16C_TOOL_IDEMPOTENCY_ARCHITECTURE_REVIEW.md`, §8) and the approval to remediate D-1, D-2 and
-D-3 (execution order: D-3, D-2, then stop for the D-1 contract decision).
+D-3, then the approval of the D-1 architecture (Option B, decisions 1–10, §4.2).
 
-**Status:** D-3 and D-2 are implemented and tested at local production-equivalent level (PET:
-PostgreSQL container, real OS processes). They are **not** production-validated. D-1 is **not
-implemented**; §4 compares the options and proposes a contract for approval.
+**Status:** D-1, D-2 and D-3 are implemented and tested at local production-equivalent level
+(PET: PostgreSQL container, real OS processes, both engines). They are **not**
+production-validated. Ready for architecture review; not pushed, merged or deployed.
 
 Paths below use these prefixes:
 
@@ -100,131 +100,104 @@ S1–S30 still pass.
 
 **Full gate:** see §5.
 
-## 4. D-1: Option A versus Option B
+## 4. D-1: verified human operator identity (Option B, implemented)
 
-**Today:** the runtime authenticates one operator token per runtime, a service credential that
-the Factory holds (`LocalOperatorAuthenticator`,
-`packages/providers-local/src/panasa_providers_local/auth_context.py:198`). It takes
-`reviewer_id` from the request body for `decided_by`, the duplicate approval's `approved_by` and
-the resolution's `principal_id`.
+**Approved 2026-10-29** (decisions 1–10 below). The runtime never takes a human's identity
+from a request body. Every review decision and reconciliation resolution needs two
+credentials:
 
-Constraints found while reviewing:
+- the operator service token, which proves the calling service (unchanged);
+- a `pa1` assertion in the `Panasa-Operator-Assertion` header, which proves the human.
 
-- **Reviewer grants live only in the Factory.** `panasa.review_grants` is readable only by `panasa_factory` (migration 0008). The runtime cannot check a grant itself today.
-- **The runtime already verifies one Factory-minted user token, `fp1`,** for the agent API (`control-plane/src/panasa_factory_api/runtime_principal.py`). It is HMAC with a per-runtime key, lasts 60 s, carries a nonce held in an in-memory cache, and is explicitly LOCAL_MOCK only: "Production deployments use the customer's identity provider instead (deferred)".
-- **Customer-IdP JWT settings exist but are unused.** `jwt_issuer`, `jwt_audience` and `jwt_jwks_url` are in `core/config/operational_state.py:28`; no authenticator reads them.
+There is no legacy fallback. Additional prefixes: `local/` =
+`packages/providers-local/src/panasa_providers_local/`, `factory/` =
+`control-plane/src/panasa_factory_api/`.
 
-| Criterion | Option A (audit the token principal; `reviewer_id` attributed only) | Option B (verified, operation-bound identity assertion) |
+### 4.1 Design
+
+| Layer | What it does | Where |
 |---|---|---|
-| Verified human subject in `decided_by`, `approved_by` and audit | **No.** The audit gets the service principal (`local-factory`); the human name stays caller-asserted. | **Yes**, from a signature the runtime verifies. |
-| Operator-token holder can impersonate a reviewer | Yes, under `reviewer_id` (only the audit principal is honest). | **No:** forging needs the assertion signing key, which is separate from the operator token. |
-| Separation of duties and two-person approval at the runtime | No (Factory only). | **Yes:** the runtime refuses `sub` equal to the run's checkpointed initiator; the grant is carried in the signed assertion (see the open decision on an independent grant re-check). |
-| Resolution (no Factory proxy today) | Name still caller-asserted. | Same assertion required; a Factory resolution proxy with grant checks is added. |
-| Replay and cross-tenant | Not addressed. | Bound to tenant, agent, version, action, resource and decision; single-use durable nonce; ≤ 60 s. |
-| Public contract change | None. | Yes: one request header, and `reviewer_id` must match during the transition (below). |
+| Core contract (draft.17) | The `pa1` format: `pa1.<base64url canonical JSON claims>.<base64url Ed25519 signature>`. `verify_assertion` checks structure, the signature (injected check), canonical encoding, issuer, audience, `iat` ≤ now + 5 s, `exp` > now, lifetime ≤ 60 s. `check_binding` compares tenant, agent, version, action, resource, decision, run and tool. Refusal codes are in `AssertionRefusal`. Core stays pydantic-only. | `core/contracts/operator_assertion.py:54`, `:138`, `:184` |
+| Factory signing | `FileKeyRing`: one Ed25519 key ring per Factory deployment, with its own issuer (`panasa-factory:<random id>`). It is a separate trust boundary from the tenant delegation key and the `fp1` key. `rotate` adds a current key and keeps the previous ones accepted (at most 4); `retire` removes a non-current key and deletes its private file. The `Signer` protocol is the seam for a production KMS/HSM signer. `mint` is called only after authentication, the grant check and the separation-of-duties check. | `factory/operator_assertion.py:50`, `:71`, `:160`, `:170`, `:182` |
+| Trust distribution | The supervisor writes the trust document (issuer and **public** keys) into each runtime's data directory, and republishes it to every managed runtime on rotation or retirement. | `factory/supervisor.py:200`, `:226`, `:278` |
+| Runtime verifier | `FileOperatorAssertionVerifier`: public keys only (at most 8, Ed25519 only). It re-reads the trust document on every verification, so a retired key fails at once without a restart. A missing or unusable document refuses (`503 identity_trust_unavailable`). | `local/operator_assertion.py:68`, `:76` |
+| Runtime routes | Order of checks: operator token → assertion (401) → bindings against path and body (403) → a retained `reviewer_id` must equal `sub` (403) → stored record and binding (404/409) → one store transaction. The verified subject, never the body, goes to the store. | `runtime/app.py:242`, `:425`, `:510`; refusal statuses `:90` |
+| Store transaction (PostgreSQL) | One transaction holds all of these, in order: own-commit or replay check; **nonce consumed**; D-3 fence (resolution only); record still pending; separation of duties against the recorded initiator; reviewer's **current** grant for this agent and version; the decision with `decided_by`/`resolved_by` = verified subject; business claim (resolution); audit event with principal = verified subject. Any refusal (`OperatorAssertionError`) or no-op (`NotRecordedError`) rolls back, nonce included. | `pg/operator_identity.py:32-87`; `pg/runtime_stores.py:457`; `pg/tool_journal.py:742`, `:761` |
+| Recorded initiator | Migration 0012 adds `reviews.requested_by` and `tool_attempts.initiated_by`, written from the authenticated `SecurityContext.principal_id` at write time. | `pg/runtime_stores.py:336`; `pg/tool_journal.py:270`, `:357` |
+| Two-person duplicate approvals | A durable duplicate approval is refused if `decided_by` = `requested_by`, or if either is unknown. | `pg/business_operations.py:131` |
+| Migration 0012 | New columns; `operator_assertion_nonces` (FORCE RLS, runtime `SELECT, INSERT` only); a **read-only, column-limited** runtime policy and grant on `review_grants` (`tenant_id, user_id, agent_id, version`; not `granted_by` or `granted_at`), tenant-bound by the same FORCE'd RLS. | `pg/migrations/0012_operator_identity.sql` |
+| Factory proxies | The decision proxy mints after its existing grant and self-approval checks and sends no `reviewer_id`. New resolution proxy and route `POST /api/v1/agents/{agent_id}/reconciliations/{item_id}/resolution` (API only; the protected UI is unchanged) with the same checks. The runtime's independent refusals are audited by the Factory and returned as 403/409. | `factory/proxies.py:55`, `:334`; `factory/app.py:557` |
+| Development stores | The SQLite store cannot commit nonce, decision and audit atomically (its audit is a JSONL file), so the route refuses with `503 operator_decisions_unavailable`. The developer CLI's unverified decision refuses on PostgreSQL. | `runtime/app.py:450`; `local/runner.py:264` |
 
-**Recommendation: Option B,** as an operation-bound, asymmetrically signed assertion. Option A
-is the smaller change but does not meet the decision's requirements:
+### 4.2 Approved decisions → implementation
 
-- it records no verified human;
-- it cannot stop impersonation;
-- it cannot enforce separation of duties at the runtime.
-
-Option A's rule (the audit principal is the authenticated principal, never a body field) becomes
-part of Option B. The smallest *safe* contract change is a header plus a must-match rule, not a
-new body schema.
-
-Not assumed trusted because it came through the Factory:
-
-- The Factory must **sign** the specific decision for the specific subject, and the runtime verifies the signature itself.
-- The runtime holds only the **public** key, so neither the runtime nor an operator-token holder can mint assertions.
-- The runtime **independently** enforces the bindings, expiry, replay, tenant and self-approval.
-- What the runtime still accepts on the Factory's word is the grant itself, unless the independent grant re-check (open decision 3) is approved.
-
-### 4.1 Proposed contract (for approval; not implemented)
-
-**Assertion** (`pa1`, Panasa operator assertion):
-
-```
-pa1.<base64url(JSON claims)>.<base64url(Ed25519 signature over "pa1." + payload)>
-```
-
-| Claim | Meaning | Runtime check |
+| # | Decision | Implemented as |
 |---|---|---|
-| `kid` | Signing key id | Must be a pinned public key for this runtime |
-| `iss` | Authentication boundary (customer-hosted Factory in enterprise mode) | Must equal the configured issuer |
-| `aud` | `runtime:<tenant>/<agent>` | Must equal this runtime |
-| `t`, `a`, `v` | Tenant, agent, agent version | Must equal the runtime's definition |
-| `sub` | Verified user id (from the Factory session or the customer IdP) | Becomes `decided_by`, `approved_by`, `resolved_by` and the audit `principal_id` |
-| `idp` | Optional `{iss, sub}` of the upstream IdP | Recorded as an audit attribute |
-| `act` | `hitl.decide` or `reconciliation.resolve` | Must match the route |
-| `res` | `review_id` or `item_id` | Must match the path |
-| `dec` | The decision or resolution | Must equal the body |
-| `bind` | `hitl.decide` only: `run_id`, `tool_name` | Must equal the body binding |
-| `grant` | The grant that authorised it: agent and version | Recorded; re-checked only under open decision 3 |
-| `iat`, `exp` | Lifetime of at most 60 s, ±5 s skew | Enforced |
-| `n` | Nonce | First use only, in a durable tenant-scoped store (the existing PostgreSQL nonce store); replay → 401 |
+| 1 | `Panasa-Operator-Assertion` header | `HEADER` in Core; both routes |
+| 2 | Required on both routes, no legacy fallback | Missing → `401 identity_assertion_required`; `reviewer_id` is optional and only checked |
+| 3 | Factory authenticates and checks grants before signing | Existing `_refusal` (grant, self-approval) runs before `mint`, for both proxies |
+| 4 | Runtime validates signature, issuer, audience, expiry, nonce, tenant, resource, action, decision, current authorization | `verify_assertion` + `check_binding` + store (`require_current_grant` in the decision transaction) |
+| 5 | Migration 0012, least privilege, read-only, tenant isolation, FORCE RLS | See §4.1; tested by `test_the_runtime_role_reads_only_the_grant_columns_it_needs` and `test_grants_and_nonces_are_tenant_isolated` |
+| 6 | No IdP token validation by default | Not implemented; `jwt_*` settings stay unused |
+| 7 | Verified subject is authoritative; retained `reviewer_id` must match | `decided_by`, `resolved_by`, `approved_by` (via `decided_by`) and audit `principal_id` = `sub`; mismatch → `403 reviewer_mismatch` |
+| 8 | Separation of duties against the recorded run initiator and other rules | `require_separation` (decision and resolution) and the duplicate-approval two-person rule; unknown initiator → refused |
+| 9 | Nonce consumed atomically; retry-safe; no replay after commit | Same transaction; rollback leaves the nonce unused (same assertion retryable); own lost acknowledgement recognised by a per-request token; a later request → `401 identity_assertion_replayed` |
+| 10 | Secure key storage, rotation, distinct trust boundaries | Owner-only key files (local), `Signer` seam for KMS/HSM, `rotate`/`retire` with republishing, one issuer per deployment, separate from the delegation and `fp1` keys |
 
-**Request changes:**
+### 4.3 Contract and compatibility
 
-- `POST /operator/reviews/{id}/decision` and `POST /operator/reconciliations/{id}/resolution` keep `Authorization: Bearer <operator token>`, with scopes unchanged.
-- Both add a required header `Panasa-Operator-Assertion: pa1....`.
-- Body schemas are unchanged. During the transition, `reviewer_id` must equal `sub` (otherwise `403 reviewer_mismatch`); it is removed in the next contract version.
+- **Requests.** Both routes require the header. In both bodies `reviewer_id` is now optional; if present it must equal `sub`, and it is never recorded.
+- **New responses:**
+  - `401`: `identity_assertion_required`, `identity_assertion_invalid` or `identity_assertion_replayed`.
+  - `403`: `identity_binding_mismatch`, `reviewer_mismatch`, `reviewer_not_authorised` or `self_approval_refused`.
+  - `503`: `identity_trust_unavailable` or `operator_decisions_unavailable`.
+  - `409 attempt_in_progress` (from D-3).
+- **Store API.** The decision route uses `decide_verified`. `PgReconciliation.resolve` now takes a `VerifiedOperator` and a keyword-only `version`; the `resolved_by` string is gone. The unverified `decide` remains for in-process Harness use and is not reachable over HTTP.
+- **Callers changed together:** the Factory decision proxy, the new resolution proxy, and the runtime test cluster and tests. Nothing is deployed, so there is no compatibility window.
+- **Rows written before 0012** have no recorded initiator and cannot prove separation of duties: they are refused (fail closed).
 
-**New refusals** (nothing recorded on any of them):
+### 4.4 Security tests
 
-| Response | Cause |
-|---|---|
-| `401 identity_assertion_required` | Header missing |
-| `401 identity_assertion_invalid` | Signature, issuer, audience, expiry or nonce check failed |
-| `403 identity_binding_mismatch` | Tenant, agent, version, action, resource, decision or binding differs |
-| `403 self_approval_refused` | `sub` equals the run's initiator subject |
+| Requirement | Tests (file:line) | Level |
+|---|---|---|
+| Forgery (foreign key, tampered payload, unknown key id, garbage) | `runtime/tests/test_api_operator_identity.py:159`; `packages/providers-local/tests/test_operator_assertion_verifier.py`; `packages/runtime-core/tests/unit/test_operator_assertion.py` | route, verifier (real Ed25519), Core |
+| Missing assertion; the operator token still required | `runtime/tests/test_api_operator_identity.py:116`, `:124`; `runtime/tests/test_processes_pg_stores.py:83` (missing assertion with a body `reviewer_id`) | route, real process |
+| Expired, future-dated, over-long | `runtime/tests/test_api_operator_identity.py:159`; Core boundary table (`exp == now`, 60/61 s, skew 5/6 s) | route, Core |
+| Replay after commit | `packages/providers-postgres/tests/test_operator_identity.py:115`, `:250`; `runtime/tests/test_processes_pg_stores.py:83` (`401 identity_assertion_replayed`) | PostgreSQL, real process |
+| Concurrent nonce consumption | `packages/providers-postgres/tests/test_tool_idempotency_processes.py:295` (resolution), `:315` (decision): 6 OS processes, one assertion; exactly 1 recorded, 5 × `identity_assertion_replayed`, 1 audit event | real processes, PostgreSQL |
+| Tenant mismatch | Audience of another tenant (401), claim `t` of another tenant (403): `runtime/tests/test_api_operator_identity.py:159`, `:197`; a grant in another tenant: `packages/providers-postgres/tests/test_operator_identity.py:158`; isolation of grants and nonces: `:334` | route, PostgreSQL |
+| Unauthorised reviewers (no grant, other agent, other version) | `packages/providers-postgres/tests/test_operator_identity.py:132`; `runtime/tests/test_processes_pg_stores.py:83` | PostgreSQL, real process |
+| Revoked grants | `packages/providers-postgres/tests/test_operator_identity.py:132` (`revoked`); `runtime/tests/test_processes_pg_stores.py:83` | PostgreSQL, real process |
+| Self-approval | `packages/providers-postgres/tests/test_operator_identity.py:171`, `:250` (resolution); the duplicate-approval two-person rule: `:290`; real process with an `fp1` user: `runtime/tests/test_processes_pg_stores.py:83`; Factory resolution proxy: `control-plane/tests/test_operator_assertion.py` | all |
+| Wrong resource, action, decision (and tenant, agent, version, run, tool) | `runtime/tests/test_api_operator_identity.py:197` (8 cases); Core binding table | route, Core |
+| Audit-write failure | `packages/providers-postgres/tests/test_operator_identity.py:203` (decision: nothing recorded, nonce unused, the same assertion then succeeds); F-10 resolution: `packages/providers-postgres/tests/test_tool_idempotency.py` (retry with the same assertion); route `503`: `runtime/tests/test_api_operator_identity.py:242` | PostgreSQL, route |
+| Rotation and retirement | `runtime/tests/test_api_operator_identity.py:263`; verifier and key-ring tests | route, verifier, Factory |
+| Least privilege of 0012 | `packages/providers-postgres/tests/test_operator_identity.py:309` (`granted_by` unreadable; no INSERT/UPDATE/DELETE on grants; no UPDATE/DELETE on nonces) | PostgreSQL |
+| End to end through the Factory | `control-plane/tests/test_e2e_processes.py`: real Factory and runtimes; the runtime records `decided_by = usr-reviewer`, `requested_by = usr-dev` | real processes |
 
-**Factory:**
+**Native and LangGraph engines:** the decision path is engine-independent: route, store and
+resume. The real-process tests (`test_processes_pg_stores.py`, `test_processes.py`,
+`test_processes_recovery.py`) run with both engines; the Harness suite runs on both in the
+gate.
 
-- The decision proxy (`control-plane/src/panasa_factory_api/proxies.py:290-341`) mints the assertion after its existing grant and self-approval checks.
-- A new resolution proxy applies the same grant checks and mints the same assertion.
-- The protected React UI is not changed. Resolution is available through the Factory API.
+**Modified existing tests (no assertion weakened):**
 
-**Keys:**
+1. Callers of `PgReconciliation.resolve` now pass a verified operator and seed a grant. The F-10 retry now retries **the same assertion**, which is stronger: it proves the rolled-back nonce stays usable.
+2. `test_api_standard.py`: decisions send signed assertions. A version-mismatch case is now refused earlier, by the assertion binding (403), and the other binding cases still return `409 approval_binding_mismatch`.
+3. `test_api_tool_idempotency.py`: the store double records the verified subject.
+4. `test_processes.py` and `test_processes_recovery.py` (SQLite): the decision is now asserted to be **refused** (`503`). The approval is then set up directly in the development store so the crash-recovery assertions those tests exist for are unchanged; the verified path is proven by their PostgreSQL twins.
+5. `test_e2e_processes.py`: one added assertion on the runtime's record.
 
-- Local: the supervisor generates the Ed25519 key pair and writes only the public key into the runtime's data directory. This follows the existing `factory_principal_key` and tenant delegation-key pattern.
-- Enterprise: the key pair is customer-owned, provisioned by bootstrap (private key in the customer's Secrets Manager, readable only by the Factory role; public key in the runtime configuration). This is a production adapter: open, PV.
+### 4.5 Residual risks and open items
 
-### 4.2 Compatibility and migration
+- **Production signer and trust distribution: open (PV).** The local key ring stores private keys as owner-only files. The `Signer` protocol is the seam for the customer's KMS/HSM. The runtime reads its trust document from its data directory; production needs the customer configuration store.
+- **The runtime's database credential.** Whoever holds the runtime role's credential can still update `reviews` directly; the runtime needs that to claim reviews. The trust boundary for that credential is the runtime itself. Unchanged by D-1.
+- **The Factory's word on authentication.** The runtime verifies that the Factory signed for this human and independently re-checks the grant and separation of duties. It does not re-authenticate the human (decision 6: no IdP token validation by default).
+- **Separation of duties uses the authenticated principal** (the Factory user for playground runs, the calling application for API-key calls). A subject delegated by an application is not verified and is not used.
+- **Nonce table growth.** The runtime may only insert. A retention job for expired nonces is not implemented (open).
+- **Clock skew.** Lifetime checks use each host's wall clock with ±5 s tolerance.
 
-- **Who is affected:**
-  - the Factory decision proxy;
-  - the runtime tests and the real-process tests that call these two routes directly with `reviewer_id` (`runtime/tests/test_api_tool_idempotency.py`, `runtime/tests/test_processes_pg_stores.py`);
-  - any operator tooling that resolves reconciliation items directly. There is none in this repository.
-- **Nothing is deployed,** so no backward-compatible window is needed. The Factory and the runtime change together (Core contract draft.17), and the runtime refuses a missing assertion in **every** environment, including LOCAL_MOCK.
-- **Order:**
-  1. Core contract and verifier.
-  2. Runtime enforcement.
-  3. Factory minting and the resolution proxy.
-  4. Test updates and the new tests.
-  5. Full gate.
-- **Rollback** is a code revert. No data migration is needed: existing `decided_by` and `resolved_by` values stay as recorded, and records made before draft.17 are marked by the absence of an `idp`/`sub` attribute in their audit events.
-
-### 4.3 Tests to add with D-1
-
-Each is on the native and the LangGraph engine where a run is involved, and on real PostgreSQL
-and real processes for the runtime routes:
-
-- **Spoofing:** the operator token with no assertion; a forged signature; an assertion signed with the runtime's own key material; a body `reviewer_id` different from `sub`.
-- **Cross-tenant and cross-agent:** an assertion for tenant B or agent B presented to tenant A's runtime.
-- **Replay:** the same assertion twice, including after a runtime restart (durable nonce); an expired assertion; an assertion for a different review, item or decision.
-- **Separation of duties:** the run's initiator approving their own review; two-person approval for a duplicate approval (`approved_by` ≠ requester).
-- **Audit:** `decided_by`, `approved_by` and the `reconciliation.resolved` `principal_id` equal `sub`; with the audit unavailable the request is still refused with 503 (F-10).
-
-### 4.4 Decisions needed
-
-1. **Option B** as specified in §4.1, or changes to it.
-2. **Header** (`Panasa-Operator-Assertion`) versus a body field.
-3. **Independent grant re-check:** grant the runtime role `SELECT` on `panasa.review_grants` under tenant RLS (migration 0012), so the runtime re-checks the grant itself instead of relying on the signed `grant` claim.
-4. **Upstream IdP:** whether production must also pass through and verify the customer IdP token (`jwt_jwks_url`), in addition to the Factory-signed assertion. That would make the runtime independent of the Factory for authentication as well.
-
-## 5. Gate
+## 5. Gate for D-2 and D-3
 
 Full gate on the working tree (`evidence/d16c_idempotency/gate_run_d2_d3.txt`): **all gates passed**.
 
@@ -251,6 +224,61 @@ gate's exact command (568 passed in 10.2 s), and in the complete rerun above. Th
 output was not captured by the first run (the gate script now saves it); the cause is not
 proven. Recorded as an unexplained, non-reproducing failure under heavy machine load, not as
 a pass.
+
+## 6. Investigation: the 420-second agent-harness run
+
+**Evidence kept unchanged:** `evidence/d16c_idempotency/gate_run_d2_d3_attempt1.txt`. The
+experiments below are in `evidence/d16c_idempotency/investigation_420s.txt`.
+
+**What the first attempt shows:**
+
+- The packages before agent-harness ran at normal speed (runtime-core 7 s, rag-engine 17 s).
+- agent-harness took 420 s instead of about 10 s, with one failure: `test_recovery_principal.py::test_the_recovery_principal_never_starts_or_resumes_a_run`.
+- The failure text was **not captured**; the gate script only printed `FAILED` lines. It now saves the full output of any failing package.
+
+**What the test depends on:**
+
+- Its orchestrated run is bounded by a **real-clock** deadline: `ExecutionSettings(timeout_seconds=10.0)` in `tests/orchestration_fixtures.py:55`, measured from `started_at`.
+- The test expects the simulated parent crash (`_Crash`) during that run.
+- At baseline the test takes 0.07 s.
+
+**Experiments:**
+
+| # | Experiment | Result |
+|---|---|---|
+| 1 | Uniform CPU contention: 32 busy processes on 8 cores while the recovery file ran 30 times | 30/30 passed. Some runs took 25–31 s, spent in process start-up and imports, not in the deadline-bound run |
+| 2 | A stall beyond the run deadline: the fixture's run timeout shrunk so the run always overruns it (temporary probe, deleted) | This exact test fails with `DID NOT RAISE _Crash` |
+
+**Conclusion:**
+
+- **Established:** a stall of 10 s or more inside that test's orchestrated run produces this failure; uniform CPU load at the levels tried does not.
+- **Not established:** that a stall is what happened, or what slowed the package about 40-fold. Possible sources include the host or container runtime, the ClamAV container's signature reloads and Windows file scanning; none was observed or proven.
+- **The cause remains unexplained.** The successful reruns do not establish it.
+- **Proposed follow-up (not applied; test code only):** give the orchestration fixtures an injectable run clock, so a test's own deadline cannot be consumed by host stalls; keep capturing full failure output in the gate.
+
+## 7. Gate for D-1
+
+Full gate on the working tree, first run (`evidence/d16c_idempotency/gate_run_d1.txt`):
+**all gates passed**. Every package passed ruff, format and mypy. Docker Desktop was restarted
+before this work because the PostgreSQL container was down after the date change.
+
+| Package | After D-2/D-3 → after D-1 |
+|---|---|
+| runtime-core | 1561 → **1593** |
+| rag-engine | 65 → 65 |
+| agent-harness | 568 → 568 (+3 skipped) |
+| model-gateway | 109 → 109 |
+| providers-local | 96 → **107** |
+| providers-aws | 170 → 170 (+3 skipped) |
+| langgraph-adapter | 42 → 42 |
+| runtime | 62 → **94** |
+| control-plane | 158 → **171** (+1 skipped) |
+| providers-postgres | 248 → **265** |
+| Harness on LangGraph | 571 → 571, 0 outbound attempts |
+| Tracing-on classification | 285 failed, 285 explained by refusals, 0 unexplained |
+
+D-2, D-3, F-1, F-10 and S1–S30 tests are all included and passing. The agent-harness package
+took 11.2 s in this run.
 
 F-3, production adapter validation and real-VPC production validation remain open. No
 production readiness is claimed.

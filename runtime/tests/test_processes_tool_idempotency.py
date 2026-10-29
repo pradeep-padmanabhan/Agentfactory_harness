@@ -216,10 +216,8 @@ def test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_onc
     assert item["lookup_status"] == "executed" and item["resolution"] is None
     state = external(cluster)
     assert len(state["received"]) == 1 and len(state["effects"]) == 1  # never resent
-    path = f"/operator/reconciliations/{item['item_id']}/resolution"
-    body = {"resolution": "executed", "reviewer_id": "operator-1"}
-    assert cluster.operator(AGENT, "POST", path, body)[0] == 200
-    assert cluster.operator(AGENT, "POST", path, body)[0] == 409
+    assert cluster.resolve(AGENT, item["item_id"], "executed", "operator-1")[0] == 200
+    assert cluster.resolve(AGENT, item["item_id"], "executed", "operator-1")[0] == 409
     actions = [e["action"] for e in cluster.audit(AGENT)]
     assert actions.count("reconciliation.opened") == 1
     assert actions.count("reconciliation.resolved") == 1

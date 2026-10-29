@@ -554,6 +554,19 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         reason = body.get("reason") or body.get("decision_reason")
         return await s.proxies.decide(who, review_id, False, _reason(reason))
 
+    @app.post("/api/v1/agents/{agent_id}/reconciliations/{item_id}/resolution")
+    async def reconciliation_resolution(
+        agent_id: str, item_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        """D-1: the only way a human resolves an unknown tool outcome (API only; the
+        protected console UI is unchanged)."""
+        who = await authorize(authorization, ROLE_WRITE)
+        body = await json_body(request)
+        resolution = body.get("resolution")
+        if not isinstance(resolution, str):
+            raise ApiError(422, "invalid_resolution")
+        return await s.proxies.resolve(who, agent_id, item_id, resolution)
+
     @app.post("/api/v1/hitl/reviews/{review_id}/request-info")
     async def hitl_request_info(review_id: str, authorization: AuthHeader = None) -> Any:
         await authorize(authorization, ROLE_WRITE)

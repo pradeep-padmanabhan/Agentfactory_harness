@@ -10,11 +10,13 @@ import pytest
 from panasa_providers_local.auth_context import local_token
 from panasa_providers_local.runner import write_example
 from panasa_providers_postgres.tool_journal import ReconciliationItem
+from panasa_runtime_core.contracts.operator_assertion import OperatorAction
 from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
 
 from panasa_runtime_api.app import create_app
 from panasa_runtime_api.composition import OPERATOR_TOKEN_FILE, compose_runtime
 from tests.asgi import call
+from tests.assertions import Issuer
 from tests.conftest import local_env
 
 ITEM = ReconciliationItem(
@@ -39,12 +41,16 @@ class Store:
     def __init__(self, outcome: Any) -> None:
         self.outcome = outcome
         self.calls = 0
+        self.subjects: list[str] = []
 
     async def items(self) -> list[ReconciliationItem]:
         return [ITEM]
 
-    async def resolve(self, item_id: str, resolution: str, resolved_by: str, at: Any) -> bool:
+    async def resolve(
+        self, item_id: str, resolution: str, operator: Any, at: Any, *, version: int
+    ) -> bool:
         self.calls += 1
+        self.subjects.append(operator.subject)
         if isinstance(self.outcome, BaseException):
             raise self.outcome
         return bool(self.outcome)
@@ -78,13 +84,22 @@ async def test_f10_resolution_is_refused_without_its_audit(
     data_dir: Path, outcome: Any, expected: tuple[int, Any]
 ) -> None:
     store = Store(outcome)
+    issuer = Issuer()
+    issuer.publish(data_dir)
     composition, app = await _composition(data_dir, store)
     before = len(await composition.providers.stores.audit_events())
     path = "/operator/reconciliations/RCN-1/resolution"
-    body = {"resolution": "executed", "reviewer_id": "operator-1"}
+    body = {"resolution": "executed"}
     operator = (data_dir / OPERATOR_TOKEN_FILE).read_text(encoding="utf-8")
-    assert await call(app, "POST", path, body=body, token=operator) == expected
-    assert store.calls == 1
+    headers = issuer.header(
+        composition.agent_id,
+        "operator-1",
+        OperatorAction.RECONCILIATION_RESOLVE,
+        "RCN-1",
+        "executed",
+    )
+    assert await call(app, "POST", path, body=body, token=operator, headers=headers) == expected
+    assert store.calls == 1 and store.subjects == ["operator-1"]  # the VERIFIED subject
     # the API itself never writes a best-effort audit event: the store's transaction does
     assert len(await composition.providers.stores.audit_events()) == before
 

@@ -27,8 +27,10 @@ from typing import Any, Final
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
+from panasa_runtime_core.contracts.operator_assertion import OperatorAction
 
-from panasa_factory_api import runtime_principal
+from panasa_factory_api import operator_assertion, runtime_principal
+from panasa_factory_api.operator_assertion import FileKeyRing
 from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.settings import TEST_ACTIVATION_VALUE, FactorySettings
 
@@ -192,6 +194,53 @@ class Supervisor:
         self._settings = settings
         self._db = db
         self._procs: dict[tuple[str, int], subprocess.Popen[bytes]] = {}
+        # D-1: this deployment's operator-assertion key ring (its own trust boundary)
+        self._assertions = FileKeyRing(settings.data_dir / "operator_assertion")
+
+    def operator_assertion(
+        self,
+        handle: "RuntimeHandle",
+        tenant_id: str,
+        subject: str,
+        action: OperatorAction,
+        resource: str,
+        decision: str,
+        run_id: str | None = None,
+        tool_name: str | None = None,
+    ) -> str:
+        """A signed assertion for ONE decision by an authenticated, authorised human.
+        Callers check the grant and separation of duties BEFORE calling this."""
+        return operator_assertion.mint(
+            self._assertions,
+            tenant_id=tenant_id,
+            agent_id=handle.agent_id,
+            version=handle.version,
+            subject=subject,
+            action=action,
+            resource=resource,
+            decision=decision,
+            run_id=run_id,
+            tool_name=tool_name,
+        )
+
+    def rotate_operator_keys(self) -> str:
+        """A new signing key; previous keys stay trusted until retired. Republished to
+        every runtime this Factory manages."""
+        kid = self._assertions.rotate()
+        self._publish_operator_trust()
+        return kid
+
+    def retire_operator_key(self, kid: str) -> None:
+        self._assertions.retire(kid)
+        self._publish_operator_trust()
+
+    def _publish_operator_trust(self) -> None:
+        root = self._settings.runtimes_dir
+        if not root.exists():
+            return
+        for data in root.glob("*/*/v*"):
+            if data.is_dir():
+                operator_assertion.write_trust(self._assertions, data)
 
     def data_dir(self, tenant_id: str, agent_id: str, version: int) -> Path:
         return self._settings.runtimes_dir / tenant_id / agent_id / f"v{version}"
@@ -226,6 +275,7 @@ class Supervisor:
             (target / f"{artifact['version']}.json").write_text(document, encoding="utf-8")
         shutil.copyfile(self._settings.catalog_file, data / "catalog.json")
         runtime_principal.ensure_key(data)
+        operator_assertion.write_trust(self._assertions, data)  # D-1: public keys only
         for name in ("developer_token", "operator_token"):
             if not (data / name).exists():
                 (data / name).write_text(_token(), encoding="utf-8")

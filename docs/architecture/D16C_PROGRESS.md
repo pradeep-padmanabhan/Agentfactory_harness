@@ -159,6 +159,17 @@ Finalised after the second review decision (N1, N3–N7 approved; N2, N8 conditi
 
 Plan revision 3 implemented in P1-P6 (`D16C_TOOL_IDEMPOTENCY_IMPLEMENTATION.md`): Core draft.16 contracts; migrations 0010 (journal leases, unknown state, business operations, duplicate approvals) and 0011 (Factory capability records, approver grants); the Harness tool executor (classification, keyed retries, takeover rule, business duplicates, start-up checks); the runtime (atomic, audited resolution; lookup recording; optional business reference); the Factory capability API (four eyes, immutable, embedded in definitions). **F-1 and F-10 closed** (implemented and tested, PET local). Full gate passed. Stopped for architecture review; not pushed, merged or deployed.
 
+### 0.14 Review defects D-1, D-2 and D-3 remediated (2026-10-28/29)
+
+`D16C_TOOL_IDEMPOTENCY_REMEDIATION.md`:
+
+- **D-3:** the sweep fences a stalled owner atomically; T2 needs a live lease and no open item; resolution is refused while a lease is live.
+- **D-2:** a takeover resend goes through the retry policy and the pre-send checks.
+- **D-1:** verified human operator identity: Ed25519 `pa1` assertions signed by the Factory and verified by the runtime; current grant, separation of duties, single-use nonce and audit in one transaction; migration 0012; Factory resolution proxy.
+
+Full gate passed. PET local; not production-validated; not pushed, merged or deployed.
+The 420 s agent-harness run is investigated but its cause is unexplained (§6).
+
 ## 1. Delivered
 
 | Step | Commit | Content |

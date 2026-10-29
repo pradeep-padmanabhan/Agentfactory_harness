@@ -114,7 +114,7 @@ class PgBusinessOperations:
         async def once() -> bool:
             async with tenant_tx(self._pools, tenant) as db:
                 review = await db.fetchrow(
-                    "SELECT run_id, digest, status, claimed, decided_by, decided_at, "
+                    "SELECT run_id, digest, status, claimed, decided_by, decided_at, requested_by, "
                     "expires_at, expires_at > clock_timestamp() AS current FROM panasa.reviews "
                     "WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3 FOR UPDATE",
                     tenant,
@@ -128,6 +128,10 @@ class PgBusinessOperations:
                     or review["run_id"] != request.run_id
                     or review["digest"] != tool_call_digest(call)
                     or review["decided_by"] is None
+                    # D-1 two-person rule: the approver is never the requester (an unknown
+                    # requester cannot prove it)
+                    or review["requested_by"] is None
+                    or review["decided_by"] == review["requested_by"]
                     or review["decided_at"] is None
                     or not review["current"]
                 ):

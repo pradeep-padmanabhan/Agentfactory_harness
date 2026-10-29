@@ -9,10 +9,12 @@ from typing import Any
 import pytest
 from panasa_providers_local.auth_context import local_token
 from panasa_providers_local.runner import write_example
+from panasa_runtime_core.contracts.operator_assertion import OperatorAction
 
 from panasa_runtime_api.app import create_app
 from panasa_runtime_api.composition import OPERATOR_TOKEN_FILE, compose_runtime
 from tests.asgi import call
+from tests.assertions import Issuer, VerifyingHITL
 from tests.conftest import ATTEMPTS, local_env
 
 TRANSFER = '#tool wire_transfer {"amount": 10}'
@@ -84,8 +86,28 @@ async def test_body_limits(data_dir: Path) -> None:
 
 
 async def test_hitl_pause_operator_decision_and_single_resume(data_dir: Path) -> None:
-    app, token = await _app(data_dir)
+    issuer = Issuer()
+    issuer.publish(data_dir)
+    composition = await compose_runtime(local_env(data_dir))
+    # D-1: the SQLite development store refuses operator decisions; a labelled store
+    # double stands in so the route's own checks can be exercised (see tests.assertions)
+    VerifyingHITL(composition.providers.hitl)
+    app, token = create_app(composition), local_token(data_dir / "developer_token")
     operator_key = _operator(data_dir)
+    agent = composition.agent_id
+
+    def signed(body: dict[str, Any]) -> dict[str, str]:
+        return issuer.header(
+            agent,
+            "reviewer-1",
+            OperatorAction.HITL_DECIDE,
+            review,
+            body["decision"],
+            run=body.get("run_id"),
+            tool=body.get("tool_name"),
+            v=body.get("agent_version", 1),
+        )
+
     body = {"message": TRANSFER, "session_id": "s-2"}
     status, paused = await call(app, "POST", "/chat", body=body, token=token)
     assert status == 202 and paused["hitl_pending"] is True
@@ -103,7 +125,6 @@ async def test_hitl_pause_operator_decision_and_single_resume(data_dir: Path) ->
         "run_id": paused["run_id"],
         "agent_version": 1,
         "tool_name": "wire_transfer",
-        "reviewer_id": "reviewer-1",
     }
     # D16-C decision 3: an unbound decision is malformed; a decision bound to another run,
     # another agent version or another operation is refused and changes nothing.
@@ -114,13 +135,24 @@ async def test_hitl_pause_operator_decision_and_single_resume(data_dir: Path) ->
         {"agent_version": 2},
         {"tool_name": "lookup"},
     ):
-        status, refused = await call(app, "POST", path, body={**bound, **wrong}, token=operator_key)
-        assert (status, refused) == (409, {"detail": "approval_binding_mismatch"}), wrong
+        # even an assertion signed for exactly that (wrong) binding is refused by the
+        # runtime's own comparison with the stored review
+        wrong_body = {**bound, **wrong}
+        status, refused = await call(
+            app, "POST", path, body=wrong_body, token=operator_key, headers=signed(wrong_body)
+        )
+        if "agent_version" in wrong:  # the assertion names a version this runtime is not
+            assert (status, refused) == (403, {"detail": "identity_binding_mismatch"})
+        else:
+            assert (status, refused) == (409, {"detail": "approval_binding_mismatch"}), wrong
     status, still = await call(app, "POST", f"/approvals/{review}/resume", token=token)
     assert status == 409 and still["detail"] == "review_pending"  # nothing was decided
-    assert (await call(app, "POST", path, body=bound, token=operator_key))[0] == 200
+    ok = await call(app, "POST", path, body=bound, token=operator_key, headers=signed(bound))
+    assert ok[0] == 200
+    assert [o.subject for o in composition.providers.hitl.verifying.calls] == ["reviewer-1"]
+    rejected = {**bound, "decision": "rejected"}
     again = await call(
-        app, "POST", path, body={**bound, "decision": "rejected"}, token=operator_key
+        app, "POST", path, body=rejected, token=operator_key, headers=signed(rejected)
     )
     assert again[0] == 409  # a decision is final
     status, done = await call(app, "POST", f"/approvals/{review}/resume", token=token)

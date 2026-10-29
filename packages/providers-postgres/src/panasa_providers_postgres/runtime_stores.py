@@ -23,6 +23,9 @@ from decimal import Decimal
 from typing import Any
 
 from panasa_runtime_core.contracts import (
+    AuditEvent,
+    AuditEventType,
+    AuditResult,
     BudgetReservation,
     Checkpoint,
     CheckpointConflictError,
@@ -46,7 +49,17 @@ from panasa_runtime_core.contracts import (
     reconcile_outcome,
     utc_now,
 )
+from panasa_runtime_core.contracts.operator_assertion import VerifiedOperator
 
+from panasa_providers_postgres import tool_journal as _journal
+from panasa_providers_postgres.operator_identity import (
+    NotRecordedError,
+    consume_nonce,
+    identity_attributes,
+    own_commit_or_replay,
+    require_current_grant,
+    require_separation,
+)
 from panasa_providers_postgres.pools import (
     TenantPools,
     UnknownTenantError,
@@ -307,8 +320,8 @@ class PgHITLProvider:
         ctx = request.security_context
         await db.execute(
             "INSERT INTO panasa.reviews (tenant_id, agent_id, review_id, run_id, kind, "
-            "tool_name, digest, status, requested_at, expires_at, agent_version) VALUES "
-            "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            "tool_name, digest, status, requested_at, expires_at, agent_version, "
+            "requested_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
             ctx.tenant_id,
             ctx.agent_id,
             review_id,
@@ -320,6 +333,7 @@ class PgHITLProvider:
             _utc(now),
             _utc(expires),
             self._version,
+            ctx.principal_id,  # D-1: the authenticated requester, never a body field
         )
 
     async def _effective(self, db: Any, tenant: str, agent: str, row: Any) -> ReviewDecision:
@@ -439,6 +453,88 @@ class PgHITLProvider:
                 return updated is not None
 
         return await retry_ambiguous(decide_once)
+
+    async def decide_verified(
+        self, review_id: str, status: ReviewStatus, operator: VerifiedOperator, version: int
+    ) -> bool:
+        """D16-C D-1: the ONLY decision path an operator route uses. In ONE transaction:
+        replay check, the review still pending, separation of duties against the recorded
+        requester, the verified subject's CURRENT grant for this agent and version, single
+        use of the assertion nonce, the decision (``decided_by`` = the verified subject) and
+        its audit event. Any refusal (``OperatorAssertionError``) records nothing. False:
+        unknown, claimed or already decided (nothing recorded). A lost acknowledgement is
+        retried once and recognised by the request token."""
+        if status not in (ReviewStatus.APPROVED, ReviewStatus.REJECTED):
+            raise ValueError("a reviewer can only approve or reject")
+        token = operator.request_token
+
+        async def once() -> bool:
+            async with tenant_tx(self._pools, self._tenant) as db:
+                if await own_commit_or_replay(db, self._tenant, operator):
+                    return True
+                await consume_nonce(db, self._tenant, self._agent, operator)
+                row = await self._locked(db, self._tenant, self._agent, review_id)
+                if row is None or row["decision_token"] is not None or row["claimed"]:
+                    raise NotRecordedError()
+                effective = await self._effective(db, self._tenant, self._agent, row)
+                if effective.status is not ReviewStatus.PENDING:
+                    raise NotRecordedError()
+                detail = await db.fetchrow(
+                    "SELECT run_id, tool_name, requested_by FROM panasa.reviews WHERE "
+                    "tenant_id = $1 AND agent_id = $2 AND review_id = $3",
+                    self._tenant,
+                    self._agent,
+                    review_id,
+                )
+                require_separation(detail["requested_by"], operator)
+                await require_current_grant(db, self._tenant, self._agent, version, operator)
+                decided_at = _utc(self._clock())
+                updated = await db.fetchval(
+                    "UPDATE panasa.reviews SET status = $4, decided_at = $5, decision_token = $6, "
+                    "decided_by = $7 WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3 "
+                    "AND status = 'pending' RETURNING 1",
+                    self._tenant,
+                    self._agent,
+                    review_id,
+                    status.value,
+                    decided_at,
+                    token,
+                    operator.subject,
+                )
+                if updated is None:
+                    raise NotRecordedError()  # roll the nonce back: nothing recorded
+                approved = status is ReviewStatus.APPROVED
+                attributes: dict[str, str | int | bool | float] = {
+                    "run_id": detail["run_id"],
+                    "decision": status.value,
+                    **identity_attributes(operator),
+                }
+                if detail["tool_name"] is not None:
+                    attributes["tool_name"] = detail["tool_name"]
+                await _journal._append_audit(
+                    db,
+                    AuditEvent(
+                        event_id=f"{review_id}.decided",
+                        timestamp=decided_at,
+                        tenant_id=self._tenant,
+                        agent_id=self._agent,
+                        event_type=AuditEventType.HUMAN_APPROVAL_GRANTED
+                        if approved
+                        else AuditEventType.HUMAN_APPROVAL_REJECTED,
+                        principal_id=operator.subject,
+                        action="review.decided",
+                        resource=review_id,
+                        result=AuditResult.SUCCESS,
+                        attributes=attributes,
+                    ),
+                    self._version,
+                )
+                return True
+
+        try:
+            return await retry_ambiguous(once)
+        except NotRecordedError:
+            return False
 
     async def list_reviews(self, tenant_id: str, agent_id: str) -> list[ReviewSummary]:
         scope, extra = self._scope(3)

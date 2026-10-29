@@ -38,18 +38,30 @@ from panasa_providers_postgres.pools import ResolvedTenantPools, tenant_tx
 from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 from tests.conftest import ProvisionedDatabase
+from tests.operator_identity_helpers import grant, operator
 from tests.test_ambiguous_commit import AckLoss, ack_loss  # noqa: F401  (fixture)
 from tests.test_runtime_stores import NOW, tenant_pools
 
 CTX = make_ctx(tenant_id="tenant-idem")
 OTHER = make_ctx(tenant_id="tenant-idem-b")
+OPERATORS = ("operator-1", "operator-2")
 
 
 @pytest.fixture
 async def pools(database: ProvisionedDatabase) -> AsyncIterator[ResolvedTenantPools]:
+    for user in OPERATORS:  # D-1: resolutions need a current review grant
+        await grant(database, CTX.tenant_id, user, CTX.agent_id)
     p = tenant_pools(database)
     yield p
     await p.close()
+
+
+async def _resolve(
+    reconciliation: PgReconciliation, item_id: str, resolution: Any, subject: str
+) -> bool:
+    return await reconciliation.resolve(
+        item_id, resolution, operator(subject, item_id, resolution), NOW, version=1
+    )
 
 
 def _op(run: str, call: Any, idempotency: ToolIdempotency = ToolIdempotency.KEYED) -> Any:
@@ -372,7 +384,7 @@ async def test_d3_the_sweep_fences_a_stalled_owner_and_resolution_is_then_safe(
     ]
     assert len(opened_events) == 1
     # resolution now releases the claim, and the stale owner still cannot send
-    assert await reconciliation.resolve(item.item_id, "not_executed", "operator-1", NOW)
+    assert await _resolve(reconciliation, item.item_id, "not_executed", "operator-1")
     assert await guard.claim(CTX, run_id="run-d3b", call_id="c-d3b", **claim) == "claimed"
     assert await journal.record_attempt(CTX, "run-d3", "c-d3", stale, 2, 30) is None
 
@@ -429,7 +441,7 @@ async def test_d3_a_resolution_is_refused_while_the_attempt_holds_a_live_lease(
     item_id = done[0]
     assert await journal.record_attempt(CTX, "run-li", "c-live-item", lease, 2, 30) is None
     with pytest.raises(ReconciliationAttemptActiveError):
-        await reconciliation.resolve(item_id, "not_executed", "operator-1", NOW)
+        await _resolve(reconciliation, item_id, "not_executed", "operator-1")
     [item] = [i for i in await reconciliation.items() if i.item_id == item_id]
     assert item.resolution is None
     assert await _business_state(pools, "run-li") == "claimed"  # not released
@@ -439,7 +451,7 @@ async def test_d3_a_resolution_is_refused_while_the_attempt_holds_a_live_lease(
         if e["resource"] == item_id and e["action"] == "reconciliation.resolved"
     ]
     await asyncio.sleep(1.7)
-    assert await reconciliation.resolve(item_id, "not_executed", "operator-1", NOW)
+    assert await _resolve(reconciliation, item_id, "not_executed", "operator-1")
     row = await _attempt(pools, "run-li")
     assert (row["state"], row["last_failure"]) == ("unknown", journal_module.FENCED_REASON)
     assert await _business_state(pools, "run-li") == "not_executed"
@@ -480,8 +492,8 @@ async def test_resolution_and_its_audit_event_commit_together(
 ) -> None:
     item_id = await _open_keyed_item(pools, "run-res")
     reconciliation = PgReconciliation(pools, CTX.tenant_id, CTX.agent_id)
-    assert await reconciliation.resolve(item_id, "executed", "operator-1", NOW)
-    assert not await reconciliation.resolve(item_id, "not_executed", "operator-2", NOW)
+    assert await _resolve(reconciliation, item_id, "executed", "operator-1")
+    assert not await _resolve(reconciliation, item_id, "not_executed", "operator-2")
     resolved = [
         e
         for e in await _events(pools, CTX.tenant_id)
@@ -508,12 +520,15 @@ async def test_f10_resolution_is_refused_when_the_audit_cannot_be_persisted(
         raise ConnectionError("audit store unavailable")
 
     monkeypatch.setattr(journal_module, "_append_audit", broken)
+    attempt = operator("operator-1", item_id, "executed")
     with pytest.raises(ConnectionError):
-        await reconciliation.resolve(item_id, "executed", "operator-1", NOW)
+        await reconciliation.resolve(item_id, "executed", attempt, NOW, version=1)
     monkeypatch.undo()
     [item] = [i for i in await reconciliation.items() if i.item_id == item_id]
     assert item.resolution is None and item.resolved_by is None  # nothing recorded
-    assert await reconciliation.resolve(item_id, "executed", "operator-1", NOW)  # retry works
+    # D-1 item 9: the rolled-back transaction did not consume the nonce, so the SAME
+    # assertion (same nonce, same request) may be retried
+    assert await reconciliation.resolve(item_id, "executed", attempt, NOW, version=1)
 
 
 # --- business operations (§6) --------------------------------------------------------------
@@ -574,7 +589,7 @@ async def test_an_unknown_business_operation_stays_blocked_until_resolution(
     assert await guard.claim(CTX, run_id="r-x", call_id="c-x", **kwargs) == "duplicate"
     reconciliation = PgReconciliation(pools, CTX.tenant_id, CTX.agent_id)
     item = next(i for i in await reconciliation.items() if i.run_id == "run-bu")
-    assert await reconciliation.resolve(item.item_id, "not_executed", "operator-1", NOW)
+    assert await _resolve(reconciliation, item.item_id, "not_executed", "operator-1")
     assert await guard.claim(CTX, run_id="r-x", call_id="c-x", **kwargs) == "claimed"
 
 

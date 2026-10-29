@@ -12,11 +12,13 @@ import contextlib
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from panasa_providers_local.runner import example_definition
 from panasa_providers_postgres.audit_stores import read_chain, verify_chain
 from panasa_providers_postgres.connection import connect
+from panasa_runtime_core.contracts.operator_assertion import HEADER, OperatorAction
 
 from tests.cluster import ORCHESTRATOR, TENANT, specialist_definition
 from tests.pg_support import PgCluster, PgWorld, admin_settings
@@ -75,6 +77,98 @@ def test_hitl_exactly_once_across_a_crash_on_postgres(cluster: PgCluster) -> Non
     assert cluster.types("agent-local", "tool.invoked") == ["tool.invoked"]
     rows = _query(cluster, "SELECT claimed FROM panasa.reviews WHERE review_id = $1", review)
     assert rows == [{"claimed": True}]
+    assert _chain_valid(cluster)
+
+
+def test_d1_verified_operator_identity_through_real_processes(cluster: PgCluster) -> None:
+    """D16-C D-1 end to end: a real runtime process on real PostgreSQL. Only a VERIFIED,
+    currently-granted human who did not start the run can decide, once per assertion; the
+    verified subject is what is recorded and audited."""
+    agent = "agent-local"
+    cluster.deploy_standard(example_definition(TENANT, agent))
+    cluster.start(agent)
+    url = cluster.procs[agent].url
+
+    def paused_review(user: str | None = None) -> tuple[str, str]:
+        status, paused = (
+            cluster.user_chat(agent, TRANSFER, user) if user else cluster.chat(agent, TRANSFER)
+        )
+        assert status == 202, paused
+        return paused["approval_review_id"], paused["run_id"]
+
+    def send(review: str, run: str, subject: str) -> tuple[int, Any]:
+        assertion = cluster.assertion(
+            agent,
+            subject,
+            OperatorAction.HITL_DECIDE,
+            review,
+            "approved",
+            run_id=run,
+            tool_name="wire_transfer",
+        )
+        return send_assertion(review, run, assertion)
+
+    def send_assertion(review: str, run: str, assertion: str) -> tuple[int, Any]:
+        body = {
+            "decision": "approved",
+            "run_id": run,
+            "agent_version": 1,
+            "tool_name": "wire_transfer",
+        }
+        return cluster.request(
+            url,
+            "POST",
+            f"/operator/reviews/{review}/decision",
+            body,
+            cluster.operator_token(agent),
+            {HEADER: assertion},
+        )
+
+    # an unauthorised reviewer (no grant) is refused; nothing is recorded
+    review, run = paused_review()
+    assert send(review, run, "reviewer-nogrant") == (403, {"detail": "reviewer_not_authorised"})
+    # a revoked grant is refused
+    asyncio.run(cluster.world.grant_reviewer("reviewer-revoked", agent))
+    asyncio.run(cluster.world.revoke_reviewer("reviewer-revoked"))
+    assert send(review, run, "reviewer-revoked") == (403, {"detail": "reviewer_not_authorised"})
+    # a granted reviewer decides; the verified subject is recorded and audited
+    asyncio.run(cluster.world.grant_reviewer("reviewer-1", agent))
+    assertion = cluster.assertion(
+        agent,
+        "reviewer-1",
+        OperatorAction.HITL_DECIDE,
+        review,
+        "approved",
+        run_id=run,
+        tool_name="wire_transfer",
+    )
+    assert send_assertion(review, run, assertion)[0] == 200
+    # replaying the same assertion (another request) is refused after the commit
+    assert send_assertion(review, run, assertion) == (
+        401,
+        {"detail": "identity_assertion_replayed"},
+    )
+    rows = _query(cluster, "SELECT decided_by FROM panasa.reviews WHERE review_id = $1", review)
+    assert rows == [{"decided_by": "reviewer-1"}]
+    decided = [e for e in cluster.audit(agent) if e["action"] == "review.decided"]
+    assert [(e["resource"], e["principal_id"]) for e in decided] == [(review, "reviewer-1")]
+    nonces = _query(cluster, "SELECT subject FROM panasa.operator_assertion_nonces")
+    assert nonces == [{"subject": "reviewer-1"}]
+    # separation of duties: the user who started a run never decides its review
+    own_review, own_run = paused_review("usr-self")
+    asyncio.run(cluster.world.grant_reviewer("usr-self", agent))
+    assert send(own_review, own_run, "usr-self") == (403, {"detail": "self_approval_refused"})
+    # a missing assertion: the operator token alone is never enough
+    body = {
+        "decision": "approved",
+        "run_id": own_run,
+        "agent_version": 1,
+        "tool_name": "wire_transfer",
+        "reviewer_id": "reviewer-1",
+    }
+    assert cluster.request(
+        url, "POST", f"/operator/reviews/{own_review}/decision", body, cluster.operator_token(agent)
+    ) == (401, {"detail": "identity_assertion_required"})
     assert _chain_valid(cluster)
 
 
@@ -252,10 +346,8 @@ def test_a_crash_after_a_tool_ran_is_reconciled_and_never_re_executed(
     assert item["kind"] == "tool_outcome_unknown" and item["tool_name"] == "lookup"
     assert item["resolution"] is None
     assert cluster.types("agent-local", "tool.invoked") == []  # never executed again
-    path = f"/operator/reconciliations/{item['item_id']}/resolution"
-    body = {"resolution": "executed", "reviewer_id": "reviewer-1"}
-    assert cluster.operator("agent-local", "POST", path, body)[0] == 200
-    assert cluster.operator("agent-local", "POST", path, body)[0] == 409  # recorded once
+    assert cluster.resolve("agent-local", item["item_id"], "executed")[0] == 200
+    assert cluster.resolve("agent-local", item["item_id"], "executed")[0] == 409  # once
     [resolved] = _reconciliations(cluster, "agent-local")
     assert resolved["resolution"] == "executed" and resolved["resolved_by"] == "reviewer-1"
     actions = [

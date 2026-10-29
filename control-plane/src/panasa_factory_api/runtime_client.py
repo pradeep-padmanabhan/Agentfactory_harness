@@ -15,7 +15,14 @@ class RuntimeUnavailableError(Exception):
     pass
 
 
-def _call(url: str, method: str, path: str, token: str | None, body: Any) -> tuple[int, Any]:
+def _call(
+    url: str,
+    method: str,
+    path: str,
+    token: str | None,
+    body: Any,
+    extra_headers: dict[str, str] | None = None,
+) -> tuple[int, Any]:
     parts = urlsplit(url)
     if parts.scheme != "http" or parts.hostname != "127.0.0.1":
         raise RuntimeUnavailableError("non_loopback_runtime_url")
@@ -23,6 +30,8 @@ def _call(url: str, method: str, path: str, token: str | None, body: Any) -> tup
     headers = {"Content-Type": "application/json"}
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"
+    for name, value in (extra_headers or {}).items():
+        headers[name] = value
     request = urllib.request.Request(url + path, data=data, method=method, headers=headers)  # noqa: S310
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -43,6 +52,12 @@ def _call(url: str, method: str, path: str, token: str | None, body: Any) -> tup
 
 
 async def call(
-    url: str, method: str, path: str, *, token: str | None = None, body: Any = None
+    url: str,
+    method: str,
+    path: str,
+    *,
+    token: str | None = None,
+    body: Any = None,
+    headers: dict[str, str] | None = None,
 ) -> tuple[int, Any]:
-    return await asyncio.to_thread(_call, url, method, path, token, body)
+    return await asyncio.to_thread(_call, url, method, path, token, body, headers)

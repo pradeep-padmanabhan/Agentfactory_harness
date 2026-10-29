@@ -28,7 +28,11 @@ def test_single_agent_hitl_survives_a_hard_runtime_crash(cluster: Cluster) -> No
     cluster.kill("agent-local")  # crash while the run waits for a human
     cluster.start("agent-local")  # a NEW process over the same durable data
     review = paused["approval_review_id"]
-    assert cluster.decide("agent-local", review) == 200
+    # D-1: the SQLite development store never records an operator decision (no atomic
+    # nonce + decision + audit); the verified, recorded path is proven on PostgreSQL
+    # (test_processes_pg_stores). The human's approval is set up directly in the store.
+    assert cluster.decide("agent-local", review) == 503
+    cluster.decide_in_dev_store("agent-local", review)
     status, done = cluster.resume("agent-local", review)
     assert status == 200 and done["status"] == "completed"
     assert done["run_id"] == paused["run_id"]

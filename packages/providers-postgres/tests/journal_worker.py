@@ -4,11 +4,19 @@ outcome as JSON. Run as ``python -m tests.journal_worker`` with the request on s
 
 import asyncio
 import json
+import secrets
 import sys
 import time
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from panasa_runtime_core.contracts import ReviewStatus
+from panasa_runtime_core.contracts.operator_assertion import (
+    OperatorAction,
+    OperatorAssertionError,
+    VerifiedOperator,
+)
 from panasa_runtime_core.contracts.tool_idempotency import (
     AttemptLease,
     ReconciliationAttemptActiveError,
@@ -21,6 +29,7 @@ from panasa_runtime_core.testing.builders import make_call, make_ctx
 
 from panasa_providers_postgres.business_operations import PgBusinessOperations
 from panasa_providers_postgres.pools import SingleTenantPools
+from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 
@@ -65,13 +74,51 @@ async def main(request: dict[str, Any]) -> dict[str, Any]:
                 datetime.fromtimestamp(time.time() + 3600, UTC), datetime.now(UTC)
             )
             return {"won": any(i.run_id == request["run_id"] for i in opened), "at": at}
-        if kind == "resolve":
+        if kind == "decide_same":  # every process presents the SAME decision assertion
+            raw = request["operator"]
+            operator = VerifiedOperator(
+                subject=raw["subject"],
+                issuer=raw["issuer"],
+                nonce=raw["nonce"],
+                action=OperatorAction.HITL_DECIDE,
+                resource=request["review_id"],
+                decision="approved",
+                expires_at=datetime.now(UTC) + timedelta(seconds=60),
+                key_id="oa-test",
+                request_token=uuid.uuid4().hex,
+            )
+            hitl = PgHITLProvider(pools, tenant, sc.agent_id)
+            try:
+                decided = await hitl.decide_verified(
+                    request["review_id"], ReviewStatus.APPROVED, operator, 1
+                )
+            except OperatorAssertionError as error:
+                return {"won": False, "refusal": error.refusal.value, "at": at}
+            return {"won": decided, "at": at}
+        if kind in ("resolve", "resolve_same"):
+            # "resolve": this process's OWN assertion; "resolve_same": every process presents
+            # the SAME assertion (one nonce), each as its own request
+            raw = request["operator"]
+            nonce = raw["nonce"] if kind == "resolve_same" else secrets.token_urlsafe(24)
+            operator = VerifiedOperator(
+                subject=raw["subject"],
+                issuer=raw["issuer"],
+                nonce=nonce,
+                action=OperatorAction.RECONCILIATION_RESOLVE,
+                resource=request["item_id"],
+                decision="not_executed",
+                expires_at=datetime.now(UTC) + timedelta(seconds=60),
+                key_id="oa-test",
+                request_token=uuid.uuid4().hex,
+            )
             try:
                 resolved = await reconciliation.resolve(
-                    request["item_id"], "not_executed", "operator-race", datetime.now(UTC)
+                    request["item_id"], "not_executed", operator, datetime.now(UTC), version=1
                 )
             except ReconciliationAttemptActiveError:
                 return {"won": False, "active": True, "at": at}
+            except OperatorAssertionError as error:
+                return {"won": False, "refusal": error.refusal.value, "at": at}
             return {"won": resolved, "at": at}
         claim = await PgBusinessOperations(pools).claim(
             sc,

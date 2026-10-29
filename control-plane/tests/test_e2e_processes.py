@@ -146,6 +146,12 @@ async def test_single_agent_lifecycle_playground_hitl_and_versions(f: Factory) -
         "requested_by": "usr-dev",
         "reviewer_id": "usr-reviewer",
     }
+    # D-1: the RUNTIME recorded the verified subject of the Factory-signed assertion, and
+    # the authenticated requester it compared it with (separation of duties)
+    [runtime_side] = await f.services.database.query(  # type: ignore[attr-defined]
+        "SELECT decided_by, requested_by FROM panasa.reviews WHERE review_id = $1", review
+    )
+    assert runtime_side == {"decided_by": "usr-reviewer", "requested_by": "usr-dev"}
 
     _, runs = await f.call("auditor", "GET", f"/api/v1/agents/{agent}/runs")
     by_id = {r["run_id"]: r for r in runs["items"]}

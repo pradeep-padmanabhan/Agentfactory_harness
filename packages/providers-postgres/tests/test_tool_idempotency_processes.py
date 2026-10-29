@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from panasa_runtime_core.contracts import HITLRequest, ReviewKind
+from panasa_runtime_core.contracts.operator_assertion import OperatorAction
 from panasa_runtime_core.contracts.tool_idempotency import (
     ToolIdempotency,
     ToolOperation,
@@ -22,10 +24,13 @@ from panasa_runtime_core.contracts.tool_idempotency import (
 )
 from panasa_runtime_core.testing.builders import make_call, make_ctx
 
+from panasa_providers_postgres.audit_stores import PgAuditSink
 from panasa_providers_postgres.business_operations import PgBusinessOperations
 from panasa_providers_postgres.pools import tenant_tx
+from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 from tests.conftest import ProvisionedDatabase
+from tests.operator_identity_helpers import as_json, grant, operator
 from tests.test_runtime_stores import tenant_pools
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +42,7 @@ async def _race(
     database: ProvisionedDatabase,
     kinds: list[str] | None = None,
     start_at: float | None = None,
+    details: list[dict[str, Any]] | None = None,
     **request: Any,
 ) -> list[bool]:
     """``kinds``: one operation per process (default: ``request["kind"]`` everywhere)."""
@@ -78,7 +84,10 @@ async def _race(
             proc.wait(timeout=120)
             out, err = proc.stdout.read(), proc.stderr.read()
             assert proc.returncode == 0, err
-            results.append(bool(json.loads(out.strip().splitlines()[-1])["won"]))
+            answer = json.loads(out.strip().splitlines()[-1])
+            if details is not None:
+                details.append(answer)
+            results.append(bool(answer["won"]))
             started.append(json.loads(out.strip().splitlines()[-1])["at"])
         return results
 
@@ -224,13 +233,8 @@ async def test_d3_a_stalled_owner_racing_the_sweep_and_takeovers_never_double_se
     print(f"d3 race winners per round: {seen}")
 
 
-async def test_d3_resolution_racing_the_stalled_owner_and_takeovers(
-    database: ProvisionedDatabase,
-) -> None:
-    """After the sweep opened the item: two operators resolve ``not_executed`` while the
-    stalled owner tries to send and two processes try to take over. Exactly one
-    resolution is recorded, no attempt is initiated, and the claim is released once."""
-    run = "run-d3res"
+async def _swept_item(database: ProvisionedDatabase, run: str) -> tuple[Any, Any]:
+    """A stalled keyed attempt whose lease expired, and the sweep's item for it."""
     lease = await _stalled_owner(database, run, time.time() + 0.1)
     await asyncio.sleep(0.3)
     pools = tenant_pools(database)
@@ -241,6 +245,19 @@ async def test_d3_resolution_racing_the_stalled_owner_and_takeovers(
     finally:
         await pools.close()
     [item] = [i for i in opened if i.run_id == run]
+    return lease, item
+
+
+async def test_d3_resolution_racing_the_stalled_owner_and_takeovers(
+    database: ProvisionedDatabase,
+) -> None:
+    """After the sweep opened the item: two operators resolve ``not_executed`` (each with
+    their own verified assertion) while the stalled owner tries to send and two processes
+    try to take over. Exactly one resolution is recorded, no attempt is initiated, and the
+    claim is released once."""
+    run = "run-d3res"
+    await grant(database, TENANT, "operator-race", make_ctx(tenant_id=TENANT).agent_id)
+    lease, item = await _swept_item(database, run)
     kinds = ["resolve", "resolve", "renew_send", "takeover", "takeover"]
     results = await _race(
         database,
@@ -249,7 +266,85 @@ async def test_d3_resolution_racing_the_stalled_owner_and_takeovers(
         call_id=f"c-{run}",
         item_id=item.item_id,
         lease=lease.model_dump(mode="json"),
+        operator=as_json(operator("operator-race", item.item_id, "not_executed")),
     )
     assert [k for k, won in zip(kinds, results, strict=True) if won] == ["resolve"]
     (state, attempts), item_count, business = await _attempt_state(database, run)
     assert (state, attempts, item_count, business) == ("unknown", 1, 1, "not_executed")
+
+
+# --- D-1: one assertion presented concurrently by separate processes ----------------------
+
+
+async def _audit_count(database: ProvisionedDatabase, resource: str, action: str) -> int:
+    pools = tenant_pools(database)
+    try:
+        events = await PgAuditSink(pools).events(TENANT)
+    finally:
+        await pools.close()
+    return sum(1 for e in events if e["resource"] == resource and e["action"] == action)
+
+
+def _outcomes(details: list[dict[str, Any]]) -> list[str]:
+    return sorted(str(d.get("refusal", "won" if d["won"] else "not_recorded")) for d in details)
+
+
+REPLAYED_ALL_BUT_ONE = ["identity_assertion_replayed"] * (PROCESSES - 1) + ["won"]
+
+
+async def test_d1_one_resolution_assertion_used_concurrently_is_consumed_once(
+    database: ProvisionedDatabase,
+) -> None:
+    await grant(database, TENANT, "operator-same", make_ctx(tenant_id=TENANT).agent_id)
+    _lease, item = await _swept_item(database, "run-d1-same")
+    details: list[dict[str, Any]] = []
+    results = await _race(
+        database,
+        kinds=["resolve_same"] * PROCESSES,
+        details=details,
+        run_id="run-d1-same",
+        call_id="c-run-d1-same",
+        item_id=item.item_id,
+        operator=as_json(operator("operator-same", item.item_id, "not_executed")),
+    )
+    assert sum(results) == 1
+    assert _outcomes(details) == REPLAYED_ALL_BUT_ONE
+    assert await _audit_count(database, item.item_id, "reconciliation.resolved") == 1
+
+
+async def test_d1_one_decision_assertion_used_concurrently_is_consumed_once(
+    database: ProvisionedDatabase,
+) -> None:
+    agent = make_ctx(tenant_id=TENANT).agent_id
+    await grant(database, TENANT, "reviewer-same", agent)
+    pools = tenant_pools(database)
+    try:
+        review = await PgHITLProvider(pools, TENANT, agent).request_review(
+            HITLRequest(
+                run_id="run-d1-decide",
+                kind=ReviewKind.TOOL_APPROVAL,
+                security_context=make_ctx(tenant_id=TENANT),
+                trigger_code="tool_approval",
+                timeout_hours=1,
+                tool_call=make_call("c-d1-decide", "pay", amount="10"),
+            )
+        )
+    finally:
+        await pools.close()
+    details: list[dict[str, Any]] = []
+    results = await _race(
+        database,
+        kinds=["decide_same"] * PROCESSES,
+        details=details,
+        run_id="run-d1-decide",
+        call_id="c-d1-decide",
+        review_id=review.review_id,
+        operator=as_json(
+            operator(
+                "reviewer-same", review.review_id, "approved", action=OperatorAction.HITL_DECIDE
+            )
+        ),
+    )
+    assert sum(results) == 1
+    assert _outcomes(details) == REPLAYED_ALL_BUT_ONE
+    assert await _audit_count(database, review.review_id, "review.decided") == 1

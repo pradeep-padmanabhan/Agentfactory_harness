@@ -256,6 +256,12 @@ class LocalRunner:
         return reviews
 
     async def decide(self, review_id: str, approve: bool) -> bool:
+        """DEVELOPMENT CLI on the SQLite store only. D16-C D-1: on PostgreSQL a decision is
+        recorded only for a VERIFIED human through the runtime's operator API (signed
+        assertion, current grant, separation of duties, single-use nonce, atomic audit),
+        so this unverified path refuses there."""
+        if self.providers.stores.backend != "sqlite":
+            raise PermissionError("operator_decisions_require_verified_identity")
         status = ReviewStatus.APPROVED if approve else ReviewStatus.REJECTED
         recorded: bool = await self.providers.hitl.decide(review_id, status)
         return recorded

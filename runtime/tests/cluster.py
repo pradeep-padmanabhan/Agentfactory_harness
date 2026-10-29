@@ -21,12 +21,24 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from panasa_providers_local.auth_context import local_token
 from panasa_providers_local.delegation import LocalDelegationSigner
 from panasa_providers_local.http_delegation import write_trust_file
+from panasa_providers_local.operator_assertion import TRUST_FILE
 from panasa_providers_local.runner import example_catalog, example_definition
 from panasa_runtime_core.config import AgentDefinition, DefinitionArtifact
 from panasa_runtime_core.contracts import utc_now
+from panasa_runtime_core.contracts.operator_assertion import (
+    HEADER,
+    OperatorAction,
+    OperatorAssertionClaims,
+    assemble,
+    audience,
+    encode_payload,
+    signing_input,
+)
 
 from panasa_runtime_api.composition import (
     DELEGATION_KEY_FILE,
@@ -126,6 +138,11 @@ class Cluster:
         self.ports: dict[str, int] = {}
         self.procs: dict[str, Proc] = {}
         self.extra_env: dict[str, dict[str, str]] = {}
+        # D-1: the test cluster plays the Factory's authentication boundary (its own key;
+        # runtimes receive only the public key)
+        self.assertion_key = ed25519.Ed25519PrivateKey.generate()
+        self.assertion_issuer = "panasa-factory:test-cluster"
+        self.assertion_kid = "oa-test-cluster"
 
     def data(self, agent_id: str) -> Path:
         return self.root / agent_id
@@ -145,6 +162,15 @@ class Cluster:
         self.artifacts[definition.agent_id] = artifact
         (self.data(definition.agent_id) / OPERATOR_TOKEN_FILE).write_text(
             f"operator-{definition.agent_id}", encoding="utf-8"
+        )
+        public = self.assertion_key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        (self.data(definition.agent_id) / TRUST_FILE).write_text(
+            json.dumps(
+                {"issuer": self.assertion_issuer, "keys": {self.assertion_kid: public.decode()}}
+            ),
+            encoding="utf-8",
         )
         self.ports.setdefault(definition.agent_id, free_port())
         return artifact
@@ -260,10 +286,15 @@ class Cluster:
 
     @staticmethod
     def request(
-        url: str, method: str, path: str, body: Any = None, token: str | None = None
+        url: str,
+        method: str,
+        path: str,
+        body: Any = None,
+        token: str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> tuple[int, Any]:
         data = None if body is None else json.dumps(body).encode()
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", **(extra_headers or {})}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         request = urllib.request.Request(url + path, data=data, method=method, headers=headers)
@@ -327,8 +358,59 @@ class Cluster:
         url = self.procs[agent_id].url
         return self.request(url, method, path, body, self.operator_token(agent_id))
 
-    def decide(self, agent_id: str, review_id: str, decision: str = "approved") -> int:
-        """A reviewer decision BOUND to the stored review (run, version, operation)."""
+    def assertion(
+        self,
+        agent_id: str,
+        subject: str,
+        action: OperatorAction,
+        resource: str,
+        decision: str,
+        *,
+        run_id: str | None = None,
+        tool_name: str | None = None,
+        lifetime: int = 60,
+    ) -> str:
+        """A ``pa1`` assertion signed by the cluster's Factory key (D-1)."""
+        now = int(time.time())
+        claims = OperatorAssertionClaims(
+            kid=self.assertion_kid,
+            iss=self.assertion_issuer,
+            aud=audience(TENANT, agent_id),
+            t=TENANT,
+            a=agent_id,
+            v=self.artifacts[agent_id].version,
+            sub=subject,
+            act=action,
+            res=resource,
+            dec=decision,
+            run=run_id,
+            tool=tool_name,
+            iat=now,
+            exp=now + lifetime,
+            n=secrets.token_urlsafe(24),
+        )
+        payload = encode_payload(claims)
+        return assemble(payload, self.assertion_key.sign(signing_input(payload)))
+
+    def decide(
+        self,
+        agent_id: str,
+        review_id: str,
+        decision: str = "approved",
+        reviewer: str = "reviewer-1",
+    ) -> int:
+        """A VERIFIED reviewer decision BOUND to the stored review (run, version, operation).
+        On the SQLite development store the runtime refuses (503); PostgreSQL records it."""
+        status, _ = self.decide_detail(agent_id, review_id, decision, reviewer)
+        return status
+
+    def decide_detail(
+        self,
+        agent_id: str,
+        review_id: str,
+        decision: str = "approved",
+        reviewer: str = "reviewer-1",
+    ) -> tuple[int, Any]:
         _, listing = self.operator(agent_id, "GET", "/operator/reviews")
         [review] = [r for r in listing["items"] if r["review_id"] == review_id]
         _, ready = self.request(self.procs[agent_id].url, "GET", "/ready", None, None)
@@ -337,10 +419,55 @@ class Cluster:
             "run_id": review["run_id"],
             "agent_version": ready["version"],
             "tool_name": review["tool_name"],
-            "reviewer_id": "reviewer-1",
         }
-        status, _ = self.operator(agent_id, "POST", f"/operator/reviews/{review_id}/decision", body)
-        return status
+        assertion = self.assertion(
+            agent_id,
+            reviewer,
+            OperatorAction.HITL_DECIDE,
+            review_id,
+            decision,
+            run_id=review["run_id"],
+            tool_name=review["tool_name"],
+        )
+        return self.request(
+            self.procs[agent_id].url,
+            "POST",
+            f"/operator/reviews/{review_id}/decision",
+            body,
+            self.operator_token(agent_id),
+            {HEADER: assertion},
+        )
+
+    def resolve(
+        self, agent_id: str, item_id: str, resolution: str, resolver: str = "reviewer-1"
+    ) -> tuple[int, Any]:
+        assertion = self.assertion(
+            agent_id, resolver, OperatorAction.RECONCILIATION_RESOLVE, item_id, resolution
+        )
+        return self.request(
+            self.procs[agent_id].url,
+            "POST",
+            f"/operator/reconciliations/{item_id}/resolution",
+            {"resolution": resolution},
+            self.operator_token(agent_id),
+            {HEADER: assertion},
+        )
+
+    def decide_in_dev_store(self, agent_id: str, review_id: str) -> None:
+        """TEST SETUP for the SQLite development store, which (by design, D-1) refuses every
+        operator decision: record the human's approval directly in that store so a test of
+        crash recovery can continue. Never possible over HTTP."""
+        import asyncio
+
+        from panasa_providers_local.db import LocalDatabase
+        from panasa_providers_local.hitl import SqliteHITLProvider
+        from panasa_runtime_core.contracts import ReviewStatus
+
+        db = LocalDatabase(self.data(agent_id) / "local.sqlite")
+        decided = asyncio.run(
+            SqliteHITLProvider(db).decide(review_id, ReviewStatus.APPROVED, decided_by="reviewer-1")
+        )
+        assert decided
 
     def audit(self, agent_id: str) -> list[dict[str, Any]]:
         path = self.data(agent_id) / "audit.jsonl"

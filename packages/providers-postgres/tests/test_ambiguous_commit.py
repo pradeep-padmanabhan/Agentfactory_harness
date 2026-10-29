@@ -267,11 +267,15 @@ async def test_a_tool_attempt_whose_ack_was_lost_belongs_to_its_caller_only(
 
 
 async def test_reconciliation_detects_once_and_records_one_human_resolution(
-    pools: ResolvedTenantPools,
+    pools: ResolvedTenantPools, database: ProvisionedDatabase
 ) -> None:
     from datetime import timedelta
 
     from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
+    from tests.operator_identity_helpers import grant, operator
+
+    for reviewer in ("reviewer-1", "reviewer-2"):
+        await grant(database, CTX.tenant_id, reviewer, CTX.agent_id)
 
     journal = PgToolJournal(pools)
     await journal.begin(CTX, "run-unknown", make_call("call-u"), NOW - timedelta(hours=1))
@@ -282,8 +286,10 @@ async def test_reconciliation_detects_once_and_records_one_human_resolution(
     assert [(i.kind, i.run_id) for i in opened] == [("tool_outcome_unknown", "run-unknown")]
     assert await reconciliation.detect(NOW - timedelta(minutes=5), NOW) == []  # idempotent
     [item] = await reconciliation.items()
-    assert await reconciliation.resolve(item.item_id, "not_executed", "reviewer-1", NOW)
-    assert not await reconciliation.resolve(item.item_id, "executed", "reviewer-2", NOW)
+    first = operator("reviewer-1", item.item_id, "not_executed")
+    second = operator("reviewer-2", item.item_id, "executed")
+    assert await reconciliation.resolve(item.item_id, "not_executed", first, NOW, version=1)
+    assert not await reconciliation.resolve(item.item_id, "executed", second, NOW, version=1)
     [resolved] = await reconciliation.items()
     assert (resolved.resolution, resolved.resolved_by) == ("not_executed", "reviewer-1")
     other = PgReconciliation(pools, "tenant-ack-other", CTX.agent_id)

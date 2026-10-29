@@ -12,6 +12,8 @@ verified independently by this runtime's ``DelegationReceiver``.
 import asyncio
 import contextlib
 import json
+import time
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any, Final, Literal
 
@@ -26,6 +28,15 @@ from panasa_runtime_core.contracts import (
     ReviewStatus,
     SecurityContext,
     require_operator_scope,
+)
+from panasa_runtime_core.contracts.operator_assertion import (
+    HEADER,
+    AssertionRefusal,
+    OperatorAction,
+    OperatorAssertionError,
+    VerifiedOperator,
+    check_binding,
+    verified_operator,
 )
 from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
 from panasa_runtime_core.errors import AuthorizationError, CheckpointError, PanasaRuntimeError
@@ -62,7 +73,9 @@ class Decision(BaseModel):
     run_id: str = Field(min_length=1, max_length=256)
     agent_version: int = Field(ge=1)
     tool_name: str = Field(min_length=1, max_length=256)
-    reviewer_id: str = Field(min_length=1, max_length=256)
+    reviewer_id: str | None = Field(default=None, min_length=1, max_length=256)
+    """D-1 migration only: if present it MUST equal the verified subject of the
+    ``Panasa-Operator-Assertion``; it is never recorded (the verified subject is)."""
 
 
 class Resolution(BaseModel):
@@ -70,7 +83,20 @@ class Resolution(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     resolution: Literal["executed", "not_executed", "dismissed"]
-    reviewer_id: str = Field(min_length=1, max_length=256)
+    reviewer_id: str | None = Field(default=None, min_length=1, max_length=256)
+    """As ``Decision.reviewer_id``: must equal the verified subject; never recorded."""
+
+
+_REFUSAL_STATUS: Final = {
+    AssertionRefusal.REQUIRED: 401,
+    AssertionRefusal.INVALID: 401,
+    AssertionRefusal.REPLAYED: 401,
+    AssertionRefusal.BINDING_MISMATCH: 403,
+    AssertionRefusal.REVIEWER_MISMATCH: 403,
+    AssertionRefusal.NOT_AUTHORISED: 403,
+    AssertionRefusal.SELF_APPROVAL: 403,
+    AssertionRefusal.TRUST_UNAVAILABLE: 503,
+}
 
 
 def _fixed(status: int, detail: str) -> JSONResponse:
@@ -212,6 +238,39 @@ def create_app(
     def operator_context(authorization: str | None) -> SecurityContext | None:
         token = _bearer(authorization)
         return None if token is None else c.authenticate_operator(token)
+
+    def verified_human(
+        assertion: str | None,
+        *,
+        action: OperatorAction,
+        resource: str,
+        decision: str,
+        reviewer_id: str | None,
+        run_id: str | None = None,
+        tool_name: str | None = None,
+    ) -> VerifiedOperator:
+        """D-1: the human behind an operator call, from a verified ``pa1`` assertion only
+        (signature, issuer, audience, lifetime, then every binding). The grant, separation
+        of duties and single use are checked by the store, in the decision's transaction.
+        Raises ``OperatorAssertionError``."""
+        claims = c.assertions.verify(assertion, time.time())
+        check_binding(
+            claims,
+            tenant_id=c.tenant_id,
+            agent_id=c.agent_id,
+            version=c.runtime.definition.definition.version,
+            action=action,
+            resource=resource,
+            decision=decision,
+            run_id=run_id,
+            tool_name=tool_name,
+        )
+        if reviewer_id is not None and reviewer_id != claims.sub:
+            raise OperatorAssertionError(AssertionRefusal.REVIEWER_MISMATCH)
+        return verified_operator(claims, uuid.uuid4().hex)
+
+    def _identity_refused(error: OperatorAssertionError) -> JSONResponse:
+        return _fixed(_REFUSAL_STATUS[error.refusal], error.refusal.value)
 
     def _refused(error: Exception) -> JSONResponse:
         if isinstance(error, ResumeRefusedError):
@@ -364,8 +423,13 @@ def create_app(
 
     @app.post("/operator/reviews/{review_id}/decision")
     async def decide(
-        review_id: str, body: Decision, authorization: Annotated[str | None, Header()] = None
+        review_id: str,
+        body: Decision,
+        authorization: Annotated[str | None, Header()] = None,
+        assertion: Annotated[str | None, Header(alias=HEADER)] = None,
     ) -> Any:
+        """D-1: the operator token proves the calling service; the ``pa1`` assertion proves
+        the human. Both are required; there is no fallback to a body identity."""
         ctx = operator_context(authorization)
         if ctx is None:
             return _fixed(401, UNAUTHORIZED)
@@ -379,6 +443,23 @@ def create_app(
             )
         except AuthorizationError:
             return _fixed(403, FORBIDDEN)
+        decide_verified = getattr(c.providers.hitl, "decide_verified", None)
+        if decide_verified is None:
+            # A store that cannot commit the nonce, decision and audit atomically (the SQLite
+            # development store) never records an operator decision.
+            return _fixed(503, "operator_decisions_unavailable")
+        try:
+            operator = verified_human(
+                assertion,
+                action=OperatorAction.HITL_DECIDE,
+                resource=review_id,
+                decision=body.decision,
+                reviewer_id=body.reviewer_id,
+                run_id=body.run_id,
+                tool_name=body.tool_name,
+            )
+        except OperatorAssertionError as error:
+            return _identity_refused(error)
         stored = next(
             (
                 r
@@ -396,7 +477,15 @@ def create_app(
         ):
             return _fixed(409, "approval_binding_mismatch")
         status = ReviewStatus.APPROVED if body.decision == "approved" else ReviewStatus.REJECTED
-        if not await c.providers.hitl.decide(review_id, status, decided_by=body.reviewer_id):
+        try:
+            decided = await decide_verified(
+                review_id, status, operator, c.runtime.definition.definition.version
+            )
+        except OperatorAssertionError as error:
+            return _identity_refused(error)
+        except Exception:
+            return _fixed(503, "audit_unavailable")
+        if not decided:
             return _fixed(409, "already_decided")
         return {"review_id": review_id, "status": status.value}
 
@@ -419,7 +508,10 @@ def create_app(
 
     @app.post("/operator/reconciliations/{item_id}/resolution")
     async def resolve_reconciliation(
-        item_id: str, body: Resolution, authorization: Annotated[str | None, Header()] = None
+        item_id: str,
+        body: Resolution,
+        authorization: Annotated[str | None, Header()] = None,
+        assertion: Annotated[str | None, Header(alias=HEADER)] = None,
     ) -> Any:
         """A human records what happened to an unknown outcome. Nothing is re-executed.
 
@@ -442,13 +534,29 @@ def create_app(
         store = c.providers.stores.reconciliation
         if store is None:
             return _fixed(404, NOT_FOUND)
+        try:
+            operator = verified_human(
+                assertion,
+                action=OperatorAction.RECONCILIATION_RESOLVE,
+                resource=item_id,
+                decision=body.resolution,
+                reviewer_id=body.reviewer_id,
+            )
+        except OperatorAssertionError as error:
+            return _identity_refused(error)
         known = {item.item_id: item for item in await store.items()}
         if item_id not in known:
             return _fixed(404, NOT_FOUND)
         try:
             resolved = await store.resolve(
-                item_id, body.resolution, body.reviewer_id, c.runtime.now()
+                item_id,
+                body.resolution,
+                operator,
+                c.runtime.now(),
+                version=c.runtime.definition.definition.version,
             )
+        except OperatorAssertionError as error:
+            return _identity_refused(error)
         except ReconciliationAttemptActiveError:
             # D-3: an attempt may still be in flight; nothing was recorded. Retry later.
             return _fixed(409, "attempt_in_progress")

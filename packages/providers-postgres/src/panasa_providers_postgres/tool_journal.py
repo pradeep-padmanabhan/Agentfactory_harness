@@ -48,6 +48,7 @@ from panasa_runtime_core.contracts import (
     ToolCall,
     ToolOutcome,
 )
+from panasa_runtime_core.contracts.operator_assertion import VerifiedOperator
 from panasa_runtime_core.contracts.tool_idempotency import (
     AttemptLease,
     ReconciliationAttemptActiveError,
@@ -57,6 +58,14 @@ from panasa_runtime_core.contracts.tool_idempotency import (
 )
 from panasa_runtime_core.contracts.tools import tool_call_digest
 
+from panasa_providers_postgres.operator_identity import (
+    NotRecordedError,
+    consume_nonce,
+    identity_attributes,
+    own_commit_or_replay,
+    require_current_grant,
+    require_separation,
+)
 from panasa_providers_postgres.pools import TenantPools, retry_ambiguous, tenant_tx
 
 Resolution = Literal["executed", "not_executed", "dismissed"]
@@ -247,9 +256,9 @@ class PgToolJournal:
             async with tenant_tx(self._pools, tenant) as db:
                 inserted = await db.fetchval(
                     "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
-                    "tool_name, call_digest, claim_token, state, started_at) VALUES "
-                    "($1, $2, $3, $4, $5, $6, $7, 'started', $8) ON CONFLICT DO NOTHING "
-                    "RETURNING 1",
+                    "tool_name, call_digest, claim_token, state, started_at, initiated_by) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, $7, 'started', $8, $9) ON CONFLICT DO "
+                    "NOTHING RETURNING 1",
                     tenant,
                     agent,
                     run_id,
@@ -258,6 +267,7 @@ class PgToolJournal:
                     tool_call_digest(call),
                     token,
                     _utc(at),
+                    security_context.principal_id,
                 )
                 if inserted is not None:
                     return True
@@ -331,10 +341,10 @@ class PgToolJournal:
                     "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
                     "tool_name, call_digest, claim_token, state, started_at, operation_id, "
                     "idempotency, capability_id, capability_version, attempts, lease_until, "
-                    "first_attempt_at, last_attempt_at) VALUES ($1, $2, $3, $4, $5, $6, $7, "
-                    "'started', clock_timestamp(), $8, $9, $10, $11, 1, "
+                    "first_attempt_at, last_attempt_at, initiated_by) VALUES ($1, $2, $3, $4, "
+                    "$5, $6, $7, 'started', clock_timestamp(), $8, $9, $10, $11, 1, "
                     "clock_timestamp() + make_interval(secs => $12), clock_timestamp(), "
-                    f"clock_timestamp()) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
+                    f"clock_timestamp(), $13) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
                     *key,
                     call.tool_name,
                     tool_call_digest(call),
@@ -344,6 +354,7 @@ class PgToolJournal:
                     operation.capability_id,
                     operation.capability_version,
                     float(lease_seconds),
+                    security_context.principal_id,  # D-1: who started the work
                 )
                 if row is not None:
                     return _lease(row)
@@ -728,65 +739,113 @@ class PgReconciliation:
             FENCED_REASON,
         )
 
+    async def _initiator(self, db: Any, item_id: str) -> str | None:
+        """Who started the work the item is about (migration 0012): the tool attempt's
+        initiator, or the requester of the interrupted review. None: not recorded."""
+        row = await db.fetchrow(
+            "SELECT a.initiated_by AS attempt_by, v.requested_by AS review_by FROM "
+            "panasa.reconciliation_items r LEFT JOIN panasa.tool_attempts a ON "
+            "a.tenant_id = r.tenant_id AND a.agent_id = r.agent_id AND a.run_id = r.run_id "
+            "AND a.call_id = r.call_id LEFT JOIN panasa.reviews v ON v.tenant_id = r.tenant_id "
+            "AND v.agent_id = r.agent_id AND v.review_id = r.review_id WHERE "
+            "r.tenant_id = $1 AND r.agent_id = $2 AND r.item_id = $3",
+            self._tenant,
+            self._agent,
+            item_id,
+        )
+        if row is None:
+            return None
+        found = row["attempt_by"] if row["attempt_by"] is not None else row["review_by"]
+        return None if found is None else str(found)
+
     async def resolve(
-        self, item_id: str, resolution: Resolution, resolved_by: str, at: datetime
+        self,
+        item_id: str,
+        resolution: Resolution,
+        operator: VerifiedOperator,
+        at: datetime,
+        *,
+        version: int,
     ) -> bool:
-        """Record a human's resolution once, with its ``reconciliation.resolved`` audit event
-        in the SAME transaction (F-10): if the audit append fails, nothing is recorded and
-        the error propagates (the caller refuses the request). False: unknown item, or
-        already resolved. A resolution is never changed afterwards (append-only).
-        ``ReconciliationAttemptActiveError``: the attempt still holds a live lease (D-3);
-        nothing is recorded."""
+        """Record a VERIFIED human's resolution once (D-1). In ONE transaction: replay
+        check, the D-3 fence, separation of duties against the recorded initiator, the
+        subject's CURRENT grant for this agent and version, single use of the assertion
+        nonce, the resolution (``resolved_by`` = the verified subject), the business claim
+        and the ``reconciliation.resolved`` audit event (F-10: if the audit append fails,
+        nothing is recorded and the error propagates). False: unknown item or already
+        resolved (nothing recorded). ``ReconciliationAttemptActiveError``: the attempt still
+        holds a live lease (D-3). ``OperatorAssertionError``: refused (nothing recorded).
+        A resolution is never changed afterwards (append-only)."""
         if resolution not in RESOLUTIONS:
             raise ValueError("unknown resolution")
-        async with tenant_tx(self._pools, self._tenant) as db:
-            await self._fence_for_resolution(db, item_id)
-            row = await db.fetchrow(
-                "UPDATE panasa.reconciliation_items SET resolution = $4, resolved_by = $5, "
-                "resolved_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 AND "
-                "item_id = $3 AND resolution IS NULL RETURNING kind, run_id, call_id, "
-                "operation_id",
-                self._tenant,
-                self._agent,
-                item_id,
-                resolution,
-                resolved_by,
-            )
-            if row is None:
-                return False
-            if row["call_id"] is not None:
-                settled = "not_executed" if resolution == "not_executed" else "executed"
-                await db.execute(
-                    "UPDATE panasa.business_operations SET state = $5, "
-                    "settled_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
-                    "AND run_id = $3 AND call_id = $4 AND state IN ('claimed', 'unknown')",
+
+        async def once() -> bool:
+            async with tenant_tx(self._pools, self._tenant) as db:
+                if await own_commit_or_replay(db, self._tenant, operator):
+                    return True
+                await consume_nonce(db, self._tenant, self._agent, operator)
+                await self._fence_for_resolution(db, item_id)
+                pending = await db.fetchval(
+                    "SELECT 1 FROM panasa.reconciliation_items WHERE tenant_id = $1 AND "
+                    "agent_id = $2 AND item_id = $3 AND resolution IS NULL FOR UPDATE",
                     self._tenant,
                     self._agent,
-                    row["run_id"],
-                    row["call_id"],
-                    settled,
+                    item_id,
                 )
-            attributes: dict[str, str | int | bool | float] = {
-                "kind": row["kind"],
-                "run_id": row["run_id"],
-                "resolution": resolution,
-            }
-            if row["operation_id"] is not None:
-                attributes["operation_id"] = row["operation_id"]
-            event = AuditEvent(
-                event_id=uuid.uuid4().hex,
-                timestamp=_utc(at),
-                tenant_id=self._tenant,
-                agent_id=self._agent,
-                event_type=AuditEventType.TOOL_FAILED,
-                principal_id=resolved_by,
-                action="reconciliation.resolved",
-                resource=item_id,
-                result=AuditResult.SUCCESS,
-                attributes=attributes,
-            )
-            await _append_audit(db, event, self._version)
-        return True
+                if pending is None:
+                    raise NotRecordedError()
+                require_separation(await self._initiator(db, item_id), operator)
+                await require_current_grant(db, self._tenant, self._agent, version, operator)
+                row = await db.fetchrow(
+                    "UPDATE panasa.reconciliation_items SET resolution = $4, resolved_by = $5, "
+                    "resolved_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND item_id = $3 AND resolution IS NULL RETURNING kind, run_id, call_id, "
+                    "operation_id",
+                    self._tenant,
+                    self._agent,
+                    item_id,
+                    resolution,
+                    operator.subject,
+                )
+                if row["call_id"] is not None:
+                    settled = "not_executed" if resolution == "not_executed" else "executed"
+                    await db.execute(
+                        "UPDATE panasa.business_operations SET state = $5, "
+                        "settled_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
+                        "AND run_id = $3 AND call_id = $4 AND state IN ('claimed', 'unknown')",
+                        self._tenant,
+                        self._agent,
+                        row["run_id"],
+                        row["call_id"],
+                        settled,
+                    )
+                attributes: dict[str, str | int | bool | float] = {
+                    "kind": row["kind"],
+                    "run_id": row["run_id"],
+                    "resolution": resolution,
+                    **identity_attributes(operator),
+                }
+                if row["operation_id"] is not None:
+                    attributes["operation_id"] = row["operation_id"]
+                event = AuditEvent(
+                    event_id=f"{item_id}.resolved",
+                    timestamp=_utc(at),
+                    tenant_id=self._tenant,
+                    agent_id=self._agent,
+                    event_type=AuditEventType.TOOL_FAILED,
+                    principal_id=operator.subject,
+                    action="reconciliation.resolved",
+                    resource=item_id,
+                    result=AuditResult.SUCCESS,
+                    attributes=attributes,
+                )
+                await _append_audit(db, event, self._version)
+            return True
+
+        try:
+            return await retry_ambiguous(once)
+        except NotRecordedError:
+            return False
 
 
 __all__ = [

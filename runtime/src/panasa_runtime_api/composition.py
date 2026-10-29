@@ -37,6 +37,7 @@ from panasa_providers_local.delegation import LocalDelegationSigner
 from panasa_providers_local.factory import LocalProviders
 from panasa_providers_local.faults import faults, with_transport_faults
 from panasa_providers_local.http_delegation import HttpDelegationTransport, trust_from_file
+from panasa_providers_local.operator_assertion import FileOperatorAssertionVerifier
 from panasa_providers_local.orchestrator import LocalOrchestrator
 from panasa_providers_local.runner import LocalRunner, runner_environment
 from panasa_providers_local.settings import load_local_settings
@@ -77,6 +78,8 @@ class RuntimeComposition:
     agent_id: str
     engine: str
     operator: LocalOperatorAuthenticator
+    assertions: FileOperatorAssertionVerifier
+    """D-1: verifies the human behind an operator decision (public keys only)."""
     receiver: DelegationReceiver | None = None
     waits: Any = None
     recovered: list[str] = field(default_factory=list)
@@ -286,6 +289,9 @@ async def _standard(env: dict[str, str]) -> RuntimeComposition:
         operator=LocalOperatorAuthenticator(
             providers.settings.data_dir / OPERATOR_TOKEN_FILE, runner.tenant_id, runner.agent_id
         ),
+        assertions=FileOperatorAssertionVerifier(
+            providers.settings.data_dir, runner.tenant_id, runner.agent_id
+        ),
         receiver=receiver,
     )
 
@@ -329,6 +335,7 @@ async def _orchestrator(env: dict[str, str], artifact: DefinitionArtifact) -> Ru
         operator=LocalOperatorAuthenticator(
             settings.data_dir / OPERATOR_TOKEN_FILE, tenant, orchestrator.agent_id
         ),
+        assertions=FileOperatorAssertionVerifier(settings.data_dir, tenant, orchestrator.agent_id),
         waits=orchestrator.waits,
     )
 

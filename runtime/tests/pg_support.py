@@ -17,7 +17,7 @@ from typing import Any, Final
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.coordination_stores import PgAgentRegistry
 from panasa_providers_postgres.migrations import migrate
-from panasa_providers_postgres.pools import StaticTenantPools
+from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.tenancy import TenantCredential, provision, role_name
 from panasa_runtime_core.config import FileDefinitionSource
@@ -137,6 +137,36 @@ class PgWorld:
         finally:
             await ops.close()
 
+    async def grant_reviewer(self, user_id: str, agent_id: str, version: int = 0) -> None:
+        """D-1: a tenant admin's review grant, written by the FACTORY role (as in the
+        Factory); runtimes read it through migration 0012's read-only column grant."""
+        pools = StaticTenantPools({self.tenant: self.settings("factory")}, application_name="t")
+        try:
+            async with tenant_tx(pools, self.tenant) as db:
+                await db.execute(
+                    "INSERT INTO panasa.review_grants (tenant_id, user_id, agent_id, version, "
+                    "granted_by, granted_at) VALUES ($1, $2, $3, $4, 'admin-grantor', 'now') "
+                    "ON CONFLICT DO NOTHING",
+                    self.tenant,
+                    user_id,
+                    agent_id,
+                    version,
+                )
+        finally:
+            await pools.close()
+
+    async def revoke_reviewer(self, user_id: str) -> None:
+        pools = StaticTenantPools({self.tenant: self.settings("factory")}, application_name="t")
+        try:
+            async with tenant_tx(pools, self.tenant) as db:
+                await db.execute(
+                    "DELETE FROM panasa.review_grants WHERE tenant_id = $1 AND user_id = $2",
+                    self.tenant,
+                    user_id,
+                )
+        finally:
+            await pools.close()
+
     async def approve(self, definitions: Path, agent_id: str, version: int) -> None:
         pools = StaticTenantPools({self.tenant: self.settings("factory")}, application_name="t")
         try:
@@ -171,6 +201,22 @@ class PgCluster(Cluster):
         )
         events = [json.loads(r["event"]) for r in rows]
         return [e for e in events if e["agent_id"] == agent_id]
+
+    def decide_detail(
+        self,
+        agent_id: str,
+        review_id: str,
+        decision: str = "approved",
+        reviewer: str = "reviewer-1",
+    ) -> tuple[int, Any]:
+        asyncio.run(self.world.grant_reviewer(reviewer, agent_id))
+        return super().decide_detail(agent_id, review_id, decision, reviewer)
+
+    def resolve(
+        self, agent_id: str, item_id: str, resolution: str, resolver: str = "reviewer-1"
+    ) -> tuple[int, Any]:
+        asyncio.run(self.world.grant_reviewer(resolver, agent_id))
+        return super().resolve(agent_id, item_id, resolution, resolver)
 
     def no_local_database(self) -> bool:
         """Proof that no durable SQLite store was created by any runtime process."""

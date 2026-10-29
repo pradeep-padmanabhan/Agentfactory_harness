@@ -11,6 +11,8 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Final
 
+from panasa_runtime_core.contracts.operator_assertion import HEADER, OperatorAction
+
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.agents import AgentService, now_iso
 from panasa_factory_api.audit import FactoryAudit
@@ -37,6 +39,26 @@ _REFUSALS: Final = {
     "reviewer_not_authorised": "you are not authorised to decide reviews of this agent version",
     "self_approval_refused": "a review cannot be decided by the person who started the run",
 }
+_RUNTIME_IDENTITY_REFUSALS: Final = frozenset(
+    {
+        "identity_assertion_required",
+        "identity_assertion_invalid",
+        "identity_assertion_replayed",
+        "identity_binding_mismatch",
+        "reviewer_mismatch",
+        "reviewer_not_authorised",
+        "self_approval_refused",
+    }
+)
+
+
+def _runtime_refusal(status: int, answer: Any) -> str | None:
+    """D-1: the runtime's own independent refusal of the human (grant revoked meanwhile,
+    separation of duties, a rejected assertion)."""
+    detail = answer.get("detail") if isinstance(answer, Mapping) else None
+    if status in (401, 403) and detail in _RUNTIME_IDENTITY_REFUSALS:
+        return str(detail)
+    return None
 
 
 def _unavailable() -> ApiError:
@@ -268,6 +290,127 @@ class Proxies:
         out.sort(key=lambda r: str(r.get("requested_at") or ""), reverse=True)
         return out
 
+    async def _refused_by_runtime(
+        self,
+        event: str,
+        principal: Principal,
+        handle: RuntimeHandle,
+        resource: str,
+        refusal: str,
+    ) -> None:
+        await off(
+            self._audit.write,
+            event,
+            tenant_id=principal.tenant_id,
+            actor=principal.user_id,
+            result="denied",
+            agent_id=handle.agent_id,
+            review_id=resource,
+            version=handle.version,
+            reason_code=refusal,
+        )
+        raise ApiError(
+            403,
+            [
+                {
+                    "field": "review_id",
+                    "message": _REFUSALS.get(refusal, "refused by the runtime"),
+                    "code": refusal,
+                }
+            ],
+        )
+
+    async def _items_of(self, handle: RuntimeHandle) -> list[dict[str, Any]]:
+        try:
+            status, body = await call(
+                handle.url, "GET", "/operator/reconciliations", token=handle.operator_token()
+            )
+        except RuntimeUnavailableError:
+            return []
+        if status != 200 or not isinstance(body, Mapping):
+            return []
+        return [dict(i) for i in body.get("items") or [] if isinstance(i, Mapping)]
+
+    async def resolve(
+        self, principal: Principal, agent_id: str, item_id: str, resolution: str
+    ) -> dict[str, Any]:
+        """D-1: a human records what happened to an unknown tool outcome, through the
+        same authority as a review decision (grant for this agent version; never the
+        person who started the run), then a signed assertion for exactly this item and
+        resolution. The runtime re-checks all of it independently. Nothing is re-executed."""
+        tenant = principal.tenant_id
+        if resolution not in ("executed", "not_executed", "dismissed"):
+            raise ApiError(422, "invalid_resolution")
+        for handle in await off(self._supervisor.running, tenant):
+            if handle.agent_id != agent_id:
+                continue
+            match = next(
+                (i for i in await self._items_of(handle) if i.get("item_id") == item_id), None
+            )
+            if match is None:
+                continue
+            requester = await off(self._initiator, tenant, match.get("run_id"))
+            refusal = await off(self._refusal, principal, handle, requester)
+            if refusal is not None:
+                await off(
+                    self._audit.write,
+                    "reconciliation.resolution.refused",
+                    tenant_id=tenant,
+                    actor=principal.user_id,
+                    result="denied",
+                    agent_id=handle.agent_id,
+                    review_id=item_id,
+                    version=handle.version,
+                    reason_code=refusal,
+                )
+                raise ApiError(
+                    403, [{"field": "item_id", "message": _REFUSALS[refusal], "code": refusal}]
+                )
+            assertion = await off(
+                self._supervisor.operator_assertion,
+                handle,
+                tenant,
+                principal.user_id,
+                OperatorAction.RECONCILIATION_RESOLVE,
+                item_id,
+                resolution,
+            )
+            try:
+                status, answer = await call(
+                    handle.url,
+                    "POST",
+                    f"/operator/reconciliations/{item_id}/resolution",
+                    token=handle.operator_token(),
+                    body={"resolution": resolution},
+                    headers={HEADER: assertion},
+                )
+            except RuntimeUnavailableError:
+                raise _unavailable() from None
+            runtime_refusal = _runtime_refusal(status, answer)
+            if runtime_refusal is not None:
+                await self._refused_by_runtime(
+                    "reconciliation.resolution.refused", principal, handle, item_id, runtime_refusal
+                )
+            if status == 409:
+                detail = answer.get("detail") if isinstance(answer, Mapping) else None
+                raise conflict(
+                    "attempt_in_progress" if detail == "attempt_in_progress" else "already_resolved"
+                )
+            if status != 200:
+                raise _unavailable()
+            await off(
+                self._audit.write,
+                "reconciliation.resolution.recorded",
+                tenant_id=tenant,
+                actor=principal.user_id,
+                result="success",
+                agent_id=handle.agent_id,
+                review_id=item_id,
+                decision=resolution,
+            )
+            return {"item_id": item_id, "resolution": resolution}
+        raise not_found()  # unknown OR another tenant's item: identical answer
+
     def _decisions(self, tenant: str) -> dict[str, tuple[str, str | None]]:
         with self._db.connect(tenant) as db:
             rows = db.execute(
@@ -305,6 +448,19 @@ class Proxies:
                 raise ApiError(
                     403, [{"field": "review_id", "message": _REFUSALS[refusal], "code": refusal}]
                 )
+            decision = "approved" if approve else "rejected"
+            # D-1: signed only now, after authentication, the grant and separation checks
+            assertion = await off(
+                self._supervisor.operator_assertion,
+                handle,
+                tenant,
+                principal.user_id,
+                OperatorAction.HITL_DECIDE,
+                review_id,
+                decision,
+                run_id,
+                tool_name or None,
+            )
             try:
                 status, answer = await call(
                     handle.url,
@@ -314,15 +470,20 @@ class Proxies:
                     # bound to exactly the review the reviewer was authorised for: the
                     # runtime refuses a binding that does not match its stored review
                     body={
-                        "decision": "approved" if approve else "rejected",
+                        "decision": decision,
                         "run_id": run_id,
                         "agent_version": handle.version,
                         "tool_name": tool_name,
-                        "reviewer_id": principal.user_id,
                     },
+                    headers={HEADER: assertion},
                 )
             except RuntimeUnavailableError:
                 raise _unavailable() from None
+            runtime_refusal = _runtime_refusal(status, answer)
+            if runtime_refusal is not None:
+                await self._refused_by_runtime(
+                    "hitl.decision.refused", principal, handle, review_id, runtime_refusal
+                )
             if status == 409:
                 detail = answer.get("detail") if isinstance(answer, Mapping) else None
                 if detail == "approval_binding_mismatch":
