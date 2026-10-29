@@ -1,0 +1,11 @@
+## second gate runner, started while gate 8a1d2055 runs
+    raise SharedClusterBusyError(refusal)
+panasa_providers_postgres.shared_cluster_lock.SharedClusterBusyError: the shared test PostgreSQL cluster is in use by another test runner (holder: {'pid': 8454, 'application_name': 'panasa-cluster-lock:8a1d2055b2f34798b99ca33d8ed06bf9', 'backend_start': datetime.datetime(2026, 10, 29, 16, 41, 5, 950523, tzinfo=datetime.timezone.utc), 'client_addr': IPv4Address('172.20.0.1')}); wait for it to finish or stop it. Only one runner may use it at a time.
+exit=1
+
+## stray PostgreSQL test run (control-plane), started while gate 8a1d2055 runs
+## stray PostgreSQL test run (control-plane factory tests), started while gate 8a1d2055 runs
+                raise SharedClusterBusyError(str(_state["refused"]))
+>               raise SharedClusterBusyError(refusal)
+E               panasa_providers_postgres.shared_cluster_lock.SharedClusterBusyError: the shared test PostgreSQL cluster is in use by another test runner (holder: {'pid': 8454, 'application_name': 'panasa-cluster-lock:8a1d2055b2f34798b99ca33d8ed06bf9', 'backend_start': datetime.datetime(2026, 10, 29
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:61: SharedClusterBusyError

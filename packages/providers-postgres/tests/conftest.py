@@ -21,6 +21,7 @@ import pytest
 from panasa_providers_postgres.connection import connect, create_pool
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import TenantCredential, Workload, provision, role_name
 
 REPO: Final = Path(__file__).resolve().parents[3]
@@ -126,6 +127,8 @@ class ProvisionedDatabase:
 
 async def create_database(*, migrated: bool = True) -> ProvisionedDatabase:
     name = "panasa_test_" + secrets.token_hex(6)
+    # one runner at a time on the shared cluster (shared_cluster_lock)
+    claim_shared_cluster(role_settings("postgres", "panasa"))
     admin = await connect(role_settings("postgres", "panasa"), application_name="test-admin")
     try:
         await admin.execute(f'CREATE DATABASE "{name}"')
@@ -173,6 +176,9 @@ async def fresh_database() -> AsyncIterator[ProvisionedDatabase]:
 @pytest.fixture(scope="session", autouse=True)
 async def drop_tenant_roles() -> AsyncIterator[None]:
     yield
+    if not CREATED_ROLES:
+        return  # never touched the shared cluster
+    claim_shared_cluster(role_settings("postgres", "panasa"))
     provisioner = await connect(
         role_settings("panasa_provisioner", "panasa"), application_name="test-cleanup"
     )

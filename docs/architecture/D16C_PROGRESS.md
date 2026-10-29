@@ -190,6 +190,12 @@ Full gate passed. Not pushed, merged or deployed.
 
 Full gate passed on the third attempt; the earlier attempts are retained with their causes (an overlapping gate run; an unexplained host stall). Not pushed, merged or deployed.
 
+### 0.17 D-B and K-2a final-review package; host stalls explained; single gate runner (2026-10-29)
+
+- **`D16C_DB_FINAL_REVIEW.md`:** requirements R1–R10 mapped to DB-1 to DB-5 and K-2a; exact SQL (0015 to 0017); service interfaces; per-tenant rollout state machine. FR-1 to FR-5 await final approval; no component boundary changed.
+- **Host stalls explained** (`D16C_TOOL_IDEMPOTENCY_REMEDIATION.md` §10): the host suspended (Modern Standby and sleep) during unattended gate runs, and the monotonic clock counts through it.
+- **One active gate runner enforced:** a shared-cluster database lock, and `deploy/local/run_gate.py` (Job Object, keep-awake, stall watchdog). Full gate passed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

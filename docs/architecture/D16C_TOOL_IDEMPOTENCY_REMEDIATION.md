@@ -523,5 +523,89 @@ on the third full attempt. The earlier attempts are retained:
 - Decisions recorded before 0014 have no evidence and are reported as `missing_evidence`.
 - The verifier cannot re-check a resolution's agent version (items carry none). Its grant check is current, not historical.
 - K-1, K-2 (with K-2a) and E-2 are not implemented.
-- The cause of the host stalls (§6, §9.4) is unexplained.
+- The cause of the host stalls: explained in §10 (host suspension).
 - F-3, production adapter validation and real-VPC production validation remain open. No production readiness is claimed.
+
+---
+
+## 10. Host slowdowns explained; single active gate runner enforced (2026-10-29)
+
+### 10.1 Cause of the "unexplained host slowdown": the host was suspended
+
+**Method:** each stalled gate run's time window was set against the Windows System log
+(`Kernel-Power` events 42, 107, 506, 507 and `Kernel-General` event 1). On wake, the
+logged "resumed from sleep" time is stale; the event-1 clock correction gives the true wake
+time.
+
+| Stalled run | Window (IST) | Host power state in that window |
+|---|---|---|
+| agent-harness, 420 s, D-2/D-3 gate attempt 1 (§6) | 28 Oct, ended 19:27:08 | Modern Standby 19:15:18 → 19:27:01 |
+| langgraph-adapter, 987 s, follow-up gate attempt 1 (§8.1) | 29 Oct, ended 15:24:49 | Modern Standby 14:50:06 → 15:06:22, then **sleep** 15:06:32 → 15:24:17 (clock corrected by 17 min 45 s) |
+| agent-harness, 6931 s, follow-up-2 gate attempt 2 (§9.4) | 29 Oct, about 19:16 → 21:12 | Modern Standby 19:13:52 → 19:29:42, then **sleep** 19:29:49 → 21:11:58 (clock corrected by 1 h 42 min) |
+
+**Mechanism:** on this host, Python's monotonic clock is `GetTickCount64()`
+(`time.get_clock_info('monotonic')`), which **keeps counting through standby and sleep**.
+
+- asyncio deadlines (`loop.time()`) therefore expire while the machine is suspended. This is mechanism A of §6: a 10 s run deadline consumed with no work done.
+- Real-time checkpoint stamps jump forward on wake. This is mechanism B of §8.1.
+- pytest's own duration includes the suspended time, which is why the runs looked hundreds of times slower.
+
+**Conclusion:** the stalls were host suspension during unattended gate runs, not product
+behaviour and not resource contention. That is consistent with §6, where contention could
+not reproduce them. The §8.1 test-clock mitigations remain correct and are kept.
+
+### 10.2 Single active gate runner on the shared test database
+
+**What went wrong (§9.4):** a gate stopped through its shell kept running, because on Windows
+killing the shell does not kill its `uv` and `pytest` grandchildren. It overlapped the next
+gate. Both suites provision and drop the same cluster-wide test login roles.
+
+**Enforcement:**
+
+1. **The database lock** (`panasa_providers_postgres.shared_cluster_lock`; test support only).
+   - The first time a process touches the shared test cluster, it takes a session-level advisory lock on a dedicated connection and holds it until it exits. PostgreSQL releases it when the connection closes, so a killed runner never leaves it behind.
+   - Any other process is refused at once with `SharedClusterBusyError`, naming the holder.
+   - Wired into every entry point: providers-postgres `create_database` and role cleanup; runtime `PgWorld.create` and the PostgreSQL RAG test; control-plane `PgWorld.create` and `drop_roles`.
+2. **The gate runner** (`deploy/local/run_gate.py`):
+   - It holds the lock for the **whole** gate and admits only its own test processes, through `PANASA_SHARED_CLUSTER_LOCK_TOKEN`.
+   - Every child runs in a Windows Job Object that is killed when the runner exits, so there are no orphans.
+   - It asks Windows to stay awake while it runs (`SetThreadExecutionState`). This does not stop a lid close or a manual sleep.
+   - A watchdog records every interval of 30 s or more in which the runner could not run. A gate that fails during a recorded stall is reported as **`GATE INVALID (host stalled)`**, not as a test result.
+
+**Evidence** (`evidence/d16c_idempotency/`):
+
+- `single_runner_demo.txt`: during a live gate, a second gate runner and a stray control-plane PostgreSQL test run were both refused, each naming the holder. The gate's own test processes ran normally.
+- `orphan_experiment.txt`: a runner hard-killed with `TerminateProcess` takes its grandchild with it. Control experiment, without the Job Object: the grandchild survives, which is the original orphan.
+- `tests/test_shared_cluster_lock.py` (3 tests): a second process is refused and names the holder; only the holder's token admits a child; a second gate is refused.
+
+**A regression this introduced, found by the gate and fixed** (`gate_run_followup3_attempt1_lock_regression.txt`):
+
+- `test_a_failing_migration_leaves_no_partial_state` counted every granted advisory lock in the cluster, so the new runner lock (held in the maintenance database) became one of them.
+- The assertion now counts advisory locks in the migrated database only. That is where the migration lock lives, so the test still detects an unreleased migration lock.
+- I had run only the new lock tests before starting that gate, not the whole PostgreSQL suite.
+
+### 10.3 Gate
+
+`evidence/d16c_idempotency/gate_run_followup3.txt`, run by `deploy/local/run_gate.py`:
+```
+runner: token d7ef68dd; started 2026-10-29T17:07:54+00:00
+runtime-core: 1606 passed in 7.61s
+rag-engine: 65 passed in 15.22s
+agent-harness: 573 passed, 3 skipped in 10.42s
+model-gateway: 109 passed in 4.16s
+providers-local: 107 passed in 12.03s
+providers-aws: 170 passed, 3 skipped in 23.25s
+langgraph-adapter: 42 passed in 6.39s
+runtime: 96 passed in 807.18s (0:13:27)
+control-plane: 171 passed, 1 skipped in 323.37s (0:05:23)
+providers-postgres: 339 passed in 169.56s (0:02:49)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=517 outbound_attempts=0 | 576 passed in 21.02s
+harness-on-langgraph TRACING=on: panasa_lg_guard: tracing-on classification failed=285 explained_by_refusal=285 unexplained=0 refusals_observed=300 | 285 failed, 291 passed in 28.20s
+ALL GATES PASSED (including tracing-on)
+```
+
+**All gates passed** (no host stall recorded). providers-postgres: 336 → **339** (the three
+lock tests). Every other package unchanged. D-1, D-2, D-3, F-1, F-10, the follow-up and S1–S30
+tests are all included and passing. Not pushed, merged or deployed; not production-validated.
+F-3, production adapter validation and real-VPC validation remain open.
+

@@ -23,6 +23,7 @@ from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.knowledge_index import PgKnowledgeIndex
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import TenantCredential, provision
 from panasa_rag_engine.adapters import (
     HashingTestEmbedding,
@@ -86,6 +87,8 @@ async def tenant_settings(name: str, workload: str) -> DatabaseSettings:
 
 
 async def _provision(name: str, objects: Path) -> tuple[str, dict[str, str]]:
+    # one runner at a time on the shared cluster (shared_cluster_lock)
+    claim_shared_cluster(settings("postgres", "panasa"))
     admin = await connect(settings("postgres", "panasa"), application_name="test-admin")
     try:
         await admin.execute(f'CREATE DATABASE "{name}"')

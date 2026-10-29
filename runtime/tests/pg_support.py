@@ -19,6 +19,7 @@ from panasa_providers_postgres.coordination_stores import PgAgentRegistry
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import TenantCredential, provision, role_name
 from panasa_runtime_core.config import FileDefinitionSource
 
@@ -65,6 +66,8 @@ class PgWorld:
         self.runtime_secret = root / "runtime_db_password"
 
     async def create(self) -> None:
+        # one runner at a time on the shared cluster (shared_cluster_lock)
+        claim_shared_cluster(admin_settings("postgres", "panasa"))
         admin = await connect(admin_settings("postgres", "panasa"), application_name="test")
         try:
             await admin.execute(f'CREATE DATABASE "{self.name}"')

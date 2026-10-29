@@ -104,7 +104,10 @@ async def test_a_failing_migration_leaves_no_partial_state(
             await migrate(connection, [*release, broken])
         exists = await connection.fetchval("SELECT to_regclass('panasa.half_done') IS NOT NULL")
         locks = await connection.fetchval(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+            # in THIS database: the shared-cluster runner lock lives in the maintenance
+            # database (shared_cluster_lock) and is not the migration's
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND "
+            "database = (SELECT oid FROM pg_database WHERE datname = current_database())"
         )
     finally:
         await connection.close()

@@ -1,0 +1,7 @@
+## with the runner's Job Object (kill-on-close)
+grandchild alive before kill: True
+grandchild alive after runner killed: False
+
+## control: Job Object disabled
+grandchild alive before kill: True
+grandchild alive after runner killed: True

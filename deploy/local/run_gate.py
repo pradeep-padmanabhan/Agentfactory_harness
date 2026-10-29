@@ -1,0 +1,305 @@
+"""The full regression gate, run by ONE runner at a time (D16-C, 2026-10-29).
+
+Usage (from the repository root, with the providers-postgres environment, which has asyncpg)::
+
+    packages/providers-postgres/.venv/Scripts/python.exe deploy/local/run_gate.py <evidence-dir>
+
+Steps (unchanged from the gates recorded so far): for every package, ruff, ruff format,
+mypy and pytest; then the Harness suite on the LangGraph engine under ``panasa_lg_guard``;
+then the tracing-on classification. Output: ``<evidence-dir>/gate_run.txt`` and
+``tracing_on_classification.json``.
+
+Why this runner exists:
+
+* **One runner on the shared test cluster.** It holds the cluster lock for the whole gate
+  (``panasa_providers_postgres.shared_cluster_lock``) and passes its token only to the test
+  processes it starts. A second gate, or any other test run that touches the shared
+  cluster, is refused for the duration.
+* **No orphans.** On Windows every child runs in a Job Object that is killed when this
+  runner exits, however it exits. A killed shell once left a gate running in the background,
+  overlapping the next one. On other systems children get their own process group, ended on
+  normal exit or termination.
+* **Host suspension is detected, not misread.** Python's monotonic clock keeps counting
+  through standby and sleep, so a suspended host expires test deadlines and produces failures
+  that are not product defects. The runner asks Windows to stay awake while it runs (this does
+  not stop a lid close or a user-initiated sleep). A watchdog records every interval in which
+  this process could not run for more than 30 s. A gate that fails during a recorded stall
+  is reported as **INVALID (host stalled)**, not as a test result.
+"""
+
+import ctypes
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parents[2]
+PACKAGES = (
+    "packages/runtime-core",
+    "packages/rag-engine",
+    "packages/agent-harness",
+    "packages/model-gateway",
+    "packages/providers-local",
+    "packages/providers-aws",
+    "packages/langgraph-adapter",
+    "runtime",
+    "control-plane",
+    "packages/providers-postgres",
+)
+STALL_SECONDS = 30.0
+WINDOWS = sys.platform == "win32"
+
+
+def main(evidence: Path) -> int:
+    evidence.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(REPO / "packages/providers-postgres/src"))
+    sys.path.insert(0, str(REPO / "packages/providers-postgres"))
+    from tests.conftest import role_settings
+
+    from panasa_providers_postgres.shared_cluster_lock import TOKEN_ENV, hold_for_gate
+
+    token = uuid.uuid4().hex
+    hold_for_gate(role_settings("postgres", "panasa"), token)  # refuses a second runner
+    env = {**os.environ, TOKEN_ENV: token, "PYTHONDONTWRITEBYTECODE": "1"}
+    env.setdefault("UV_PYTHON_DOWNLOADS", "never")
+    env.setdefault("PANASA_CLAMD_TESTS", "required")
+    children = _Children()
+    watchdog = _Watchdog()
+    _keep_awake(True)
+    log = (evidence / "gate_run.txt").open("w", encoding="utf-8")
+
+    def say(line: str) -> None:
+        print(line, flush=True)
+        log.write(line + "\n")
+        log.flush()
+
+    uv = os.environ.get("UV") or shutil.which("uv") or str(Path.home() / ".local/bin/uv.exe")
+    say(f"runner: token {token[:8]}; started {datetime.now(UTC).isoformat(timespec='seconds')}")
+    failed: str | None = None
+    try:
+        for package in PACKAGES:
+            cwd = REPO / package
+            for step in (
+                ("ruff", "check", "src", "tests"),
+                ("ruff", "format", "--check", "src", "tests"),
+                ("mypy",),
+            ):
+                if children.run([uv, "run", "--offline", *step], cwd, env).returncode != 0:
+                    failed = f"{step[0]} ({package})"
+                    break
+            if failed:
+                break
+            result = children.run(
+                [uv, "run", "--offline", "pytest", "-q", "-p", "no:cacheprovider"], cwd, env
+            )
+            say(f"{Path(package).name}: {_last(result.stdout)}")
+            if result.returncode != 0:
+                failed = f"pytest ({package})"
+                (evidence / f"failure_{Path(package).name}.txt").write_text(
+                    result.stdout + result.stderr, encoding="utf-8"
+                )
+                break
+        if not failed:
+            failed = _langgraph(children, env, evidence, say)
+    finally:
+        _keep_awake(False)
+        stalls = watchdog.stop()
+        children.close()
+    for start, seconds in stalls:
+        say(f"host stall: {seconds:.0f} s from {start}")
+    if failed and stalls:
+        say(f"GATE INVALID (host stalled): {failed} failed during a recorded host stall; rerun")
+        code = 3
+    elif failed:
+        say(f"GATE FAILED: {failed}")
+        code = 1
+    else:
+        say("ALL GATES PASSED (including tracing-on)")
+        code = 0
+    log.close()
+    return code
+
+
+def _langgraph(children: "_Children", env: dict[str, str], evidence: Path, say: Any) -> str | None:
+    harness = REPO / "packages/agent-harness"
+    python = str(
+        REPO
+        / "packages/langgraph-adapter/.venv"
+        / ("Scripts/python.exe" if WINDOWS else "bin/python")
+    )
+    guard = {**env, "PYTHONPATH": str(REPO / "packages/langgraph-adapter/test_support")}
+    command = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "panasa_lg_guard"]
+    result = children.run(command, harness, guard)
+    say(f"harness-on-langgraph: {_grep(result.stdout, 'panasa_lg_guard')} | {_last(result.stdout)}")
+    if result.returncode != 0:
+        return "harness on langgraph"
+    report = evidence / "tracing_on_classification.json"
+    traced = {**guard, "PANASA_LG_GUARD_TRACING": "on", "PANASA_LG_GUARD_REPORT": str(report)}
+    result = children.run(command, harness, traced)
+    say(
+        "harness-on-langgraph TRACING=on: "
+        f"{_grep(result.stdout, 'tracing-on classification')} | {_last(result.stdout)}"
+    )
+    if result.returncode != 0:
+        return "harness on langgraph tracing-on"
+    json.loads(report.read_text(encoding="utf-8"))  # the classification was written
+    return None
+
+
+def _last(text: str) -> str:
+    lines = [line for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+def _grep(text: str, needle: str) -> str:
+    return next((line for line in text.splitlines() if needle in line), "")
+
+
+class _Children:
+    """Every child dies with this runner (Windows: a kill-on-close Job Object)."""
+
+    def __init__(self) -> None:
+        self._job = _kill_on_close_job() if WINDOWS else None
+        self._current: subprocess.Popen[str] | None = None
+        if not WINDOWS:
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
+    def run(
+        self, command: list[str], cwd: Path, env: dict[str, str]
+    ) -> subprocess.CompletedProcess[str]:
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=not WINDOWS,
+        )
+        if self._job is not None:
+            _assign(self._job, process)
+        self._current = process
+        out, err = process.communicate()
+        self._current = None
+        return subprocess.CompletedProcess(command, process.returncode, out, err)
+
+    def close(self) -> None:
+        if self._current is not None and self._current.poll() is None:
+            if sys.platform == "win32":
+                self._current.kill()
+            else:
+                os.killpg(self._current.pid, signal.SIGKILL)
+        # Windows: the job handle closes with this process and kills anything left
+
+
+def _kill_on_close_job() -> Any:
+    assert sys.platform == "win32"
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class Basic(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", ctypes.c_uint32),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", ctypes.c_uint32),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", ctypes.c_uint32),
+            ("SchedulingClass", ctypes.c_uint32),
+        ]
+
+    class Io(ctypes.Structure):
+        _fields_ = [
+            (name, ctypes.c_uint64)
+            for name in (
+                "ReadOperationCount",
+                "WriteOperationCount",
+                "OtherOperationCount",
+                "ReadTransferCount",
+                "WriteTransferCount",
+                "OtherTransferCount",
+            )
+        ]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", Basic),
+            ("IoInfo", Io),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel32.CreateJobObjectW.restype = ctypes.c_void_p
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise OSError(ctypes.get_last_error(), "CreateJobObjectW")
+    info = Extended()
+    info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not kernel32.SetInformationJobObject(
+        ctypes.c_void_p(job), 9, ctypes.byref(info), ctypes.sizeof(info)
+    ):  # 9: JobObjectExtendedLimitInformation
+        raise OSError(ctypes.get_last_error(), "SetInformationJobObject")
+    return job
+
+
+def _assign(job: Any, process: subprocess.Popen[str]) -> None:
+    assert sys.platform == "win32"
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = int(process._handle)  # type: ignore[attr-defined]
+    if not kernel32.AssignProcessToJobObject(ctypes.c_void_p(job), ctypes.c_void_p(handle)):
+        process.kill()
+        raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject")
+
+
+def _keep_awake(on: bool) -> None:
+    """Windows: no idle sleep while the gate runs (ES_CONTINUOUS | ES_SYSTEM_REQUIRED). It
+    does not prevent a lid close or a user-initiated sleep; the watchdog catches those."""
+    if sys.platform == "win32":
+        flags = 0x80000000 | (0x00000001 if on else 0)
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+
+
+class _Watchdog:
+    """Records every interval in which this process could not run for STALL_SECONDS or
+    more (standby, sleep, or a frozen host): a 1 s tick that came back late."""
+
+    def __init__(self) -> None:
+        self.stalls: list[tuple[str, float]] = []
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        last_mono, last_wall = time.monotonic(), time.time()
+        while not self._stop.wait(1.0):
+            mono, wall = time.monotonic(), time.time()
+            gap = max(mono - last_mono, wall - last_wall)
+            if gap >= STALL_SECONDS:
+                start = datetime.fromtimestamp(last_wall, UTC).isoformat(timespec="seconds")
+                self.stalls.append((start, gap))
+            last_mono, last_wall = mono, wall
+
+    def stop(self) -> list[tuple[str, float]]:
+        self._stop.set()
+        self._thread.join(timeout=5)
+        return self.stalls
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(__doc__)
+        sys.exit(2)
+    sys.exit(main(Path(sys.argv[1]).resolve()))

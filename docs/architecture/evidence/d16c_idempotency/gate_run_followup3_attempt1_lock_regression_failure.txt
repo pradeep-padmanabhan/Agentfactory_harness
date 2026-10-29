@@ -1,0 +1,39 @@
+....................................................F................... [ 21%]
+........................................................................ [ 42%]
+........................................................................ [ 63%]
+........................................................................ [ 84%]
+...................................................                      [100%]
+================================== FAILURES ===================================
+______________ test_a_failing_migration_leaves_no_partial_state _______________
+
+fresh_database = ProvisionedDatabase(name='panasa_test_057bdef21290', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001DB84361F40 [unlocked]>)
+
+    async def test_a_failing_migration_leaves_no_partial_state(
+        fresh_database: ProvisionedDatabase,
+    ) -> None:
+        release = bundled()
+        broken = Migration(
+            len(release) + 1,
+            "broken",
+            "CREATE TABLE panasa.half_done (id integer);\nSELECT * FROM panasa.does_not_exist;",
+        )
+        connection = await fresh_database.connection("panasa_migrator")
+        try:
+            with pytest.raises(MigrationError, match=f"{broken.version:04d}_broken failed"):
+                await migrate(connection, [*release, broken])
+            exists = await connection.fetchval("SELECT to_regclass('panasa.half_done') IS NOT NULL")
+            locks = await connection.fetchval(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+            )
+        finally:
+            await connection.close()
+        assert not exists  # the table of the failed migration was rolled back
+        assert [v for v, _ in await _ledger(fresh_database)] == [m.version for m in release]
+>       assert locks == 0  # the migration lock was released
+        ^^^^^^^^^^^^^^^^^
+E       assert 1 == 0
+
+tests\test_migrations.py:113: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_migrations.py::test_a_failing_migration_leaves_no_partial_state
+1 failed, 338 passed in 158.00s (0:02:38)

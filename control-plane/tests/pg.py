@@ -17,6 +17,7 @@ from typing import Any, Final
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
+from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import provision, role_name
 
 LOCAL: Final = Path(__file__).resolve().parents[2] / "deploy" / "local"
@@ -74,6 +75,8 @@ class FactoryDatabase:
         }
 
     async def create(self) -> None:
+        # one runner at a time on the shared cluster (shared_cluster_lock)
+        claim_shared_cluster(admin("postgres", "panasa"))
         bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
         try:
             await bootstrap.execute(f'CREATE DATABASE "{self.name}"')
@@ -157,6 +160,8 @@ class FactoryDatabase:
 
 
 async def drop_roles() -> None:
+    # one runner at a time on the shared cluster (shared_cluster_lock)
+    claim_shared_cluster(admin("postgres", "panasa"))
     provisioner = await connect(admin("panasa_provisioner", "panasa"), application_name="test")
     try:
         for role in sorted(ROLES):
