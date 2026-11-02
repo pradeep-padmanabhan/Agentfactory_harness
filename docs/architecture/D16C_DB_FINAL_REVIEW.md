@@ -10,12 +10,30 @@ It refines `D16C_DB_DECISION_AUTHORITY_DESIGN.md` (DA design) and
 
 **Changes from the earlier designs, all found while answering R1–R10:**
 
-1. **Revocation is serialised with decisions** (R7, R10). A revocation that commits while a decision is in flight could otherwise be missed. Each decision now takes a `FOR SHARE` lock on its key's status row; a revocation needs `FOR UPDATE` on that row.
+1. **Revocation is serialised with decisions** (R7, R10). A revocation that commits while a decision is in flight could otherwise be missed. Each decision takes a shared lock on its key's status (as built: a transaction advisory lock, §0); a revocation takes the exclusive one.
 2. **Legacy decisions are identified by a snapshot, not by date** (R9). A direct writer chooses `decided_at`, so "decided before 0014" is spoofable. The set of decisions without evidence is snapshotted at the tenant's cut-over.
 3. **Per-tenant enforcement lives in the database** (R6). The guard triggers read a per-tenant state row owned by the security-administration identity. A tenant can be enforced before the global privilege revocation, and no application can lower it.
 4. **A new security-administration identity** (R7): `panasa_secadmin`, separate from the Factory, the runtime and the DA. It writes only key status and enforcement state.
 
 ---
+
+## 0. As built (2026-11-02)
+
+FR-1 to FR-5 were approved on 2026-11-02. Phase 1 (the database foundation) is implemented
+in migrations `0015_decision_authority.sql` and `0016_decision_enforcement.sql`, which are
+the authoritative SQL. They differ from the sketch in §3 as follows.
+
+1. **Serialisation uses transaction advisory locks, not row locks.**
+   - `FOR SHARE` and `FOR UPDATE` need UPDATE privilege on the table. The runtime and decider must never hold UPDATE on the enforcement or key tables, and a row lock cannot cover a tenant that has no state row yet.
+   - Readers therefore call owner-run `SECURITY DEFINER` functions (`panasa.decision_enforcement_state`, `panasa.signing_key_status`). These take a SHARED transaction advisory lock: namespace 72001 per tenant, 72002 per key.
+   - The security-administration functions take the EXCLUSIVE lock on the same keys. A change waits for in-flight decisions, and every later decision reads it. Proven deterministically: `tests/test_decision_enforcement.py`, `test_a_revocation_waits_*` and `test_an_enforcement_change_waits_*`.
+2. **The new tenant tables use FORCE RLS**, as every tenant table must (`tests/test_isolation_catalog.py`).
+   - The Factory's read policy binds `session_tenant()` and `app.tenant_id`.
+   - The owner (acting only inside the definer functions) reads all rows, and writes only in a security-administration session (`pg_has_role(session_user, 'panasa_secadmin', 'MEMBER')`).
+   - The legacy-snapshot read policies on `reviews`, `reconciliation_items` and evidence are additionally limited to such a session; a transaction setting, which any session can set, is not sufficient on its own.
+   - `operator_signing_keys`, which holds no tenant data, is a declared global table.
+3. **Guard refusals use custom SQLSTATEs:** `PD001` `decision_authority_required`, `PD002` `tenant_not_enabled`, `PD003` `evidence_required`. The guards identify the writer by its tenant-role mapping (`panasa.session_workload()`), not by role membership, because a superuser is a member of every role.
+4. **Not in Phase 1** (still as specified for Phase 2): the business-operations runtime transition guard beyond the 0014 release guard. The 0016 release guard already refuses a runtime release of an `unknown` outcome from `authority_enabled`.
 
 ## 1. Requirements → decisions → mechanisms
 
@@ -27,7 +45,7 @@ It refines `D16C_DB_DECISION_AUTHORITY_DESIGN.md` (DA design) and
 | R4 | Tenant scope, grants, separation of duties and current resource state enforced in the trusted path | DB-2, DB-4 | DA reads bindings from the locked row; tenant-bound login and FORCE RLS; grant and separation in the same transaction (§4.2) |
 | R5 | Factory → DA over an authenticated private interface; no fallback to the runtime route | DB-4 | mTLS (Factory client certificate) plus the signed assertion; the Factory routes by DB enforcement state, never by availability; the runtime route returns 410 and the DB refuses runtime writes (§4.1, §5) |
 | R6 | Per-tenant migration with explicit enforcement state; no silent downgrade | DB-5 | `decision_enforcement` state machine; transitions only through `panasa_secadmin` functions with reason, history and alarm; outages never downgrade (§7) |
-| R7 | K-2a: authoritative DB key-revocation check on every decision; separate security-admin writer; fail closed | K-2a | `operator_signing_keys` status registry; `FOR SHARE` in the decision transaction; unknown, revoked or unreadable means refused (§3.4, §4.2) |
+| R7 | K-2a: authoritative DB key-revocation check on every decision; separate security-admin writer; fail closed | K-2a | `operator_signing_keys` status registry; a shared lock in the decision transaction (§0); unknown, revoked or unreadable means refused (§3.4, §4.2) |
 | R8 | Versioned trust documents with bounded refresh; a cache never overrides a revocation | K-2 | The trust document supplies key material; the registry supplies status, read inside every decision transaction (§3.4) |
 | R9 | Migration and rollback preserve existing decisions and permanent evidence, including pre-0014 records | DB-5 | Additive migrations; no UPDATE or DELETE of decisions or evidence; legacy snapshot; row-for-row preservation tests (§8) |
 | R10 | Direct-SQL, cross-tenant, compromised-runtime-credential, concurrent decision/revocation, replay and recovery tests | all | §9 |
@@ -439,7 +457,7 @@ function itself enforces the allowed edges):
 | Id | Decision |
 |---|---|
 | FR-1 | The identities of §2, including the new `panasa_secadmin` security-administration identity and its non-service, MFA-gated use |
-| FR-2 | The SQL of §3 (0015, 0016, 0017), including the key-status registry with `FOR SHARE` serialisation and the legacy snapshot |
+| FR-2 | The SQL of §3 (0015, 0016, 0017), including the key-status registry with lock serialisation (§0) and the legacy snapshot |
 | FR-3 | The DA and secadmin interfaces of §4, with mTLS plus assertion, and Factory routing by database enforcement state |
 | FR-4 | The rollout state machine of §7 and the rollback rules of §8 |
 | FR-5 | Authorisation to change component boundaries: a new DA service; Factory decision routing; runtime routes retired per tenant |

@@ -33,7 +33,11 @@ _ADMIN_SECRETS: Final = {
     "panasa_migrator": "pg_migrator",
     "panasa_provisioner": "pg_provisioner",
     "panasa_ops": "pg_ops",
+    "panasa_secadmin_login": "pg_secadmin",
 }
+# the cluster's Factory signing key (tests.cluster.Cluster), registered per database (K-2a)
+CLUSTER_ISSUER: Final = "panasa-factory:test-cluster"
+CLUSTER_KID: Final = "oa-test-cluster"
 
 
 def admin_settings(user: str, database: str) -> DatabaseSettings:
@@ -84,6 +88,16 @@ class PgWorld:
             await migrate(migrator)
         finally:
             await migrator.close()
+        # K-2a: the cluster's signing key is registered ACTIVE before any decision
+        secadmin = await connect(
+            admin_settings("panasa_secadmin_login", self.name), application_name="test"
+        )
+        try:
+            await secadmin.execute(
+                "SELECT panasa.register_signing_key($1, $2)", CLUSTER_ISSUER, CLUSTER_KID
+            )
+        finally:
+            await secadmin.close()
         provisioner = await connect(
             admin_settings("panasa_provisioner", self.name), application_name="test"
         )

@@ -4,6 +4,9 @@ Usage (from the repository root, with the providers-postgres environment, which 
 
     packages/providers-postgres/.venv/Scripts/python.exe deploy/local/run_gate.py <evidence-dir>
 
+``--from <package path>`` (for example ``--from packages/providers-postgres``) resumes after a
+failure from that package onwards, under the same lock; the log says it is a PARTIAL run.
+
 Steps (unchanged from the gates recorded so far): for every package, ruff, ruff format,
 mypy and pytest; then the Harness suite on the LangGraph engine under ``panasa_lg_guard``;
 then the tracing-on classification. Output: ``<evidence-dir>/gate_run.txt`` and
@@ -58,13 +61,17 @@ STALL_SECONDS = 30.0
 WINDOWS = sys.platform == "win32"
 
 
-def main(evidence: Path) -> int:
+def main(evidence: Path, start: str | None = None) -> int:
     evidence.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(REPO / "packages/providers-postgres/src"))
     sys.path.insert(0, str(REPO / "packages/providers-postgres"))
     from tests.conftest import role_settings
 
-    from panasa_providers_postgres.shared_cluster_lock import TOKEN_ENV, hold_for_gate
+    from panasa_providers_postgres.shared_cluster_lock import (
+        TOKEN_ENV,
+        hold_for_gate,
+        lost_reason,
+    )
 
     token = uuid.uuid4().hex
     hold_for_gate(role_settings("postgres", "panasa"), token)  # refuses a second runner
@@ -85,7 +92,10 @@ def main(evidence: Path) -> int:
     say(f"runner: token {token[:8]}; started {datetime.now(UTC).isoformat(timespec='seconds')}")
     failed: str | None = None
     try:
-        for package in PACKAGES:
+        packages = PACKAGES if start is None else PACKAGES[PACKAGES.index(start) :]
+        if start is not None:
+            say(f"runner: PARTIAL run from {start} (not a full gate)")
+        for package in packages:
             cwd = REPO / package
             for step in (
                 ("ruff", "check", "src", "tests"),
@@ -115,7 +125,11 @@ def main(evidence: Path) -> int:
         children.close()
     for start, seconds in stalls:
         say(f"host stall: {seconds:.0f} s from {start}")
-    if failed and stalls:
+    lost = lost_reason()
+    if lost is not None:  # another runner could have used the cluster meanwhile
+        say(f"GATE INVALID (cluster lock lost): {lost}; rerun")
+        code = 4
+    elif failed and stalls:
         say(f"GATE INVALID (host stalled): {failed} failed during a recorded host stall; rerun")
         code = 3
     elif failed:
@@ -268,7 +282,7 @@ def _keep_awake(on: bool) -> None:
     """Windows: no idle sleep while the gate runs (ES_CONTINUOUS | ES_SYSTEM_REQUIRED). It
     does not prevent a lid close or a user-initiated sleep; the watchdog catches those."""
     if sys.platform == "win32":
-        flags = 0x80000000 | (0x00000001 if on else 0)
+        flags = 0x80000000 | (0x00000003 if on else 0)  # SYSTEM + DISPLAY required
         ctypes.windll.kernel32.SetThreadExecutionState(flags)
 
 
@@ -299,7 +313,7 @@ class _Watchdog:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 4) or (len(sys.argv) == 4 and sys.argv[2] != "--from"):
         print(__doc__)
         sys.exit(2)
-    sys.exit(main(Path(sys.argv[1]).resolve()))
+    sys.exit(main(Path(sys.argv[1]).resolve(), sys.argv[3] if len(sys.argv) == 4 else None))

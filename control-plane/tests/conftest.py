@@ -15,6 +15,7 @@ import pytest
 
 from panasa_factory_api.app import Services, build_services, create_app
 from panasa_factory_api.local_auth import Role, hash_password
+from panasa_factory_api.operator_assertion import FileKeyRing
 from tests.asgi import call
 from tests.pg import FactoryDatabase, drop_roles
 
@@ -131,6 +132,9 @@ async def make_factory(root: Path, **extra: str) -> Factory:
         await database.create()
         DATABASES_BY_ROOT[root] = database
     services = build_services(factory_env(root, **database.env(), **extra))
+    # K-2a: the security administrator registers this Factory's operator-assertion keys
+    ring = FileKeyRing(services.settings.data_dir / "operator_assertion")
+    await database.register_signing_keys(ring.issuer, sorted(ring.trust_document()["keys"]))
     services.database = database  # type: ignore[attr-defined]
     LIVE.append(services)
     await asyncio.to_thread(services.registry.seed)

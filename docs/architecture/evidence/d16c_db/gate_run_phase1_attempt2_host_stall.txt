@@ -1,0 +1,11 @@
+runner: token 1844fb52; started 2026-11-02T16:25:44+00:00
+runtime-core: 1606 passed in 13.08s
+rag-engine: 65 passed in 20.74s
+agent-harness: 573 passed, 3 skipped in 19.88s
+model-gateway: 109 passed in 5.94s
+providers-local: 107 passed in 24.54s
+providers-aws: 170 passed, 3 skipped in 55.78s
+langgraph-adapter: 42 passed in 10.53s
+runtime: 1 failed, 95 passed in 1648.57s (0:27:28)
+host stall: 670 s from 2026-11-02T16:45:00+00:00
+GATE INVALID (host stalled): pytest (runtime) failed during a recorded host stall; rerun

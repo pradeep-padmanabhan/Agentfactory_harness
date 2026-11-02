@@ -32,6 +32,7 @@ def operator(
     version: int = 1,
     run: str | None = None,
     tool: str | None = None,
+    kid: str = KID,
 ) -> VerifiedOperator:
     """An operator as the runtime hands it to the store, with its signed assertion (the
     store records it as evidence). Bindings default to placeholders: the store does not
@@ -45,7 +46,7 @@ def operator(
         resource=resource,
         decision=decision,
         expires_at=datetime.now(UTC) + timedelta(seconds=60),
-        key_id=KID,
+        key_id=kid,
         request_token=request_token or uuid.uuid4().hex,
         assertion=sign(
             subject=subject,
@@ -59,6 +60,7 @@ def operator(
             run=run,
             tool=tool,
             issuer=issuer,
+            kid=kid,
         ),
     )
 

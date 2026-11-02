@@ -32,6 +32,7 @@ from panasa_runtime_core.contracts import (
 from panasa_runtime_core.contracts.operator_assertion import (
     HEADER,
     AssertionRefusal,
+    DecisionAuthorityRequiredError,
     OperatorAction,
     OperatorAssertionError,
     VerifiedOperator,
@@ -483,6 +484,8 @@ def create_app(
             )
         except OperatorAssertionError as error:
             return _identity_refused(error)
+        except DecisionAuthorityRequiredError:
+            return _fixed(410, "decision_authority_required")  # D-B: no runtime fallback
         except Exception:
             return _fixed(503, "audit_unavailable")
         if not decided:
@@ -560,6 +563,8 @@ def create_app(
         except ReconciliationAttemptActiveError:
             # D-3: an attempt may still be in flight; nothing was recorded. Retry later.
             return _fixed(409, "attempt_in_progress")
+        except DecisionAuthorityRequiredError:
+            return _fixed(410, "decision_authority_required")  # D-B: no runtime fallback
         except Exception:
             return _fixed(503, "audit_unavailable")
         if not resolved:

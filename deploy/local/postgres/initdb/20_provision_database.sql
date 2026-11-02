@@ -9,7 +9,7 @@ BEGIN
     -- nobody gets TEMPORARY (no temporary objects or pg_temp functions for tenants).
     EXECUTE format(
         'GRANT CONNECT ON DATABASE %I TO panasa_migrator, panasa_factory, panasa_runtime, '
-        'panasa_ops, panasa_provisioner',
+        'panasa_ops, panasa_provisioner, panasa_decider, panasa_secadmin',
         current_database()
     );
     -- The migration role creates (and therefore owns) the panasa schema.

@@ -196,6 +196,24 @@ Full gate passed on the third attempt; the earlier attempts are retained with th
 - **Host stalls explained** (`D16C_TOOL_IDEMPOTENCY_REMEDIATION.md` §10): the host suspended (Modern Standby and sleep) during unattended gate runs, and the monotonic clock counts through it.
 - **One active gate runner enforced:** a shared-cluster database lock, and `deploy/local/run_gate.py` (Job Object, keep-awake, stall watchdog). Full gate passed.
 
+### 0.18 D-B / K-2a Phase 1: database foundation (2026-11-02)
+
+FR-1 to FR-5 approved. As built: `D16C_DB_FINAL_REVIEW.md` §0.
+
+- **Roles:** `panasa_decider` (per-tenant Decision Authority logins) and `panasa_secadmin` (security administration); bootstrap plus an upgrade script for existing clusters.
+- **Migration 0015:** the decider principal.
+- **Migration 0016:** per-tenant enforcement, the K-2a key-status registry, the legacy snapshot, security-administration-only functions, and evidence-requiring guards.
+- **The runtime path** refuses unknown or revoked keys, and refuses decisions for an enabled tenant (410).
+- **`panasa-db` security commands.**
+- **Detective verifier:** `legacy_unevidenced` and `key_revoked_before_decision`.
+
+Also in this step:
+
+- **Fixed:** the cluster lock now re-acquires after a lost connection, and reports `GATE INVALID` if another runner took it; keep-awake now also prevents Modern Standby.
+- **ClamAV re-pinned** (D16C2 §9).
+
+Full gate passed (`evidence/d16c_db/gate_run_phase1.txt`); failed attempts retained with their causes: stale ClamAV signatures, the lock defect, a host standby. The Decision Authority service (Phase 2) and migration 0017 are not built. Not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

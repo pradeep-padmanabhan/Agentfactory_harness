@@ -17,6 +17,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'S
 \set migrator_pw `cat /run/secrets/pg_migrator`
 \set provisioner_pw `cat /run/secrets/pg_provisioner`
 \set ops_pw `cat /run/secrets/pg_ops`
+\set secadmin_pw `cat /run/secrets/pg_secadmin`
 
 -- Migration role: owns the panasa schema and its objects; used ONLY by the migration job.
 CREATE ROLE panasa_migrator LOGIN PASSWORD :'migrator_pw'
@@ -31,6 +32,16 @@ CREATE ROLE panasa_provisioner LOGIN PASSWORD :'provisioner_pw'
     NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2;
 GRANT panasa_factory TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 GRANT panasa_runtime TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+-- D16-C D-B (FR-1). The Decision Authority's privilege group: tenant decider logins inherit
+-- it; it records operator decisions. Never granted to a runtime or Factory login.
+CREATE ROLE panasa_decider NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+-- Security administration (FR-1, K-2a): signing-key status and per-tenant decision
+-- enforcement, through functions only. A person's break-glass identity, never a service.
+CREATE ROLE panasa_secadmin NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE panasa_secadmin_login LOGIN PASSWORD :'secadmin_pw'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2
+    IN ROLE panasa_secadmin;
+GRANT panasa_decider TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 -- Rotation and deprovisioning end a tenant role's sessions (pg_terminate_backend). The
 -- built-in pg_signal_backend can never signal a superuser; the provisioner holds no
 -- table privilege, so this grants termination, not data access.
@@ -48,6 +59,7 @@ GRANT pg_read_all_data TO panasa_ops;
 \unset migrator_pw
 \unset provisioner_pw
 \unset ops_pw
+\unset secadmin_pw
 
 ALTER ROLE panasa_ops SET default_transaction_read_only = on;
 

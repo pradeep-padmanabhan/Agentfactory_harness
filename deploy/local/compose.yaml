@@ -45,6 +45,7 @@ services:
       - pg_migrator
       - pg_provisioner
       - pg_ops
+      - pg_secadmin
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
@@ -69,7 +70,7 @@ services:
 
   clamav:
     # GPL-2.0, unmodified, a separate network service. Reviewed: D16C2_DEPENDENCY_REVIEW.md.
-    image: clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e
+    image: clamav/clamav:1.5.4@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a
     environment:
       CLAMAV_NO_FRESHCLAMD: "true"          # no update attempts (no egress anyway)
       CLAMD_CONF_AlertExceedsMax: "yes"     # exceeded limits are reported (fail closed)
@@ -131,6 +132,8 @@ secrets:
     file: ./secrets/pg_provisioner
   pg_ops:
     file: ./secrets/pg_ops
+  pg_secadmin:
+    file: ./secrets/pg_secadmin
 
 volumes:
   pgdata:

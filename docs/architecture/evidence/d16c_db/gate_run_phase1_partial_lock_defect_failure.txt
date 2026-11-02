@@ -1,0 +1,48 @@
+........................................................................ [ 18%]
+........................................................................ [ 37%]
+........................................................................ [ 56%]
+..............................................FF........................ [ 75%]
+........................................................................ [ 94%]
+....................                                                     [100%]
+================================== FAILURES ===================================
+_______ test_a_second_runner_is_refused_and_told_who_holds_the_cluster ________
+
+database = ProvisionedDatabase(name='panasa_test_9427df07b839', pools={'tenant-pipeline/factory': <asyncpg.pool.Pool object at 0x...'runtime', role='pt_447afbb979fda0bd9f58_runtime')}, lock=<asyncio.locks.Lock object at 0x000001D683516750 [unlocked]>)
+
+    def test_a_second_runner_is_refused_and_told_who_holds_the_cluster(
+        database: ProvisionedDatabase,
+    ) -> None:
+        result = _other_runner(None)
+        assert result.returncode != 0
+        assert "SharedClusterBusyError" in result.stderr
+>       assert f"panasa-cluster-lock:{os.getpid()}" in result.stderr  # names this session
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 'panasa-cluster-lock:16112' in 'Traceback (most recent call last):\n  File "<string>", line 3, in <module>\n  File "E:\\Generic Agent Creation\\Worsp...lient_addr\': IPv4Address(\'172.20.0.1\')}); wait for it to finish or stop it. Only one runner may use it at a time.\n'
+E        +  where 'Traceback (most recent call last):\n  File "<string>", line 3, in <module>\n  File "E:\\Generic Agent Creation\\Worsp...lient_addr\': IPv4Address(\'172.20.0.1\')}); wait for it to finish or stop it. Only one runner may use it at a time.\n' = CompletedProcess(args=['E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\packages\\provider...ient_addr\': IPv4Address(\'172.20.0.1\')}); wait for it to finish or stop it. Only one runner may use it at a time.\n').stderr
+
+tests\test_shared_cluster_lock.py:44: AssertionError
+_________ test_a_child_of_the_holder_is_admitted_only_with_its_token __________
+
+database = ProvisionedDatabase(name='panasa_test_9427df07b839', pools={'tenant-pipeline/factory': <asyncpg.pool.Pool object at 0x...'runtime', role='pt_447afbb979fda0bd9f58_runtime')}, lock=<asyncio.locks.Lock object at 0x000001D683516750 [unlocked]>)
+
+    def test_a_child_of_the_holder_is_admitted_only_with_its_token(
+        database: ProvisionedDatabase,
+    ) -> None:
+        """A gate runner exports its token to the test processes it starts; here the holder
+        is this session, whose token is its process id."""
+        admitted = _other_runner(str(os.getpid()))
+>       assert admitted.returncode == 0, admitted.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "<string>", line 3, in <module>
+E           File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py", line 61, in claim_shared_cluster
+E             raise SharedClusterBusyError(refusal)
+E         panasa_providers_postgres.shared_cluster_lock.SharedClusterBusyError: the shared test PostgreSQL cluster is in use by another test runner (holder: {'pid': 2538, 'application_name': 'panasa-cluster-lock:1c217078c7dd420fae99ea334ae1f719', 'backend_start': datetime.datetime(2026, 11, 2, 16, 18, 58, 313205, tzinfo=datetime.timezone.utc), 'client_addr': IPv4Address('172.20.0.1')}); wait for it to finish or stop it. Only one runner may use it at a time.
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\packages\\provider...ient_addr\': IPv4Address(\'172.20.0.1\')}); wait for it to finish or stop it. Only one runner may use it at a time.\n').returncode
+
+tests\test_shared_cluster_lock.py:54: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_shared_cluster_lock.py::test_a_second_runner_is_refused_and_told_who_holds_the_cluster
+FAILED tests/test_shared_cluster_lock.py::test_a_child_of_the_holder_is_admitted_only_with_its_token
+2 failed, 378 passed in 272.47s (0:04:32)

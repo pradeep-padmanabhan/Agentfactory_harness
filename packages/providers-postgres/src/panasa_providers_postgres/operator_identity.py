@@ -7,7 +7,11 @@ not at all:
 * ``own_commit_or_replay`` (FIRST, read-only): this request's own earlier commit (a lost
   acknowledgement) is recognised by its request token; any other committed use of the
   nonce is a replay and is refused before anything else happens.
-* ``consume_nonce`` (SECOND): concurrent requests presenting the same assertion serialise
+* ``consume_nonce`` (SECOND) first checks, under the serialising locks of migration
+  0016, that this tenant's decisions are still recorded by the runtime (else
+  ``DecisionAuthorityRequiredError``) and that the signing key is registered and ACTIVE in
+  the authoritative key-status registry (K-2a; unknown or revoked: refused, whatever the
+  cached trust document says). Then concurrent requests presenting the same assertion serialise
   on the nonce's primary key; every one but the first is a replay. It also records the
   signed assertion as permanent decision EVIDENCE (migration 0014; append-only, database
   time), so every decision can be re-verified later with public keys only
@@ -29,6 +33,7 @@ from typing import Any, Final
 
 from panasa_runtime_core.contracts.operator_assertion import (
     AssertionRefusal,
+    DecisionAuthorityRequiredError,
     OperatorAssertionError,
     VerifiedOperator,
 )
@@ -87,6 +92,12 @@ def named_subject(ctx: SecurityContext) -> tuple[str | None, str | None]:
 async def consume_nonce(db: Any, tenant: str, agent: str, operator: VerifiedOperator) -> None:
     if not operator.assertion:
         raise OperatorAssertionError(AssertionRefusal.REQUIRED)  # no evidence, no decision
+    if (
+        await db.fetchval("SELECT panasa.decision_enforcement_state($1)", tenant)
+        != RUNTIME_RECORDED
+    ):
+        raise DecisionAuthorityRequiredError()
+    await require_active_key(db, operator)
     inserted = await db.fetchval(
         "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, agent_id, "
         "subject, action, resource, expires_at, request_token) VALUES ($1, $2, $3, $4, $5, "
@@ -130,6 +141,20 @@ async def consume_nonce(db: Any, tenant: str, agent: str, operator: VerifiedOper
         ):
             raise OperatorAssertionError(AssertionRefusal.REPLAYED)
         raise NotRecordedError()
+
+
+RUNTIME_RECORDED: Final = "runtime_recorded"
+
+
+async def require_active_key(db: Any, operator: VerifiedOperator) -> None:
+    """K-2a: the AUTHORITATIVE status of the assertion's signing key, read in the
+    decision's transaction under a shared lock that a revocation waits for. Unknown or
+    revoked: refused. A database error propagates: nothing is recorded (fail closed)."""
+    status = await db.fetchval(
+        "SELECT panasa.signing_key_status($1, $2)", operator.issuer, operator.key_id
+    )
+    if status != "active":
+        raise OperatorAssertionError(AssertionRefusal.INVALID)
 
 
 class NotRecordedError(Exception):
@@ -192,6 +217,7 @@ __all__ = [
     "named_subject",
     "own_commit_or_replay",
     "prune_expired_nonces",
+    "require_active_key",
     "require_current_grant",
     "require_separation",
 ]

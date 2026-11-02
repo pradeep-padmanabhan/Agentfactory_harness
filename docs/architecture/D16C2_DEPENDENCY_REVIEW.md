@@ -179,3 +179,29 @@ ClamAV 1.5.4 is integrated into the isolated local Docker environment **only**. 
 **Local signature age:** the bundled signatures cannot update offline, so the local environment accepts them for up to 14 days (`PANASA_CLAMD_MAX_SIGNATURE_AGE_HOURS=336`). The default and production requirement is ≤ 24 h from a private mirror.
 
 **Observation (not a defect):** real ClamAV matches the EICAR test file only at the start of a file. EICAR embedded after other text scans clean, as the EICAR specification intends. Panasa's test-only `TrustedFixtureScanner` flags the marker anywhere and is stricter.
+
+## 9. Re-pin of the local ClamAV image (2026-11-02)
+
+**Why:** the bundled signatures of `sha256:e19130cd…` were built on 2026-10-18. The local
+environment accepts them for at most 14 days, so from 2026-11-01 the scanner refused every
+document (`malware_signatures_stale`), correctly failing closed. Two ClamAV integration tests
+failed as a result. This is open item F-C2-1 (no offline updates), not a defect.
+
+**Decision (2026-11-02):** pin a newer build of the same release, keeping the 14-day local
+limit. Widening the limit was rejected.
+
+| | Before | After |
+|---|---|---|
+| Image | `clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e` | `clamav/clamav:1.5.4@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a` |
+| Engine | ClamAV 1.5.4 | ClamAV 1.5.4 (`clamscan --version`) |
+| Bundled `daily` signatures | built 2026-10-18 | version 28171, built 2026-11-01 06:27 UTC (`sigtool --info`) |
+| Packages (syft, same pinned digest) | 42 | 42 |
+| Vulnerabilities (grype, same pinned digest; DB v6.1.10 built 2026-11-02) | 0 critical, 0 high, 3 medium | 0 critical, 0 high, **3 medium**: CVE-2025-60876 in busybox, busybox-binsh and ssl_client 1.37.0-r31, no fix listed. The same findings as before |
+
+Evidence: `evidence/d16c2/repin_2026-11-02/clamav_sbom.spdx.json` and
+`clamav_grype.json`. Configuration, network isolation and limits are unchanged. The review
+harness (`deploy/local/c2/`) still reproduces the original review of the earlier digest.
+
+**Still open, unchanged:** F-C2-1 (a signature mirror; these signatures expire locally on
+2026-11-15 and will need the same step again), the licence and redistribution review (§3),
+and F-C2-3. Integration remains **local only**.

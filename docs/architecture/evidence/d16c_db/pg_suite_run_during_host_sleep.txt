@@ -1,0 +1,39 @@
+RUF022 [*] `__all__` is not sorted
+   --> src\panasa_providers_postgres\operator_identity.py:213:11
+    |
+213 |   __all__ = [
+    |  ___________^
+214 | |     "NotRecordedError",
+215 | |     "consume_nonce",
+216 | |     "identity_attributes",
+217 | |     "named_subject",
+218 | |     "require_active_key",
+219 | |     "own_commit_or_replay",
+220 | |     "prune_expired_nonces",
+221 | |     "require_current_grant",
+222 | |     "require_separation",
+223 | | ]
+    | |_^
+help: Apply an isort-style sorting to `__all__`
+    |
+217 |     "named_subject",
+    -     "require_active_key",
+218 |     "own_commit_or_replay",
+219 |     "prune_expired_nonces",
+220 +     "require_active_key",
+221 |     "require_current_grant",
+    |
+
+Found 1 error.
+[*] 1 fixable with the `--fix` option.
+  | ExceptionGroup: errors while tearing down <Session  exitstatus=<ExitCode.OK: 0> testsfailed=6 testscollected=339> (2 sub-exceptions)
+ERROR tests/test_operations.py::test_secret_files_are_not_tracked_by_git - Ex...
+FAILED tests/test_isolation_catalog.py::test_every_table_is_global_or_has_forced_row_level_security
+FAILED tests/test_isolation_catalog.py::test_every_application_policy_binds_rows_to_the_authenticated_login
+FAILED tests/test_runtime_credential_bypass.py::test_a_direct_duplicate_approval_cannot_be_used_and_is_detected
+FAILED tests/test_security.py::test_every_tenant_table_has_row_level_security_enabled_and_forced
+FAILED tests/test_operations.py::test_backup_and_restore_preserve_data_and_security
+FAILED tests/test_operations.py::test_data_survives_a_database_restart - asyn...
+6 failed, 333 passed, 1 error in 3788.24s (1:03:08)
+
+[exited with code 0]

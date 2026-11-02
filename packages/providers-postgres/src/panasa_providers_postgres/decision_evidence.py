@@ -21,11 +21,17 @@ decision against the evidence written in the decision's own transaction
   not historical: a grant revoked after a genuine decision is reported too, for triage);
 * ``orphan_evidence``: evidence for a resource with no recorded decision;
 * ``approval_without_verified_decision``: a duplicate approval whose review is not an
-  approved, evidenced decision by the same decider.
+  approved, evidenced decision by the same decider;
+* ``key_revoked_before_decision`` (K-2a, migration 0016): the evidence was signed with a key
+  the authoritative registry had already revoked when the decision was recorded;
+* ``legacy_unevidenced``: a decision without evidence that is listed in the tenant's
+  cut-over snapshot (``legacy_unevidenced_decisions``, taken in the same transaction as the
+  move to ``authority_enabled``). Not a finding of the new regime, but kept visible for
+  triage. Any decision without evidence that is NOT in the snapshot is
+  ``missing_evidence``: a backdated ``decided_at`` does not make it legacy.
 
 Known limits: reconciliation items carry no agent version, so a resolution's version
-binding is not re-checked; a decision recorded before migration 0014 has no evidence and
-is reported as ``missing_evidence``.
+binding is not re-checked.
 """
 
 from dataclasses import dataclass
@@ -53,6 +59,8 @@ class EvidenceProblem(StrEnum):
     NO_CURRENT_GRANT = "no_current_grant"
     ORPHAN_EVIDENCE = "orphan_evidence"
     APPROVAL_WITHOUT_VERIFIED_DECISION = "approval_without_verified_decision"
+    KEY_REVOKED_BEFORE_DECISION = "key_revoked_before_decision"
+    LEGACY_UNEVIDENCED = "legacy_unevidenced"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,10 +75,16 @@ _DECIDED_REVIEWS = (
     "r.requested_by, r.requested_subject, e.assertion, e.subject AS evidence_subject, "
     "extract(epoch FROM e.recorded_at)::float8 AS recorded_at, EXISTS (SELECT 1 FROM "
     "panasa.review_grants g WHERE g.tenant_id = r.tenant_id AND g.agent_id = r.agent_id AND "
-    "g.user_id = r.decided_by AND g.version IN (0, r.agent_version)) AS granted "
+    "g.user_id = r.decided_by AND g.version IN (0, r.agent_version)) AS granted, "
+    "EXISTS (SELECT 1 FROM panasa.legacy_unevidenced_decisions l WHERE "
+    "l.tenant_id = r.tenant_id AND l.agent_id = r.agent_id AND "
+    "l.action = 'hitl.decide' AND l.resource = r.review_id) AS legacy, "
+    "extract(epoch FROM k.revoked_at)::float8 AS key_revoked_at "
     "FROM panasa.reviews r LEFT JOIN panasa.operator_decision_evidence e ON "
     "e.tenant_id = r.tenant_id AND e.agent_id = r.agent_id AND e.action = 'hitl.decide' AND "
-    "e.resource = r.review_id WHERE r.tenant_id = $1 AND r.agent_id = $2 AND "
+    "e.resource = r.review_id "
+    "LEFT JOIN panasa.operator_signing_keys k ON k.issuer = e.issuer AND k.key_id = e.key_id "
+    "WHERE r.tenant_id = $1 AND r.agent_id = $2 AND "
     "(r.decision_token IS NOT NULL OR r.status IN ('approved', 'rejected')) "
     "ORDER BY r.review_id"
 )
@@ -80,7 +94,11 @@ _RESOLVED_ITEMS = (
     "coalesce(a.initiated_by, v.requested_by) AS initiator, CASE WHEN a.initiated_by IS NOT "
     "NULL THEN a.initiated_subject ELSE v.requested_subject END AS named_subject, "
     "EXISTS (SELECT 1 FROM panasa.review_grants g WHERE g.tenant_id = r.tenant_id AND "
-    "g.agent_id = r.agent_id AND g.user_id = r.resolved_by) AS granted "
+    "g.agent_id = r.agent_id AND g.user_id = r.resolved_by) AS granted, "
+    "EXISTS (SELECT 1 FROM panasa.legacy_unevidenced_decisions l WHERE "
+    "l.tenant_id = r.tenant_id AND l.agent_id = r.agent_id AND "
+    "l.action = 'reconciliation.resolve' AND l.resource = r.item_id) AS legacy, "
+    "extract(epoch FROM k.revoked_at)::float8 AS key_revoked_at "
     "FROM panasa.reconciliation_items r "
     "LEFT JOIN panasa.tool_attempts a ON a.tenant_id = r.tenant_id AND a.agent_id = r.agent_id "
     "AND a.run_id = r.run_id AND a.call_id = r.call_id "
@@ -88,7 +106,9 @@ _RESOLVED_ITEMS = (
     "v.review_id = r.review_id "
     "LEFT JOIN panasa.operator_decision_evidence e ON e.tenant_id = r.tenant_id AND "
     "e.agent_id = r.agent_id AND e.action = 'reconciliation.resolve' AND "
-    "e.resource = r.item_id WHERE r.tenant_id = $1 AND r.agent_id = $2 AND "
+    "e.resource = r.item_id "
+    "LEFT JOIN panasa.operator_signing_keys k ON k.issuer = e.issuer AND k.key_id = e.key_id "
+    "WHERE r.tenant_id = $1 AND r.agent_id = $2 AND "
     "r.resolution IS NOT NULL ORDER BY r.item_id"
 )
 _ORPHANS = (
@@ -192,7 +212,11 @@ class _Checker:
         tool_name: str | None = None,
     ) -> list[EvidenceProblem]:
         if row["assertion"] is None:
+            if row["legacy"]:
+                return [EvidenceProblem.LEGACY_UNEVIDENCED]
             return [EvidenceProblem.MISSING_EVIDENCE]
+        if row["key_revoked_at"] is not None and row["key_revoked_at"] <= row["recorded_at"]:
+            return [EvidenceProblem.KEY_REVOKED_BEFORE_DECISION]
         try:
             claims = verify_recorded_assertion(
                 str(row["assertion"]),

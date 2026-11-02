@@ -28,12 +28,14 @@ from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.tenancy import CONNECTIONS, deprovision, provision, role_name
 from tests.conftest import ProvisionedDatabase
 
-APP_GROUPS = ("panasa_factory", "panasa_runtime")
+APP_GROUPS = ("panasa_factory", "panasa_runtime", "panasa_decider")
 # Tables WITHOUT tenant rows. Each is reachable by application roles read-only or not at all.
 GLOBAL_TABLES = {
     "schema_migrations": "migration history (owner only)",
     "tenant_roles": "protected login → tenant mapping (no application privilege)",
     "connector_catalog_global": "Panasa global connector templates (SELECT only, no tenant data)",
+    "operator_signing_keys": "K-2a signing-key status (no tenant data; written only by "
+    "security-administration functions; the Factory reads it before signing)",
 }
 WRITE_PRIVILEGES = {"INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"}
 
@@ -122,7 +124,8 @@ def test_grants_are_read_from_the_acls_not_a_filtered_view(catalogue: dict[str, 
 
 def test_global_tables_are_never_writable_by_applications(catalogue: dict[str, Any]) -> None:
     readable = {("schema_migrations", g) for g in APP_GROUPS} | {
-        ("connector_catalog_global", "panasa_factory")
+        ("connector_catalog_global", "panasa_factory"),
+        ("operator_signing_keys", "panasa_factory"),
     }
     for grant in catalogue["grants"]:
         if grant["table_name"] in GLOBAL_TABLES and grant["grantee"] in APP_GROUPS:
@@ -189,7 +192,7 @@ def test_tenant_logins_are_plain_limited_and_cannot_assume_their_group(
             role[a]
             for a in ("rolsuper", "rolbypassrls", "rolcreaterole", "rolcreatedb", "rolreplication")
         ), role["rolname"]
-        workload = "factory" if role["rolname"].endswith("_factory") else "runtime"
+        workload = role["rolname"].rsplit("_", 1)[1]  # factory | runtime | decider
         assert role["rolconnlimit"] == CONNECTIONS[workload], role["rolname"]
         config = " ".join(role["rolconfig"] or [])
         assert "statement_timeout=" in config and "idle_in_transaction_session_timeout=" in config

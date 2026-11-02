@@ -15,17 +15,24 @@ import hashlib
 import re
 import secrets
 from dataclasses import dataclass, field
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
-Workload = Literal["factory", "runtime"]
-WORKLOADS: Final = ("factory", "runtime")
-GROUP: Final = {"factory": "panasa_factory", "runtime": "panasa_runtime"}
+Workload = Literal["factory", "runtime", "decider"]
+WORKLOADS: Final = ("factory", "runtime", "decider")
+GROUP: Final = {
+    "factory": "panasa_factory",
+    "runtime": "panasa_runtime",
+    # D16-C D-B: the Decision Authority's per-tenant login (records operator decisions)
+    "decider": "panasa_decider",
+}
 SESSION_LIMITS: Final = {
     "factory": {"statement_timeout": "60s", "idle_in_transaction_session_timeout": "30s"},
     "runtime": {"statement_timeout": "10s", "idle_in_transaction_session_timeout": "15s"},
+    "decider": {"statement_timeout": "10s", "idle_in_transaction_session_timeout": "15s"},
 }
-CONNECTIONS: Final = {"factory": 20, "runtime": 40}
-_ROLE: Final = re.compile(r"^pt_[0-9a-f]{20}_(factory|runtime)$")
+CONNECTIONS: Final = {"factory": 20, "runtime": 40, "decider": 10}
+_ROLES_PATTERN: Final = "^pt_[0-9a-f]{20}_(factory|runtime|decider)$"
+_ROLE: Final = re.compile(_ROLES_PATTERN)
 _PASSWORD: Final = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 
 
@@ -161,12 +168,12 @@ async def enforce_limits(connection: Any, *, grace_seconds: int = 5) -> Enforcem
     tenant's share of the server whatever it sets for itself."""
     restored = []
     rows = await connection.fetch(
-        "SELECT rolname, coalesce(rolconfig, '{}') AS config FROM pg_roles "
-        "WHERE rolname ~ '^pt_[0-9a-f]{20}_(factory|runtime)$'"
+        "SELECT rolname, coalesce(rolconfig, '{}') AS config FROM pg_roles WHERE rolname ~ $1",
+        _ROLES_PATTERN,
     )
     for row in rows:
         role = row["rolname"]
-        workload: Workload = "factory" if role.endswith("_factory") else "runtime"
+        workload = cast(Workload, role.rsplit("_", 1)[1])
         canonical = sorted(f"{k}={v}" for k, v in SESSION_LIMITS[workload].items())
         if sorted(row["config"]) != canonical:
             await connection.execute(f"ALTER ROLE {role} RESET ALL")
@@ -175,22 +182,24 @@ async def enforce_limits(connection: Any, *, grace_seconds: int = 5) -> Enforcem
             restored.append(role)
     cancelled = await connection.fetchval(
         "SELECT count(*) FILTER (WHERE pg_cancel_backend(pid)) FROM pg_stat_activity "
-        "WHERE usename ~ '^pt_[0-9a-f]{20}_(factory|runtime)$' AND state = 'active' "
+        "WHERE usename ~ $4 AND state = 'active' "
         "AND pid <> pg_backend_pid() AND now() - query_start > make_interval(secs => "
         "CASE WHEN usename LIKE '%\\_factory' THEN $1::int ELSE $2::int END + $3::int)",
         LIMIT_SECONDS["factory"]["statement_timeout"],
-        LIMIT_SECONDS["runtime"]["statement_timeout"],
+        LIMIT_SECONDS["runtime"]["statement_timeout"],  # runtime and decider: the same
         grace_seconds,
+        _ROLES_PATTERN,
     )
     ended = await connection.fetchval(
         "SELECT count(*) FILTER (WHERE pg_terminate_backend(pid)) FROM pg_stat_activity "
-        "WHERE usename ~ '^pt_[0-9a-f]{20}_(factory|runtime)$' "
+        "WHERE usename ~ $4 "
         "AND state IN ('idle in transaction', 'idle in transaction (aborted)') "
         "AND now() - state_change > make_interval(secs => "
         "CASE WHEN usename LIKE '%\\_factory' THEN $1::int ELSE $2::int END + $3::int)",
         LIMIT_SECONDS["factory"]["idle_in_transaction_session_timeout"],
         LIMIT_SECONDS["runtime"]["idle_in_transaction_session_timeout"],
         grace_seconds,
+        _ROLES_PATTERN,
     )
     return Enforcement(tuple(sorted(restored)), int(cancelled or 0), int(ended or 0))
 

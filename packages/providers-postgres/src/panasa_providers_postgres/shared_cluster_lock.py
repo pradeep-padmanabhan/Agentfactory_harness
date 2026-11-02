@@ -17,19 +17,28 @@ A full-gate runner holds the lock for the WHOLE gate (``hold_for_gate``) and exp
 are admitted by that token; any other runner, a second gate or a stray test run, is
 refused for the entire gate.
 
+If the holding connection is lost (a test that restarts the database server drops every
+connection, the lock with it), the holder reconnects and takes the lock again, retrying while
+the server restarts. If another process took it first, the loss is recorded
+(``lost_reason``) and the gate runner reports the gate INVALID: enforcement never lapses
+silently.
+
 Never used in production code."""
 
 import asyncio
 import os
 import threading
 from concurrent.futures import Future
-from typing import Final
+from typing import Any, Final
 
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.settings import DatabaseSettings
 
 LOCK_KEY: Final = 0x50414E4153415445 & 0x7FFF_FFFF_FFFF_FFFF  # "PANASATE"
+KEY_ENV: Final = "PANASA_SHARED_CLUSTER_LOCK_KEY"  # tests of this module only
 TOKEN_ENV: Final = "PANASA_SHARED_CLUSTER_LOCK_TOKEN"
+CHECK_SECONDS: Final = 2.0
+REACQUIRE_SECONDS: Final = 180.0
 APP_PREFIX: Final = "panasa-cluster-lock:"
 _HOLDER = (
     "SELECT a.pid, a.application_name, a.backend_start, a.client_addr FROM pg_locks l "
@@ -44,6 +53,16 @@ class SharedClusterBusyError(RuntimeError):
 
 _guard = threading.Lock()
 _state: dict[str, str | bool] = {}
+_lost: list[str] = []
+
+
+def _key() -> int:
+    return int(os.environ.get(KEY_ENV, LOCK_KEY))
+
+
+def lost_reason() -> str | None:
+    """Why this process's lock was lost and could not be re-acquired, if it was."""
+    return _lost[0] if _lost else None
 
 
 def claim_shared_cluster(settings: DatabaseSettings) -> None:
@@ -90,11 +109,13 @@ async def _hold(
         ready.set_exception(error)
         return
     try:
-        if await connection.fetchval("SELECT pg_try_advisory_lock($1)", LOCK_KEY):
+        if await connection.fetchval("SELECT pg_try_advisory_lock($1)", _key()):
             ready.set_result(None)
-            await asyncio.Event().wait()  # held until the process exits
+            kept = await _keep(connection, settings, name)  # until the process exits
+            if kept is not None:
+                kept.terminate()
             return
-        holder = await connection.fetchrow(_HOLDER, LOCK_KEY)
+        holder = await connection.fetchrow(_HOLDER, _key())
         if (
             inherit is not None
             and holder is not None
@@ -110,14 +131,45 @@ async def _hold(
     finally:
         if not ready.done():
             ready.set_result("shared cluster lock could not be determined")
-        await connection.close()
+        if not connection.is_closed():
+            connection.terminate()
+
+
+async def _keep(connection: Any, settings: DatabaseSettings, name: str) -> Any:
+    """Hold the lock for the process's lifetime; re-acquire it if the connection is lost.
+    Returns only when it cannot be re-acquired (recorded in ``lost_reason``)."""
+    while True:
+        await asyncio.sleep(CHECK_SECONDS)
+        try:
+            await connection.fetchval("SELECT 1")
+            continue
+        except Exception:  # the connection (and with it the lock) is gone
+            pass
+        deadline = asyncio.get_running_loop().time() + REACQUIRE_SECONDS
+        while True:
+            try:
+                connection = await connect(settings, application_name=name)
+            except Exception:  # the server is still restarting
+                if asyncio.get_running_loop().time() > deadline:
+                    _lost.append("the cluster lock's connection was lost and never restored")
+                    return None
+                await asyncio.sleep(1.0)
+                continue
+            if await connection.fetchval("SELECT pg_try_advisory_lock($1)", _key()):
+                break  # held again
+            holder = await connection.fetchrow(_HOLDER, _key())
+            _lost.append(f"the cluster lock was taken by another runner while lost: {holder}")
+            await connection.close()
+            return None
 
 
 __all__ = [
     "APP_PREFIX",
+    "KEY_ENV",
     "LOCK_KEY",
     "TOKEN_ENV",
     "SharedClusterBusyError",
     "claim_shared_cluster",
     "hold_for_gate",
+    "lost_reason",
 ]

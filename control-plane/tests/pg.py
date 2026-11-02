@@ -29,6 +29,7 @@ _ADMIN: Final = {
     "panasa_migrator": "pg_migrator",
     "panasa_provisioner": "pg_provisioner",
     "panasa_ops": "pg_ops",
+    "panasa_secadmin_login": "pg_secadmin",
 }
 _PASSWORDS: dict[tuple[str, str], str] = {}
 ROLES: set[str] = set()
@@ -73,6 +74,16 @@ class FactoryDatabase:
             "PANASA_DB_SSLMODE": "disable",
             "PANASA_TENANT_CREDENTIALS_DIR": str(self.credentials),
         }
+
+    async def register_signing_keys(self, issuer: str, kids: list[str]) -> None:
+        """K-2a (migration 0016): a decision's signing key must be registered ACTIVE by the
+        security-administration login before first use, as in production."""
+        secadmin = await connect(admin("panasa_secadmin_login", self.name), application_name="test")
+        try:
+            for kid in kids:
+                await secadmin.execute("SELECT panasa.register_signing_key($1, $2)", issuer, kid)
+        finally:
+            await secadmin.close()
 
     async def create(self) -> None:
         # one runner at a time on the shared cluster (shared_cluster_lock)

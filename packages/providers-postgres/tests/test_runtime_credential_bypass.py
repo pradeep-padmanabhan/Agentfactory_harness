@@ -562,33 +562,33 @@ async def test_a_direct_resolution_is_still_possible_and_is_detected(
     assert (await _findings(database))[item_id] == {EvidenceProblem.MISSING_EVIDENCE}
 
 
-async def test_a_direct_duplicate_approval_cannot_be_used_and_is_detected(
+async def test_a_direct_duplicate_approval_for_an_unapproved_review_is_refused(
     pools: ResolvedTenantPools, database: ProvisionedDatabase
 ) -> None:
-    """Pre-inserting an approval row for a review nobody approved: consumption still
-    requires an approved, claimed, decided review, and the verifier reports the row."""
+    """Pre-inserting an approval row for a review nobody approved. Since 0016 the
+    DATABASE refuses it (an approval only copies an approved, claimed review's recorded
+    decision); before, consumption refused it and the verifier reported it."""
     _, review_id = await _review(pools, "run-dup-forge")
     call = make_call("c-run-dup-forge", "pay")
     ref = _ref(CTX.tenant_id, "inv-byp")
     request = _request(review_id, "run-dup-forge", call, ref)
-    await _sql(
-        pools,
-        "INSERT INTO panasa.duplicate_approvals (tenant_id, agent_id, approval_id, review_id, "
-        "provider, tool_name, operation, business_reference, arguments_digest, approved_by, "
-        "approved_at, expires_at) VALUES ($1, $2, $3, $3, $4, 'pay', 'invoke', $5, $6, $7, "
-        "now(), now() + interval '1 hour')",
-        CTX.tenant_id,
-        CTX.agent_id,
-        review_id,
-        request.provider,
-        ref,
-        request.arguments_digest,
-        REVIEWER,
-    )
+    with pytest.raises(asyncpg.CheckViolationError):
+        await _sql(
+            pools,
+            "INSERT INTO panasa.duplicate_approvals (tenant_id, agent_id, approval_id, review_id, "
+            "provider, tool_name, operation, business_reference, arguments_digest, approved_by, "
+            "approved_at, expires_at) VALUES ($1, $2, $3, $3, $4, 'pay', 'invoke', $5, $6, $7, "
+            "now(), now() + interval '1 hour')",
+            CTX.tenant_id,
+            CTX.agent_id,
+            review_id,
+            request.provider,
+            ref,
+            request.arguments_digest,
+            REVIEWER,
+        )
     assert not await PgBusinessOperations(pools).consume_duplicate_approval(CTX, request)
-    assert (await _findings(database))[review_id] == {
-        EvidenceProblem.APPROVAL_WITHOUT_VERIFIED_DECISION
-    }
+    assert review_id not in await _findings(database)  # nothing was written
 
 
 # --- E-1: the end user a caller names -------------------------------------------------------

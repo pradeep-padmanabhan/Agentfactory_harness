@@ -35,6 +35,7 @@ SECRET_OF: Final = {
     "panasa_migrator": "pg_migrator",
     "panasa_provisioner": "pg_provisioner",
     "panasa_ops": "pg_ops",
+    "panasa_secadmin_login": "pg_secadmin",  # security administration (D-B / K-2a)
 }
 # Tenant role passwords generated in this test process (roles are cluster-wide and reused
 # across the isolated test databases; never written anywhere).
@@ -158,9 +159,25 @@ async def drop_database(database: ProvisionedDatabase) -> None:
         await admin.close()
 
 
+async def security_admin(database: ProvisionedDatabase, sql: str, *args: Any) -> Any:
+    """One statement as the security-administration login (K-2a key status, per-tenant
+    decision enforcement): only its SECURITY DEFINER functions write those."""
+    connection = await database.connection("panasa_secadmin_login")
+    try:
+        return await connection.fetchval(sql, *args)
+    finally:
+        await connection.close()
+
+
+TEST_ISSUER: Final = "panasa-factory:test"
+TEST_KID: Final = "oa-test"
+
+
 @pytest.fixture(scope="session")
 async def database() -> AsyncIterator[ProvisionedDatabase]:
     db = await create_database()
+    # K-2a: a decision's signing key must be registered ACTIVE before first use
+    await security_admin(db, "SELECT panasa.register_signing_key($1, $2)", TEST_ISSUER, TEST_KID)
     yield db
     await drop_database(db)
 

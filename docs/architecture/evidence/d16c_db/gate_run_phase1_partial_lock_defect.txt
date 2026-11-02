@@ -1,0 +1,4 @@
+runner: token 1c217078; started 2026-11-02T16:18:58+00:00
+runner: PARTIAL run from packages/providers-postgres (not a full gate)
+providers-postgres: 2 failed, 378 passed in 272.47s (0:04:32)
+GATE FAILED: pytest (packages/providers-postgres)

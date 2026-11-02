@@ -11,6 +11,8 @@ import os
 import sys
 from pathlib import Path
 
+import asyncpg
+
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.migrations import MigrationError, bundled, migrate, verify_schema
 from panasa_providers_postgres.settings import DatabaseSettings, DatabaseSettingsError
@@ -61,19 +63,86 @@ async def _run(command: str) -> int:
     return 0
 
 
+SECURITY_COMMANDS = ("register-key", "revoke-key", "set-enforcement", "security-status")
+
+
+async def _security(command: str, args: argparse.Namespace) -> int:
+    """Security administration (D16-C D-B / K-2a): run as the SECURITY-ADMINISTRATION login
+    (``PANASA_DB_USER=panasa_secadmin_login``), never a service. Each command calls exactly
+    one ``panasa`` function; the database records who did it and refuses anything else."""
+    connection = await connect(DatabaseSettings.from_env(), application_name="panasa-db-security")
+    connection.add_log_listener(lambda _c, message: print(f"database: {message}"))
+    try:
+        if command == "register-key":
+            await connection.execute(
+                "SELECT panasa.register_signing_key($1, $2)", args.issuer, args.kid
+            )
+            print(f"registered issuer={args.issuer} kid={args.kid}")
+        elif command == "revoke-key":
+            await connection.execute(
+                "SELECT panasa.revoke_signing_key($1, $2, $3)", args.issuer, args.kid, args.reason
+            )
+            print(f"revoked issuer={args.issuer} kid={args.kid}")
+        elif command == "set-enforcement":
+            await connection.execute(
+                "SELECT panasa.set_decision_enforcement($1, $2, $3)",
+                args.tenant,
+                args.state,
+                args.reason,
+            )
+            print(f"tenant={args.tenant} enforcement={args.state}")
+        else:
+            for row in await connection.fetch(
+                "SELECT issuer, key_id, status FROM panasa.operator_signing_keys ORDER BY 1, 2"
+            ):
+                print(f"key issuer={row['issuer']} kid={row['key_id']} status={row['status']}")
+            for row in await connection.fetch(
+                "SELECT tenant_id, state FROM panasa.decision_enforcement ORDER BY 1"
+            ):
+                print(f"tenant={row['tenant_id']} enforcement={row['state']}")
+    finally:
+        await connection.close()
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="panasa-db")
-    parser.add_argument("command", choices=("migrate", "verify", "status", "provision-tenant"))
+    parser.add_argument(
+        "command",
+        choices=("migrate", "verify", "status", "provision-tenant", *SECURITY_COMMANDS),
+    )
     parser.add_argument("--tenant", help="provision-tenant: the tenant id")
     parser.add_argument("--credentials-dir", type=Path, help="provision-tenant: output folder")
+    parser.add_argument("--issuer", help="register-key / revoke-key: the key's issuer")
+    parser.add_argument("--kid", help="register-key / revoke-key: the key id")
+    parser.add_argument("--reason", help="revoke-key / set-enforcement: why (10-500 chars)")
+    parser.add_argument(
+        "--state",
+        choices=("authority_enabled", "authority_enforced", "runtime_recorded"),
+        help="set-enforcement: the target state",
+    )
     args = parser.parse_args()
     try:
         if args.command == "provision-tenant":
             if not args.tenant or args.credentials_dir is None:
                 parser.error("provision-tenant needs --tenant and --credentials-dir")
             code = asyncio.run(_provision(args.tenant, args.credentials_dir))
+        elif args.command in SECURITY_COMMANDS:
+            needed = {
+                "register-key": ("issuer", "kid"),
+                "revoke-key": ("issuer", "kid", "reason"),
+                "set-enforcement": ("tenant", "state", "reason"),
+                "security-status": (),
+            }[args.command]
+            missing = [f"--{name}" for name in needed if not getattr(args, name)]
+            if missing:
+                parser.error(f"{args.command} needs {' '.join(missing)}")
+            code = asyncio.run(_security(args.command, args))
         else:
             code = asyncio.run(_run(args.command))
+    except asyncpg.PostgresError as error:  # a refusal by the database, shown as such
+        print(f"refused: {error}", file=sys.stderr)
+        code = 3
     except (DatabaseSettingsError, MigrationError) as error:
         print(f"error: {error}", file=sys.stderr)
         code = 2

@@ -70,6 +70,12 @@ class OperatorAssertionError(Exception):
         self.refusal = refusal
 
 
+class DecisionAuthorityRequiredError(Exception):
+    """D16-C D-B: this tenant's operator decisions are recorded by its Decision Authority
+    (enforcement state ``authority_enabled`` or later). A runtime records nothing and
+    answers ``410 decision_authority_required``; the database refuses independently."""
+
+
 class OperatorAssertionClaims(CoreModel):
     kid: KeyId
     iss: Identifier
@@ -265,6 +271,7 @@ __all__ = [
     "MAX_LIFETIME_SECONDS",
     "PREFIX",
     "AssertionRefusal",
+    "DecisionAuthorityRequiredError",
     "OperatorAction",
     "OperatorAssertionClaims",
     "OperatorAssertionError",
