@@ -54,6 +54,7 @@ PACKAGES = (
     "packages/providers-aws",
     "packages/langgraph-adapter",
     "runtime",
+    "decision-authority",  # D16-C D-B; before control-plane, whose tests start it
     "control-plane",
     "packages/providers-postgres",
 )

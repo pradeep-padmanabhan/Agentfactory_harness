@@ -223,6 +223,11 @@ class Supervisor:
             tool_name=tool_name,
         )
 
+    def operator_signing_key(self) -> tuple[str, str]:
+        """``(issuer, current key id)``: what the next assertion will be signed with
+        (checked against the K-2a registry before signing)."""
+        return self._assertions.issuer, self._assertions.current_kid
+
     def rotate_operator_keys(self) -> str:
         """A new signing key; previous keys stay trusted until retired. Republished to
         every runtime this Factory manages."""

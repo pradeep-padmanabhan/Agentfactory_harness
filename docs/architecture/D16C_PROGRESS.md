@@ -214,6 +214,16 @@ Also in this step:
 
 Full gate passed (`evidence/d16c_db/gate_run_phase1.txt`); failed attempts retained with their causes: stale ClamAV signatures, the lock defect, a host standby. The Decision Authority service (Phase 2) and migration 0017 are not built. Not pushed, merged or deployed.
 
+### 0.19 D-B Phase 2: Decision Authority service and Factory routing (2026-11-02)
+
+- **Decision Authority** (`decision-authority/`): its own decider login, mutual TLS, bindings taken from the stored rows, reuse of the runtime's decision transaction code.
+- **Migration 0017:** resolutions bind to a Factory-approved version.
+- **Factory routing:** decisions follow the tenant's database enforcement state, with no runtime fallback; the Factory never signs with a non-active key.
+- **Runtime:** `410` for enforced tenants.
+- **Reviewed M1 rollback script**, with a preservation test.
+
+Full gate passed (`evidence/d16c_db/gate_run_phase2.txt`, skips listed). Migration 0018 is not written. Not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

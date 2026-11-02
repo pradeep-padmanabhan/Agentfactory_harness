@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-decision-authority"
+version = "0.1.0"
+description = "Panasa Decision Authority (D16-C D-B): the only service that records operator decisions and reconciliation resolutions, with its own database principal, behind mutual TLS."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# A deliberately small trust boundary: no Harness, no model gateway, no RAG adapters.
+# Every package and version below is already reviewed and pinned elsewhere in the repository
+# (runtime/pyproject.toml: FastAPI, Starlette, uvicorn; providers-local: cryptography).
+dependencies = [
+    "panasa-agent-runtime-core==0.9.0",
+    "panasa-providers-postgres==0.5.0",
+    "fastapi==0.141.1",
+    "starlette==1.6.0",
+    "uvicorn==0.52.4",
+    "cryptography==50.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+    "pytest-asyncio==1.4.0",
+    "mypy==2.4.0",
+    "ruff==0.16.10",
+]
+
+[tool.uv]
+required-version = ">=0.12.3"
+constraint-dependencies = [
+    "annotated-doc==0.0.5",
+    "annotated-types==0.8.0",
+    "anyio==4.15.1",
+    "asyncpg==0.31.0",
+    "cffi==2.1.1",
+    "click==8.4.2",
+    "colorama==0.4.6",
+    "h11==0.16.0",
+    "idna==3.20",
+    "pycparser==3.11",
+    "pydantic==2.14.1",
+    "pydantic-core==2.50.1",
+    "sniffio==1.3.1",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.4",
+]
+
+[tool.uv.sources]
+panasa-agent-runtime-core = { path = "../packages/runtime-core", editable = true }
+panasa-providers-postgres = { path = "../packages/providers-postgres", editable = true }
+panasa-rag-engine = { path = "../packages/rag-engine", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_decision_authority"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]

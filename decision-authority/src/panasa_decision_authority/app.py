@@ -1,0 +1,182 @@
+"""The Decision Authority's HTTP API (D16-C D-B; ``D16C_DB_FINAL_REVIEW.md`` §4).
+
+The ONLY service that records operator decisions and reconciliation resolutions for a tenant
+in ``authority_enabled`` or ``authority_enforced``. One instance per tenant deployment.
+
+* Transport (``__main__``): HTTPS with MUTUAL TLS. Only a client certificate issued by the
+  dedicated private CA (which issues only to the Factory) completes the handshake.
+* Authorisation: the signed ``pa1`` assertion in ``Panasa-Operator-Assertion``. The caller
+  being the Factory does not authorise a decision; the assertion does, and every check is
+  made here and in the database transaction: signature, issuer, audience, lifetime, every
+  binding, K-2a key status, single use, separation of duties, current grant.
+* Bindings never come from the request body: a review binds to the run, tool and agent
+  version recorded on its row; a resolution to an agent version the Factory approved.
+* ``request_id`` (32 hex, chosen by the Factory) identifies the REQUEST: a retry with the
+  same assertion and ``request_id`` after a lost acknowledgement returns the committed result;
+  the same assertion with any other ``request_id`` is a replay.
+
+Responses carry fixed codes only. Nothing about a request is logged."""
+
+import time
+from collections.abc import Callable
+from typing import Annotated, Any, Final, Literal
+
+from fastapi import FastAPI, Header
+from fastapi.responses import JSONResponse
+from panasa_providers_postgres.decision_authority import DecisionAuthorityStore
+from panasa_providers_postgres.operator_identity import TenantNotEnabledError
+from panasa_runtime_core.contracts import ReviewStatus
+from panasa_runtime_core.contracts.common import utc_now
+from panasa_runtime_core.contracts.operator_assertion import (
+    AssertionRefusal,
+    OperatorAction,
+    OperatorAssertionClaims,
+    OperatorAssertionError,
+    check_binding,
+    verified_operator,
+)
+from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from panasa_decision_authority.trust import TrustFile
+
+REQUEST_ID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+IDENTIFIER = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")]
+
+STATUS: Final = {
+    AssertionRefusal.REQUIRED: 401,
+    AssertionRefusal.INVALID: 401,
+    AssertionRefusal.REPLAYED: 401,
+    AssertionRefusal.BINDING_MISMATCH: 403,
+    AssertionRefusal.REVIEWER_MISMATCH: 403,
+    AssertionRefusal.NOT_AUTHORISED: 403,
+    AssertionRefusal.SELF_APPROVAL: 403,
+    AssertionRefusal.TRUST_UNAVAILABLE: 503,
+}
+
+
+class ReviewDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tenant_id: IDENTIFIER
+    agent_id: IDENTIFIER
+    review_id: IDENTIFIER
+    decision: Literal["approved", "rejected"]
+    request_id: REQUEST_ID
+
+
+class Resolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tenant_id: IDENTIFIER
+    agent_id: IDENTIFIER
+    item_id: IDENTIFIER
+    resolution: Literal["executed", "not_executed", "dismissed"]
+    request_id: REQUEST_ID
+
+
+def _fixed(status: int, code: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"detail": code})
+
+
+def create_app(
+    tenant_id: str,
+    store: DecisionAuthorityStore,
+    trust: TrustFile,
+    *,
+    health: Callable[[], Any] | None = None,
+    now: Callable[[], float] = time.time,
+) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    def verify(token: str | None, agent_id: str) -> OperatorAssertionClaims:
+        return trust.verify(token, tenant_id, agent_id, now())
+
+    @app.post("/v1/decisions/reviews")
+    async def decide_review(
+        body: ReviewDecision,
+        panasa_operator_assertion: Annotated[str | None, Header()] = None,
+    ) -> Any:
+        if body.tenant_id != tenant_id:
+            return _fixed(404, "not_found")  # another tenant's deployment: reveal nothing
+        try:
+            claims = verify(panasa_operator_assertion, body.agent_id)
+            binding = await store.review_binding(body.agent_id, body.review_id)
+            if binding is None:
+                return _fixed(404, "not_found")
+            check_binding(
+                claims,
+                tenant_id=tenant_id,
+                agent_id=body.agent_id,
+                version=binding.agent_version,
+                action=OperatorAction.HITL_DECIDE,
+                resource=body.review_id,
+                decision=body.decision,
+                run_id=binding.run_id,
+                tool_name=binding.tool_name,
+            )
+            operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
+            status = ReviewStatus(body.decision)
+            recorded = await store.decide(body.agent_id, body.review_id, status, operator, binding)
+        except OperatorAssertionError as error:
+            return _fixed(STATUS[error.refusal], error.refusal.value)
+        except TenantNotEnabledError:
+            return _fixed(403, "tenant_not_enabled")
+        except Exception:  # database or audit failure: nothing recorded (fail closed)
+            return _fixed(503, "decision_store_unavailable")
+        if not recorded:
+            return _fixed(409, "already_decided")
+        return {"recorded": True, "decided_by": claims.sub}
+
+    @app.post("/v1/decisions/reconciliations")
+    async def resolve_item(
+        body: Resolution,
+        panasa_operator_assertion: Annotated[str | None, Header()] = None,
+    ) -> Any:
+        if body.tenant_id != tenant_id:
+            return _fixed(404, "not_found")
+        try:
+            claims = verify(panasa_operator_assertion, body.agent_id)
+            if not await store.item_exists(body.agent_id, body.item_id):
+                return _fixed(404, "not_found")
+            # the version the human was authorised for must be one the Factory approved
+            if not await store.approved_version(body.agent_id, claims.v):
+                raise OperatorAssertionError(AssertionRefusal.BINDING_MISMATCH)
+            check_binding(
+                claims,
+                tenant_id=tenant_id,
+                agent_id=body.agent_id,
+                version=claims.v,
+                action=OperatorAction.RECONCILIATION_RESOLVE,
+                resource=body.item_id,
+                decision=body.resolution,
+            )
+            operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
+            recorded = await store.resolve(
+                body.agent_id, body.item_id, body.resolution, operator, claims.v, utc_now()
+            )
+        except OperatorAssertionError as error:
+            return _fixed(STATUS[error.refusal], error.refusal.value)
+        except TenantNotEnabledError:
+            return _fixed(403, "tenant_not_enabled")
+        except ReconciliationAttemptActiveError:
+            return _fixed(409, "attempt_in_progress")  # D-3: retry later; nothing recorded
+        except Exception:
+            return _fixed(503, "decision_store_unavailable")
+        if not recorded:
+            return _fixed(409, "already_resolved")
+        return {"recorded": True, "resolved_by": claims.sub}
+
+    @app.get("/v1/health")
+    async def healthcheck() -> Any:
+        if not trust.readable():
+            return _fixed(503, "identity_trust_unavailable")
+        if health is not None:
+            try:
+                await health()
+            except Exception:
+                return _fixed(503, "decision_store_unavailable")
+        return {"status": "ok"}
+
+    return app
+
+
+__all__ = ["Resolution", "ReviewDecision", "create_app"]

@@ -7,6 +7,7 @@ counters only (R30): never tool arguments, prompts or messages from other users.
 
 import hashlib
 import time
+import uuid
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Final
@@ -16,6 +17,11 @@ from panasa_runtime_core.contracts.operator_assertion import HEADER, OperatorAct
 from panasa_factory_api.accounts import Principal
 from panasa_factory_api.agents import AgentService, now_iso
 from panasa_factory_api.audit import FactoryAudit
+from panasa_factory_api.decision_authority_client import (
+    DecisionAuthoritySettings,
+    DecisionAuthorityUnavailableError,
+    post,
+)
 from panasa_factory_api.errors import ApiError, conflict, not_found
 from panasa_factory_api.offload import off
 from panasa_factory_api.pgdb import PgBridge
@@ -65,6 +71,13 @@ def _unavailable() -> ApiError:
     return ApiError(503, "runtime_unavailable")
 
 
+def _authority_unavailable() -> ApiError:
+    return ApiError(503, "decision_authority_unavailable")
+
+
+RUNTIME_RECORDED: Final = "runtime_recorded"
+
+
 class Proxies:
     def __init__(
         self,
@@ -73,12 +86,44 @@ class Proxies:
         supervisor: Supervisor,
         audit: FactoryAudit,
         authority: ReviewAuthority,
+        decider: DecisionAuthoritySettings | None = None,
     ) -> None:
         self._db = db
         self._agents = agents
         self._supervisor = supervisor
         self._audit = audit
         self._authority = authority
+        self._decider = decider  # D-B: the Decision Authority (mutual TLS), if configured
+
+    # --- D16-C D-B: who records this tenant's decisions -----------------------------------
+
+    def _enforced(self, tenant: str) -> bool:
+        """True when this tenant's decisions belong to its Decision Authority. Read from
+        the database (written only by security administration), never from configuration
+        or availability: an outage can never route a decision back to the runtime."""
+        with self._db.connect(tenant) as db:
+            row = db.execute(
+                "SELECT state FROM panasa.decision_enforcement WHERE tenant_id = ?", (tenant,)
+            ).fetchone()
+        return row is not None and row[0] != RUNTIME_RECORDED
+
+    def _require_active_key(self, tenant: str) -> None:
+        """K-2a: never sign with a key the authoritative registry does not show ACTIVE."""
+        issuer, kid = self._supervisor.operator_signing_key()
+        with self._db.connect(tenant) as db:
+            row = db.execute("SELECT panasa.signing_key_status(?, ?)", (issuer, kid)).fetchone()
+        if row is None or row[0] != "active":
+            raise ApiError(503, "operator_signing_key_not_active")
+
+    async def _via_authority(
+        self, path: str, body: dict[str, Any], assertion: str
+    ) -> tuple[int, Any]:
+        if self._decider is None:
+            raise _authority_unavailable()  # enforced, but no authority configured: refuse
+        try:
+            return await off(post, self._decider, path, body, assertion)
+        except DecisionAuthorityUnavailableError:
+            raise _authority_unavailable() from None
 
     def _live(self, tenant: str, agent_id: str) -> RuntimeHandle:
         agent = self._agents.agent(tenant, agent_id)  # 404 for unknown / foreign agents
@@ -366,6 +411,7 @@ class Proxies:
                 raise ApiError(
                     403, [{"field": "item_id", "message": _REFUSALS[refusal], "code": refusal}]
                 )
+            await off(self._require_active_key, tenant)
             assertion = await off(
                 self._supervisor.operator_assertion,
                 handle,
@@ -375,17 +421,32 @@ class Proxies:
                 item_id,
                 resolution,
             )
-            try:
-                status, answer = await call(
-                    handle.url,
-                    "POST",
-                    f"/operator/reconciliations/{item_id}/resolution",
-                    token=handle.operator_token(),
-                    body={"resolution": resolution},
-                    headers={HEADER: assertion},
+            unavailable = _unavailable
+            if await off(self._enforced, tenant):
+                unavailable = _authority_unavailable
+                status, answer = await self._via_authority(
+                    "/v1/decisions/reconciliations",
+                    {
+                        "tenant_id": tenant,
+                        "agent_id": handle.agent_id,
+                        "item_id": item_id,
+                        "resolution": resolution,
+                        "request_id": uuid.uuid4().hex,
+                    },
+                    assertion,
                 )
-            except RuntimeUnavailableError:
-                raise _unavailable() from None
+            else:
+                try:
+                    status, answer = await call(
+                        handle.url,
+                        "POST",
+                        f"/operator/reconciliations/{item_id}/resolution",
+                        token=handle.operator_token(),
+                        body={"resolution": resolution},
+                        headers={HEADER: assertion},
+                    )
+                except RuntimeUnavailableError:
+                    raise _unavailable() from None
             runtime_refusal = _runtime_refusal(status, answer)
             if runtime_refusal is not None:
                 await self._refused_by_runtime(
@@ -397,7 +458,7 @@ class Proxies:
                     "attempt_in_progress" if detail == "attempt_in_progress" else "already_resolved"
                 )
             if status != 200:
-                raise _unavailable()
+                raise unavailable()
             await off(
                 self._audit.write,
                 "reconciliation.resolution.recorded",
@@ -449,6 +510,7 @@ class Proxies:
                     403, [{"field": "review_id", "message": _REFUSALS[refusal], "code": refusal}]
                 )
             decision = "approved" if approve else "rejected"
+            await off(self._require_active_key, tenant)
             # D-1: signed only now, after authentication, the grant and separation checks
             assertion = await off(
                 self._supervisor.operator_assertion,
@@ -461,24 +523,41 @@ class Proxies:
                 run_id,
                 tool_name or None,
             )
-            try:
-                status, answer = await call(
-                    handle.url,
-                    "POST",
-                    f"/operator/reviews/{review_id}/decision",
-                    token=handle.operator_token(),
-                    # bound to exactly the review the reviewer was authorised for: the
-                    # runtime refuses a binding that does not match its stored review
-                    body={
+            unavailable = _unavailable
+            if await off(self._enforced, tenant):
+                # D-B: only the Decision Authority records it; it binds the run, tool and
+                # version from the stored review itself. No runtime fallback.
+                unavailable = _authority_unavailable
+                status, answer = await self._via_authority(
+                    "/v1/decisions/reviews",
+                    {
+                        "tenant_id": tenant,
+                        "agent_id": handle.agent_id,
+                        "review_id": review_id,
                         "decision": decision,
-                        "run_id": run_id,
-                        "agent_version": handle.version,
-                        "tool_name": tool_name,
+                        "request_id": uuid.uuid4().hex,
                     },
-                    headers={HEADER: assertion},
+                    assertion,
                 )
-            except RuntimeUnavailableError:
-                raise _unavailable() from None
+            else:
+                try:
+                    status, answer = await call(
+                        handle.url,
+                        "POST",
+                        f"/operator/reviews/{review_id}/decision",
+                        token=handle.operator_token(),
+                        # bound to exactly the review the reviewer was authorised for: the
+                        # runtime refuses a binding that does not match its stored review
+                        body={
+                            "decision": decision,
+                            "run_id": run_id,
+                            "agent_version": handle.version,
+                            "tool_name": tool_name,
+                        },
+                        headers={HEADER: assertion},
+                    )
+                except RuntimeUnavailableError:
+                    raise _unavailable() from None
             runtime_refusal = _runtime_refusal(status, answer)
             if runtime_refusal is not None:
                 await self._refused_by_runtime(
@@ -490,7 +569,7 @@ class Proxies:
                     raise conflict("approval_binding_mismatch")
                 raise conflict("review_already_decided")
             if status != 200:
-                raise _unavailable()
+                raise unavailable()
             await off(
                 self._record_decision,
                 tenant,

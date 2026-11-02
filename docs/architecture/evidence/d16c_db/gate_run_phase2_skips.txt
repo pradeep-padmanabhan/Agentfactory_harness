@@ -1,0 +1,5 @@
+Skips in the Phase 2 gate (all pre-existing, expected):
+agent-harness (3): LangSmith tracing exists only on the LangGraph engine (run in harness-on-langgraph: 576 passed)
+providers-aws (3): live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)
+control-plane (1): opt-in benchmark (PANASA_BENCH_OUT)
+Host stalls recorded: none. Cluster lock lost: no. Tracing-on: 285 failed, 285 explained by refusals, 0 unexplained.

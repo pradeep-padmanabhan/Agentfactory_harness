@@ -60,6 +60,7 @@ from panasa_runtime_core.contracts.tools import tool_call_digest
 
 from panasa_providers_postgres.operator_identity import (
     NotRecordedError,
+    Writer,
     consume_nonce,
     identity_attributes,
     named_subject,
@@ -549,11 +550,13 @@ class PgReconciliation:
         agent_id: str,
         *,
         runtime_version: int | None = None,
+        writer: Writer = "runtime",
     ) -> None:
         self._pools = pools
         self._tenant = tenant_id
         self._agent = agent_id
         self._version = runtime_version
+        self._writer: Writer = writer  # D-B: "decider" = the Decision Authority's login
 
     async def detect(self, started_before: datetime, now: datetime) -> list[ReconciliationItem]:
         """Open an item (idempotently, audited in the same transaction) for every attempt
@@ -798,7 +801,7 @@ class PgReconciliation:
             async with tenant_tx(self._pools, self._tenant) as db:
                 if await own_commit_or_replay(db, self._tenant, operator):
                     return True
-                await consume_nonce(db, self._tenant, self._agent, operator)
+                await consume_nonce(db, self._tenant, self._agent, operator, writer=self._writer)
                 await self._fence_for_resolution(db, item_id)
                 pending = await db.fetchval(
                     "SELECT 1 FROM panasa.reconciliation_items WHERE tenant_id = $1 AND "

@@ -29,7 +29,7 @@ nonce stays unused (the same assertion may be retried before it expires). A nonc
 ever consumed together with a recorded decision.
 """
 
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from panasa_runtime_core.contracts.operator_assertion import (
     AssertionRefusal,
@@ -89,14 +89,24 @@ def named_subject(ctx: SecurityContext) -> tuple[str | None, str | None]:
     return subject.subject_id, subject.source.value
 
 
-async def consume_nonce(db: Any, tenant: str, agent: str, operator: VerifiedOperator) -> None:
+Writer = Literal["runtime", "decider"]
+
+
+class TenantNotEnabledError(Exception):
+    """D16-C D-B: the Decision Authority records nothing for a tenant still in
+    ``runtime_recorded`` (the database refuses independently, PD002)."""
+
+
+async def consume_nonce(
+    db: Any, tenant: str, agent: str, operator: VerifiedOperator, *, writer: Writer = "runtime"
+) -> None:
     if not operator.assertion:
         raise OperatorAssertionError(AssertionRefusal.REQUIRED)  # no evidence, no decision
-    if (
-        await db.fetchval("SELECT panasa.decision_enforcement_state($1)", tenant)
-        != RUNTIME_RECORDED
-    ):
+    state = await db.fetchval("SELECT panasa.decision_enforcement_state($1)", tenant)
+    if writer == "runtime" and state != RUNTIME_RECORDED:
         raise DecisionAuthorityRequiredError()
+    if writer == "decider" and state == RUNTIME_RECORDED:
+        raise TenantNotEnabledError()
     await require_active_key(db, operator)
     inserted = await db.fetchval(
         "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, agent_id, "
@@ -212,6 +222,8 @@ def identity_attributes(operator: VerifiedOperator) -> dict[str, str | int | boo
 
 __all__ = [
     "NotRecordedError",
+    "TenantNotEnabledError",
+    "Writer",
     "consume_nonce",
     "identity_attributes",
     "named_subject",

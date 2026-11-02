@@ -35,6 +35,28 @@ the authoritative SQL. They differ from the sketch in §3 as follows.
 3. **Guard refusals use custom SQLSTATEs:** `PD001` `decision_authority_required`, `PD002` `tenant_not_enabled`, `PD003` `evidence_required`. The guards identify the writer by its tenant-role mapping (`panasa.session_workload()`), not by role membership, because a superuser is a member of every role.
 4. **Not in Phase 1** (still as specified for Phase 2): the business-operations runtime transition guard beyond the 0014 release guard. The 0016 release guard already refuses a runtime release of an `unknown` outcome from `authority_enabled`.
 
+### Phase 2 as built (2026-11-02): the Decision Authority, Factory routing, rollback
+
+5. **Migration 0017 (`0017_decider_approved_versions.sql`).** The contract migration is therefore **0018**, not 0017.
+   - A resolution's assertion carries a version a reconciliation item does not record. The Decision Authority binds it to a version the **Factory** approved (`approved_agents`; the decider gets read access only).
+   - `set_decision_enforcement`'s downgrade refusal now keys on the contract migration's **name** (`decision_authority_contract`), not a version number.
+6. **The Decision Authority service (`decision-authority/`).**
+   - It reuses the runtime's transaction code (`decide_verified`, `PgReconciliation.resolve`) through its own decider login, with `consume_nonce(writer="decider")`, which requires an enabled tenant.
+   - It verifies assertions with its own small trust-file verifier (same format), keeping the Harness, model gateway and RAG adapters out of its trust boundary.
+   - Its 34 locked packages all already appear, at the same versions, in existing reviewed locks.
+7. **Mutual TLS pinning is by CA, not by subject.** uvicorn does not expose the peer certificate to the application. The client CA must therefore be dedicated to the Factory and issue no other client certificate.
+8. **Factory (`decision_authority_client.py`, `proxies.py`).**
+   - It routes by the tenant's database enforcement state.
+   - It retries once with the same `request_id`, which the DA recognises as the same request.
+   - It returns `503 decision_authority_unavailable` with no runtime fallback.
+   - It refuses to sign with a key the registry does not show active (`503 operator_signing_key_not_active`).
+9. **Rollback of M1** is a reviewed script outside the migrations directory (`providers-postgres/src/panasa_providers_postgres/rollback/d16c_db_m1_rollback.sql`). It refuses while any tenant is enabled. `tests/test_decision_authority_migration.py` proves that migration, cut-over, downgrade and rollback preserve every pre-existing row, including pre-0014 decisions.
+10. **Not built yet:**
+    - **0018, the global contract.** Needs your review before it is written.
+    - Removal of the runtime's decision code. The runtime refuses for enabled tenants today.
+    - Production deployment (ECS service, ACM Private CA).
+    - K-1 (KMS signing) and K-2 (SSM trust distribution).
+
 ## 1. Requirements → decisions → mechanisms
 
 | Req | Requirement | Decision | Mechanism (section) |

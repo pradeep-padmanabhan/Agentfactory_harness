@@ -54,6 +54,7 @@ from panasa_runtime_core.contracts.operator_assertion import VerifiedOperator
 from panasa_providers_postgres import tool_journal as _journal
 from panasa_providers_postgres.operator_identity import (
     NotRecordedError,
+    Writer,
     consume_nonce,
     identity_attributes,
     named_subject,
@@ -255,12 +256,14 @@ class PgHITLProvider:
         clock: Callable[[], datetime] = utc_now,
         *,
         version: int | None = None,
+        writer: Writer = "runtime",
     ) -> None:
         self._pools = pools
         self._tenant = tenant_id
         self._agent = agent_id
         self._clock = clock
         self._version = version
+        self._writer: Writer = writer  # D-B: "decider" = the Decision Authority's login
 
     def _scope(self, first_free: int) -> tuple[str, list[Any]]:
         if self._version is None:
@@ -475,7 +478,7 @@ class PgHITLProvider:
             async with tenant_tx(self._pools, self._tenant) as db:
                 if await own_commit_or_replay(db, self._tenant, operator):
                     return True
-                await consume_nonce(db, self._tenant, self._agent, operator)
+                await consume_nonce(db, self._tenant, self._agent, operator, writer=self._writer)
                 row = await self._locked(db, self._tenant, self._agent, review_id)
                 if row is None or row["decision_token"] is not None or row["claimed"]:
                     raise NotRecordedError()

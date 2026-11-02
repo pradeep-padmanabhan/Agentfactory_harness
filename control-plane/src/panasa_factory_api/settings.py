@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+from panasa_factory_api.decision_authority_client import (
+    DecisionAuthoritySettings,
+    DecisionAuthoritySettingsError,
+)
 from panasa_factory_api.local_auth import ensure_local
 
 ENV_DATA_DIR: Final = "PANASA_FACTORY_DATA_DIR"
@@ -124,6 +128,8 @@ class FactorySettings:
     run_timeout_seconds: str | None
     database: FactoryDatabaseSettings
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
+    # D16-C D-B: the Decision Authority (mutual TLS); None = not configured
+    decision_authority: DecisionAuthoritySettings | None = None
 
     @property
     def accounts_database(self) -> Path:
@@ -176,6 +182,10 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         o == "*" or not o.startswith(("http://localhost:", "http://127.0.0.1:")) for o in origins
     ):
         raise SettingsError(f"invalid_or_missing:{ENV_CORS_ORIGINS}")  # local origins only
+    try:
+        decision_authority = DecisionAuthoritySettings.from_env(env)
+    except DecisionAuthoritySettingsError as error:
+        raise SettingsError(str(error)) from None
     return FactorySettings(
         environment=env["RUNTIME_ENVIRONMENT"],
         data_dir=Path(data),
@@ -190,4 +200,5 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
             limits=database_limits(env),
         ),
         cors_origins=origins or DEFAULT_CORS_ORIGINS,
+        decision_authority=decision_authority,
     )

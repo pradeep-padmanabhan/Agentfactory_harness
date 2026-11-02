@@ -151,7 +151,7 @@ def build_services(env: Mapping[str, str]) -> Services:
         agents=agents,
         supervisor=supervisor,
         deployer=Deployer(settings, db, agents, supervisor, audit),
-        proxies=Proxies(db, agents, supervisor, audit, authority),
+        proxies=Proxies(db, agents, supervisor, audit, authority, settings.decision_authority),
         audit=audit,
         knowledge=knowledge,
         authority=authority,

@@ -130,6 +130,32 @@ class FactoryDatabase:
         finally:
             await bootstrap.close()
 
+    async def decider(self, tenant: str) -> Path:
+        """D16-C D-B: provision the tenant's Decision Authority login; returns the password
+        FILE (the only credential the Decision Authority receives)."""
+        provisioner = await connect(admin("panasa_provisioner", self.name), application_name="t")
+        try:
+            credential = await provision(
+                provisioner,
+                tenant,
+                "decider",
+                password=role_password(role_name(tenant, "decider")),
+            )
+        finally:
+            await provisioner.close()
+        ROLES.add(credential.role)
+        path = self.credentials / tenant / "decider"
+        path.write_text(credential.password, encoding="utf-8")
+        return path
+
+    async def security_admin(self, sql: str, *args: Any) -> Any:
+        """One statement as the security-administration login (its functions only)."""
+        secadmin = await connect(admin("panasa_secadmin_login", self.name), application_name="t")
+        try:
+            return await secadmin.fetchval(sql, *args)
+        finally:
+            await secadmin.close()
+
     async def as_owner(self, sql: str, *args: Any) -> None:
         """A platform-administrator change (the schema owner), e.g. the global catalogue."""
         owner = await connect(admin("panasa_migrator", self.name), application_name="test")
