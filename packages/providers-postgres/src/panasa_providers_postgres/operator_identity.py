@@ -29,8 +29,11 @@ nonce stays unused (the same assertion may be retried before it expires). A nonc
 ever consumed together with a recorded decision.
 """
 
+import asyncio
+import random
 from typing import Any, Final, Literal
 
+import asyncpg
 from panasa_runtime_core.contracts.operator_assertion import (
     AssertionRefusal,
     DecisionAuthorityRequiredError,
@@ -175,6 +178,7 @@ NONCE_RETENTION_GRACE: Final = "1 hour"
 """Mirrors migration 0013's restrictive policy (the database enforces it either way)."""
 PRUNE_BATCH: Final = 500
 PRUNE_MAX_BATCHES: Final = 20
+DEADLOCK_RETRIES: Final = 3
 
 
 async def prune_expired_nonces(
@@ -191,24 +195,43 @@ async def prune_expired_nonces(
     serialise on its row lock, and the later one finds it gone; ``RETURNING`` counts only
     real deletions, so nothing is counted twice. Stops when a batch finds fewer than
     ``batch`` candidates. Returns the number deleted. Migration 0013's restrictive policy
-    refuses anything younger even if this query were wrong."""
+    refuses anything younger even if this query were wrong.
+
+    Concurrent sweepers can still lock overlapping rows in different orders and deadlock
+    (seen 2026-11-03 with six sweeper processes): candidates are taken in one consistent
+    order (``issuer, nonce``), and a deadlock victim's batch, rolled back whole by the
+    server, is retried in a FRESH transaction after a short jittered pause, at most
+    ``DEADLOCK_RETRIES`` times; deleting what is still there is idempotent. The order is
+    best-effort only: without ``FOR UPDATE`` (which needs an UPDATE privilege the runtime
+    must not hold) PostgreSQL does not promise to lock a ``DELETE ... USING`` join's rows in
+    candidate order, so correctness rests on the retry and on idempotence, not on the order."""
     if not 1 <= batch <= 5000 or not 1 <= max_batches <= 1000:
         raise ValueError("prune bounds")
     deleted = 0
     for _ in range(max_batches):
-        async with tenant_tx(pools, tenant) as db:
-            row = await db.fetchrow(
-                "WITH doomed AS (SELECT issuer, nonce FROM panasa.operator_assertion_nonces "
-                "WHERE tenant_id = $1 AND agent_id = $2 AND expires_at < clock_timestamp() - "
-                f"interval '{NONCE_RETENTION_GRACE}' ORDER BY expires_at LIMIT $3), "
-                "gone AS (DELETE FROM panasa.operator_assertion_nonces n USING doomed d WHERE "
-                "n.tenant_id = $1 AND n.issuer = d.issuer AND n.nonce = d.nonce RETURNING 1) "
-                "SELECT (SELECT count(*) FROM doomed) AS found, (SELECT count(*) FROM gone) "
-                "AS removed",
-                tenant,
-                agent,
-                batch,
-            )
+        for attempt in range(DEADLOCK_RETRIES + 1):
+            try:
+                async with tenant_tx(pools, tenant) as db:
+                    row = await db.fetchrow(
+                        "WITH doomed AS (SELECT issuer, nonce FROM "
+                        "panasa.operator_assertion_nonces WHERE tenant_id = $1 AND agent_id = $2 "
+                        "AND expires_at < clock_timestamp() - "
+                        f"interval '{NONCE_RETENTION_GRACE}' ORDER BY issuer, nonce LIMIT $3), "
+                        "gone AS (DELETE FROM panasa.operator_assertion_nonces n USING doomed d "
+                        "WHERE n.tenant_id = $1 AND n.issuer = d.issuer AND n.nonce = d.nonce "
+                        "RETURNING 1) SELECT (SELECT count(*) FROM doomed) AS found, "
+                        "(SELECT count(*) FROM gone) AS removed",
+                        tenant,
+                        agent,
+                        batch,
+                    )
+                break
+            except asyncpg.DeadlockDetectedError:
+                if attempt == DEADLOCK_RETRIES:
+                    raise
+                # the victim's transaction is gone; the next attempt opens a fresh one after
+                # a short jittered pause, so the two sweepers do not collide again at once
+                await asyncio.sleep(random.uniform(0.01, 0.05) * (attempt + 1))
         deleted += int(row["removed"])
         if int(row["found"]) < batch:
             break

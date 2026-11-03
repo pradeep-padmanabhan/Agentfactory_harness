@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from panasa_providers_postgres.connection import connect
-from panasa_providers_postgres.migrations import migrate
+from panasa_providers_postgres.migrations import Migration, bundled, migrate
 from panasa_providers_postgres.pools import StaticTenantPools
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
@@ -215,6 +215,33 @@ class Database:
     def pools(self, tenant: str, workload: str) -> StaticTenantPools:
         return StaticTenantPools({tenant: self.settings(tenant, workload)}, application_name="t")
 
+    async def apply_proposed_heartbeat(self) -> None:
+        """The PROPOSED migration 0018 (unbundled, awaiting CT-3), on this throwaway database."""
+        source = (
+            REPO
+            / "packages"
+            / "providers-postgres"
+            / "src"
+            / "panasa_providers_postgres"
+            / "proposed"
+            / "0018_decision_authority_heartbeat.sql"
+        )
+        migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
+        try:
+            await migrate(
+                migrator,
+                [
+                    *bundled(),
+                    Migration(
+                        18,
+                        "decision_authority_heartbeat",
+                        source.read_text(encoding="utf-8").replace("\r\n", "\n"),
+                    ),
+                ],
+            )
+        finally:
+            await migrator.close()
+
     async def secadmin(self, sql: str, *args: Any) -> Any:
         connection = await connect(admin("panasa_secadmin_login", self.name), application_name="t")
         try:
@@ -303,6 +330,7 @@ class Authority:
                 if not k.startswith(("PANASA_DB_", "PANASA_DA_"))
             },
             "PANASA_DA_TENANT": self.tenant,
+            "PANASA_DA_HEARTBEAT_SECONDS": "1",
             "PANASA_DA_PORT": str(self.port),
             "PANASA_DA_TRUST_FILE": str(self.trust),
             "PANASA_DA_TLS_CERT": str(self.pki.root / "server.pem"),

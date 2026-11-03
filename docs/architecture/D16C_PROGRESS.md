@@ -224,6 +224,18 @@ Full gate passed (`evidence/d16c_db/gate_run_phase1.txt`); failed attempts retai
 
 Full gate passed (`evidence/d16c_db/gate_run_phase2.txt`, skips listed). Migration 0018 is not written. Not pushed, merged or deployed.
 
+### 0.20 D-B Phase 2 review; global contract drafted for review (2026-11-03)
+
+`D16C_DB_PHASE2_REVIEW_AND_CONTRACT.md`:
+
+- **Isolation verified** at the process, credential, database-role and network boundaries; the local-only limitations are classified.
+- **CA-only mTLS** is classified as local-testing only; SAN/SPIFFE is proposed for production (SP-1).
+- **Fixed:** the DA loaded RAG engine modules. They are now never loaded, and the DA refuses to start if one is.
+- **0018 (heartbeat) and 0019 (contract) are drafted, unbundled and applied nowhere,** with their precondition, privilege, rollback and preservation tests.
+- **Fixed:** a latent nonce-pruning deadlock (bounded retries in fresh transactions; 20/20 race runs), and a test that left a cluster-wide login disabled.
+
+Final gate passed; failed and earlier attempts retained. Not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

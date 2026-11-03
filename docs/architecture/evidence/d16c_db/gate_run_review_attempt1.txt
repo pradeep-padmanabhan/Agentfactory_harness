@@ -1,0 +1,13 @@
+runner: token bbc93c7c; started 2026-11-02T19:02:09+00:00
+runtime-core: 1606 passed in 7.15s
+rag-engine: 65 passed in 15.13s
+agent-harness: 573 passed, 3 skipped in 10.93s
+model-gateway: 109 passed in 4.33s
+providers-local: 107 passed in 12.84s
+providers-aws: 170 passed, 3 skipped in 32.00s
+langgraph-adapter: 42 passed in 6.77s
+runtime: 96 passed in 840.69s (0:14:00)
+decision-authority: 20 passed in 9.22s
+control-plane: 180 passed, 1 skipped in 416.76s (0:06:56)
+providers-postgres: 2 failed, 411 passed in 251.56s (0:04:11)
+GATE FAILED: pytest (packages/providers-postgres)

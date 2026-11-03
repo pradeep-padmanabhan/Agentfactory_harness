@@ -1,0 +1,3 @@
+Scratch check (not in the repository): the contract test's nologin case with its own assertion forced to fail (migration replaced by a no-op).
+RESTORED after a failed assertion: pt_041e1408d7f12f54674a_decider
+1 passed in 2.90s

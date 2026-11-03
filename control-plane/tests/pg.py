@@ -144,7 +144,11 @@ class FactoryDatabase:
         finally:
             await provisioner.close()
         ROLES.add(credential.role)
-        path = self.credentials / tenant / "decider"
+        # outside the Factory's credentials directory, which runtimes are given paths into:
+        # only the Decision Authority receives this file
+        folder = self.root / "decision-authority-secrets" / tenant
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "decider"
         path.write_text(credential.password, encoding="utf-8")
         return path
 

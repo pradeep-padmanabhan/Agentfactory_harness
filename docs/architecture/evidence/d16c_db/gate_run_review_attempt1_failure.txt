@@ -1,0 +1,146 @@
+........................................................................ [ 17%]
+...........F............................................................ [ 34%]
+........................................................................ [ 52%]
+........................................................................ [ 69%]
+........................................................................ [ 87%]
+............................................F........                    [100%]
+================================== FAILURES ===================================
+_____ test_tenant_logins_are_plain_limited_and_cannot_assume_their_group ______
+
+catalogue = {'tables': [{'relname': 'agent_versions', 'enabled': True, 'forced': True}, {'relname': 'agents', 'enabled': True, 'fo...iation_insert_guard', 'definer': False, 'config': ['search_path=pg_catalog'], 'public_execute': False, ...}, ...], ...}
+
+    def test_tenant_logins_are_plain_limited_and_cannot_assume_their_group(
+        catalogue: dict[str, Any],
+    ) -> None:
+        tenants = [r for r in catalogue["roles"] if r["rolname"].startswith("pt_")]
+        assert tenants
+        for role in tenants:
+>           assert role["rolcanlogin"]
+E           assert False
+
+tests\test_isolation_catalog.py:190: AssertionError
+_ test_d1_nonce_retention_sweepers_in_separate_processes_delete_each_row_once _
+
+database = ProvisionedDatabase(name='panasa_test_cb2deb4ba44f', pools={'tenant-pipeline/factory': <asyncpg.pool.Pool object at 0x...'factory', role='pt_1bc566b6f7a0c9b8a006_factory')}, lock=<asyncio.locks.Lock object at 0x00000229299C18E0 [unlocked]>)
+
+    async def test_d1_nonce_retention_sweepers_in_separate_processes_delete_each_row_once(
+        database: ProvisionedDatabase,
+    ) -> None:
+        """Migration 0013: six OS processes prune the same tenant's long-expired nonces at once;
+        every row is deleted exactly once and younger rows are kept."""
+        agent = make_ctx(tenant_id=TENANT).agent_id
+        pools = tenant_pools(database)
+    
+        async def count() -> int:
+            async with tenant_tx(pools, TENANT) as db:
+                return int(
+                    await db.fetchval(
+                        "SELECT count(*) FROM panasa.operator_assertion_nonces WHERE agent_id = $1",
+                        agent,
+                    )
+                )
+    
+        try:
+            before = await count()
+            async with tenant_tx(pools, TENANT) as db:
+                await db.executemany(
+                    "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, "
+                    "agent_id, subject, action, resource, expires_at, request_token) VALUES ($1, "
+                    "'iss-seed', $2, $3, 'usr-seed', 'hitl.decide', 'TAPR-seed', "
+                    "clock_timestamp() - make_interval(secs => $4), $5)",
+                    [
+                        (TENANT, secrets.token_urlsafe(24), agent, age, uuid.uuid4().hex)
+                        for age in [7200.0] * 1500 + [60.0] * 20
+                    ],
+                )
+            details: list[dict[str, Any]] = []
+>           await _race(database, kinds=["prune"] * PROCESSES, details=details, run_id="r", call_id="c")
+
+tests\test_tool_idempotency_processes.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_tool_idempotency_processes.py:97: in _race
+    results = await asyncio.to_thread(run_all)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\threads.py:25: in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\thread.py:59: in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def run_all() -> list[bool]:
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-m", "tests.journal_worker"],
+                cwd=ROOT,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for _ in range(count)
+        ]
+        for index, proc in enumerate(procs):  # every process gets its request FIRST
+            own = dict(payload)
+            if own.pop("distinct_calls", False):
+                own["call_id"] = f"{own['call_id']}-{index}"
+            if kinds is not None:
+                own["kind"] = kinds[index]
+            assert proc.stdin is not None
+            proc.stdin.write(json.dumps(own))
+            proc.stdin.close()
+        results = []
+        for proc in procs:  # then all start together at ``start_at``
+            assert proc.stdout is not None and proc.stderr is not None
+            proc.wait(timeout=120)
+            out, err = proc.stdout.read(), proc.stderr.read()
+>           assert proc.returncode == 0, err
+E           AssertionError: Traceback (most recent call last):
+E               File "<frozen runpy>", line 198, in _run_module_as_main
+E               File "<frozen runpy>", line 88, in _run_code
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\tests\journal_worker.py", line 153, in <module>
+E                 print(json.dumps(asyncio.run(main(json.loads(sys.stdin.read())))))
+E                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py", line 195, in run
+E                 return runner.run(main)
+E                        ^^^^^^^^^^^^^^^^
+E               File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py", line 118, in run
+E                 return self._loop.run_until_complete(task)
+E                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py", line 691, in run_until_complete
+E                 return future.result()
+E                        ^^^^^^^^^^^^^^^
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\tests\journal_worker.py", line 74, in main
+E                 deleted = await prune_expired_nonces(pools, tenant, sc.agent_id, batch=50)
+E                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\src\panasa_providers_postgres\operator_identity.py", line 200, in prune_expired_nonces
+E                 row = await db.fetchrow(
+E                       ^^^^^^^^^^^^^^^^^^
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connection.py", line 752, in fetchrow
+E                 data = await self._execute(
+E                        ^^^^^^^^^^^^^^^^^^^^
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connection.py", line 1873, in _execute
+E                 result, _ = await self.__execute(
+E                             ^^^^^^^^^^^^^^^^^^^^^
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connection.py", line 1970, in __execute
+E                 result, stmt = await self._do_execute(
+E                                ^^^^^^^^^^^^^^^^^^^^^^^
+E               File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connection.py", line 2036, in _do_execute
+E                 result = await executor(stmt, timeout)
+E                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "asyncpg/protocol/protocol.pyx", line 205, in bind_execute
+E                 return await waiter
+E             asyncpg.exceptions.DeadlockDetectedError: deadlock detected
+E             DETAIL:  Process 4878 waits for ShareLock on transaction 259220; blocked by process 4876.
+E             Process 4876 waits for ShareLock on transaction 259225; blocked by process 4878.
+E             HINT:  See server log for query details.
+E             
+E           assert 1 == 0
+E            +  where 1 = <Popen: returncode: 1 args: ['E:\\Generic Agent Creation\\Worspace\\Agent Ha...>.returncode
+
+tests\test_tool_idempotency_processes.py:89: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_isolation_catalog.py::test_tenant_logins_are_plain_limited_and_cannot_assume_their_group
+FAILED tests/test_tool_idempotency_processes.py::test_d1_nonce_retention_sweepers_in_separate_processes_delete_each_row_once
+2 failed, 411 passed in 251.56s (0:04:11)

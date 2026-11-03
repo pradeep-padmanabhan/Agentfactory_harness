@@ -6,6 +6,7 @@ import asyncio
 import json
 import secrets
 import ssl
+import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -354,3 +355,31 @@ def test_a_resolution_binds_to_a_factory_approved_version(world: World) -> None:
     )
     assert _resolve(world, item_id) == (200, {"recorded": True, "resolved_by": "reviewer-1"})
     assert _resolve(world, item_id)[0] == 409  # already resolved
+
+
+def test_the_running_authority_records_its_heartbeat_with_its_own_login(world: World) -> None:
+    """The global contract's readiness proof (the PROPOSED 0018, applied here to this
+    throwaway database only): written by the process holding the tenant's decider
+    credential, at database time. Until 0018 exists the beat fails silently and serving
+    is unaffected (every other test in this module runs without it)."""
+    run(world.database.apply_proposed_heartbeat())
+
+    async def heartbeat() -> Any:
+        factory = world.database.pools(TENANT, "factory")
+        try:
+            async with tenant_tx(factory, TENANT) as db:
+                return await db.fetchrow(
+                    "SELECT login, clock_timestamp() - seen_at < interval '2 minutes' AS fresh "
+                    "FROM panasa.decision_authority_heartbeats"
+                )
+        finally:
+            await factory.close()
+
+    row = None
+    for _ in range(50):  # the test authority beats every second
+        row = run(heartbeat())
+        if row is not None:
+            break
+        time.sleep(0.2)
+    assert row is not None and row["fresh"]
+    assert row["login"] == world.database.credentials[(TENANT, "decider")].role

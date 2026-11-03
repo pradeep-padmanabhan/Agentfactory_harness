@@ -29,6 +29,7 @@ from panasa_decision_authority.app import create_app
 from panasa_decision_authority.trust import TrustFile
 
 EXIT_REFUSED: Final = 3
+HEARTBEAT_SECONDS: Final = float(os.environ.get("PANASA_DA_HEARTBEAT_SECONDS", "30"))
 REQUIRED: Final = (
     "PANASA_DA_TENANT",
     "PANASA_DA_PORT",
@@ -39,8 +40,38 @@ REQUIRED: Final = (
 )
 
 
+# R5 (D16-C D-B): the Decision Authority never initialises or invokes the Agent Harness, a
+# model, RAG or a tool executor. Its dependencies do not include them (all but the RAG
+# engine are absent from its lock; that one is installed only as a dependency of
+# providers-postgres and is never imported). A loaded module from this list refuses start.
+FORBIDDEN_MODULES: Final = frozenset(
+    {
+        "agent_harness",
+        "panasa_model_gateway",
+        "panasa_rag_engine",
+        "panasa_langgraph_adapter",
+        "panasa_providers_local",
+        "panasa_providers_aws",
+        "litellm",
+        "langgraph",
+        "langchain_core",
+        "boto3",
+        "botocore",
+        "httpx",
+        "requests",
+    }
+)
+
+
+def loaded_forbidden_modules() -> list[str]:
+    return sorted({name.split(".")[0] for name in sys.modules} & FORBIDDEN_MODULES)
+
+
 def preflight(env: dict[str, str]) -> str | None:
     """The reason the service must not start, or None (checked before the event loop)."""
+    forbidden = loaded_forbidden_modules()
+    if forbidden:
+        return "forbidden_modules_loaded:" + ",".join(forbidden)
     missing = [name for name in REQUIRED if not env.get(name)]
     if missing:
         return "missing " + ",".join(missing)
@@ -60,6 +91,18 @@ async def serve(env: dict[str, str]) -> int:
         return EXIT_REFUSED
     tenant = env["PANASA_DA_TENANT"]
     pools = SingleTenantPools(tenant, settings, application_name="decision-authority")
+
+    async def heartbeat() -> None:
+        """Liveness the database can prove (migration 0018): every HEARTBEAT_SECONDS,
+        through this tenant's own decider login. A failed beat never stops serving; it
+        only means the global contract (0019) cannot yet apply for this tenant."""
+        while True:
+            try:
+                async with tenant_tx(pools, tenant) as db:
+                    await db.fetchval("SELECT panasa.decision_authority_heartbeat()")
+            except Exception:  # the database is unavailable: retried on the next beat
+                pass
+            await asyncio.sleep(HEARTBEAT_SECONDS)
 
     async def database_health() -> None:
         async with tenant_tx(pools, tenant) as db:
@@ -82,9 +125,11 @@ async def serve(env: dict[str, str]) -> int:
         access_log=False,
         log_level="warning",
     )
+    beating = asyncio.create_task(heartbeat())
     try:
         await uvicorn.Server(config).serve()
     finally:
+        beating.cancel()
         await pools.close()
     return 0
 
