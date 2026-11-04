@@ -364,7 +364,6 @@ source = { editable = "../packages/providers-postgres" }
 dependencies = [
     { name = "asyncpg" },
     { name = "panasa-agent-runtime-core" },
-    { name = "panasa-rag-engine" },
 ]
 
 [package.metadata]
@@ -372,33 +371,15 @@ requires-dist = [
     { name = "asyncpg", specifier = "==0.31.0" },
     { name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" },
     { name = "panasa-model-gateway", marker = "extra == 'gateway'", editable = "../packages/model-gateway" },
-    { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
+    { name = "panasa-rag-engine", marker = "extra == 'knowledge'", editable = "../packages/rag-engine" },
 ]
-provides-extras = ["gateway"]
+provides-extras = ["gateway", "knowledge"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mypy", specifier = ">=1.13" },
     { name = "panasa-model-gateway", editable = "../packages/model-gateway" },
-    { name = "pytest", specifier = ">=8.3" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "ruff", specifier = ">=0.8" },
-]
-
-[[package]]
-name = "panasa-rag-engine"
-version = "0.4.1"
-source = { editable = "../packages/rag-engine" }
-dependencies = [
-    { name = "panasa-agent-runtime-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = ">=1.13" },
+    { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "ruff", specifier = ">=0.8" },

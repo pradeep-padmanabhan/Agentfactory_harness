@@ -13,6 +13,12 @@
   every service start (``verify_schema``); a changed file or an unknown applied version
   stops everything. Line endings are normalised before hashing.
 * Rollback = restore from backup or a new forward migration; there are no down migrations.
+* Forward compatibility (D16-C CT-2): a release may name migrations of a LATER release that
+  it is known to run correctly against (``FORWARD_COMPATIBLE``: version, name and exact
+  checksum). Such a migration, applied by the later release, does not stop this one, so
+  redeploying this release is a compatible APPLICATION rollback that leaves the schema, and
+  every privilege that migration revoked, exactly as they are. Anything else unknown still
+  stops everything.
 """
 
 import hashlib
@@ -101,11 +107,38 @@ async def _applied(connection: Any) -> dict[int, tuple[str, str]]:
     return {int(r["version"]): (str(r["name"]), str(r["sha256"])) for r in rows}
 
 
+# Later migrations this release runs correctly against (see the module docstring). 0019 is
+# the D16-C D-B global contract: it only REVOKES runtime decision privileges and adds a CHECK
+# this release already satisfies (proved by the contracted Decision Authority suite and the
+# contract tests). Its checksum is pinned; tests/test_decision_authority_contract.py fails if
+# the proposed file and this pin ever differ.
+FORWARD_COMPATIBLE: Final[dict[int, tuple[str, str]]] = {
+    19: (
+        "decision_authority_contract",
+        "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d",
+    ),
+}
+
+
+def _forward(applied: dict[int, tuple[str, str]], migrations: Sequence[Migration]) -> int:
+    """How many applied migrations beyond this release are known forward-compatible: they
+    must follow this release's last migration contiguously and match name and checksum."""
+    last = max((m.version for m in migrations), default=0)
+    extra = sorted(v for v in applied if v > last)
+    for offset, version in enumerate(extra, start=1):
+        if version != last + offset or FORWARD_COMPATIBLE.get(version) != applied[version]:
+            return -1
+    return len(extra)
+
+
 def _check(applied: dict[int, tuple[str, str]], migrations: Sequence[Migration]) -> None:
     known = {m.version: m for m in migrations}
+    forward = _forward(applied, migrations)
     for version, (name, digest) in applied.items():
         migration = known.get(version)
         if migration is None:
+            if forward > 0 and version > max(known, default=0):
+                continue  # a known forward-compatible later migration
             raise SchemaVersionError(
                 f"database has migration {version:04d} that this release does not know"
             )
@@ -169,7 +202,7 @@ async def verify_schema(connection: Any, migrations: Sequence[Migration] | None 
     except Exception as error:
         raise SchemaVersionError("schema ledger not readable") from error
     _check(applied, migrations)
-    if len(applied) != len(migrations):
+    if len(applied) - max(_forward(applied, migrations), 0) != len(migrations):
         raise SchemaVersionError(
             f"schema version {len(applied):04d} != release version {len(migrations):04d}"
         )
@@ -177,6 +210,7 @@ async def verify_schema(connection: Any, migrations: Sequence[Migration] | None 
 
 
 __all__ = [
+    "FORWARD_COMPATIBLE",
     "Migration",
     "MigrationChecksumError",
     "MigrationError",

@@ -21,7 +21,7 @@ from panasa_factory_api.operator_assertion import FileKeyRing
 from panasa_factory_api.runtime_client import call
 from tests.conftest import Factory, grant_reviews, make_factory
 from tests.da_support import AuthorityProcess
-from tests.pg import PORT
+from tests.pg import PORT, TENANTS
 from tests.test_e2e_processes import ACTIVATION, TRANSFER, _deploy, _log, _play, _standard
 
 TENANT = "tenant-a"
@@ -51,6 +51,47 @@ class Routed:
                 password,
                 self.f.services.settings.data_dir / "operator_assertion",
             )
+
+    async def contract(self) -> None:
+        """CT-1: every tenant enforced with a live Decision Authority heartbeat (tenant-a's
+        from its running authority; tenant-b's, which serves no request here, through its own
+        decider login), then the PROPOSED global contract (0019) applied to this test's own
+        database: the runtime role loses every decision privilege."""
+        for tenant in TENANTS:
+            if tenant != TENANT:
+                await self.database.decider(tenant)
+                await self.database.security_admin(
+                    "SELECT panasa.set_decision_enforcement($1, 'authority_enabled', $2)",
+                    tenant,
+                    REASON,
+                )
+            await self.database.security_admin(
+                "SELECT panasa.set_decision_enforcement($1, 'authority_enforced', $2)",
+                tenant,
+                REASON,
+            )
+            if tenant != TENANT:
+                await self.database.beat(tenant)
+        for _ in range(100):  # tenant-a's authority beats on start
+            if await self.database.security_admin(
+                "SELECT bool_and(ready) FROM panasa.decision_authority_readiness()"
+            ):
+                break
+            await asyncio.sleep(0.2)
+        await self.database.apply_contract()
+
+    async def restart_authority(self) -> None:
+        assert self.authority is not None
+        password = await self.database.decider(TENANT)  # idempotent: the same login
+        await asyncio.to_thread(
+            self.authority.start,
+            TENANT,
+            self.database.name,
+            PORT,
+            role_name(TENANT, "decider"),
+            password,
+            self.f.services.settings.data_dir / "operator_assertion",
+        )
 
     async def pending_review(self) -> tuple[str, str]:
         agent = await _standard(
@@ -182,3 +223,48 @@ async def test_an_enforced_tenant_without_a_configured_authority_is_refused(
         assert (await world.review_row(review))["status"] == "pending"
     finally:
         await asyncio.to_thread(factory.services.supervisor.stop_all)
+
+
+# --- after the PROPOSED global contract (0019): CT-1 end to end, CT-2 recovery -------------
+
+
+async def test_after_the_contract_the_factory_decides_through_the_authority(
+    routed: Routed,
+) -> None:
+    """Factory -> Decision Authority -> database, with the runtime role holding no decision
+    privilege at all: recorded with evidence, exactly once, on both engines."""
+    _, review = await routed.pending_review()
+    await routed.enable()
+    await routed.contract()
+    status, decided = await routed.f.call(
+        "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
+    )
+    assert status == 200 and decided["status"] == "approved", decided
+    row = await routed.review_row(review)
+    assert (row["status"], row["decided_by"], row["evidence"]) == ("approved", "usr-reviewer", 1)
+    again = await routed.f.call("reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert again == (409, {"detail": "review_already_decided"})
+
+
+async def test_after_the_contract_an_outage_fails_closed_and_recovery_resumes(
+    routed: Routed,
+) -> None:
+    """CT-2 service recovery: with the contract in place, a Decision Authority outage
+    answers 503 and records nothing (no runtime fallback exists, at any privilege level);
+    restarting the authority resumes decisions for the SAME pending review."""
+    _, review = await routed.pending_review()
+    await routed.enable()
+    await routed.contract()
+    assert routed.authority is not None
+    routed.authority.stop()
+    status, answer = await routed.f.call(
+        "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
+    )
+    assert (status, answer) == (503, {"detail": "decision_authority_unavailable"})
+    assert (await routed.review_row(review))["status"] == "pending"
+    await routed.restart_authority()
+    status, decided = await routed.f.call(
+        "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
+    )
+    assert status == 200 and decided["status"] == "approved", decided
+    assert (await routed.review_row(review))["evidence"] == 1

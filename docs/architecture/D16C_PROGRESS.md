@@ -236,6 +236,18 @@ Full gate passed (`evidence/d16c_db/gate_run_phase2.txt`, skips listed). Migrati
 
 Final gate passed; failed and earlier attempts retained. Not pushed, merged or deployed.
 
+### 0.21 D-B Phase 2 final architecture decisions implemented (2026-11-04)
+
+`D16C_DB_PHASE2_REVIEW_AND_CONTRACT.md` §8:
+
+- **CT-3:** 0018 (heartbeat) verified (authenticated writes, database time, tenant-specific readiness, fail-closed) and bundled. Readiness is reported by `panasa-db readiness`.
+- **CT-1:** nonce retention moved to the DA. A catalog inventory proves the runtime has no decision-writing or privileged cleanup path after 0019. The whole DA suite and the Factory-to-DA path were run again after the contract, on both engines.
+- **CT-2:** the ordinary rollback is an application rollback that keeps every restrictive privilege (0019 is pinned as forward-compatible). There is a fail-closed service-recovery procedure, tested. The privilege-restoring script is a separate, UNAPPROVED emergency script that refuses without an approval reference.
+- **SP-1:** SPIFFE identity proxy, the DA task's only ingress. The DA is loopback-only and pins a task-local CA.
+- **PS-1:** RAG removed from the DA's closure.
+
+0019 is still unbundled and applied nowhere shared; final approval is requested before activation. Not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

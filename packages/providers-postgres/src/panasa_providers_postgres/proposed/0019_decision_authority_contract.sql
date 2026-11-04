@@ -21,30 +21,12 @@ DO $precondition$
 DECLARE
     not_ready text;
 BEGIN
-    SELECT string_agg(t.tenant_id || ' (' || t.reason || ')', '; ' ORDER BY t.tenant_id)
+    -- the same report security administration reads (panasa.decision_authority_readiness,
+    -- migration 0018): one definition of "ready", database facts and database time only
+    SELECT string_agg(r.tenant_id || ' (' || r.reason || ')', '; ' ORDER BY r.tenant_id)
         INTO not_ready
-        FROM (
-            SELECT r.tenant_id,
-                CASE
-                    WHEN coalesce(e.state, 'runtime_recorded') <> 'authority_enforced'
-                        THEN 'enforcement is ' || coalesce(e.state, 'runtime_recorded')
-                    WHEN NOT EXISTS (
-                        SELECT 1 FROM panasa.tenant_roles d
-                        JOIN pg_catalog.pg_roles l ON l.rolname = d.role_name
-                        WHERE d.tenant_id = r.tenant_id AND d.kind = 'decider'
-                          AND l.rolcanlogin
-                          AND pg_catalog.pg_has_role(d.role_name, 'panasa_decider', 'USAGE'))
-                        THEN 'no usable decision-authority login'
-                    WHEN NOT EXISTS (
-                        SELECT 1 FROM panasa.decision_authority_heartbeats h
-                        WHERE h.tenant_id = r.tenant_id
-                          AND h.seen_at > clock_timestamp() - interval '5 minutes')
-                        THEN 'no decision-authority heartbeat in the last 5 minutes'
-                END AS reason
-            FROM (SELECT DISTINCT tenant_id FROM panasa.tenant_roles) r
-            LEFT JOIN panasa.decision_enforcement e ON e.tenant_id = r.tenant_id
-        ) t
-        WHERE t.reason IS NOT NULL;
+        FROM panasa.decision_authority_readiness(interval '5 minutes') r
+        WHERE NOT r.ready;
     IF not_ready IS NOT NULL THEN
         RAISE EXCEPTION 'decision-authority contract refused; tenants without a valid '
             'decision-authority path: %', not_ready USING ERRCODE = 'check_violation';

@@ -51,7 +51,6 @@ constraint-dependencies = [
 [tool.uv.sources]
 panasa-agent-runtime-core = { path = "../packages/runtime-core", editable = true }
 panasa-providers-postgres = { path = "../packages/providers-postgres", editable = true }
-panasa-rag-engine = { path = "../packages/rag-engine", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/panasa_decision_authority"]

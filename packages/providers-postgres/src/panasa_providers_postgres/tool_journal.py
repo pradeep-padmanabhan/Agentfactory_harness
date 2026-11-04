@@ -59,6 +59,7 @@ from panasa_runtime_core.contracts.tool_idempotency import (
 from panasa_runtime_core.contracts.tools import tool_call_digest
 
 from panasa_providers_postgres.operator_identity import (
+    RUNTIME_RECORDED,
     NotRecordedError,
     Writer,
     consume_nonce,
@@ -664,7 +665,20 @@ class PgReconciliation:
         return opened
 
     async def prune_operator_nonces(self) -> int:
-        """Retention of this runtime's long-expired operator-assertion nonces (0013)."""
+        """Retention of this runtime's long-expired operator-assertion nonces (0013), only
+        while the RUNTIME records this tenant's decisions. From ``authority_enabled`` the
+        Decision Authority prunes them (its own login), and after the global contract the
+        runtime holds no DELETE privilege at all: it never attempts one."""
+        async with tenant_tx(self._pools, self._tenant) as db:
+            row = await db.fetchrow(
+                "SELECT panasa.decision_enforcement_state($1) AS state, has_table_privilege("
+                "'panasa.operator_assertion_nonces', 'DELETE') AS may_delete",
+                self._tenant,
+            )
+        # a tenant registered after the contract is runtime_recorded, but the runtime still
+        # holds no DELETE: retention there belongs to the Decision Authority alone
+        if row is None or row["state"] != RUNTIME_RECORDED or not row["may_delete"]:
+            return 0
         return await prune_expired_nonces(self._pools, self._tenant, self._agent)
 
     async def items(self) -> list[ReconciliationItem]:

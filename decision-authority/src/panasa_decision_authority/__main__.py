@@ -8,12 +8,15 @@ Environment only:
 * ``PANASA_DA_TLS_CERT`` / ``PANASA_DA_TLS_KEY``: this service's server certificate;
 * ``PANASA_DA_CLIENT_CA``: the dedicated private CA that issues ONLY the Factory's client
   certificate. A connection without a certificate from it never completes the handshake;
-* ``PANASA_DA_HOST`` (default ``127.0.0.1``) and ``PANASA_DA_PORT``.
+* ``PANASA_DA_HOST`` (default ``127.0.0.1``; LOOPBACK ONLY, SP-1: the identity proxy in the
+  same task is the only ingress) and ``PANASA_DA_PORT``.
 
 It refuses to start (status 3, reason codes only) without mutual TLS, a trust document or
 database settings: there is no plaintext or unauthenticated mode."""
 
 import asyncio
+import contextlib
+import ipaddress
 import os
 import ssl
 import sys
@@ -22,6 +25,7 @@ from typing import Final
 
 import uvicorn
 from panasa_providers_postgres.decision_authority import DecisionAuthorityStore
+from panasa_providers_postgres.operator_identity import prune_expired_nonces
 from panasa_providers_postgres.pools import SingleTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings, DatabaseSettingsError
 
@@ -30,6 +34,7 @@ from panasa_decision_authority.trust import TrustFile
 
 EXIT_REFUSED: Final = 3
 HEARTBEAT_SECONDS: Final = float(os.environ.get("PANASA_DA_HEARTBEAT_SECONDS", "30"))
+PRUNE_EVERY_BEATS: Final = int(os.environ.get("PANASA_DA_PRUNE_EVERY_BEATS", "20"))
 REQUIRED: Final = (
     "PANASA_DA_TENANT",
     "PANASA_DA_PORT",
@@ -41,9 +46,9 @@ REQUIRED: Final = (
 
 
 # R5 (D16-C D-B): the Decision Authority never initialises or invokes the Agent Harness, a
-# model, RAG or a tool executor. Its dependencies do not include them (all but the RAG
-# engine are absent from its lock; that one is installed only as a dependency of
-# providers-postgres and is never imported). A loaded module from this list refuses start.
+# model, RAG or a tool executor. None of them is in its lock (PS-1: the RAG engine is an
+# optional extra of providers-postgres it does not take). Defence in depth: a loaded module
+# from this list refuses start.
 FORBIDDEN_MODULES: Final = frozenset(
     {
         "agent_harness",
@@ -80,7 +85,17 @@ def preflight(env: dict[str, str]) -> str | None:
             return f"{name.lower()}_unreadable"
     if not Path(env["PANASA_DA_CLIENT_CA"]).is_file():
         return "panasa_da_client_ca_unreadable"
+    if not loopback(env.get("PANASA_DA_HOST", "127.0.0.1")):
+        return "panasa_da_host_not_loopback"
     return None
+
+
+def loopback(host: str) -> bool:
+    """SP-1 bypass prevention: only the identity proxy, in the same task, reaches us."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False  # names (even "localhost") are not trusted to resolve to loopback
 
 
 async def serve(env: dict[str, str]) -> int:
@@ -95,13 +110,22 @@ async def serve(env: dict[str, str]) -> int:
     async def heartbeat() -> None:
         """Liveness the database can prove (migration 0018): every HEARTBEAT_SECONDS,
         through this tenant's own decider login. A failed beat never stops serving; it
-        only means the global contract (0019) cannot yet apply for this tenant."""
+        only means the global contract (0019) cannot yet apply for this tenant.
+
+        Every PRUNE_EVERY_BEATS beats it also prunes the tenant's long-expired operator-
+        assertion nonces (all agents): from authority_enabled this service, not the
+        runtime, owns their retention (the runtime holds no DELETE after 0019)."""
+        beats = 0
         while True:
             try:
                 async with tenant_tx(pools, tenant) as db:
                     await db.fetchval("SELECT panasa.decision_authority_heartbeat()")
             except Exception:  # the database is unavailable: retried on the next beat
                 pass
+            if beats % PRUNE_EVERY_BEATS == 0:
+                with contextlib.suppress(Exception):  # retention: never blocks serving
+                    await prune_expired_nonces(pools, tenant, None)
+            beats += 1
             await asyncio.sleep(HEARTBEAT_SECONDS)
 
     async def database_health() -> None:

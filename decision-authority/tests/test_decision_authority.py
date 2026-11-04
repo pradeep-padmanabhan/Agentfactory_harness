@@ -40,9 +40,16 @@ def run(coroutine: Any) -> Any:
 
 
 class World:
-    def __init__(self, root: Path) -> None:
+    """``contracted=False``: the per-tenant cut-over only (TENANT authority_enabled).
+    ``contracted=True``: the SAME suite after the proposed global contract (0019) has revoked
+    every runtime decision privilege (CT-1): TENANT is authority_enforced with a live
+    heartbeat, and OFF is a tenant registered AFTER the contract (runtime_recorded, so its
+    authority must refuse, and its runtime holds no decision privilege either)."""
+
+    def __init__(self, root: Path, *, contracted: bool = False) -> None:
         self.root = root
-        self.database = Database((TENANT, OFF))
+        self.contracted = contracted
+        self.database = Database((TENANT,) if contracted else (TENANT, OFF))
         self.pki = Pki(root / "pki")
         self.signer = Signer()
         self.authority = Authority(root, self.database, TENANT, self.pki)
@@ -53,35 +60,56 @@ class World:
         await self.database.secadmin(
             "SELECT panasa.register_signing_key($1, $2)", ISSUER, self.signer.kid
         )
-        for tenant in (TENANT, OFF):
-            factory = self.database.pools(tenant, "factory")
-            try:
-                async with tenant_tx(factory, tenant) as db:
-                    for user in REVIEWERS:
-                        await db.execute(
-                            "INSERT INTO panasa.review_grants (tenant_id, user_id, agent_id, "
-                            "version, granted_by, granted_at) VALUES ($1, $2, $3, 0, "
-                            "'admin-grantor', 'now')",
-                            tenant,
-                            user,
-                            AGENT,
-                        )
-                    await db.execute(
-                        "INSERT INTO panasa.approved_agents (tenant_id, agent_id, version, "
-                        "definition_hash, approved) VALUES ($1, $2, $3, $4, true)",
-                        tenant,
-                        AGENT,
-                        VERSION,
-                        "sha256:" + secrets.token_hex(32),
-                    )
-            finally:
-                await factory.close()
+        await self.seed(TENANT)
+        if not self.contracted:
+            await self.seed(OFF)
         await self.database.secadmin(
             "SELECT panasa.set_decision_enforcement($1, 'authority_enabled', $2)", TENANT, REASON
         )
         for authority in (self.authority, self.off):
             authority.root.mkdir(parents=True, exist_ok=True)
             authority.trust.write_text(json.dumps(self.signer.trust_document()), "utf-8")
+
+    async def contract(self) -> None:
+        """With TENANT's authority running: enforce, await its heartbeat (the contract's
+        precondition), apply the contract, then register OFF as a late tenant."""
+        await self.database.secadmin(
+            "SELECT panasa.set_decision_enforcement($1, 'authority_enforced', $2)", TENANT, REASON
+        )
+        for _ in range(100):
+            rows = await self.database.superuser(
+                "SELECT ready FROM panasa.decision_authority_readiness()"
+            )
+            if rows and all(r["ready"] for r in rows):
+                break
+            await asyncio.sleep(0.2)
+        await self.database.apply_contract()
+        await self.database.provision_tenant(OFF)
+        await self.seed(OFF)
+
+    async def seed(self, tenant: str) -> None:
+        factory = self.database.pools(tenant, "factory")
+        try:
+            async with tenant_tx(factory, tenant) as db:
+                for user in REVIEWERS:
+                    await db.execute(
+                        "INSERT INTO panasa.review_grants (tenant_id, user_id, agent_id, "
+                        "version, granted_by, granted_at) VALUES ($1, $2, $3, 0, "
+                        "'admin-grantor', 'now')",
+                        tenant,
+                        user,
+                        AGENT,
+                    )
+                await db.execute(
+                    "INSERT INTO panasa.approved_agents (tenant_id, agent_id, version, "
+                    "definition_hash, approved) VALUES ($1, $2, $3, $4, true)",
+                    tenant,
+                    AGENT,
+                    VERSION,
+                    "sha256:" + secrets.token_hex(32),
+                )
+        finally:
+            await factory.close()
 
     async def review(self, tenant: str = TENANT) -> tuple[str, str]:
         run_id = "run-" + uuid.uuid4().hex[:8]
@@ -162,11 +190,15 @@ class World:
         )
 
 
-@pytest.fixture(scope="module")
-def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[World]:
-    w = World(tmp_path_factory.mktemp("da"))
+@pytest.fixture(scope="module", params=["per_tenant", "contracted"])
+def world(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[World]:
+    w = World(tmp_path_factory.mktemp("da"), contracted=request.param == "contracted")
     run(w.setup())
     w.authority.start()
+    if w.contracted:
+        run(w.contract())
     w.off.start()
     try:
         yield w
@@ -358,11 +390,8 @@ def test_a_resolution_binds_to_a_factory_approved_version(world: World) -> None:
 
 
 def test_the_running_authority_records_its_heartbeat_with_its_own_login(world: World) -> None:
-    """The global contract's readiness proof (the PROPOSED 0018, applied here to this
-    throwaway database only): written by the process holding the tenant's decider
-    credential, at database time. Until 0018 exists the beat fails silently and serving
-    is unaffected (every other test in this module runs without it)."""
-    run(world.database.apply_proposed_heartbeat())
+    """The global contract's readiness proof (migration 0018): written by the process
+    holding the tenant's decider credential, at database time."""
 
     async def heartbeat() -> Any:
         factory = world.database.pools(TENANT, "factory")
@@ -383,3 +412,73 @@ def test_the_running_authority_records_its_heartbeat_with_its_own_login(world: W
         time.sleep(0.2)
     assert row is not None and row["fresh"]
     assert row["login"] == world.database.credentials[(TENANT, "decider")].role
+
+
+def test_the_running_authority_prunes_its_tenants_long_expired_nonces(world: World) -> None:
+    """CT-1: from authority_enabled, retention of used operator-assertion nonces belongs to
+    the Decision Authority (its own login, tenant-wide, every agent). Only nonces expired for
+    over an hour go; a recent one stays. Each authority prunes only its own tenant: OFF's
+    authority prunes OFF's, and a tenant no authority serves keeps its own."""
+    seed = (
+        "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, agent_id, "
+        "subject, action, resource, expires_at, request_token) VALUES ($1, 'i', $2, $3, 'x', "
+        "'hitl.decide', 'r', clock_timestamp() - $4::text::interval, "
+        "'0123456789abcdef0123456789abcdef')"
+    )
+    old, recent, off_old, unserved = (secrets.token_hex(12) for _ in range(4))
+    run(world.database.superuser(seed, TENANT, old, "agent-elsewhere", "2 hours"))
+    run(world.database.superuser(seed, TENANT, recent, AGENT, "5 minutes"))
+    run(world.database.superuser(seed, OFF, off_old, AGENT, "2 hours"))
+    run(world.database.superuser(seed, "tenant-da-unserved", unserved, AGENT, "2 hours"))
+
+    def present() -> set[str]:
+        rows = run(
+            world.database.superuser(
+                "SELECT nonce FROM panasa.operator_assertion_nonces WHERE nonce = ANY($1)",
+                [old, recent, off_old, unserved],
+            )
+        )
+        return {str(r["nonce"]) for r in rows}
+
+    for _ in range(50):  # the test authority prunes on every one-second beat
+        if not present() & {old, off_old}:
+            break
+        time.sleep(0.2)
+    assert present() == {recent, unserved}
+
+
+def test_concurrent_decisions_resolutions_and_nonce_retention(world: World) -> None:
+    """CT-1 (in both modes, so also after the contract revoked every runtime privilege):
+    decisions on distinct reviews, resolutions of distinct items and the authority's own
+    nonce retention run at the same time; each decision and resolution is recorded exactly
+    once and the expired nonces still go."""
+    seed = (
+        "INSERT INTO panasa.operator_assertion_nonces (tenant_id, issuer, nonce, agent_id, "
+        "subject, action, resource, expires_at, request_token) SELECT $1, 'i', "
+        "'old-' || md5(random()::text), $2, 'x', 'hitl.decide', 'r', "
+        "clock_timestamp() - interval '2 hours', '0123456789abcdef0123456789abcdef' "
+        "FROM generate_series(1, 200)"
+    )
+    run(world.database.superuser(seed, TENANT, AGENT))
+    reviews = [run(world.review()) for _ in range(6)]
+    items = [run(world.unknown_item()) for _ in range(3)]
+    jobs: list[Any] = [
+        lambda r=r, i=i: world.decide(r[0], r[1], REVIEWERS[i % len(REVIEWERS)])
+        for i, r in enumerate(reviews)
+    ] + [lambda item=item: _resolve(world, item) for item in items]
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        results = list(pool.map(lambda job: job(), jobs))
+    assert [status for status, _ in results] == [200] * len(jobs)
+    assert all(run(world.status(r[0]))[0] == "approved" for r in reviews)
+    for _ in range(50):  # the authority prunes on every one-second beat
+        [left] = run(
+            world.database.superuser(
+                "SELECT count(*) AS n FROM panasa.operator_assertion_nonces WHERE tenant_id = $1 "
+                "AND expires_at < clock_timestamp() - interval '1 hour'",
+                TENANT,
+            )
+        )
+        if left["n"] == 0:
+            break
+        time.sleep(0.2)
+    assert left["n"] == 0

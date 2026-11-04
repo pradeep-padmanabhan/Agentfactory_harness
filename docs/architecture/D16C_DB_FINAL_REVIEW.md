@@ -52,7 +52,7 @@ the authoritative SQL. They differ from the sketch in §3 as follows.
    - It refuses to sign with a key the registry does not show active (`503 operator_signing_key_not_active`).
 9. **Rollback of M1** is a reviewed script outside the migrations directory (`providers-postgres/src/panasa_providers_postgres/rollback/d16c_db_m1_rollback.sql`). It refuses while any tenant is enabled. `tests/test_decision_authority_migration.py` proves that migration, cut-over, downgrade and rollback preserve every pre-existing row, including pre-0014 decisions.
 10. **Not built yet:**
-    - **0018, the global contract.** Needs your review before it is written.
+    - **The global contract**, renumbered **0019** (0018 is the heartbeat). It is drafted and validated locally, and awaits final approval before activation (`D16C_DB_PHASE2_REVIEW_AND_CONTRACT.md` §8).
     - Removal of the runtime's decision code. The runtime refuses for enabled tenants today.
     - Production deployment (ECS service, ACM Private CA).
     - K-1 (KMS signing) and K-2 (SSM trust distribution).

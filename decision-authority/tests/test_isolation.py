@@ -1,5 +1,6 @@
 """R5 (D16-C D-B): the Decision Authority cannot initialise or invoke the Agent Harness, a
-model, RAG or a tool executor. Checked on the installed dependency closure, on the modules
+model, RAG or a tool executor. Checked on the installed dependency closure (none of them is
+installed), on the modules
 the service actually loads, and by its own start-up refusal."""
 
 import importlib.metadata
@@ -12,6 +13,7 @@ from panasa_decision_authority.__main__ import FORBIDDEN_MODULES, preflight
 PACKAGE = Path(__file__).resolve().parents[1]
 ABSENT = {
     "panasa-agent-harness",
+    "panasa-rag-engine",  # PS-1: an optional extra of providers-postgres, never installed here
     "panasa-model-gateway",
     "panasa-langgraph-adapter",
     "panasa-providers-local",
@@ -29,9 +31,6 @@ ABSENT = {
 def test_no_harness_model_or_tool_package_is_installed() -> None:
     installed = {d.metadata["Name"].lower() for d in importlib.metadata.distributions()}
     assert installed.isdisjoint(ABSENT)
-    # the one exception, installed only because providers-postgres depends on it, is never
-    # imported (next test) and has no network or model dependency of its own
-    assert "panasa-rag-engine" in installed
 
 
 def test_the_service_loads_none_of_them() -> None:

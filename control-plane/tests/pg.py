@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from panasa_providers_postgres.connection import connect
-from panasa_providers_postgres.migrations import migrate
+from panasa_providers_postgres.migrations import Migration, bundled, migrate
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import provision, role_name
@@ -151,6 +151,40 @@ class FactoryDatabase:
         path = folder / "decider"
         path.write_text(credential.password, encoding="utf-8")
         return path
+
+    async def beat(self, tenant: str) -> None:
+        """One Decision Authority heartbeat for ``tenant`` through its OWN decider login
+        (what its authority process does every beat)."""
+        role = role_name(tenant, "decider")
+        settings = admin("postgres", self.name).with_user(role, role_password(role))
+        connection = await connect(settings, application_name="test")
+        try:
+            async with connection.transaction():
+                await connection.execute("SELECT set_config('app.tenant_id', $1, true)", tenant)
+                await connection.fetchval("SELECT panasa.decision_authority_heartbeat()")
+        finally:
+            await connection.close()
+
+    async def apply_contract(self) -> None:
+        """The PROPOSED global contract (0019, unbundled, awaiting final approval), on this
+        throwaway database only."""
+        source = (
+            LOCAL.parents[1]
+            / "packages"
+            / "providers-postgres"
+            / "src"
+            / "panasa_providers_postgres"
+            / "proposed"
+            / "0019_decision_authority_contract.sql"
+        )
+        text = source.read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
+        migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
+        try:
+            await migrate(
+                migrator, [*bundled(), Migration(19, "decision_authority_contract", text)]
+            )
+        finally:
+            await migrator.close()
 
     async def security_admin(self, sql: str, *args: Any) -> Any:
         """One statement as the security-administration login (its functions only)."""

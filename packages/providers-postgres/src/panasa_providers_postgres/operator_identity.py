@@ -184,12 +184,13 @@ DEADLOCK_RETRIES: Final = 3
 async def prune_expired_nonces(
     pools: TenantPools,
     tenant: str,
-    agent: str,
+    agent: str | None,
     *,
     batch: int = PRUNE_BATCH,
     max_batches: int = PRUNE_MAX_BATCHES,
 ) -> int:
-    """Delete this runtime's (tenant, agent) nonces whose assertion expired more than an
+    """Delete the tenant's nonces (one agent's, or with ``agent=None`` every agent's: the
+    Decision Authority's tenant-wide retention) whose assertion expired more than an
     hour ago, in short transactions of at most ``batch`` rows. The runtime holds no UPDATE
     privilege (so no ``FOR UPDATE SKIP LOCKED``): concurrent sweepers that pick the same row
     serialise on its row lock, and the later one finds it gone; ``RETURNING`` counts only
@@ -214,8 +215,9 @@ async def prune_expired_nonces(
                 async with tenant_tx(pools, tenant) as db:
                     row = await db.fetchrow(
                         "WITH doomed AS (SELECT issuer, nonce FROM "
-                        "panasa.operator_assertion_nonces WHERE tenant_id = $1 AND agent_id = $2 "
-                        "AND expires_at < clock_timestamp() - "
+                        "panasa.operator_assertion_nonces WHERE tenant_id = $1 "
+                        "AND ($2::text IS NULL OR agent_id = $2) AND expires_at < "
+                        "clock_timestamp() - "
                         f"interval '{NONCE_RETENTION_GRACE}' ORDER BY issuer, nonce LIMIT $3), "
                         "gone AS (DELETE FROM panasa.operator_assertion_nonces n USING doomed d "
                         "WHERE n.tenant_id = $1 AND n.issuer = d.issuer AND n.nonce = d.nonce "

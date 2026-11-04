@@ -325,7 +325,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "panasa-agent-runtime-core" },
-    { name = "panasa-providers-postgres" },
+    { name = "panasa-providers-postgres", extra = ["knowledge"] },
     { name = "panasa-rag-engine" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -344,7 +344,7 @@ requires-dist = [
     { name = "cryptography", specifier = "==50.0.0" },
     { name = "fastapi", specifier = "==0.141.1" },
     { name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" },
-    { name = "panasa-providers-postgres", editable = "../packages/providers-postgres" },
+    { name = "panasa-providers-postgres", extras = ["knowledge"], editable = "../packages/providers-postgres" },
     { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
     { name = "starlette", specifier = "==1.6.0" },
     { name = "uvicorn", specifier = "==0.52.4" },
@@ -365,6 +365,10 @@ source = { editable = "../packages/providers-postgres" }
 dependencies = [
     { name = "asyncpg" },
     { name = "panasa-agent-runtime-core" },
+]
+
+[package.optional-dependencies]
+knowledge = [
     { name = "panasa-rag-engine" },
 ]
 
@@ -373,14 +377,15 @@ requires-dist = [
     { name = "asyncpg", specifier = "==0.31.0" },
     { name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" },
     { name = "panasa-model-gateway", marker = "extra == 'gateway'", editable = "../packages/model-gateway" },
-    { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
+    { name = "panasa-rag-engine", marker = "extra == 'knowledge'", editable = "../packages/rag-engine" },
 ]
-provides-extras = ["gateway"]
+provides-extras = ["gateway", "knowledge"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mypy", specifier = ">=1.13" },
     { name = "panasa-model-gateway", editable = "../packages/model-gateway" },
+    { name = "panasa-rag-engine", editable = "../packages/rag-engine" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "ruff", specifier = ">=0.8" },

@@ -1,6 +1,7 @@
 """``panasa-db`` security administration (D16-C D-B / K-2a), as a real separate process with
 the security-administration login (password from a FILE, never a command line)."""
 
+import asyncio
 import os
 import secrets
 import subprocess
@@ -9,6 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from tests.conftest import HOST, PORT, SECRET_OF, SECRETS, ProvisionedDatabase
+from tests.test_decision_authority_contract import (  # noqa: F401 - db is the fixture
+    _beat,
+    _ready,
+    _tenant,
+    db,
+)
 
 
 def _cli(database: ProvisionedDatabase, *args: str, user: str = "panasa_secadmin_login") -> Any:
@@ -75,3 +82,29 @@ def test_another_identity_cannot_use_the_security_commands(database: Provisioned
 def test_missing_arguments_are_refused_before_connecting(database: ProvisionedDatabase) -> None:
     refused = _cli(database, "revoke-key", "--issuer", "i", "--kid", "k")
     assert refused.returncode == 2 and "--reason" in refused.stderr
+
+
+def test_readiness_reports_each_tenant_and_exits_ready_only_when_all_are(
+    db: ProvisionedDatabase,  # noqa: F811 - the imported fixture
+) -> None:
+    """CT-3: the precondition of the global contract, as security administration sees it
+    (read-only; the same database function 0019 checks)."""
+    ready, lagging = _tenant(), _tenant()
+    asyncio.run(_ready(db, ready))
+    asyncio.run(_ready(db, lagging, until="enforced"))  # no heartbeat yet
+    report = _cli(db, "readiness")
+    assert report.returncode == 4, report.stderr
+    assert f"tenant={ready} enforcement=authority_enforced" in report.stdout
+    assert f"tenant={lagging} " in report.stdout and "NOT READY (no decision-authority" in (
+        report.stdout
+    )
+    assert "contract_precondition=NOT MET" in report.stdout
+    asyncio.run(_beat(db, lagging))
+    report = _cli(db, "readiness")
+    assert report.returncode == 0, report.stdout
+    assert "contract_precondition=met" in report.stdout and "NOT READY" not in report.stdout
+
+
+def test_readiness_is_security_administration_only(database: ProvisionedDatabase) -> None:
+    refused = _cli(database, "readiness", user="panasa_ops")
+    assert refused.returncode == 3 and "permission denied" in refused.stderr

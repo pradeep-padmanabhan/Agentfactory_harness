@@ -195,18 +195,43 @@ class Database:
             await migrate(migrator)
         finally:
             await migrator.close()
+        for tenant in self.tenants:
+            await self.provision_tenant(tenant)
+
+    async def provision_tenant(self, tenant: str) -> None:
+        """The tenant's runtime, Factory and decider logins (also for a tenant registered
+        after the global contract)."""
         provisioner = await connect(admin("panasa_provisioner", self.name), application_name="t")
         try:
-            for tenant in self.tenants:
-                for workload in ("runtime", "factory", "decider"):
-                    self.credentials[(tenant, workload)] = await provision(
-                        provisioner,
-                        tenant,
-                        workload,  # type: ignore[arg-type]
-                        password=role_password(role_name(tenant, workload)),  # type: ignore[arg-type]
-                    )
+            for workload in ("runtime", "factory", "decider"):
+                self.credentials[(tenant, workload)] = await provision(
+                    provisioner,
+                    tenant,
+                    workload,  # type: ignore[arg-type]
+                    password=role_password(role_name(tenant, workload)),  # type: ignore[arg-type]
+                )
         finally:
             await provisioner.close()
+
+    async def apply_contract(self) -> None:
+        """The PROPOSED global contract (0019, unbundled, awaiting final approval), on this
+        throwaway database only: the runtime role loses every decision-writing privilege."""
+        source = (
+            REPO
+            / "packages"
+            / "providers-postgres"
+            / "src"
+            / "panasa_providers_postgres"
+            / "proposed"
+            / "0019_decision_authority_contract.sql"
+        )
+        text = source.read_text("utf-8").replace(chr(13) + chr(10), chr(10))
+        contract = Migration(19, "decision_authority_contract", text)
+        migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
+        try:
+            await migrate(migrator, [*bundled(), contract])
+        finally:
+            await migrator.close()
 
     def settings(self, tenant: str, workload: str) -> DatabaseSettings:
         credential = self.credentials[(tenant, workload)]
@@ -215,32 +240,13 @@ class Database:
     def pools(self, tenant: str, workload: str) -> StaticTenantPools:
         return StaticTenantPools({tenant: self.settings(tenant, workload)}, application_name="t")
 
-    async def apply_proposed_heartbeat(self) -> None:
-        """The PROPOSED migration 0018 (unbundled, awaiting CT-3), on this throwaway database."""
-        source = (
-            REPO
-            / "packages"
-            / "providers-postgres"
-            / "src"
-            / "panasa_providers_postgres"
-            / "proposed"
-            / "0018_decision_authority_heartbeat.sql"
-        )
-        migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
+    async def superuser(self, sql: str, *args: Any) -> Any:
+        """Test set-up and inspection only, bypassing row-level security."""
+        connection = await connect(admin("postgres", self.name), application_name="test")
         try:
-            await migrate(
-                migrator,
-                [
-                    *bundled(),
-                    Migration(
-                        18,
-                        "decision_authority_heartbeat",
-                        source.read_text(encoding="utf-8").replace("\r\n", "\n"),
-                    ),
-                ],
-            )
+            return await connection.fetch(sql, *args)
         finally:
-            await migrator.close()
+            await connection.close()
 
     async def secadmin(self, sql: str, *args: Any) -> Any:
         connection = await connect(admin("panasa_secadmin_login", self.name), application_name="t")
@@ -331,6 +337,7 @@ class Authority:
             },
             "PANASA_DA_TENANT": self.tenant,
             "PANASA_DA_HEARTBEAT_SECONDS": "1",
+            "PANASA_DA_PRUNE_EVERY_BEATS": "1",
             "PANASA_DA_PORT": str(self.port),
             "PANASA_DA_TRUST_FILE": str(self.trust),
             "PANASA_DA_TLS_CERT": str(self.pki.root / "server.pem"),

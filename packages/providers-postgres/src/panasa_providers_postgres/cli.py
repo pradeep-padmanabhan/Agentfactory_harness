@@ -63,7 +63,14 @@ async def _run(command: str) -> int:
     return 0
 
 
-SECURITY_COMMANDS = ("register-key", "revoke-key", "set-enforcement", "security-status")
+SECURITY_COMMANDS = (
+    "register-key",
+    "revoke-key",
+    "set-enforcement",
+    "security-status",
+    "readiness",
+)
+NOT_READY = 4  # readiness: some tenant has no valid Decision Authority path
 
 
 async def _security(command: str, args: argparse.Namespace) -> int:
@@ -91,6 +98,8 @@ async def _security(command: str, args: argparse.Namespace) -> int:
                 args.reason,
             )
             print(f"tenant={args.tenant} enforcement={args.state}")
+        elif command == "readiness":
+            return await _readiness(connection)
         else:
             for row in await connection.fetch(
                 "SELECT issuer, key_id, status FROM panasa.operator_signing_keys ORDER BY 1, 2"
@@ -103,6 +112,33 @@ async def _security(command: str, args: argparse.Namespace) -> int:
     finally:
         await connection.close()
     return 0
+
+
+async def _readiness(connection: asyncpg.Connection) -> int:
+    """The global contract's precondition (migration 0018's ``decision_authority_readiness``,
+    the SAME function 0019 checks), per tenant, from database facts and database time only.
+    Exit 0 only when every tenant is ready AND an operator signing key is active; otherwise
+    ``NOT_READY``. Read-only: it never applies anything."""
+    rows = await connection.fetch(
+        "SELECT tenant_id, enforcement, decider_login_usable, heartbeat_age, ready, reason "
+        "FROM panasa.decision_authority_readiness()"
+    )
+    for row in rows:
+        age = row["heartbeat_age"]
+        seconds = "none" if age is None else str(int(age.total_seconds()))
+        verdict = "ready" if row["ready"] else f"NOT READY ({row['reason']})"
+        print(
+            f"tenant={row['tenant_id']} enforcement={row['enforcement']} "
+            f"decider_login_usable={str(row['decider_login_usable']).lower()} "
+            f"heartbeat_age_s={seconds} {verdict}"
+        )
+    active_key = await connection.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM panasa.operator_signing_keys WHERE status = 'active')"
+    )
+    print(f"active_signing_key={str(active_key).lower()}")
+    ready = bool(rows) and all(r["ready"] for r in rows) and bool(active_key)
+    print("contract_precondition=" + ("met" if ready else "NOT MET"))
+    return 0 if ready else NOT_READY
 
 
 def main() -> None:
@@ -133,6 +169,7 @@ def main() -> None:
                 "revoke-key": ("issuer", "kid", "reason"),
                 "set-enforcement": ("tenant", "state", "reason"),
                 "security-status": (),
+                "readiness": (),
             }[args.command]
             missing = [f"--{name}" for name in needed if not getattr(args, name)]
             if missing:

@@ -90,9 +90,9 @@ actually running was not. Migration 0018 adds:
 - `panasa.decision_authority_heartbeat()` (`SECURITY DEFINER`, executable only by `panasa_decider`): it records `clock_timestamp()` for the caller's **own** tenant, so a decider can neither forge the time nor beat for another tenant. Runtime and Factory logins can neither call it nor write the table (`test_only_a_decider_login_records_a_heartbeat`).
 - The DA beats at start-up and every 30 s (`test_the_running_authority_records_its_heartbeat_with_its_own_login`).
 
-**Status:** 0018 is **unbundled** (`proposed/0018_decision_authority_heartbeat.sql`) until CT-3 is
-approved, so no migration run applies it. Until then the DA's heartbeat call fails silently
-and serving is unaffected. Tests apply it only to throwaway databases.
+**Status (2026-11-04, CT-3 approved and verified):** 0018 is **bundled**
+(`migrations/0018_decision_authority_heartbeat.sql`), after the verification in §8.1. It is
+additive and enforcement-neutral, and it is not deployed anywhere.
 
 **Numbering:** the heartbeat table must exist before the contract runs, so it is 0018, and
 the contract is **0019**. The downgrade rule keys on the contract's *name*
@@ -154,9 +154,14 @@ state:
 - the rollback (§6.4);
 - the heartbeat privileges.
 
-### 6.4 Rollback strategy (fail-safe)
+### 6.4 Rollback strategy (fail-safe): SUPERSEDED by CT-2, see §8.3
 
-`rollback/d16c_db_0019_rollback.sql` is reviewed and not bundled. It is applied only with
+The script described here is now
+`emergency_unapproved/d16c_db_0019_privilege_restore_UNAPPROVED.sql`. It is **not** a rollback
+path, and it refuses without an approval reference. The ordinary rollback is an application
+rollback that keeps every restrictive privilege (§8.3). The original text follows for the record.
+
+The script is reviewed and not bundled. It is applied only with
 explicit approval and logged as a security exception.
 
 - **It restores** the runtime's 0018 privileges and policies exactly, and drops the constraint.
@@ -184,7 +189,7 @@ Pre-0014 records are covered by `test_decision_authority_migration.py` (Phase 2)
 ### 6.6 Prerequisites before 0019 may be applied
 
 1. **Every tenant is ready** as in §6.1. The migration itself enforces this.
-2. **Nonce pruning moves to the DA.** After 0019 the runtime can no longer prune nonces; its sweep suppresses the failure, so nothing breaks, but retention would stop. Not yet built.
+2. **Nonce pruning moves to the DA.** Done (§8.2).
 3. **A stable operational record:** every enforced tenant has passed its observation period with zero verifier findings, as required by the state machine §7.
 4. **This document approved** (decisions below).
 
@@ -231,3 +236,176 @@ The gates of this step, in order:
 | PS-1 | Split providers-postgres' knowledge index into an optional extra so the RAG engine leaves the DA's closure (§4) |
 
 Migration 0019 is not applied anywhere, and will not be without separate approval.
+
+
+---
+
+## 8. Final architecture decisions: implementation and local validation
+
+The decisions on §7 (2026-11-04):
+
+| Id | Decision |
+|---|---|
+| CT-1 | 0019 approved for **preparation and validation, not activation**, with six listed prerequisites |
+| CT-2 | Rollback redesigned: the ordinary rollback keeps the restrictive privileges; any privilege-restoring script is separate and unapproved |
+| CT-3 | Heartbeat design approved, subject to four verified properties, then bundled; isolated local databases only; not deployed |
+| SP-1 | SPIFFE identity for the Factory, verified by a trusted sidecar proxy |
+| PS-1 | RAG removed from the DA entirely |
+
+Everything below runs on throwaway local databases. **0019 remains unbundled
+(`proposed/`), applied nowhere shared, and its activation awaits final approval (§8.7).**
+
+### 8.1 CT-3: heartbeat (0018) verified, then bundled
+
+0018 is now `migrations/0018_decision_authority_heartbeat.sql`. Two changes came from
+verification:
+
+- **Tenant-specific.** A heartbeat counts only if the row's `login` is a currently usable decider login **of that tenant**. A fresh row carrying another tenant's decider, or a login that has since lost `LOGIN`, is not ready.
+- **The reason text** now gives the window in seconds (`... in the last 300 seconds`).
+
+| Property | How it holds | Test |
+|---|---|---|
+| Authenticated writes | Only `panasa_decider` may execute the function, which requires `session_workload()='decider'`. Runtime and Factory logins can neither call it nor write the table. | `test_only_a_decider_login_records_a_heartbeat` |
+| Database time | The function takes no argument and records `clock_timestamp()`; freshness is computed with `clock_timestamp()` inside the database | `test_a_heartbeat_is_database_time_and_only_for_the_callers_own_tenant` |
+| Tenant-specific readiness | One readiness function, `panasa.decision_authority_readiness(window)`, executable only by security administration. It is used both by 0019's precondition and by `panasa-db readiness`. A setting cannot redirect a beat to another tenant. | `test_readiness_counts_only_a_beat_from_the_tenants_own_usable_login`, `test_only_security_administration_reads_readiness`, `test_readiness_reports_each_tenant_and_exits_ready_only_when_all_are` |
+| Fail-closed | A tenant with no row, no usable login, no beat, a stale beat or a foreign beat is NOT ready. `panasa-db readiness` exits 4 unless every tenant is ready AND a key is active. The contract refuses and names each tenant. | the 6 precondition refusals and the tests above |
+
+### 8.2 CT-1: prerequisites for activating 0019
+
+| Prerequisite | Status | Evidence |
+|---|---|---|
+| Used-assertion nonce cleanup moved to the DA | **Done.** Every `PANASA_DA_PRUNE_EVERY_BEATS` heartbeats (default 20 × 30 s), the DA prunes its tenant's long-expired nonces for all agents, through its own login. The runtime sweep now does nothing unless the tenant is `runtime_recorded` **and** the runtime still holds DELETE, so after 0019 it never attempts a delete, even for a tenant registered after the contract. | `test_the_running_authority_prunes_its_tenants_long_expired_nonces` (each DA prunes only its own tenant; a tenant no DA serves keeps its nonces), `test_after_the_contract_the_runtime_never_prunes_even_for_a_late_tenant` |
+| The runtime has no decision-writing or privileged cleanup path | **Verified by catalog inventory.** Every table, column and `SECURITY DEFINER` privilege of `panasa_runtime` was read from the ACLs after 0019. None of 21 forbidden privileges is held. The only definer functions it can execute are an allowlist of five: `append_audit_event` (its own audit chain only), `session_tenant`, `session_workload`, `decision_enforcement_state` and `signing_key_status` (all read-only). A new one fails the test until reviewed. | `test_after_the_contract_the_runtime_privilege_inventory_has_no_decision_route` |
+| Every tenant's DA readiness validated | **Enforced by the migration itself** (§8.1); reported to security administration by `panasa-db readiness` | §8.1 |
+| All decision and reconciliation routes work after revocation | **Proven twice.** (1) The entire DA suite (19 tests: mTLS, decisions, identity rules, tenant scope, K-2a, trust failure, concurrency, restart recovery, resolutions, heartbeat, prune) runs again on a database where 0019 has been applied: TENANT is enforced with a live heartbeat and OFF is registered after the contract. (2) Factory → DA → database end to end, on both engines, after the contract. | `decision-authority/tests/test_decision_authority.py[contracted]`; `control-plane/tests/test_decision_authority_routing.py::test_after_the_contract_the_factory_decides_through_the_authority[local,langgraph]` |
+| Raw SQL with runtime credentials cannot approve or resolve | **Proven.** 10 adversarial statements, plus 8 identity-borrowing attempts after the contract: `SET ROLE` to decider, owner or security administration; `SET SESSION AUTHORIZATION`; calling the heartbeat, enforcement, readiness and key functions with `app.workload` set to `decider`. Every one is refused. | `test_after_the_contract_the_runtime_credential_has_no_decision_route`, `test_after_the_contract_the_runtime_cannot_borrow_another_identity` |
+| Historical evidence and tenant isolation preserved | **Proven.** The ten-table fingerprint is unchanged by a refused contract, a successful contract, the ordinary rollback, and the refused and the drilled emergency script. | `_fingerprint` assertions throughout the contract tests |
+
+**Concurrency after revocation:** `test_concurrent_decisions_resolutions_and_nonce_retention`
+runs in both modes. Six decisions on distinct reviews and three resolutions of distinct items
+run at once while the DA prunes 200 expired nonces. Each decision and resolution is recorded
+once, and the nonces go. `test_concurrent_decisions_on_one_review_record_exactly_one` also
+runs after the contract.
+
+### 8.3 CT-2: rollback redesigned
+
+**Ordinary rollback is an application rollback. It keeps every restrictive privilege.**
+
+- `migrations.FORWARD_COMPATIBLE` pins 0019 by version, name and exact SHA-256. A release that names it starts against a contracted database: `verify_schema` and `migrate` accept exactly that later migration and nothing else.
+- This release names it and is the **compatible rollback target**. Redeploying it is the ordinary rollback: its migration job is a no-op, and the schema, every revoked privilege and every record stay as they are.
+- A contract differing from the pin by even one byte stops that release (`SchemaVersionError`).
+- `test_the_forward_compatibility_pin_matches_the_proposed_contract` ties the pin to the proposed file.
+
+Tests: `test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges` (identical privileges and records afterwards, and the runtime still cannot decide), and `test_a_release_refuses_a_contract_that_differs_from_the_pinned_one`.
+
+**Fail-closed service recovery** (an unavailable or unhealthy DA, after the contract):
+
+1. **Nothing to switch.** The Factory answers `503 decision_authority_unavailable` and records nothing. There is no runtime fallback at any privilege level. Pending reviews stay pending, and the runtime's expiry latch times them out as configured.
+2. **Restore the DA** (restart the task, or redeploy the previous DA image). It needs only its decider credential, its trust document and its certificates. On start it beats, prunes and serves.
+3. **Retries are safe.** The Factory retries with the same `request_id`. A decision committed before the outage is recognised and not recorded twice (`test_a_restarted_authority_recognises_its_committed_decision`).
+4. **Check** with `panasa-db readiness` and the DA's `/v1/health`.
+
+Proven end to end on both engines (`test_after_the_contract_an_outage_fails_closed_and_recovery_resumes`): outage gives 503 with the review still pending; restart; the same review is approved with evidence.
+
+**The privilege-restoring script is separate and NOT approved.** It is now
+`emergency_unapproved/d16c_db_0019_privilege_restore_UNAPPROVED.sql`, no longer under
+`rollback/`, and is not a rollback path.
+
+- It refuses unless the same transaction first sets `panasa.emergency_privilege_restore` to an approval reference (`test_the_emergency_privilege_restore_refuses_without_an_approval_reference`: nothing re-granted, records identical).
+- Its effect is known in advance from a drill on a throwaway database: privileges come back, records are preserved, the ledger and enforcement are kept, and enforced tenants are still refused by `PD001` (`test_even_the_emergency_restore_leaves_enforced_tenants_protected`).
+- Using it needs its own approval, which has not been requested.
+
+### 8.4 SP-1: SPIFFE identity at a trusted sidecar
+
+`panasa_decision_authority.identity_proxy` (stdlib asyncio and `ssl`, plus the
+already-reviewed `cryptography`; **no new dependency**) is the DA task's only ingress.
+
+**The authorised identity:**
+- exactly one SPIFFE ID, `PANASA_IDP_AUTHORIZED_SPIFFE_ID`, of the form `spiffe://<trust-domain>/panasa/factory/<deployment>`;
+- validated at start: lowercase trust domain, non-empty path, no `.`/`..` segments, query, fragment, port or user info. Otherwise the proxy refuses to start (status 3).
+
+**Certificate validation:**
+- **By TLS:** the client certificate chains to the SPIFFE trust bundle (`PANASA_IDP_TRUST_BUNDLE`) and is within its validity period. There is no handshake without one.
+- **Then by the proxy, before a byte is forwarded:**
+  - it is a leaf: `BasicConstraints` CA false, and no `keyCertSign` or `cRLSign`;
+  - if an EKU is present, it includes `clientAuth`;
+  - it has **exactly one** URI SAN, **byte-for-byte equal** to the authorised ID (a prefix, another path or another trust domain is refused).
+- On refusal the connection is closed and the log gets a reason code (`unauthorised_spiffe_id`, `no_uri_san`, `multiple_uri_sans`, `svid_is_a_ca`, …), never data.
+
+**Proxy-to-service trust:**
+- The proxy presents a client certificate from a **task-local CA** that issues only that certificate. The DA pins that CA (`PANASA_DA_CLIENT_CA`).
+- The proxy pins the DA's server CA (`PANASA_IDP_UPSTREAM_CA`).
+- The proxy relays bytes unchanged and adds no header, so no header can confer identity. The decision itself is still authorised only by the signed operator assertion.
+
+**Bypass prevention:**
+- The DA's preflight now refuses any non-loopback listen address (names, even `localhost`, are not trusted), so only containers in the same task reach it.
+- The Factory's SVID presented directly to the DA fails the handshake, because it is not from the task-local CA.
+- An unreachable DA closes the connection (`upstream_unavailable`).
+
+**Tests:** `decision-authority/tests/test_identity_proxy.py`, 25 tests:
+- the authorised SVID reaches the DA and a real decision is recorded through it;
+- 9 other identities never reach it: wrong ID, other trust domain, prefix, no URI SAN, two URI SANs, CA certificate, server-only EKU, correct ID from a rogue CA, no certificate;
+- direct access with the Factory's SVID is refused;
+- the upstream-down case fails closed;
+- 4 non-loopback listen addresses are refused;
+- 9 invalid configured IDs are refused.
+
+**Still open (local limitation):** SVID issuance and rotation (SPIRE or an equivalent workload-identity provider) are not part of this repository. The proxy reads its files at start, so rotation needs a restart until it watches them. This is production adapter work, kept open with the other production-validation items.
+
+### 8.5 PS-1: RAG removed from the DA
+
+- providers-postgres no longer depends on `panasa-rag-engine`; it is the optional extra `knowledge`.
+- Components that use the knowledge index take it explicitly: providers-local's `postgres` extra and the control plane.
+- The DA's lock has no RAG engine (33 packages). Its isolation test now asserts that `panasa-rag-engine` is **absent**, in addition to the Harness, model gateway, LangGraph, LiteLLM, boto3 and HTTP clients.
+- The start-up refusal on a loaded forbidden module is unchanged.
+- No model, Harness or external tool executor is initialised: `test_the_service_loads_none_of_them` starts the real service and inspects its loaded modules.
+
+### 8.6 Clean installation, migration, cut-over and rollback
+
+**Clean installation:**
+- Every throwaway database is created from the container's provisioning file plus the bundled migrations 0001–0018.
+- The cut-over runs through security administration (`runtime_recorded → authority_enabled → authority_enforced`, with a heartbeat).
+- Then the proposed contract.
+- Then the ordinary rollback, or the refused and drilled emergency script.
+
+**Pre-0014 and earlier history:** covered by `test_decision_authority_migration.py` (migration, cut-over, downgrade and the M1 rollback preserve every row).
+
+### 8.7 Gate on the final tree
+
+One full gate through `deploy/local/run_gate.py`: the cluster lock was held throughout, no
+host stall occurred, and it passed first time (`evidence/d16c_db/gate_run_final_decisions.txt`,
+`tracing_on_classification_final_decisions.json`).
+
+| Package | Result | Change vs `eba70de` |
+|---|---|---|
+| runtime-core | 1606 passed | = |
+| rag-engine | 65 passed | = |
+| agent-harness | 573 passed, 3 skipped | = |
+| model-gateway | 109 passed | = |
+| providers-local | 107 passed | = |
+| providers-aws | 170 passed, 3 skipped | = |
+| langgraph-adapter | 42 passed | = |
+| runtime | 96 passed | = |
+| decision-authority | 66 passed | +46: the suite again after the contract (19), the concurrency and prune tests, and the identity proxy (25) |
+| control-plane | 184 passed, 1 skipped | +4: after the contract, and outage recovery, on both engines |
+| providers-postgres | 434 passed | +21: inventory, identity borrowing, late-tenant prune, rollback, emergency script, readiness, CLI |
+| harness on LangGraph | 576 passed (517 graph invocations, 0 outbound attempts) | = |
+| tracing-on | 285 failed, all 285 explained by the tracing refusal, 0 unexplained | = |
+
+The skips are unchanged and environmental (as listed in earlier gates).
+
+**Migration evidence:**
+- 0018 is bundled and applied in every throwaway database of this gate.
+- 0019 was applied only to throwaway databases created by the tests, each dropped afterwards. It was never applied to the shared `panasa` database or anything else.
+
+**Environment note:** while preparing this step, an exact `uv sync` of the runtime environment stripped its optional extras (postgres, langgraph). The control-plane tests then failed to start runtimes (`postgres_backend_not_installed`). The environment was restored with `uv sync --offline --all-extras`. This was not a code change; the lock files are the reviewed PS-1 relock.
+
+### 8.8 Open, and the request
+
+Open, unchanged: K-1, K-2, F-3, production adapter validation (including SVID issuance and
+rotation), real-VPC validation, H-6 (enabled) and O1. Nothing here claims production
+readiness.
+
+**Final approval is requested before activating the global switch:** bundling 0019
+unchanged (its checksum is pinned) and applying it anywhere beyond a throwaway local
+database. Until then it is applied nowhere shared.
