@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from panasa_providers_postgres.connection import connect
-from panasa_providers_postgres.migrations import Migration, bundled, migrate
+from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import provision, role_name
@@ -166,23 +166,12 @@ class FactoryDatabase:
             await connection.close()
 
     async def apply_contract(self) -> None:
-        """The PROPOSED global contract (0019, unbundled, awaiting final approval), on this
-        throwaway database only."""
-        source = (
-            LOCAL.parents[1]
-            / "packages"
-            / "providers-postgres"
-            / "src"
-            / "panasa_providers_postgres"
-            / "proposed"
-            / "0019_decision_authority_contract.sql"
-        )
-        text = source.read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
+        """ACTIVATE the bundled, gated global contract (0019) on this throwaway database
+        only, exactly as `panasa-db migrate --activate decision_authority_contract` does:
+        the runtime role loses every decision-writing privilege."""
         migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
         try:
-            await migrate(
-                migrator, [*bundled(), Migration(19, "decision_authority_contract", text)]
-            )
+            await migrate(migrator, activate={"decision_authority_contract"})
         finally:
             await migrator.close()
 

@@ -9,19 +9,29 @@ on the local engine AND on LangGraph (R4, R5, R7):
 * a revoked Factory signing key: the Factory refuses to sign (K-2a)."""
 
 import asyncio
+import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.tenancy import role_name
+from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 from panasa_runtime_core.contracts.operator_assertion import HEADER, OperatorAction
+from panasa_runtime_core.contracts.tool_idempotency import (
+    ToolIdempotency,
+    ToolOperation,
+    tool_idempotency_key,
+    tool_operation_id,
+)
+from panasa_runtime_core.testing.builders import make_call, make_ctx
 
 from panasa_factory_api.operator_assertion import FileKeyRing
 from panasa_factory_api.runtime_client import call
 from tests.conftest import Factory, grant_reviews, make_factory
 from tests.da_support import AuthorityProcess
-from tests.pg import PORT, TENANTS
+from tests.pg import PORT, TENANTS, admin
 from tests.test_e2e_processes import ACTIVATION, TRANSFER, _deploy, _log, _play, _standard
 
 TENANT = "tenant-a"
@@ -79,6 +89,65 @@ class Routed:
                 break
             await asyncio.sleep(0.2)
         await self.database.apply_contract()
+
+    async def unknown_item(self, agent: str) -> str:
+        """An attempt of ``agent``'s deployed version whose outcome is unknown, recorded
+        through the tenant's own RUNTIME login (as the runtime does on a lost response)."""
+        runtime = role_name(TENANT, "runtime")
+        password = (self.database.credentials / TENANT / "runtime").read_text("utf-8").strip()
+        settings = admin("postgres", self.database.name).with_user(runtime, password)
+        pools = StaticTenantPools({TENANT: settings}, application_name="test")
+        handle = next(
+            h
+            for h in await asyncio.to_thread(self.f.services.supervisor.running, TENANT)
+            if h.agent_id == agent
+        )
+        run_id = "run-" + uuid.uuid4().hex[:8]
+        ctx, call_ = make_ctx(tenant_id=TENANT, agent_id=agent), make_call(f"c-{run_id}", "pay")
+        op_id = tool_operation_id(TENANT, agent, run_id, call_)
+        operation = ToolOperation(
+            operation_id=op_id,
+            idempotency_key=tool_idempotency_key(op_id),
+            idempotency=ToolIdempotency.KEYED,
+            attempt=1,
+            capability_id="cap-pay-invoke",
+            capability_version=1,
+        )
+        try:
+            journal = PgToolJournal(pools, runtime_version=handle.version)
+            lease = await journal.begin_operation(ctx, run_id, call_, operation, 30)
+            assert lease is not None
+            assert await journal.mark_unknown(ctx, run_id, call_.call_id, lease, "unknown")
+            items = await PgReconciliation(pools, TENANT, agent).items()
+        finally:
+            await pools.close()
+        return next(i.item_id for i in items if i.run_id == run_id)
+
+    async def approve_own_version(self, agent: str) -> None:
+        """ACT-1 workaround for the test only: the agent's deployed version recorded as
+        Factory-approved, through the tenant's own FACTORY login."""
+        handle = next(
+            h
+            for h in await asyncio.to_thread(self.f.services.supervisor.running, TENANT)
+            if h.agent_id == agent
+        )
+        factory = role_name(TENANT, "factory")
+        password = (self.database.credentials / TENANT / "factory").read_text("utf-8").strip()
+        settings = admin("postgres", self.database.name).with_user(factory, password)
+        pools = StaticTenantPools({TENANT: settings}, application_name="test")
+        try:
+            async with tenant_tx(pools, TENANT) as db:
+                await db.execute(
+                    "INSERT INTO panasa.approved_agents (tenant_id, agent_id, version, "
+                    "definition_hash, approved) VALUES ($1, $2, $3, $4, true) ON CONFLICT "
+                    "(tenant_id, agent_id, version) DO UPDATE SET approved = true",
+                    TENANT,
+                    agent,
+                    handle.version,
+                    "sha256:" + "0" * 64,
+                )
+        finally:
+            await pools.close()
 
     async def restart_authority(self) -> None:
         assert self.authority is not None
@@ -268,3 +337,54 @@ async def test_after_the_contract_an_outage_fails_closed_and_recovery_resumes(
     )
     assert status == 200 and decided["status"] == "approved", decided
     assert (await routed.review_row(review))["evidence"] == 1
+
+
+async def test_after_the_contract_a_rejection_goes_through_the_authority(
+    routed: Routed,
+) -> None:
+    _, review = await routed.pending_review()
+    await routed.enable()
+    await routed.contract()
+    status, decided = await routed.f.call(
+        "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/reject", {"reason": "not today"}
+    )
+    assert status == 200 and decided["status"] == "rejected", decided
+    row = await routed.review_row(review)
+    assert (row["status"], row["decided_by"], row["evidence"]) == ("rejected", "usr-reviewer", 1)
+    again = await routed.f.call("reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert again == (409, {"detail": "review_already_decided"})
+
+
+async def test_after_the_contract_a_reconciliation_resolution_goes_through_the_authority(
+    routed: Routed,
+) -> None:
+    """An unknown tool outcome (recorded by the agent's own runtime login) is resolved by a
+    granted human through the Factory; with the contract in place only the Decision
+    Authority can record it. Exactly once.
+
+    FINDING ACT-1 (2026-11-07): the Decision Authority binds a resolution to a version in
+    panasa.approved_agents, but the Factory records only DELEGATION pins there, never a
+    deployed agent's own version. As deployed today the resolution is therefore REFUSED
+    (fail closed, nothing recorded). With the version approved through the Factory's own
+    login (as the Decision Authority suite seeds it) the path records it once."""
+    agent, _ = await routed.pending_review()
+    await routed.enable()
+    await routed.contract()
+    item_id = await routed.unknown_item(agent)
+    path = f"/api/v1/agents/{agent}/reconciliations/{item_id}/resolution"
+    refused = await routed.f.call("reviewer", "POST", path, {"resolution": "not_executed"})
+    assert refused[0] == 403 and "identity_binding_mismatch" in str(refused[1]), refused
+    [row] = await routed.database.query(
+        "SELECT resolution FROM panasa.reconciliation_items WHERE item_id = $1", item_id
+    )
+    assert row["resolution"] is None  # nothing recorded
+    await routed.approve_own_version(agent)
+    status, answer = await routed.f.call("reviewer", "POST", path, {"resolution": "not_executed"})
+    assert (status, answer) == (200, {"item_id": item_id, "resolution": "not_executed"})
+    [row] = await routed.database.query(
+        "SELECT resolution, resolved_by FROM panasa.reconciliation_items WHERE item_id = $1",
+        item_id,
+    )
+    assert (row["resolution"], row["resolved_by"]) == ("not_executed", "usr-reviewer")
+    again = await routed.f.call("reviewer", "POST", path, {"resolution": "executed"})
+    assert again[0] == 409

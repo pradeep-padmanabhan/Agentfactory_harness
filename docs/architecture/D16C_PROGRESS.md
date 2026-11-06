@@ -248,6 +248,17 @@ Final gate passed; failed and earlier attempts retained. Not pushed, merged or d
 
 0019 is still unbundled and applied nowhere shared; final approval is requested before activation. Not pushed, merged or deployed.
 
+### 0.22 Migration 0019: controlled activation on disposable databases (2026-11-07)
+
+`D16C_DB_0019_ACTIVATION_REPORT.md`:
+
+- **0019 bundled unchanged and gated:** only an explicit `--activate` applies it, and services accept the schema at 0018 or 0019.
+- **Activated on a clean and on a populated disposable database only:** readiness refused until every tenant beat; 21 runtime decision privileges revoked and none granted; every record and tenant isolation unchanged; the application rollback restored nothing.
+- **Factory → Decision Authority after activation verified on both engines:** approval, duplicate, rejection, resolution, outage.
+- **Finding ACT-1** (resolution binding vs. Factory-approved versions): fails closed; needs a decision.
+
+The emergency script was not executed. Not applied to any persistent environment; not pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

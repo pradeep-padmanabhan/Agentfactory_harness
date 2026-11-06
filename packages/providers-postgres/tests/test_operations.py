@@ -13,7 +13,7 @@ from typing import Final
 import pytest
 
 from panasa_providers_postgres.connection import TenantScope, scoped
-from panasa_providers_postgres.migrations import bundled, verify_schema
+from panasa_providers_postgres.migrations import routine, verify_schema
 from tests.conftest import LOCAL, ProvisionedDatabase, create_database, drop_database
 from tests.seed import TENANT_A, requester, seed, unit
 
@@ -124,7 +124,7 @@ async def test_backup_and_restore_preserve_data_and_security(tmp_path: Path) -> 
         )
         factory = await restored.tenant_connection(TENANT_A, "factory")
         try:
-            assert await verify_schema(factory) == len(bundled())
+            assert await verify_schema(factory) == len(routine())
         finally:
             await factory.close()
         assert await counts(restored) == await counts(source)

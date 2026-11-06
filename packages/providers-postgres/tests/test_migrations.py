@@ -6,6 +6,8 @@ import asyncio
 import pytest
 
 from panasa_providers_postgres.migrations import (
+    GATED,
+    ActivationError,
     Migration,
     MigrationChecksumError,
     MigrationError,
@@ -13,6 +15,7 @@ from panasa_providers_postgres.migrations import (
     bundled,
     migrate,
     parse,
+    routine,
     verify_schema,
 )
 from tests.conftest import ProvisionedDatabase
@@ -37,7 +40,7 @@ async def test_fresh_migration_applies_every_file_once(fresh_database: Provision
         version = await verify_schema(connection)
     finally:
         await connection.close()
-    release = bundled()
+    release = routine()  # a routine run stops before the gated 0019
     assert first == [m.version for m in release]
     assert second == []  # idempotent
     assert version == len(release)
@@ -54,7 +57,7 @@ async def test_concurrent_runners_apply_each_migration_once(
         for connection in connections:
             await connection.close()
     applied = sorted(v for result in results for v in result)
-    assert applied == [m.version for m in bundled()]  # the advisory lock serialised them
+    assert applied == [m.version for m in routine()]  # the advisory lock serialised them
 
 
 async def test_a_modified_applied_migration_stops_everything(
@@ -92,7 +95,7 @@ async def test_a_database_ahead_of_the_release_is_refused(
 async def test_a_failing_migration_leaves_no_partial_state(
     fresh_database: ProvisionedDatabase,
 ) -> None:
-    release = bundled()
+    release = routine()
     broken = Migration(
         len(release) + 1,
         "broken",
@@ -131,7 +134,7 @@ async def test_service_roles_can_verify_but_not_migrate(database: ProvisionedDat
     for workload in ("factory", "runtime"):
         connection = await database.tenant_connection("tenant-a", workload)  # type: ignore[arg-type]
         try:
-            assert await verify_schema(connection) == len(bundled())
+            assert await verify_schema(connection) == len(routine())
             with pytest.raises(MigrationError):
                 await migrate(connection, [*bundled(), Migration(99, "x", "SELECT 1")])
         finally:
@@ -149,3 +152,71 @@ def test_line_endings_do_not_change_the_checksum() -> None:
     [lf] = parse([("0001_a.sql", "SELECT 1;\nSELECT 2;\n")])
     [crlf] = parse([("0001_a.sql", "SELECT 1;\r\nSELECT 2;\r\n")])
     assert lf.sha256 == crlf.sha256
+
+
+# --- gated activation (D16-C, 2026-11-06): 0019 is bundled but applied only on request -------
+
+
+def test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum() -> None:
+    [contract] = [m for m in bundled() if m.version == 19]
+    assert (
+        (contract.name, contract.sha256)
+        == GATED[19]
+        == (
+            "decision_authority_contract",
+            "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d",
+        )
+    )
+    assert [m.version for m in routine()] == list(range(1, 19))
+
+
+async def test_a_routine_run_never_activates_and_activation_is_explicit(
+    fresh_database: ProvisionedDatabase,
+) -> None:
+    """The gated migration is applied only with its name; a routine run before or after is
+    a no-op for it, and services accept the schema at either point. (No tenant and an active
+    key are needed for its precondition: registered here by security administration.)"""
+    connection = await fresh_database.connection("panasa_migrator")
+    try:
+        assert await migrate(connection) == [m.version for m in routine()]
+        assert await migrate(connection) == []  # still not activated
+        assert await verify_schema(connection) == 18
+        with pytest.raises(MigrationError):  # its own precondition: no active signing key
+            await migrate(connection, activate={"decision_authority_contract"})
+        assert await verify_schema(connection) == 18  # refused: nothing changed
+    finally:
+        await connection.close()
+    secadmin = await fresh_database.connection("panasa_secadmin_login")
+    try:
+        await secadmin.execute("SELECT panasa.register_signing_key('i', 'oa-gate-test')")
+    finally:
+        await secadmin.close()
+    connection = await fresh_database.connection("panasa_migrator")
+    try:
+        assert await migrate(connection, activate={"decision_authority_contract"}) == [19]
+        assert await migrate(connection) == []
+        assert await verify_schema(connection) == 19
+        assert await verify_schema(connection, routine()) == 19  # the previous release too
+    finally:
+        await connection.close()
+
+
+async def test_activation_refuses_an_unknown_name_or_an_altered_gated_file(
+    fresh_database: ProvisionedDatabase,
+) -> None:
+    connection = await fresh_database.connection("panasa_migrator")
+    try:
+        await migrate(connection)  # the routine schema, 0001-0018
+        with pytest.raises(ActivationError):
+            await migrate(connection, activate={"not_a_gate"})
+        altered = [
+            Migration(m.version, m.name, m.sql + "\n-- altered") if m.version == 19 else m
+            for m in bundled()
+        ]
+        with pytest.raises(MigrationChecksumError):
+            await migrate(connection, altered, activate={"decision_authority_contract"})
+        with pytest.raises(MigrationChecksumError):  # even a routine run with that file
+            await migrate(connection, altered)
+        assert [v for v, _ in await _ledger(fresh_database)] == list(range(1, 19))
+    finally:
+        await connection.close()

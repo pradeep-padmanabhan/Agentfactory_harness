@@ -1,5 +1,5 @@
-"""The DRAFT global contract (``proposed/0019_decision_authority_contract.sql``), applied ONLY
-to throwaway databases. Not applied anywhere else: it awaits final approval.
+"""The global contract (``migrations/0019_decision_authority_contract.sql``: bundled and GATED,
+so only an explicit activation applies it), activated ONLY on throwaway databases here.
 
 * Requirement 7 / CT-3: the switch cannot activate until EVERY tenant has a valid Decision
   Authority path (enforced; a usable decider login; a heartbeat FROM that login in the last
@@ -12,7 +12,7 @@ to throwaway databases. Not applied anywhere else: it awaits final approval.
   refused.
 * CT-2: the ordinary rollback is an APPLICATION rollback that keeps every restrictive
   privilege; the privilege-restoring script is a separate, UNAPPROVED emergency script that
-  refuses without an approval reference and even then leaves enforced tenants protected.
+  is never executed here: its guard is checked statically and run alone.
 * Requirement 8: every historical decision, resolution, evidence row, enforcement record and
   audit event is identical before and after each of these."""
 
@@ -34,11 +34,13 @@ from panasa_runtime_core.testing.builders import make_call, make_ctx
 from panasa_providers_postgres.decision_authority import DecisionAuthorityStore
 from panasa_providers_postgres.migrations import (
     FORWARD_COMPATIBLE,
-    Migration,
+    GATED,
+    MigrationChecksumError,
     MigrationError,
     SchemaVersionError,
     bundled,
     migrate,
+    routine,
     verify_schema,
 )
 from panasa_providers_postgres.operator_identity import TenantNotEnabledError
@@ -56,14 +58,11 @@ from tests.operator_identity_helpers import grant, operator
 from tests.test_runtime_stores import tenant_pools
 
 SOURCE: Final = Path(__file__).resolve().parents[1] / "src" / "panasa_providers_postgres"
-# The global contract is PROPOSED (unbundled, awaiting final approval): throwaway databases.
-CONTRACT: Final = Migration(
-    19,
-    "decision_authority_contract",
-    (SOURCE / "proposed" / "0019_decision_authority_contract.sql")
-    .read_text(encoding="utf-8")
-    .replace("\r\n", "\n"),
-)
+# 0019 is BUNDLED and GATED (2026-11-06): only an explicit activation applies it; these tests
+# activate it on throwaway databases. PREVIOUS is the release before it (b015097: 0001-0018,
+# with 0019 pinned as forward-compatible), the target of an ordinary application rollback.
+[CONTRACT] = [m for m in bundled() if m.version == 19]
+PREVIOUS: Final = routine()
 EMERGENCY: Final = SOURCE / "emergency_unapproved" / "d16c_db_0019_privilege_restore_UNAPPROVED.sql"
 AGENT, VERSION, REVIEWER = "agent-a", 1, "reviewer-contract"
 SET_STATE: Final = "SELECT panasa.set_decision_enforcement($1, $2, $3)"
@@ -129,7 +128,7 @@ async def _ready(database: ProvisionedDatabase, tenant: str, *, until: str = "be
 async def _apply(database: ProvisionedDatabase) -> None:
     migrator = await database.connection("panasa_migrator")
     try:
-        await migrate(migrator, [*bundled(), CONTRACT])
+        await migrate(migrator, activate={CONTRACT.name})
     finally:
         await migrator.close()
 
@@ -474,6 +473,21 @@ FORBIDDEN_AFTER_CONTRACT: Final = {
     ("decision_authority_heartbeats", "", "INSERT"),
     ("decision_authority_heartbeats", "", "UPDATE"),
 }
+
+
+def forbidden(held: set[tuple[str, str, str]]) -> set[tuple[str, str, str]]:
+    """The forbidden privileges among ``held``. For a table that is forbidden as a whole, a
+    table-level entry (column ``''``) also matches the same privilege on ANY column of it: a
+    column grant is the same route (found 2026-11-07: the runtime's evidence INSERT was
+    column-level). ``reviews`` and ``reconciliation_items`` keep legitimate column UPDATEs
+    (status, claim, lookup); their decision columns are listed one by one."""
+    partial = {"reviews", "reconciliation_items"}
+    tables = {(t, p) for t, c, p in FORBIDDEN_AFTER_CONTRACT if c == "" and t not in partial}
+    return {
+        (t, c, p) for t, c, p in held if (t, c, p) in FORBIDDEN_AFTER_CONTRACT or (t, p) in tables
+    }
+
+
 # SECURITY DEFINER functions the runtime may still execute after the contract. Each was
 # reviewed: none records a decision, a resolution, evidence or a nonce, or changes
 # enforcement, keys or heartbeats. Anything new fails this test until reviewed and added.
@@ -494,7 +508,7 @@ async def test_after_the_contract_the_runtime_privilege_inventory_has_no_decisio
     database, _ = contracted
     await _apply(database)
     held = await _runtime_privileges(database)
-    assert not held & FORBIDDEN_AFTER_CONTRACT, sorted(held & FORBIDDEN_AFTER_CONTRACT)
+    assert not forbidden(held), sorted(forbidden(held))
     definers = {obj for obj, _, priv in held if priv == "EXECUTE DEFINER"}
     assert definers <= RUNTIME_DEFINER_ALLOWLIST, sorted(definers - RUNTIME_DEFINER_ALLOWLIST)
     # what remains is the runtime's own work: create reviews, latch an expiry, claim, look up
@@ -556,24 +570,27 @@ async def test_after_the_contract_the_runtime_never_prunes_even_for_a_late_tenan
 
 
 def test_the_forward_compatibility_pin_matches_the_proposed_contract() -> None:
-    assert FORWARD_COMPATIBLE[CONTRACT.version] == (CONTRACT.name, CONTRACT.sha256)
+    assert FORWARD_COMPATIBLE[19] == GATED[19] == (CONTRACT.name, CONTRACT.sha256)
 
 
 async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges(
     contracted: tuple[ProvisionedDatabase, str],
 ) -> None:
-    """After the contract, THIS release (which does not bundle 0019) starts against the
-    contracted schema and its migration job is a no-op: redeploying it is the compatible
-    application rollback. The schema, every revoked privilege and every record stay exactly
-    as they are, and the runtime still cannot decide."""
+    """After the contract, the PREVIOUS release (which did not bundle 0019 and pins it as
+    forward-compatible) starts against the contracted schema and its migration job is a
+    no-op: redeploying it is the compatible application rollback. The schema, every revoked
+    privilege and every record stay exactly as they are, and the runtime still cannot
+    decide. This release's own routine run is a no-op too."""
     database, tenant = contracted
     review_id, run = await _review(database, tenant)
     await _apply(database)
     privileges, records = await _runtime_privileges(database), await _fingerprint(database)
     migrator = await database.connection("panasa_migrator")
     try:
-        assert await migrate(migrator, bundled()) == []
-        assert await verify_schema(migrator, bundled()) == len(bundled()) + 1  # 0019 applied
+        assert await migrate(migrator, PREVIOUS) == []
+        assert await verify_schema(migrator, PREVIOUS) == 19  # 0019 applied, accepted
+        assert await migrate(migrator) == []
+        assert await verify_schema(migrator) == 19
     finally:
         await migrator.close()
     assert await _contract_applied(database)
@@ -605,71 +622,52 @@ async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privi
 async def test_a_release_refuses_a_contract_that_differs_from_the_pinned_one(
     contracted: tuple[ProvisionedDatabase, str],
 ) -> None:
-    database, _ = contracted
-    altered = Migration(CONTRACT.version, CONTRACT.name, CONTRACT.sql + "\n-- altered\n")
-    migrator = await database.connection("panasa_migrator")
-    try:
-        await migrate(migrator, [*bundled(), altered])
-        with pytest.raises(SchemaVersionError):
-            await verify_schema(migrator, bundled())
-        with pytest.raises(SchemaVersionError):
-            await migrate(migrator, bundled())
-    finally:
-        await migrator.close()
-
-
-async def _run_emergency(database: ProvisionedDatabase, approval: str | None) -> None:
-    migrator = await database.connection("panasa_migrator")
-    try:
-        async with migrator.transaction():
-            if approval is not None:
-                await migrator.execute(
-                    "SELECT set_config('panasa.emergency_privilege_restore', $1, true)", approval
-                )
-            await migrator.execute(EMERGENCY.read_text(encoding="utf-8"))
-    finally:
-        await migrator.close()
-
-
-async def test_the_emergency_privilege_restore_refuses_without_an_approval_reference(
-    contracted: tuple[ProvisionedDatabase, str],
-) -> None:
+    """A ledger entry for 0019 whose checksum is not the reviewed one (an altered contract
+    applied outside this runner) stops both this release and the previous one."""
     database, _ = contracted
     await _apply(database)
-    privileges, records = await _runtime_privileges(database), await _fingerprint(database)
-    with pytest.raises(asyncpg.InsufficientPrivilegeError, match="emergency privilege restore"):
-        await _run_emergency(database, None)
-    assert await _runtime_privileges(database) == privileges  # nothing re-granted
-    assert await _fingerprint(database) == records
-
-
-async def test_even_the_emergency_restore_leaves_enforced_tenants_protected(
-    contracted: tuple[ProvisionedDatabase, str],
-) -> None:
-    """Its effect, known in advance (it is NOT approved for use): privileges come back, but
-    every record is preserved and the enforced tenant's guards still refuse the runtime."""
-    database, tenant = contracted
-    review_id, _ = await _review(database, tenant)
-    await _apply(database)
-    before = await _fingerprint(database)
-    await _run_emergency(database, "drill-in-a-throwaway-database")
-    assert await _fingerprint(database) == before
-    [granted] = await _admin(
-        database,
-        "SELECT has_column_privilege('panasa_runtime', 'panasa.reviews', 'decided_by', "
-        "'UPDATE') AS p",
-    )
-    assert granted["p"]
-    with pytest.raises(asyncpg.PostgresError, match="decision_authority_required"):
-        await _runtime_sql(  # the enforced tenant's guard still refuses (PD001)
-            database,
-            tenant,
-            "UPDATE panasa.reviews SET status = 'approved', decided_at = now(), "
-            "decision_token = 'x', decided_by = 'x' WHERE review_id = $1",
-            review_id,
+    migrator = await database.connection("panasa_migrator")
+    try:
+        await migrator.execute(
+            "UPDATE panasa.schema_migrations SET sha256 = repeat('0', 64) WHERE version = 19"
         )
-    with pytest.raises(asyncpg.CheckViolationError):  # still terminal, ledger kept
-        await security_admin(database, SET_STATE, tenant, "runtime_recorded", REASON)
+        with pytest.raises(MigrationChecksumError):
+            await verify_schema(migrator)
+        with pytest.raises(SchemaVersionError):
+            await verify_schema(migrator, PREVIOUS)
+        with pytest.raises(SchemaVersionError):
+            await migrate(migrator, PREVIOUS)
+    finally:
+        await migrator.close()
+
+
+def test_the_emergency_privilege_restore_is_guarded_before_any_grant() -> None:
+    """The privilege-restoring script is NOT executed (2026-11-06 restriction: not even on a
+    throwaway database). Statically: its first statement is the approval guard; no GRANT,
+    REVOKE, CREATE POLICY or ALTER TABLE precedes it."""
+    text = EMERGENCY.read_text(encoding="utf-8")
+    body = "\n".join(line for line in text.splitlines() if not line.startswith("--"))
+    guard = body.index("DO $guard$")
+    for statement in ("GRANT", "REVOKE", "CREATE POLICY", "ALTER TABLE"):
+        assert statement not in body[:guard]
+    assert "panasa.emergency_privilege_restore" in body[guard : body.index("$guard$;")]
+
+
+async def test_the_emergency_guard_alone_refuses_without_an_approval_reference(
+    contracted: tuple[ProvisionedDatabase, str],
+) -> None:
+    """Only the guard block is run, never the script: without an approval reference it
+    raises, so nothing after it could run either."""
+    database, _ = contracted
+    text = EMERGENCY.read_text(encoding="utf-8")
+    guard = text[text.index("DO $guard$") : text.index("$guard$;") + len("$guard$;")]
+    migrator = await database.connection("panasa_migrator")
+    try:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError, match="emergency privilege"):
+            async with migrator.transaction():
+                await migrator.execute(guard)
+    finally:
+        await migrator.close()
 
 
 # --- the heartbeat itself -------------------------------------------------------------------

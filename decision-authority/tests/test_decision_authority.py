@@ -41,7 +41,7 @@ def run(coroutine: Any) -> Any:
 
 class World:
     """``contracted=False``: the per-tenant cut-over only (TENANT authority_enabled).
-    ``contracted=True``: the SAME suite after the proposed global contract (0019) has revoked
+    ``contracted=True``: the SAME suite after the global contract (0019, activated) has revoked
     every runtime decision privilege (CT-1): TENANT is authority_enforced with a live
     heartbeat, and OFF is a tenant registered AFTER the contract (runtime_recorded, so its
     authority must refuse, and its runtime holds no decision privilege either)."""
@@ -482,3 +482,26 @@ def test_concurrent_decisions_resolutions_and_nonce_retention(world: World) -> N
             break
         time.sleep(0.2)
     assert left["n"] == 0
+
+
+def test_a_rejection_is_recorded_once_and_cannot_be_turned_into_an_approval(
+    world: World,
+) -> None:
+    review_id, run_id = run(world.review())
+    token = world.signer.assertion(
+        TENANT, "reviewer-2", DECIDE, review_id, "rejected", run=run_id, tool="pay"
+    )
+    body = {
+        "tenant_id": TENANT,
+        "agent_id": AGENT,
+        "review_id": review_id,
+        "decision": "rejected",
+        "request_id": uuid.uuid4().hex,
+    }
+    assert world.authority.call("POST", "/v1/decisions/reviews", body, assertion=token) == (
+        200,
+        {"recorded": True, "decided_by": "reviewer-2"},
+    )
+    assert run(world.status(review_id)) == ("rejected", "reviewer-2")
+    assert world.decide(review_id, run_id, "reviewer-3")[0] == 409  # already decided
+    assert run(world.status(review_id)) == ("rejected", "reviewer-2")

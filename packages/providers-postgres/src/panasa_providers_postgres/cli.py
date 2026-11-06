@@ -14,7 +14,13 @@ from pathlib import Path
 import asyncpg
 
 from panasa_providers_postgres.connection import connect
-from panasa_providers_postgres.migrations import MigrationError, bundled, migrate, verify_schema
+from panasa_providers_postgres.migrations import (
+    GATED,
+    MigrationError,
+    bundled,
+    migrate,
+    verify_schema,
+)
 from panasa_providers_postgres.settings import DatabaseSettings, DatabaseSettingsError
 from panasa_providers_postgres.tenancy import Workload, provision
 
@@ -41,16 +47,19 @@ async def _provision(tenant: str, credentials_dir: Path) -> int:
     return 0
 
 
-async def _run(command: str) -> int:
+async def _run(command: str, activate: tuple[str, ...] = ()) -> int:
     settings = DatabaseSettings.from_env()
     connection = await connect(settings, application_name=f"panasa-db-{command}")
     try:
         if command == "migrate":
-            applied = await migrate(connection)
+            applied = await migrate(connection, activate=activate)
             version = await verify_schema(connection)
             print(f"applied={applied} schema_version={version:04d}")
+            _report_gates(version)
         elif command == "verify":
-            print(f"schema_version={await verify_schema(connection):04d} ok")
+            version = await verify_schema(connection)
+            print(f"schema_version={version:04d} ok")
+            _report_gates(version)
         else:
             rows = await connection.fetch(
                 "SELECT version, name, applied_at FROM panasa.schema_migrations ORDER BY version"
@@ -61,6 +70,12 @@ async def _run(command: str) -> int:
     finally:
         await connection.close()
     return 0
+
+
+def _report_gates(version: int) -> None:
+    for number, (name, _) in sorted(GATED.items()):
+        state = "activated" if version >= number else "NOT activated"
+        print(f"gated {number:04d}_{name}: {state}")
 
 
 SECURITY_COMMANDS = (
@@ -136,7 +151,10 @@ async def _readiness(connection: asyncpg.Connection) -> int:
         "SELECT EXISTS (SELECT 1 FROM panasa.operator_signing_keys WHERE status = 'active')"
     )
     print(f"active_signing_key={str(active_key).lower()}")
-    ready = bool(rows) and all(r["ready"] for r in rows) and bool(active_key)
+    # exactly the migration's precondition: every tenant ready (vacuously, with none yet)
+    # and an active signing key
+    ready = all(r["ready"] for r in rows) and bool(active_key)
+    print(f"tenants={len(rows)} not_ready={sum(not r['ready'] for r in rows)}")
     print("contract_precondition=" + ("met" if ready else "NOT MET"))
     return 0 if ready else NOT_READY
 
@@ -146,6 +164,14 @@ def main() -> None:
     parser.add_argument(
         "command",
         choices=("migrate", "verify", "status", "provision-tenant", *SECURITY_COMMANDS),
+    )
+    parser.add_argument(
+        "--activate",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="migrate: also apply this GATED migration (e.g. decision_authority_contract); "
+        "never implied by a routine run",
     )
     parser.add_argument("--tenant", help="provision-tenant: the tenant id")
     parser.add_argument("--credentials-dir", type=Path, help="provision-tenant: output folder")
@@ -176,7 +202,9 @@ def main() -> None:
                 parser.error(f"{args.command} needs {' '.join(missing)}")
             code = asyncio.run(_security(args.command, args))
         else:
-            code = asyncio.run(_run(args.command))
+            if args.activate and args.command != "migrate":
+                parser.error("--activate is only for migrate")
+            code = asyncio.run(_run(args.command, tuple(args.activate)))
     except asyncpg.PostgresError as error:  # a refusal by the database, shown as such
         print(f"refused: {error}", file=sys.stderr)
         code = 3

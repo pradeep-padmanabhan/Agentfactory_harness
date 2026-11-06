@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from panasa_providers_postgres.connection import connect
-from panasa_providers_postgres.migrations import Migration, bundled, migrate
+from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.pools import StaticTenantPools
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
@@ -214,22 +214,12 @@ class Database:
             await provisioner.close()
 
     async def apply_contract(self) -> None:
-        """The PROPOSED global contract (0019, unbundled, awaiting final approval), on this
-        throwaway database only: the runtime role loses every decision-writing privilege."""
-        source = (
-            REPO
-            / "packages"
-            / "providers-postgres"
-            / "src"
-            / "panasa_providers_postgres"
-            / "proposed"
-            / "0019_decision_authority_contract.sql"
-        )
-        text = source.read_text("utf-8").replace(chr(13) + chr(10), chr(10))
-        contract = Migration(19, "decision_authority_contract", text)
+        """ACTIVATE the bundled, gated global contract (0019) on this throwaway database
+        only, exactly as `panasa-db migrate --activate decision_authority_contract` does:
+        the runtime role loses every decision-writing privilege."""
         migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
         try:
-            await migrate(migrator, [*bundled(), contract])
+            await migrate(migrator, activate={"decision_authority_contract"})
         finally:
             await migrator.close()
 

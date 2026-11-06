@@ -409,3 +409,15 @@ readiness.
 **Final approval is requested before activating the global switch:** bundling 0019
 unchanged (its checksum is pinned) and applying it anywhere beyond a throwaway local
 database. Until then it is applied nowhere shared.
+
+
+---
+
+## 9. Controlled activation (2026-11-06/07)
+
+Conditional approval was given for isolated integration validation only. 0019 is now **bundled and gated**
+(`migrations/0019_decision_authority_contract.sql`, unchanged, checksum
+`c251570c…077d`): only `panasa-db migrate --activate decision_authority_contract` applies it.
+It was activated only on disposable databases. The full evidence, the privilege diff and finding ACT-1
+are in `D16C_DB_0019_ACTIVATION_REPORT.md`. Activation in any persistent environment needs
+separate approval.

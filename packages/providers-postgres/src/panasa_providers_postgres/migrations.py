@@ -19,12 +19,18 @@
   redeploying this release is a compatible APPLICATION rollback that leaves the schema, and
   every privilege that migration revoked, exactly as they are. Anything else unknown still
   stops everything.
+* Gated activation (D16-C, 2026-11-06): a bundled migration in ``GATED`` is part of the normal
+  sequence (numbered, checksummed, ordered) but is applied ONLY when its name is passed to
+  ``migrate(..., activate=...)`` (``panasa-db migrate --activate <name>``). A routine run
+  stops before it and applies nothing after it. Services accept a schema that ends exactly
+  before a gated migration, as well as the complete schema, so activation is a separate,
+  explicit act per database and never a side effect of an upgrade.
 """
 
 import hashlib
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any, Final
@@ -120,6 +126,30 @@ FORWARD_COMPATIBLE: Final[dict[int, tuple[str, str]]] = {
 }
 
 
+# Bundled migrations that only an explicit activation applies (see the module docstring).
+# 0019: the D16-C D-B global contract. Its checksum is pinned twice (here and in
+# FORWARD_COMPATIBLE): a bundled file that differs from the reviewed one is refused.
+GATED: Final[dict[int, tuple[str, str]]] = {19: FORWARD_COMPATIBLE[19]}
+
+
+class ActivationError(MigrationError):
+    pass
+
+
+def is_gated(migration: Migration) -> bool:
+    """Gated by version AND name; a tampered gated file (same name, other SQL) is caught
+    by ``_check_gates``."""
+    gate = GATED.get(migration.version)
+    return gate is not None and gate[0] == migration.name
+
+
+def routine(migrations: Sequence[Migration] | None = None) -> list[Migration]:
+    """What a routine (non-activating) run applies: everything before the first gate."""
+    release = bundled() if migrations is None else list(migrations)
+    first = min((m.version for m in release if is_gated(m)), default=None)
+    return [m for m in release if first is None or m.version < first]
+
+
 def _forward(applied: dict[int, tuple[str, str]], migrations: Sequence[Migration]) -> int:
     """How many applied migrations beyond this release are known forward-compatible: they
     must follow this release's last migration contiguously and match name and checksum."""
@@ -146,9 +176,29 @@ def _check(applied: dict[int, tuple[str, str]], migrations: Sequence[Migration])
             raise MigrationChecksumError(f"applied migration {version:04d} has been modified")
 
 
-async def migrate(connection: Any, migrations: Sequence[Migration] | None = None) -> list[int]:
-    """Apply pending migrations; returns the versions applied by THIS call."""
+def _check_gates(migrations: Sequence[Migration], activate: Collection[str]) -> None:
+    gated = {m.name: m for m in migrations if is_gated(m)}
+    unknown = set(activate) - set(gated)
+    if unknown:
+        raise ActivationError(f"not a gated migration of this release: {sorted(unknown)}")
+    for migration in gated.values():
+        if (migration.name, migration.sha256) != GATED[migration.version]:
+            raise MigrationChecksumError(
+                f"gated migration {migration.version:04d} differs from the reviewed one"
+            )
+
+
+async def migrate(
+    connection: Any,
+    migrations: Sequence[Migration] | None = None,
+    *,
+    activate: Collection[str] = (),
+) -> list[int]:
+    """Apply pending migrations; returns the versions applied by THIS call. A pending gated
+    migration is applied only if its name is in ``activate``; otherwise the run stops before
+    it (nothing after it is applied)."""
     migrations = bundled() if migrations is None else list(migrations)
+    _check_gates(migrations, activate)
     await connection.execute("SELECT pg_advisory_lock($1)", LOCK_KEY)
     try:
         try:
@@ -161,6 +211,8 @@ async def migrate(connection: Any, migrations: Sequence[Migration] | None = None
         for migration in migrations:
             if migration.version in applied:
                 continue
+            if is_gated(migration) and migration.name not in activate:
+                break  # gated: an explicit activation only
             started = time.perf_counter()
             try:
                 if migration.transactional:
@@ -194,15 +246,18 @@ async def _record(connection: Any, migration: Migration, started: float) -> None
 
 
 async def verify_schema(connection: Any, migrations: Sequence[Migration] | None = None) -> int:
-    """Service start-up check: the database schema is EXACTLY this release's migrations.
-    Returns the schema version; raises ``SchemaVersionError`` / ``MigrationChecksumError``."""
+    """Service start-up check: the database schema is EXACTLY this release's migrations, or
+    exactly those before one of its gated migrations (not yet activated there). Returns the
+    schema version; raises ``SchemaVersionError`` / ``MigrationChecksumError``."""
     migrations = bundled() if migrations is None else list(migrations)
     try:
         applied = await _applied(connection)
     except Exception as error:
         raise SchemaVersionError("schema ledger not readable") from error
     _check(applied, migrations)
-    if len(applied) - max(_forward(applied, migrations), 0) != len(migrations):
+    present = len(applied) - max(_forward(applied, migrations), 0)
+    accepted = {len(migrations)} | {m.version - 1 for m in migrations if is_gated(m)}
+    if present not in accepted or set(applied) - set(range(1, len(applied) + 1)):
         raise SchemaVersionError(
             f"schema version {len(applied):04d} != release version {len(migrations):04d}"
         )
@@ -211,12 +266,16 @@ async def verify_schema(connection: Any, migrations: Sequence[Migration] | None 
 
 __all__ = [
     "FORWARD_COMPATIBLE",
+    "GATED",
+    "ActivationError",
     "Migration",
     "MigrationChecksumError",
     "MigrationError",
     "SchemaVersionError",
     "bundled",
+    "is_gated",
     "migrate",
     "parse",
+    "routine",
     "verify_schema",
 ]
