@@ -88,6 +88,7 @@ SECURITY_COMMANDS = (
     "readiness",
 )
 NOT_READY = 4  # readiness: some tenant has no valid Decision Authority path
+UNRESOLVED_WITHOUT_VERSION = 5  # backfill-assess: open items no one can ever resolve
 
 
 async def _security(command: str, args: argparse.Namespace) -> int:
@@ -161,11 +162,36 @@ async def _readiness(connection: asyncpg.Connection) -> int:
     return 0 if ready else NOT_READY
 
 
+async def _backfill_assess(tenant: str) -> int:
+    """READ-ONLY classification of the tenant's reconciliation items without a recorded
+    agent version (``backfill_assessment``), as JSON. Run with the tenant's FACTORY login.
+    Writes nothing. Exit ``UNRESOLVED_WITHOUT_VERSION`` when any such item is still open:
+    the 0019 activation pre-check."""
+    import json
+
+    from panasa_providers_postgres.backfill_assessment import assess_tenant
+
+    connection = await connect(DatabaseSettings.from_env(), application_name="panasa-db-assess")
+    try:
+        report = await assess_tenant(connection, tenant)
+    finally:
+        await connection.close()
+    print(json.dumps(report.as_dict(), indent=2, sort_keys=True))
+    return UNRESOLVED_WITHOUT_VERSION if report.unresolved_without_version else 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="panasa-db")
     parser.add_argument(
         "command",
-        choices=("migrate", "verify", "status", "provision-tenant", *SECURITY_COMMANDS),
+        choices=(
+            "migrate",
+            "verify",
+            "status",
+            "provision-tenant",
+            "backfill-assess",
+            *SECURITY_COMMANDS,
+        ),
     )
     parser.add_argument(
         "--activate",
@@ -175,7 +201,7 @@ def main() -> None:
         help="migrate: also apply this GATED migration (e.g. decision_authority_contract); "
         "never implied by a routine run",
     )
-    parser.add_argument("--tenant", help="provision-tenant: the tenant id")
+    parser.add_argument("--tenant", help="provision-tenant / backfill-assess: the tenant id")
     parser.add_argument("--credentials-dir", type=Path, help="provision-tenant: output folder")
     parser.add_argument("--issuer", help="register-key / revoke-key: the key's issuer")
     parser.add_argument("--kid", help="register-key / revoke-key: the key id")
@@ -191,6 +217,10 @@ def main() -> None:
             if not args.tenant or args.credentials_dir is None:
                 parser.error("provision-tenant needs --tenant and --credentials-dir")
             code = asyncio.run(_provision(args.tenant, args.credentials_dir))
+        elif args.command == "backfill-assess":
+            if not args.tenant:
+                parser.error("backfill-assess needs --tenant")
+            code = asyncio.run(_backfill_assess(args.tenant))
         elif args.command in SECURITY_COMMANDS:
             needed = {
                 "register-key": ("issuer", "kid"),

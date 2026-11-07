@@ -1,0 +1,511 @@
+{
+  "activation": {
+    "command": "panasa-db migrate --activate decision_authority_contract",
+    "exit": 0,
+    "login": "panasa_migrator",
+    "stderr": [],
+    "stdout": [
+      "applied=[19] schema_version=0020",
+      "gated 0019_decision_authority_contract: activated"
+    ]
+  },
+  "database": "panasa_devact_0019",
+  "emergency_privilege_restore_executed": false,
+  "finished_at": "2026-11-07T18:58:19.986904+00:00",
+  "ledger_after": [
+    [
+      1,
+      "foundation",
+      "75d4a58fbf69c1a6dd11fb8b36e198a7601867ad1167d87af1445a82ed8eaad8"
+    ],
+    [
+      2,
+      "knowledge_index",
+      "c6585f3bcc7c6e13d4300552c087fc74371200dbd2944ced2a804d2af4554fca"
+    ],
+    [
+      3,
+      "tenant_roles",
+      "988b10de15e8734796cceab69d683444c2226345ef979bd899c2db65b28f1fe0"
+    ],
+    [
+      4,
+      "runtime_stores",
+      "f04ef80896b4cb1f0bcf3ed3f914ce64d34e6f50535c4bd91da2cb2d610b2d13"
+    ],
+    [
+      5,
+      "model_tree_ledger",
+      "97193e3797d156b145afcdc4d5afc821117efb22c195fb8dc993d5c7a35627b5"
+    ],
+    [
+      6,
+      "factory_registry",
+      "a9e290f3cf5488c2147ccdda36e71df3b64076cbbb2a0805453bdff1ae164644"
+    ],
+    [
+      7,
+      "review_versions",
+      "1c2d797c76da671b8c3cb1ef777b73bffecbae6abca835acfcb62014208382d4"
+    ],
+    [
+      8,
+      "review_authority",
+      "13b08f92baf100cf686b4808034c95c210aa3e6f221c223a661609eb59f3a283"
+    ],
+    [
+      9,
+      "ambiguous_commit",
+      "8ebb1bf07cd1186e248d8e7ea38444429190389c23b4739e52ea72727acbf92e"
+    ],
+    [
+      10,
+      "tool_idempotency",
+      "eaf153871ba6405c42537f2744e2f5032cc81c86152e29aeb52319e777f5b209"
+    ],
+    [
+      11,
+      "tool_capabilities",
+      "84945e054ddaa9ed64e10299ede17e757043e67f5319de3127aa88e313121b42"
+    ],
+    [
+      12,
+      "operator_identity",
+      "c91a55ba8957a70e0e4a883eac2c9239a56d2f36f995ce7be7d1133cf01da17e"
+    ],
+    [
+      13,
+      "operator_nonce_retention",
+      "7b87e3c05942f6b5c70c44dcd1c6daadc06c4cc2f2448a16f23970a23c71dab5"
+    ],
+    [
+      14,
+      "runtime_least_privilege",
+      "26ab8cb9b7377dc1136427ce77db8b6b3adcf71bd62f1708c15bf0f2ecda65f5"
+    ],
+    [
+      15,
+      "decision_authority",
+      "514d7286f2588ae7159bd38f8b7239cea331724b94863de971a826a00fe40d85"
+    ],
+    [
+      16,
+      "decision_enforcement",
+      "7d265b89d6ceb222e97880352fa4f1a9a6fc1ca20daa69ad7f34df2b7ed5924e"
+    ],
+    [
+      17,
+      "decider_approved_versions",
+      "4c92e83db9a9091f15e8767eb9add5a365d481b9bcddfd60254fbb07d59752b8"
+    ],
+    [
+      18,
+      "decision_authority_heartbeat",
+      "fed37d81c7380e5db7d629c98423b6c48a5b866178295ff6aadaa780942d12b7"
+    ],
+    [
+      19,
+      "decision_authority_contract",
+      "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d"
+    ],
+    [
+      20,
+      "reconciliation_versions",
+      "81b472214e8ecbb38ad95444e33e916d855da047997775ea6756fd9e8d0d263d"
+    ]
+  ],
+  "post_activation": {
+    "devact-tenant-a": {
+      "decision": [
+        200,
+        {
+          "decided_by": "devact-reviewer-1",
+          "recorded": true
+        }
+      ],
+      "replay": [
+        401,
+        {
+          "detail": "identity_assertion_replayed"
+        }
+      ],
+      "resolution": [
+        200,
+        {
+          "recorded": true,
+          "resolved_by": "devact-reviewer-2"
+        }
+      ],
+      "runtime_decision_write": "InsufficientPrivilegeError"
+    },
+    "devact-tenant-b": {
+      "decision": [
+        200,
+        {
+          "decided_by": "devact-reviewer-1",
+          "recorded": true
+        }
+      ],
+      "replay": [
+        401,
+        {
+          "detail": "identity_assertion_replayed"
+        }
+      ],
+      "resolution": [
+        200,
+        {
+          "recorded": true,
+          "resolved_by": "devact-reviewer-2"
+        }
+      ],
+      "runtime_decision_write": "InsufficientPrivilegeError"
+    }
+  },
+  "precheck_decision_authority": {
+    "health_over_mutual_tls": {
+      "devact-tenant-a": [
+        200,
+        {
+          "status": "ok"
+        }
+      ],
+      "devact-tenant-b": [
+        200,
+        {
+          "status": "ok"
+        }
+      ]
+    },
+    "signing_key": {
+      "issuer": "panasa-factory:da-test",
+      "kid": "oa-da-e22bacc4"
+    }
+  },
+  "precheck_no_unresolved_unversioned_items": {
+    "devact-tenant-a": {
+      "items": [
+        {
+          "agent_id": "agent-hist-both-sources-agree",
+          "category": "verified",
+          "item_id": "RCN-hist-both_sources_agree-69b6c6",
+          "kind": "tool_outcome_unknown",
+          "open": false,
+          "reasons": [],
+          "run_id": "run-8d483f13",
+          "sources": {
+            "audit_opened_runtime_version": [
+              1
+            ],
+            "factory_deployed_versions": [
+              1
+            ],
+            "factory_run_version": [
+              1
+            ],
+            "review_version": []
+          },
+          "version": 1
+        },
+        {
+          "agent_id": "agent-hist-no-evidence",
+          "category": "no_evidence",
+          "item_id": "RCN-hist-no_evidence-180a90",
+          "kind": "tool_outcome_unknown",
+          "open": false,
+          "reasons": [
+            "deployment_window_ambiguous:[1, 2]"
+          ],
+          "run_id": "run-93e5902e",
+          "sources": {
+            "audit_opened_runtime_version": [],
+            "factory_deployed_versions": [],
+            "factory_run_version": [],
+            "review_version": []
+          },
+          "version": null
+        },
+        {
+          "agent_id": "agent-hist-runtime-audit-only",
+          "category": "single_source",
+          "item_id": "RCN-hist-runtime_audit_only-5f6d0e",
+          "kind": "tool_outcome_unknown",
+          "open": false,
+          "reasons": [
+            "deployment_window_ambiguous:[1, 2]"
+          ],
+          "run_id": "run-451bcb24",
+          "sources": {
+            "audit_opened_runtime_version": [
+              1
+            ],
+            "factory_deployed_versions": [],
+            "factory_run_version": [],
+            "review_version": []
+          },
+          "version": 1
+        }
+      ],
+      "schema_has_versions": true,
+      "summary": {
+        "open": {
+          "conflicting": 0,
+          "definition_unverifiable": 0,
+          "identity_unverified": 0,
+          "no_evidence": 0,
+          "single_source": 0,
+          "verified": 0
+        },
+        "resolved": {
+          "conflicting": 0,
+          "definition_unverifiable": 0,
+          "identity_unverified": 0,
+          "no_evidence": 1,
+          "single_source": 1,
+          "verified": 1
+        }
+      },
+      "tenant_id": "devact-tenant-a",
+      "unresolved_without_version": 0
+    },
+    "devact-tenant-b": {
+      "items": [],
+      "schema_has_versions": true,
+      "summary": {
+        "open": {
+          "conflicting": 0,
+          "definition_unverifiable": 0,
+          "identity_unverified": 0,
+          "no_evidence": 0,
+          "single_source": 0,
+          "verified": 0
+        },
+        "resolved": {
+          "conflicting": 0,
+          "definition_unverifiable": 0,
+          "identity_unverified": 0,
+          "no_evidence": 0,
+          "single_source": 0,
+          "verified": 0
+        }
+      },
+      "tenant_id": "devact-tenant-b",
+      "unresolved_without_version": 0
+    }
+  },
+  "precheck_readiness": {
+    "command": "panasa-db readiness",
+    "exit": 0,
+    "login": "panasa_secadmin_login",
+    "stderr": [],
+    "stdout": [
+      "tenant=devact-tenant-a enforcement=authority_enforced decider_login_usable=true heartbeat_age_s=0 ready",
+      "tenant=devact-tenant-b enforcement=authority_enforced decider_login_usable=true heartbeat_age_s=0 ready",
+      "active_signing_key=true",
+      "tenants=2 not_ready=0",
+      "contract_precondition=met"
+    ]
+  },
+  "precheck_schema": {
+    "ledger_versions": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      20
+    ],
+    "verify": {
+      "command": "panasa-db verify",
+      "exit": 0,
+      "login": "panasa_migrator",
+      "stderr": [],
+      "stdout": [
+        "schema_version=0020 ok",
+        "gated 0019_decision_authority_contract: NOT activated"
+      ]
+    }
+  },
+  "privilege_diff": {
+    "count_revoked": 21,
+    "granted": [],
+    "revoked": [
+      [
+        "operator_assertion_nonces",
+        "",
+        "DELETE"
+      ],
+      [
+        "operator_assertion_nonces",
+        "",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "action",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "agent_id",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "assertion",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "decision",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "issuer",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "key_id",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "nonce",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "resource",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "subject",
+        "INSERT"
+      ],
+      [
+        "operator_decision_evidence",
+        "tenant_id",
+        "INSERT"
+      ],
+      [
+        "reconciliation_items",
+        "resolution",
+        "UPDATE"
+      ],
+      [
+        "reconciliation_items",
+        "resolved_at",
+        "UPDATE"
+      ],
+      [
+        "reconciliation_items",
+        "resolved_by",
+        "UPDATE"
+      ],
+      [
+        "review_grants",
+        "agent_id",
+        "SELECT"
+      ],
+      [
+        "review_grants",
+        "tenant_id",
+        "SELECT"
+      ],
+      [
+        "review_grants",
+        "user_id",
+        "SELECT"
+      ],
+      [
+        "review_grants",
+        "version",
+        "SELECT"
+      ],
+      [
+        "reviews",
+        "decided_by",
+        "UPDATE"
+      ],
+      [
+        "reviews",
+        "decision_token",
+        "UPDATE"
+      ]
+    ]
+  },
+  "privileges_unchanged_by_rollback_checks": true,
+  "rehearsal_on_restored_snapshot": {
+    "activation": {
+      "command": "panasa-db migrate --activate decision_authority_contract",
+      "exit": 0,
+      "login": "panasa_migrator",
+      "stderr": [],
+      "stdout": [
+        "applied=[19] schema_version=0020",
+        "gated 0019_decision_authority_contract: activated"
+      ]
+    },
+    "privileges_unchanged_by_rollback": true,
+    "rehearsal_database_dropped": true,
+    "restored_ledger": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      20
+    ],
+    "revoked": 21,
+    "rollback": {
+      "b015097 (0001-0018)": "refused: database has migration 0019 that this release does not know",
+      "b2accf0+ (this release) migrate": [],
+      "b2accf0+ (this release) verify_schema": 20,
+      "f6512d6 (0001-0019, 0019 gated)": "refused: database has migration 0020 that this release does not know"
+    },
+    "runtime_decision_write": "InsufficientPrivilegeError"
+  },
+  "rollback_checks": {
+    "b015097 (0001-0018)": "refused: database has migration 0019 that this release does not know",
+    "b2accf0+ (this release) migrate": [],
+    "b2accf0+ (this release) verify_schema": 20,
+    "f6512d6 (0001-0019, 0019 gated)": "refused: database has migration 0020 that this release does not know"
+  },
+  "snapshot": {
+    "bytes": 221114,
+    "file": "deploy\\local\\devact_0019\\snapshots\\panasa_devact_0019_before_0019.dump",
+    "inside_container": "/tmp/panasa_devact_0019_before_0019.dump",
+    "sha256": "cf2383d77a873784a435b465018f627ce11f5266970d61e32609b04daf03712a",
+    "taken_at": "2026-11-07T18:58:16.400612+00:00"
+  },
+  "started_at": "2026-11-07T18:58:09.752512+00:00"
+}

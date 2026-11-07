@@ -1,0 +1,71 @@
+..........................................................s............. [ 36%]
+........................F............................................... [ 73%]
+...................................................                      [100%]
+================================== FAILURES ===================================
+_________ test_high_risk_delegation_needs_all_four_authorities[local] _________
+
+f = Factory(services=Services(settings=FactorySettings(environment='development', data_dir=WindowsPath('C:/Users/panasa156...IsInN1YiI6InVzci1hZG1pbl9iIiwidGlkIjoidGVuYW50LWIiLCJ0eXAiOiJhY2Nlc3MifQ.N8LAxXhf7brdB9HbGmCQMU88ijyT6-XMHR_0mFVlmwc'})
+
+    async def test_high_risk_delegation_needs_all_four_authorities(f: Factory) -> None:
+        """D13-11 end to end: parent grant (admin) + specialist acceptance (admin, the
+        specialist's own new version) + the initiator's VERIFIED runtime scope (granted to one
+        account by another admin) + the specialist's own HITL approval. Any role alone, and
+        any missing piece, is refused."""
+        specialist = await _standard(
+            f,
+            "Payments",
+            tool_instances=[{"connector_id": "lookup"}, {"connector_id": "wire_transfer"}],
+        )
+        assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+        body = wizard_body("Coordinator", tool_instances=[])
+        body["agent_type"] = "orchestrator"
+        body["configuration"]["orchestration"] = {
+            "sub_agents": [
+                {
+                    "agent_id": specialist,
+                    "capability_description": "makes payments",
+                    "grant": {"max_risk": "HIGH"},
+                }
+            ],
+            "execution_mode": "sequential",
+        }
+        assert (await f.call("dev", "POST", "/api/v1/agents", body))[0] == 403  # parent grant
+        status, created = await f.call("admin", "POST", "/api/v1/agents", body)
+        assert status == 201, created
+        orchestrator = created["agent_id"]
+    
+        _, detail = await f.call("dev", "GET", f"/api/v1/agents/{specialist}")
+        acceptance = {
+            **detail["configuration"],
+            "delegation_acceptance": [
+                {
+                    "orchestrator_agent_id": orchestrator,
+                    "max_risk": "HIGH",
+                    "accept_delegated_subjects": True,
+                }
+            ],
+        }
+        change = {"configuration": acceptance, "change_description": "accept HIGH"}
+        assert (await f.call("dev", "PUT", f"/api/v1/agents/{specialist}", change))[0] == 403
+        status, accepted = await f.call("admin", "PUT", f"/api/v1/agents/{specialist}", change)
+        assert status == 200 and accepted["version"] == 2  # a new immutable specialist version
+        assert (await _deploy(f, specialist))["status"] == "ACTIVE"
+        # The developer may re-pin explicitly: the HIGH policy itself is unchanged.
+        resaved = await _update(f, orchestrator, "pin the accepting specialist version")
+        assert resaved["warnings"] == []
+        record = await _deploy(f, orchestrator)
+>       assert record["status"] == "ACTIVE", (record["failure_reason"], record["failed_stage"], _log(f))
+E       AssertionError: ('internal_error', None, 'pin-only definition loading outside production
+E         
+E         pin-only definition loading outside production
+E         ')
+E       assert 'FAILED' == 'ACTIVE'
+E         
+E         - ACTIVE
+E         + FAILED
+
+tests\test_e2e_processes.py:305: AssertionError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_bridge_production.py:424: opt-in benchmark
+FAILED tests/test_e2e_processes.py::test_high_risk_delegation_needs_all_four_authorities[local]
+1 failed, 193 passed, 1 skipped in 520.97s (0:08:40)

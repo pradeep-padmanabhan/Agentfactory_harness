@@ -272,6 +272,17 @@ The emergency script was not executed. Not applied to any persistent environment
 
 The first gate failed: new trigger functions were executable by PUBLIC. That was fixed and the gate rerun passed. Nothing is applied to any persistent database; nothing is pushed, merged or deployed.
 
+### 0.24 0019 activated on one isolated persistent development database; read-only backfill assessment (2026-11-08)
+
+`D16C_DB_0019_DEV_ACTIVATION.md`:
+
+- **`panasa_devact_0019` activated** after every pre-check passed: 0020 installed, a Decision Authority per tenant, readiness, no unresolved unversioned item. A snapshot was taken, and activation and the fail-closed rollback were rehearsed on a disposable restore of it. The 21 runtime privileges were revoked and none granted. Decisions and resolutions went through the real Decision Authority, and releases before `b2accf0` refuse.
+- **New `panasa-db backfill-assess`**: a read-only classification of unversioned items. It requires a Factory-written and a runtime-written source to agree. The backfill procedure is proposed, not executed.
+- **Superuser scope corrected.** The signature-verification design is recorded as a production prerequisite.
+- **Findings:** F-1 (snapshot restore needs database-level grants), F-3 (intermittent deploy failure whose cause cannot be recovered).
+
+Nothing was activated anywhere shared; nothing pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

@@ -125,7 +125,7 @@ So a resolution through the Factory for an enforced tenant failed closed (`ident
 | 2. Do not require `approved_agents` | The Decision Authority no longer reads it for resolutions. Its `approved_version` and `item_exists` store methods were removed. |
 | 3. Validate against the original definition and execution identity | The Decision Authority loads the Factory's stored `DefinitionArtifact` for (tenant, agent, persisted version). It re-checks the artifact's self-consistency on parsing (identity, and definition hash recomputed from the definition), its identity, and its hash against the stored `definition_hash`. The persisted version must also agree with the attempt row and the review row. |
 | 4. Bind the assertion to tenant, agent, version, run, tool, item and decision | `check_binding` with all seven taken from the database. The Factory signs exactly those values: it reads them with its own login, needs no running runtime, and checks the grant and separation of duties for **that** version before signing. |
-| 5. Never accept the version from caller input | The request body has no version field; an extra field is refused (422). The item's version is set by the trigger, which discards whatever the inserting caller supplies. Both versions are immutable for every role, including the owner and the superuser, enforced by a trigger. |
+| 5. Never accept the version from caller input | The request body has no version field; an extra field is refused (422). The item's version is set by the trigger, which discards whatever the inserting caller supplies. Both versions are immutable for every **application role** (runtime, decider, Factory, schema owner), enforced by privileges, row security and a trigger. *(Corrected 2026-11-08: a PostgreSQL superuser can disable triggers, so superuser access is outside this guarantee and is controlled separately; see `D16C_DB_0019_DEV_ACTIVATION.md` §4.1. The header comment of 0020 still says "for every role"; it is not edited, because `b2accf0`, the accepted rollback target, carries that exact file.)* |
 | 6. Preserve historical and retired versions | Binding and signing need only the stored rows. An item of a retired version is resolved with no runtime of that version running. |
 | 7. Grants, separation of duties, expiry, replay and revocation | Unchanged, now evaluated for the persisted version: current grant `version IN (0, v)`, the initiator, the assertion lifetime, the single-use nonce, and K-2a key status. |
 | 8. Fail closed | Each failure gets a fixed code, and nothing is signed or recorded. `item_version_missing`: before 0020, or attempt and review disagree. `item_version_inconsistent`. `item_version_unregistered`: no stored definition. `item_version_unverifiable`: tampered or mismatched artifact. |
@@ -158,7 +158,7 @@ The runtime-recorded path, for tenants not yet cut over, is unchanged.
 | Concurrent resolution and replay | DA suite (both modes) | exactly one 200 out of 6; replay 401 `identity_assertion_replayed`; the same request retried is recognised |
 | Decision Authority outage and recovery | control-plane, both engines | 503, nothing recorded; after restart 200 |
 | Original decision and audit preserved | DA suite; activation test | item keeps its version; `resolved_by` is the human; the audit event carries `runtime_version` = the original version |
-| Item version derived only by the database, and immutable | providers-postgres | a forged insert value is discarded; updates refused for runtime, decider, Factory and superuser |
+| Item version derived only by the database, and immutable | providers-postgres | a forged insert value is discarded; updates refused for runtime, decider, Factory and the schema owner (a plain superuser UPDATE also meets the trigger, but a superuser can disable it: outside the guarantee) |
 | Both execution engines | control-plane | every Factory test is parametrised local and LangGraph |
 | After activation, populated database | activation test | an item opened **before** activation resolved after it through the decider login, bound to version 1 |
 
@@ -241,3 +241,7 @@ The skips are unchanged and environmental. During this work Docker Desktop stopp
 - **Real-VPC validation.**
 
 None of these is marked complete. Nothing here claims production readiness.
+
+---
+
+**Follow-up (2026-11-08):** isolated persistent development activation, the read-only backfill assessment and the two security corrections are in `D16C_DB_0019_DEV_ACTIVATION.md`.

@@ -206,9 +206,14 @@ async def test_an_interrupted_resume_takes_its_reviews_version_and_a_disagreemen
 
 
 @pytest.mark.parametrize("table", ["tool_attempts", "reconciliation_items"])
-async def test_a_recorded_version_is_immutable_for_every_role(
+async def test_a_recorded_version_is_immutable_for_every_application_role(
     database: ProvisionedDatabase, table: str
 ) -> None:
+    """The guarantee covers the application roles (runtime, decider, Factory, and the schema
+    owner that runs migrations). A PostgreSQL SUPERUSER can disable triggers (as
+    test_an_item_inconsistent_with_its_attempt_is_refused does on purpose): superuser access
+    is outside this guarantee and must be controlled separately (break-glass only, never a
+    service credential, audited)."""
     tenant = _tenant()
     await database.tenant(tenant, "decider")
     _, run = await open_item(database, tenant, AGENT, 4)
@@ -221,8 +226,14 @@ async def test_a_recorded_version_is_immutable_for_every_role(
                     await db.execute(sql, run)
         finally:
             await pools.close()
+    owner = await database.connection("panasa_migrator")
+    try:
+        # the owner: forced row security leaves it no row to update (and the trigger behind)
+        assert await owner.execute(sql, run) == "UPDATE 0"
+    finally:
+        await owner.close()
     with pytest.raises(asyncpg.CheckViolationError, match="immutable"):
-        await _admin(database, sql, run)  # even the superuser: the trigger
+        await _admin(database, sql, run)  # a plain superuser UPDATE still meets the trigger
     [row] = await _admin(
         database, f"SELECT agent_version FROM panasa.{table} WHERE run_id = $1", run
     )

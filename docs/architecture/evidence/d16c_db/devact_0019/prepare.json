@@ -1,0 +1,153 @@
+{
+  "current_work": {
+    "devact-tenant-a": {
+      "open_item": [
+        "RCN-aac156b5cc15f0161589bbec",
+        "run-5743d9be"
+      ],
+      "pending_review": [
+        "TAPR-fb801ddafa2748eb",
+        "run-bd334c73"
+      ]
+    },
+    "devact-tenant-b": {
+      "open_item": [
+        "RCN-557214d97209acbc84d83d62",
+        "run-c52290d7"
+      ],
+      "pending_review": [
+        "TAPR-8dc350de1c214f24",
+        "run-32824221"
+      ]
+    }
+  },
+  "database": "panasa_devact_0019",
+  "historical_items_seeded_before_0020": {
+    "both_sources_agree": {
+      "agent_id": "agent-hist-both-sources-agree",
+      "item_id": "RCN-hist-both_sources_agree-69b6c6",
+      "run_id": "run-8d483f13"
+    },
+    "no_evidence": {
+      "agent_id": "agent-hist-no-evidence",
+      "item_id": "RCN-hist-no_evidence-180a90",
+      "run_id": "run-93e5902e"
+    },
+    "runtime_audit_only": {
+      "agent_id": "agent-hist-runtime-audit-only",
+      "item_id": "RCN-hist-runtime_audit_only-5f6d0e",
+      "run_id": "run-451bcb24"
+    }
+  },
+  "ledger": [
+    [
+      1,
+      "foundation",
+      "75d4a58fbf69c1a6dd11fb8b36e198a7601867ad1167d87af1445a82ed8eaad8"
+    ],
+    [
+      2,
+      "knowledge_index",
+      "c6585f3bcc7c6e13d4300552c087fc74371200dbd2944ced2a804d2af4554fca"
+    ],
+    [
+      3,
+      "tenant_roles",
+      "988b10de15e8734796cceab69d683444c2226345ef979bd899c2db65b28f1fe0"
+    ],
+    [
+      4,
+      "runtime_stores",
+      "f04ef80896b4cb1f0bcf3ed3f914ce64d34e6f50535c4bd91da2cb2d610b2d13"
+    ],
+    [
+      5,
+      "model_tree_ledger",
+      "97193e3797d156b145afcdc4d5afc821117efb22c195fb8dc993d5c7a35627b5"
+    ],
+    [
+      6,
+      "factory_registry",
+      "a9e290f3cf5488c2147ccdda36e71df3b64076cbbb2a0805453bdff1ae164644"
+    ],
+    [
+      7,
+      "review_versions",
+      "1c2d797c76da671b8c3cb1ef777b73bffecbae6abca835acfcb62014208382d4"
+    ],
+    [
+      8,
+      "review_authority",
+      "13b08f92baf100cf686b4808034c95c210aa3e6f221c223a661609eb59f3a283"
+    ],
+    [
+      9,
+      "ambiguous_commit",
+      "8ebb1bf07cd1186e248d8e7ea38444429190389c23b4739e52ea72727acbf92e"
+    ],
+    [
+      10,
+      "tool_idempotency",
+      "eaf153871ba6405c42537f2744e2f5032cc81c86152e29aeb52319e777f5b209"
+    ],
+    [
+      11,
+      "tool_capabilities",
+      "84945e054ddaa9ed64e10299ede17e757043e67f5319de3127aa88e313121b42"
+    ],
+    [
+      12,
+      "operator_identity",
+      "c91a55ba8957a70e0e4a883eac2c9239a56d2f36f995ce7be7d1133cf01da17e"
+    ],
+    [
+      13,
+      "operator_nonce_retention",
+      "7b87e3c05942f6b5c70c44dcd1c6daadc06c4cc2f2448a16f23970a23c71dab5"
+    ],
+    [
+      14,
+      "runtime_least_privilege",
+      "26ab8cb9b7377dc1136427ce77db8b6b3adcf71bd62f1708c15bf0f2ecda65f5"
+    ],
+    [
+      15,
+      "decision_authority",
+      "514d7286f2588ae7159bd38f8b7239cea331724b94863de971a826a00fe40d85"
+    ],
+    [
+      16,
+      "decision_enforcement",
+      "7d265b89d6ceb222e97880352fa4f1a9a6fc1ca20daa69ad7f34df2b7ed5924e"
+    ],
+    [
+      17,
+      "decider_approved_versions",
+      "4c92e83db9a9091f15e8767eb9add5a365d481b9bcddfd60254fbb07d59752b8"
+    ],
+    [
+      18,
+      "decision_authority_heartbeat",
+      "fed37d81c7380e5db7d629c98423b6c48a5b866178295ff6aadaa780942d12b7"
+    ],
+    [
+      20,
+      "reconciliation_versions",
+      "81b472214e8ecbb38ad95444e33e916d855da047997775ea6756fd9e8d0d263d"
+    ]
+  ],
+  "routine_migration": {
+    "command": "panasa-db migrate",
+    "exit": 0,
+    "login": "panasa_migrator",
+    "stderr": [],
+    "stdout": [
+      "applied=[20] schema_version=0020",
+      "gated 0019_decision_authority_contract: NOT activated"
+    ]
+  },
+  "tenants": [
+    "devact-tenant-a",
+    "devact-tenant-b"
+  ]
+}

@@ -1,0 +1,12 @@
+runner: token bf3dc5b6; started 2026-11-07T19:01:14+00:00
+runtime-core: 1606 passed in 8.64s
+rag-engine: 65 passed in 14.60s
+agent-harness: 573 passed, 3 skipped in 9.97s
+model-gateway: 109 passed in 4.73s
+providers-local: 107 passed in 12.84s
+providers-aws: 170 passed, 3 skipped in 33.18s
+langgraph-adapter: 42 passed in 6.22s
+runtime: 96 passed in 837.27s (0:13:57)
+decision-authority: 88 passed in 34.42s
+control-plane: 1 failed, 193 passed, 1 skipped in 520.97s (0:08:40)
+GATE FAILED: pytest (control-plane)
