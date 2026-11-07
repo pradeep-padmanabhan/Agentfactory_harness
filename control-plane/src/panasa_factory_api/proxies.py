@@ -9,6 +9,7 @@ import hashlib
 import time
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
@@ -73,6 +74,14 @@ def _unavailable() -> ApiError:
 
 def _authority_unavailable() -> ApiError:
     return ApiError(503, "decision_authority_unavailable")
+
+
+@dataclass(frozen=True, slots=True)
+class _Pin:
+    """An agent version to authorise and audit against, running or not (ACT-1)."""
+
+    agent_id: str
+    version: int
 
 
 RUNTIME_RECORDED: Final = "runtime_recorded"
@@ -339,7 +348,7 @@ class Proxies:
         self,
         event: str,
         principal: Principal,
-        handle: RuntimeHandle,
+        handle: "RuntimeHandle | _Pin",
         resource: str,
         refusal: str,
     ) -> None:
@@ -386,6 +395,8 @@ class Proxies:
         tenant = principal.tenant_id
         if resolution not in ("executed", "not_executed", "dismissed"):
             raise ApiError(422, "invalid_resolution")
+        if await off(self._enforced, tenant):
+            return await self._resolve_via_authority(principal, agent_id, item_id, resolution)
         for handle in await off(self._supervisor.running, tenant):
             if handle.agent_id != agent_id:
                 continue
@@ -421,32 +432,17 @@ class Proxies:
                 item_id,
                 resolution,
             )
-            unavailable = _unavailable
-            if await off(self._enforced, tenant):
-                unavailable = _authority_unavailable
-                status, answer = await self._via_authority(
-                    "/v1/decisions/reconciliations",
-                    {
-                        "tenant_id": tenant,
-                        "agent_id": handle.agent_id,
-                        "item_id": item_id,
-                        "resolution": resolution,
-                        "request_id": uuid.uuid4().hex,
-                    },
-                    assertion,
+            try:  # runtime_recorded: the runtime records it (the enforced path is above)
+                status, answer = await call(
+                    handle.url,
+                    "POST",
+                    f"/operator/reconciliations/{item_id}/resolution",
+                    token=handle.operator_token(),
+                    body={"resolution": resolution},
+                    headers={HEADER: assertion},
                 )
-            else:
-                try:
-                    status, answer = await call(
-                        handle.url,
-                        "POST",
-                        f"/operator/reconciliations/{item_id}/resolution",
-                        token=handle.operator_token(),
-                        body={"resolution": resolution},
-                        headers={HEADER: assertion},
-                    )
-                except RuntimeUnavailableError:
-                    raise _unavailable() from None
+            except RuntimeUnavailableError:
+                raise _unavailable() from None
             runtime_refusal = _runtime_refusal(status, answer)
             if runtime_refusal is not None:
                 await self._refused_by_runtime(
@@ -458,7 +454,7 @@ class Proxies:
                     "attempt_in_progress" if detail == "attempt_in_progress" else "already_resolved"
                 )
             if status != 200:
-                raise unavailable()
+                raise _unavailable()
             await off(
                 self._audit.write,
                 "reconciliation.resolution.recorded",
@@ -471,6 +467,120 @@ class Proxies:
             )
             return {"item_id": item_id, "resolution": resolution}
         raise not_found()  # unknown OR another tenant's item: identical answer
+
+    def _item_binding(
+        self, tenant: str, agent_id: str, item_id: str
+    ) -> tuple[str, str | None, int | None, bool] | None:
+        """ACT-1: an item's run, tool, the ORIGINAL agent version persisted with it (0020)
+        and whether it is already resolved, read with the Factory's own login. Needs no
+        running runtime, so an item of an older or retired version can still be resolved."""
+        with self._db.connect(tenant) as db:
+            row = db.execute(
+                "SELECT run_id, tool_name, agent_version, resolution IS NOT NULL FROM "
+                "panasa.reconciliation_items WHERE tenant_id = ? AND agent_id = ? AND "
+                "item_id = ?",
+                (tenant, agent_id, item_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return str(row[0]), row[1], None if row[2] is None else int(row[2]), bool(row[3])
+
+    async def _resolve_via_authority(
+        self, principal: Principal, agent_id: str, item_id: str, resolution: str
+    ) -> dict[str, Any]:
+        """D-B + ACT-1: an enforced tenant's resolution, recorded only by its Decision
+        Authority. The version, run and tool come from the item's own row; the grant and
+        separation of duties are checked for THAT version before anything is signed, and the
+        Decision Authority re-checks everything against the database independently."""
+        tenant = principal.tenant_id
+        binding = await off(self._item_binding, tenant, agent_id, item_id)
+        if binding is None:
+            raise not_found()  # unknown OR another tenant's item: identical answer
+        run_id, tool_name, version, resolved = binding
+        if resolved:
+            raise conflict("already_resolved")  # append-only: nothing is signed
+        if version is None:  # predates 0020, or attempt and review disagree: fail closed
+            await off(
+                self._audit.write,
+                "reconciliation.resolution.refused",
+                tenant_id=tenant,
+                actor=principal.user_id,
+                result="denied",
+                agent_id=agent_id,
+                review_id=item_id,
+                reason_code="item_version_missing",
+            )
+            raise conflict("item_version_missing")
+        pin = _Pin(agent_id, version)
+        requester = await off(self._initiator, tenant, run_id)
+        refusal = await off(self._refusal, principal, pin, requester)
+        if refusal is not None:
+            await off(
+                self._audit.write,
+                "reconciliation.resolution.refused",
+                tenant_id=tenant,
+                actor=principal.user_id,
+                result="denied",
+                agent_id=agent_id,
+                review_id=item_id,
+                version=version,
+                reason_code=refusal,
+            )
+            raise ApiError(
+                403, [{"field": "item_id", "message": _REFUSALS[refusal], "code": refusal}]
+            )
+        await off(self._require_active_key, tenant)
+        assertion = await off(
+            self._supervisor.operator_assertion_for,
+            tenant,
+            agent_id,
+            version,
+            principal.user_id,
+            OperatorAction.RECONCILIATION_RESOLVE,
+            item_id,
+            resolution,
+            run_id,
+            tool_name,
+        )
+        status, answer = await self._via_authority(
+            "/v1/decisions/reconciliations",
+            {
+                "tenant_id": tenant,
+                "agent_id": agent_id,
+                "item_id": item_id,
+                "resolution": resolution,
+                "request_id": uuid.uuid4().hex,
+            },
+            assertion,
+        )
+        authority_refusal = _runtime_refusal(status, answer)
+        if authority_refusal is not None:
+            await self._refused_by_runtime(
+                "reconciliation.resolution.refused", principal, pin, item_id, authority_refusal
+            )
+        detail = answer.get("detail") if isinstance(answer, Mapping) else None
+        if status == 404:
+            raise not_found()
+        if status == 409:
+            if isinstance(detail, str) and detail.startswith("item_version_"):
+                raise conflict(detail)
+            raise conflict(
+                "attempt_in_progress" if detail == "attempt_in_progress" else "already_resolved"
+            )
+        if status != 200:
+            raise _authority_unavailable()
+        await off(
+            self._audit.write,
+            "reconciliation.resolution.recorded",
+            tenant_id=tenant,
+            actor=principal.user_id,
+            result="success",
+            agent_id=agent_id,
+            review_id=item_id,
+            decision=resolution,
+            version=version,
+        )
+        return {"item_id": item_id, "resolution": resolution}
 
     def _decisions(self, tenant: str) -> dict[str, tuple[str, str | None]]:
         with self._db.connect(tenant) as db:
@@ -599,7 +709,7 @@ class Proxies:
         raise not_found()  # unknown OR another tenant's review: identical answer
 
     def _refusal(
-        self, principal: Principal, handle: RuntimeHandle, requester: str | None
+        self, principal: Principal, handle: "RuntimeHandle | _Pin", requester: str | None
     ) -> str | None:
         """Why this reviewer may not decide this review, or ``None``."""
         if not self._authority.authorised(

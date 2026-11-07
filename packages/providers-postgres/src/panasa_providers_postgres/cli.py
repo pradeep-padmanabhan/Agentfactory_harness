@@ -55,11 +55,11 @@ async def _run(command: str, activate: tuple[str, ...] = ()) -> int:
             applied = await migrate(connection, activate=activate)
             version = await verify_schema(connection)
             print(f"applied={applied} schema_version={version:04d}")
-            _report_gates(version)
+            await _report_gates(connection)
         elif command == "verify":
             version = await verify_schema(connection)
             print(f"schema_version={version:04d} ok")
-            _report_gates(version)
+            await _report_gates(connection)
         else:
             rows = await connection.fetch(
                 "SELECT version, name, applied_at FROM panasa.schema_migrations ORDER BY version"
@@ -72,9 +72,11 @@ async def _run(command: str, activate: tuple[str, ...] = ()) -> int:
     return 0
 
 
-def _report_gates(version: int) -> None:
+async def _report_gates(connection: asyncpg.Connection) -> None:
+    rows = await connection.fetch("SELECT version FROM panasa.schema_migrations")
+    applied = {int(row["version"]) for row in rows}
     for number, (name, _) in sorted(GATED.items()):
-        state = "activated" if version >= number else "NOT activated"
+        state = "activated" if number in applied else "NOT activated"
         print(f"gated {number:04d}_{name}: {state}")
 
 

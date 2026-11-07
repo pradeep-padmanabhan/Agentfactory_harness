@@ -22,9 +22,11 @@
 * Gated activation (D16-C, 2026-11-06): a bundled migration in ``GATED`` is part of the normal
   sequence (numbered, checksummed, ordered) but is applied ONLY when its name is passed to
   ``migrate(..., activate=...)`` (``panasa-db migrate --activate <name>``). A routine run
-  stops before it and applies nothing after it. Services accept a schema that ends exactly
-  before a gated migration, as well as the complete schema, so activation is a separate,
-  explicit act per database and never a side effect of an upgrade.
+  SKIPS it and applies every later, ungated migration (amended 2026-11-07 for ACT-1: 0020
+  must reach databases where 0019 is not activated). Services accept the complete schema or
+  the complete schema minus not-yet-activated gated migrations, so activation is a separate,
+  explicit act per database and never a side effect of an upgrade. A gated migration must
+  therefore not depend on, or be depended on by, the migrations after it.
 """
 
 import hashlib
@@ -144,10 +146,9 @@ def is_gated(migration: Migration) -> bool:
 
 
 def routine(migrations: Sequence[Migration] | None = None) -> list[Migration]:
-    """What a routine (non-activating) run applies: everything before the first gate."""
+    """What a routine (non-activating) run applies: every migration that is not gated."""
     release = bundled() if migrations is None else list(migrations)
-    first = min((m.version for m in release if is_gated(m)), default=None)
-    return [m for m in release if first is None or m.version < first]
+    return [m for m in release if not is_gated(m)]
 
 
 def _forward(applied: dict[int, tuple[str, str]], migrations: Sequence[Migration]) -> int:
@@ -212,7 +213,7 @@ async def migrate(
             if migration.version in applied:
                 continue
             if is_gated(migration) and migration.name not in activate:
-                break  # gated: an explicit activation only
+                continue  # gated: an explicit activation only; later ones still apply
             started = time.perf_counter()
             try:
                 if migration.transactional:
@@ -246,22 +247,25 @@ async def _record(connection: Any, migration: Migration, started: float) -> None
 
 
 async def verify_schema(connection: Any, migrations: Sequence[Migration] | None = None) -> int:
-    """Service start-up check: the database schema is EXACTLY this release's migrations, or
-    exactly those before one of its gated migrations (not yet activated there). Returns the
-    schema version; raises ``SchemaVersionError`` / ``MigrationChecksumError``."""
+    """Service start-up check: the database schema is EXACTLY this release's migrations,
+    except gated ones not yet activated there (and known forward-compatible later ones).
+    Returns the highest applied version; raises ``SchemaVersionError`` /
+    ``MigrationChecksumError``."""
     migrations = bundled() if migrations is None else list(migrations)
     try:
         applied = await _applied(connection)
     except Exception as error:
         raise SchemaVersionError("schema ledger not readable") from error
     _check(applied, migrations)
-    present = len(applied) - max(_forward(applied, migrations), 0)
-    accepted = {len(migrations)} | {m.version - 1 for m in migrations if is_gated(m)}
-    if present not in accepted or set(applied) - set(range(1, len(applied) + 1)):
+    release = {m.version for m in migrations}
+    missing = [m for m in migrations if m.version not in applied]
+    if any(not is_gated(m) for m in missing) or (
+        _forward(applied, migrations) < 0 and set(applied) - release
+    ):
         raise SchemaVersionError(
-            f"schema version {len(applied):04d} != release version {len(migrations):04d}"
+            f"schema {sorted(applied)} is not release {sorted(release)} (gated optional)"
         )
-    return len(applied)
+    return max(applied, default=0)
 
 
 __all__ = [

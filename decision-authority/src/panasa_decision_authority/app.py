@@ -10,7 +10,8 @@ in ``authority_enabled`` or ``authority_enforced``. One instance per tenant depl
   made here and in the database transaction: signature, issuer, audience, lifetime, every
   binding, K-2a key status, single use, separation of duties, current grant.
 * Bindings never come from the request body: a review binds to the run, tool and agent
-  version recorded on its row; a resolution to an agent version the Factory approved.
+  version recorded on its row; a resolution to the run, tool and ORIGINAL agent version
+  persisted with the item (ACT-1), verified against the stored definition artifact.
 * ``request_id`` (32 hex, chosen by the Factory) identifies the REQUEST: a retry with the
   same assertion and ``request_id`` after a lost acknowledgement returns the committed result;
   the same assertion with any other ``request_id`` is a replay.
@@ -135,23 +136,32 @@ def create_app(
             return _fixed(404, "not_found")
         try:
             claims = verify(panasa_operator_assertion, body.agent_id)
-            if not await store.item_exists(body.agent_id, body.item_id):
+            # ACT-1: the binding comes from the database only: the ORIGINAL agent version
+            # persisted with the item and its attempt, verified against the stored definition
+            binding = await store.item_binding(body.agent_id, body.item_id)
+            if binding is None:
                 return _fixed(404, "not_found")
-            # the version the human was authorised for must be one the Factory approved
-            if not await store.approved_version(body.agent_id, claims.v):
-                raise OperatorAssertionError(AssertionRefusal.BINDING_MISMATCH)
+            if isinstance(binding, str):
+                return _fixed(409, binding)  # missing/inconsistent/unverifiable: fail closed
             check_binding(
                 claims,
                 tenant_id=tenant_id,
                 agent_id=body.agent_id,
-                version=claims.v,
+                version=binding.agent_version,
                 action=OperatorAction.RECONCILIATION_RESOLVE,
                 resource=body.item_id,
                 decision=body.resolution,
+                run_id=binding.run_id,
+                tool_name=binding.tool_name,
             )
             operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
             recorded = await store.resolve(
-                body.agent_id, body.item_id, body.resolution, operator, claims.v, utc_now()
+                body.agent_id,
+                body.item_id,
+                body.resolution,
+                operator,
+                binding.agent_version,
+                utc_now(),
             )
         except OperatorAssertionError as error:
             return _fixed(STATUS[error.refusal], error.refusal.value)

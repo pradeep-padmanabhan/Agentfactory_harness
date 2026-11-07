@@ -124,7 +124,7 @@ async def test_backup_and_restore_preserve_data_and_security(tmp_path: Path) -> 
         )
         factory = await restored.tenant_connection(TENANT_A, "factory")
         try:
-            assert await verify_schema(factory) == len(routine())
+            assert await verify_schema(factory) == max(m.version for m in routine())
         finally:
             await factory.close()
         assert await counts(restored) == await counts(source)

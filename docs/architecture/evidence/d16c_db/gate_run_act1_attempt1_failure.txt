@@ -1,0 +1,53 @@
+........................................................................ [ 15%]
+..................F..................................................... [ 31%]
+........................................................................ [ 47%]
+........................................................................ [ 63%]
+........................................................................ [ 79%]
+........................................................................ [ 95%]
+....................                                                     [100%]
+================================== FAILURES ===================================
+________________ test_the_runtime_role_holds_no_indirect_route ________________
+
+database = ProvisionedDatabase(name='panasa_test_796c4f682663', pools={}, bound={('tenant-ack', 'runtime'): TenantCredential(tena...'runtime', role='pt_44bd9ca46562a9b482c7_runtime')}, lock=<asyncio.locks.Lock object at 0x00000180B2DBF0B0 [unlocked]>)
+
+    async def test_the_runtime_role_holds_no_indirect_route(database: ProvisionedDatabase) -> None:
+        ops = await database.connection("panasa_ops")
+        try:
+            executable = await ops.fetch(
+                "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                "WHERE n.nspname = 'panasa' AND has_function_privilege('panasa_runtime', p.oid, "
+                "'EXECUTE')"
+            )
+            definers = await ops.fetch(
+                "SELECT n.nspname, p.proname FROM pg_proc p JOIN pg_namespace n ON "
+                "n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', "
+                "'information_schema') AND has_function_privilege('panasa_runtime', p.oid, "
+                "'EXECUTE')"
+            )
+            table_rights = await ops.fetch(
+                "SELECT c.relname, priv FROM pg_class c JOIN pg_namespace n ON "
+                "n.oid = c.relnamespace, unnest(ARRAY['TRUNCATE', 'TRIGGER', 'REFERENCES']) priv "
+                "WHERE n.nspname = 'panasa' AND c.relkind IN ('r', 'p') AND "
+                "has_table_privilege('panasa_runtime', c.oid, priv)"
+            )
+            create = await ops.fetch(
+                "SELECT s FROM unnest(ARRAY['panasa', 'public', 'extensions']) s WHERE "
+                "has_schema_privilege('panasa_runtime', s, 'CREATE')"
+            )
+            groups = await ops.fetch(
+                "SELECT g.rolname FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid "
+                "JOIN pg_roles m ON m.oid = a.member WHERE m.rolname = 'panasa_runtime'"
+            )
+        finally:
+            await ops.close()
+>       assert {r["proname"] for r in executable} <= RUNTIME_FUNCTIONS
+E       AssertionError: assert {'agent_versi...orkload', ...} <= {'append_audi...g_key_status'}
+E         
+E         Extra items in the left set:
+E         'reconciliation_item_version'
+E         'agent_version_immutable'
+
+tests\test_decision_enforcement.py:522: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_decision_enforcement.py::test_the_runtime_role_holds_no_indirect_route
+1 failed, 451 passed in 282.82s (0:04:42)

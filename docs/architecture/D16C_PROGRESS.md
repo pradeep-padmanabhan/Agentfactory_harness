@@ -259,6 +259,19 @@ Final gate passed; failed and earlier attempts retained. Not pushed, merged or d
 
 The emergency script was not executed. Not applied to any persistent environment; not pushed, merged or deployed.
 
+### 0.23 ACT-1 fixed (option 2); activation evidence repeated (2026-11-07)
+
+`D16C_DB_0019_ACTIVATION_REPORT.md` revision 2:
+
+- **Migration 0020 (routine)** persists the original agent version with every tool attempt and reconciliation item. The database derives the item's version, and both are immutable.
+- **The Decision Authority** binds a resolution to that version, run and tool, verified against the stored definition artifact, and fails closed otherwise.
+- **The Factory** signs from the item's row for enforced tenants, so retired versions are supported.
+- **The migration runner** now skips a non-activated gated migration.
+- **0019 is unchanged**, the same 21 runtime privileges are revoked, and rollback fails closed (releases before 0020 refuse).
+- **Not done:** a backfill of pre-0020 items is reported, not performed.
+
+The first gate failed: new trigger functions were executable by PUBLIC. That was fixed and the gate rerun passed. Nothing is applied to any persistent database; nothing is pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

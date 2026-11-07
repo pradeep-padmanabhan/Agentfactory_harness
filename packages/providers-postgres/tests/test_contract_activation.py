@@ -17,6 +17,7 @@ activation report is built from it). The emergency privilege-restoring script is
 import hashlib
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
@@ -28,8 +29,14 @@ from panasa_runtime_core.contracts.operator_assertion import (
     OperatorAction,
 )
 
-from panasa_providers_postgres.decision_authority import DecisionAuthorityStore
-from panasa_providers_postgres.migrations import GATED, bundled, migrate, routine, verify_schema
+from panasa_providers_postgres.decision_authority import DecisionAuthorityStore, ItemBinding
+from panasa_providers_postgres.migrations import (
+    GATED,
+    SchemaVersionError,
+    bundled,
+    migrate,
+    verify_schema,
+)
 from panasa_providers_postgres.pools import tenant_tx
 from panasa_providers_postgres.runtime_stores import PgHITLProvider
 from tests.assertion_signing import ISSUER, KID
@@ -49,6 +56,7 @@ from tests.test_decision_authority_contract import (
 from tests.test_decision_authority_migration import TENANT as LEGACY
 from tests.test_decision_authority_migration import _columns_at_0013, _seed
 from tests.test_decision_authority_migration import _fingerprint as _legacy_fingerprint
+from tests.test_reconciliation_versions import open_item, register_version
 from tests.test_runtime_stores import tenant_pools
 from tests.test_security_cli import _cli
 
@@ -132,12 +140,12 @@ async def test_clean_install_routine_migration_then_explicit_activation() -> Non
         steps.append(_run(database, "panasa_migrator", "migrate"))
         assert steps[-1]["exit"] == 0
         assert "gated 0019_decision_authority_contract: NOT activated" in steps[-1]["stdout"]
-        assert [v for v, _, _ in await _ledger(database)] == list(range(1, 19))
+        assert [v for v, _, _ in await _ledger(database)] == [*range(1, 19), 20]
 
         steps.append(_run(database, "panasa_migrator", "migrate", "--activate", CONTRACT_NAME))
         assert steps[-1]["exit"] == 2  # its precondition: no active signing key
         assert "0019_decision_authority_contract failed" in "\n".join(steps[-1]["stderr"])
-        assert [v for v, _, _ in await _ledger(database)] == list(range(1, 19))
+        assert [v for v, _, _ in await _ledger(database)] == [*range(1, 19), 20]
 
         steps.append(
             _run(
@@ -155,8 +163,8 @@ async def test_clean_install_routine_migration_then_explicit_activation() -> Non
         steps.append(_run(database, "panasa_migrator", "migrate"))  # routine: a no-op
         assert steps[-1]["exit"] == 0 and steps[-1]["stdout"][0].startswith("applied=[]")
         ledger = await _ledger(database)
-        assert [v for v, _, _ in ledger] == list(range(1, 20))
-        assert ledger[-1][2] == GATED[19][1]  # the reviewed checksum, recorded
+        assert [v for v, _, _ in ledger] == list(range(1, 21))
+        assert ledger[18] == [19, CONTRACT_NAME, GATED[19][1]]  # the reviewed checksum
         privileges = await _runtime_privileges(database)
         assert not forbidden(privileges)
         _record(
@@ -238,7 +246,10 @@ async def _populate(database: ProvisionedDatabase) -> dict[str, Any]:
             "runtime_approved": await _decide(database, tenant, "approved"),
             "runtime_rejected": await _decide(database, tenant, "rejected"),
             "pending": (await _review(database, tenant))[0],
+            # ACT-1: an unknown tool outcome of version 1, opened before activation
+            "open_item": (await open_item(database, tenant, AGENT, VERSION))[0],
         }
+        await register_version(database, tenant, AGENT, VERSION)
         await database.tenant(tenant, "decider")
         await security_admin(database, SET_STATE, tenant, "authority_enabled", REASON)
         history[tenant]["authority_approved"] = await _authority_decides(database, tenant)
@@ -273,7 +284,7 @@ async def test_populated_database_readiness_activation_preservation_and_rollback
         )
         assert refused_activation["exit"] == 2
         assert "0019_decision_authority_contract failed" in "\n".join(refused_activation["stderr"])
-        assert [v for v, _, _ in await _ledger(database)] == list(range(1, 19))
+        assert [v for v, _, _ in await _ledger(database)] == [*range(1, 19), 20]
         await _beat(database, LEGACY)
         ready = _run(database, "panasa_secadmin_login", "readiness")
         assert ready["exit"] == 0 and "contract_precondition=met" in ready["stdout"]
@@ -299,7 +310,7 @@ async def test_populated_database_readiness_activation_preservation_and_rollback
         assert activation["stdout"][0].startswith("applied=[19]")
         report["activation"] = activation
         report["ledger_after"] = await _ledger(database)
-        assert report["ledger_after"][-1] == [19, CONTRACT_NAME, GATED[19][1]]
+        assert [19, CONTRACT_NAME, GATED[19][1]] in report["ledger_after"]
 
         # item 5: the runtime role's privileges, diffed
         privileges_after = await _runtime_privileges(database)
@@ -362,24 +373,82 @@ async def test_populated_database_readiness_activation_preservation_and_rollback
         assert await _fingerprint(database) == records_before  # the refusal recorded nothing
         decided_after = await _authority_decides(database, TENANTS[1])
 
-        # item 9: the ordinary rollback is an APPLICATION rollback (the previous release)
+        # ACT-1 after activation: an item opened before activation resolves, bound to the
+        # version it ran under, through the Decision Authority's own login
+        item = history[TENANTS[0]]["open_item"]
+        pools = tenant_pools(database, "decider")
+        try:
+            store = DecisionAuthorityStore(pools, TENANTS[0])
+            binding = await store.item_binding(AGENT, item)
+            assert isinstance(binding, ItemBinding) and binding.agent_version == VERSION
+            resolved = await store.resolve(
+                AGENT,
+                item,
+                "not_executed",
+                operator(
+                    REVIEWER,
+                    item,
+                    "not_executed",
+                    action=OperatorAction.RECONCILIATION_RESOLVE,
+                    tenant=TENANTS[0],
+                    agent=AGENT,
+                    run=binding.run_id,
+                    tool=binding.tool_name,
+                ),
+                binding.agent_version,
+                datetime.now(UTC),
+            )
+        finally:
+            await pools.close()
+        assert resolved
+        [row] = await _admin(
+            database,
+            "SELECT agent_version, resolution, resolved_by FROM panasa.reconciliation_items "
+            "WHERE item_id = $1",
+            item,
+        )
+        assert (row["agent_version"], row["resolution"], row["resolved_by"]) == (
+            VERSION,
+            "not_executed",
+            REVIEWER,
+        )
+        report["reconciliation_after_activation"] = {
+            "item": item,
+            "binding": {
+                "run_id": binding.run_id,
+                "tool_name": binding.tool_name,
+                "agent_version": binding.agent_version,
+            },
+            "recorded": dict(row),
+        }
+
+        # item 9: the ordinary rollback is an APPLICATION rollback that restores nothing.
+        # Releases before 0020 refuse this schema (fail closed); a build of this release starts.
         privileges_now = await _runtime_privileges(database)
         records_now = await _fingerprint(database)
+        refused: dict[str, str] = {}
         migrator = await database.connection("panasa_migrator")
         try:
-            previous_migrate = await migrate(migrator, routine())
-            previous_version = await verify_schema(migrator, routine())
+            for name, previous in (
+                ("b015097 (0001-0018)", [m for m in bundled() if m.version < 19]),
+                ("f6512d6 (0001-0019, 0019 gated)", [m for m in bundled() if m.version < 20]),
+            ):
+                with pytest.raises(SchemaVersionError) as stopped:
+                    await verify_schema(migrator, previous)
+                refused[name] = str(stopped.value)
+            current_migrate = await migrate(migrator)
+            current_version = await verify_schema(migrator)
         finally:
             await migrator.close()
         verify = _run(database, "panasa_migrator", "verify")
-        assert previous_migrate == [] and previous_version == 19
+        assert current_migrate == [] and current_version == 20
         assert verify["exit"] == 0
         assert await _runtime_privileges(database) == privileges_now  # nothing restored
         assert await _fingerprint(database) == records_now
         report["rollback"] = {
-            "previous_release_migrations": f"0001-{len(routine()):04d} (0019 forward-compatible)",
-            "previous_release_migrate_applied": previous_migrate,
-            "previous_release_verify_schema": previous_version,
+            "previous_releases_refused_fail_closed": refused,
+            "current_release_migrate_applied": current_migrate,
+            "current_release_verify_schema": current_version,
             "current_release_verify": verify,
             "runtime_privileges_unchanged": True,
             "records_unchanged": True,

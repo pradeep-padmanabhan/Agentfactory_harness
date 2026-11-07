@@ -210,11 +210,38 @@ class Supervisor:
     ) -> str:
         """A signed assertion for ONE decision by an authenticated, authorised human.
         Callers check the grant and separation of duties BEFORE calling this."""
+        return self.operator_assertion_for(
+            tenant_id,
+            handle.agent_id,
+            handle.version,
+            subject,
+            action,
+            resource,
+            decision,
+            run_id,
+            tool_name,
+        )
+
+    def operator_assertion_for(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        version: int,
+        subject: str,
+        action: OperatorAction,
+        resource: str,
+        decision: str,
+        run_id: str | None = None,
+        tool_name: str | None = None,
+    ) -> str:
+        """The same, for an agent VERSION that need not be running (ACT-1: a reconciliation
+        item binds to the version it ran under, which may be retired). Callers take the
+        version, run and tool from the database, never from a request."""
         return operator_assertion.mint(
             self._assertions,
             tenant_id=tenant_id,
-            agent_id=handle.agent_id,
-            version=handle.version,
+            agent_id=agent_id,
+            version=version,
             subject=subject,
             action=action,
             resource=resource,

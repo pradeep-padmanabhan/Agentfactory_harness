@@ -25,7 +25,7 @@ from panasa_runtime_core.contracts.tool_idempotency import (
     tool_idempotency_key,
     tool_operation_id,
 )
-from panasa_runtime_core.testing.builders import make_call, make_ctx
+from panasa_runtime_core.testing.builders import make_artifact, make_call, make_ctx
 
 from tests.world import AGENT, ISSUER, VERSION, Authority, Database, Pki, Signer
 
@@ -49,6 +49,7 @@ class World:
     def __init__(self, root: Path, *, contracted: bool = False) -> None:
         self.root = root
         self.contracted = contracted
+        self.items: dict[str, tuple[str, int | None]] = {}  # item -> (run, version ran under)
         self.database = Database((TENANT,) if contracted else (TENANT, OFF))
         self.pki = Pki(root / "pki")
         self.signer = Signer()
@@ -100,14 +101,23 @@ class World:
                         user,
                         AGENT,
                     )
-                await db.execute(
-                    "INSERT INTO panasa.approved_agents (tenant_id, agent_id, version, "
-                    "definition_hash, approved) VALUES ($1, $2, $3, $4, true)",
-                    tenant,
-                    AGENT,
-                    VERSION,
-                    "sha256:" + secrets.token_hex(32),
-                )
+                # ACT-1: the Factory's stored definitions of an older and a newer version
+                # (a resolution binds to the version its item ran under, verified here)
+                for version in (VERSION, VERSION + 1):
+                    artifact = make_artifact(tenant_id=tenant, agent_id=AGENT, version=version)
+                    await db.execute(
+                        "INSERT INTO panasa.agent_versions (tenant_id, agent_id, version, "
+                        "identity, configuration, artifact, definition_hash, config_hash, "
+                        "change_description, changed_by, created_at, version_status) VALUES "
+                        "($1, $2, $3, '{}', '{}', $4, $5, $6, 'test', 'test', "
+                        "'2026-11-07T00:00:00Z', 'LIVE')",
+                        tenant,
+                        AGENT,
+                        version,
+                        artifact.model_dump_json(),
+                        artifact.definition_hash,
+                        "0" * 64,
+                    )
         finally:
             await factory.close()
 
@@ -128,7 +138,8 @@ class World:
             await pools.close()
         return review.review_id, run_id
 
-    async def unknown_item(self) -> str:
+    async def unknown_item(self, version: int | None = VERSION) -> str:
+        """An attempt run by ``version`` (None: as before 0020) whose outcome is unknown."""
         run_id = "run-" + uuid.uuid4().hex[:8]
         ctx, call = make_ctx(tenant_id=TENANT), make_call(f"c-{run_id}", "pay")
         op_id = tool_operation_id(TENANT, AGENT, run_id, call)
@@ -142,14 +153,16 @@ class World:
         )
         pools = self.database.pools(TENANT, "runtime")
         try:
-            journal = PgToolJournal(pools)
+            journal = PgToolJournal(pools, runtime_version=version)
             lease = await journal.begin_operation(ctx, run_id, call, op, 30)
             assert lease is not None
             assert await journal.mark_unknown(ctx, run_id, call.call_id, lease, "unknown")
             items = await PgReconciliation(pools, TENANT, AGENT).items()
         finally:
             await pools.close()
-        return next(i.item_id for i in items if i.run_id == run_id)
+        item_id = next(i.item_id for i in items if i.run_id == run_id)
+        self.items[item_id] = (run_id, version)
+        return item_id
 
     async def status(self, review_id: str) -> tuple[str, str | None]:
         pools = self.database.pools(TENANT, "runtime")
@@ -367,26 +380,157 @@ def test_a_restarted_authority_recognises_its_committed_decision(world: World) -
 # --- resolutions --------------------------------------------------------------------------
 
 
-def _resolve(world: World, item_id: str, **claims: Any) -> tuple[int, Any]:
-    token = world.signer.assertion(TENANT, "reviewer-1", RESOLVE, item_id, "not_executed", **claims)
+def _resolve(
+    world: World,
+    item_id: str,
+    reviewer: str = "reviewer-1",
+    *,
+    assertion: str | None = None,
+    request_id: str | None = None,
+    body: dict[str, Any] | None = None,
+    **claims: Any,
+) -> tuple[int, Any]:
+    """The Factory's request: an assertion bound to the item's run, tool and the version it
+    ran under (ACT-1), unless a test overrides a claim."""
+    run_id, version = world.items.get(item_id, ("run-unknown", VERSION))
+    bound: dict[str, Any] = {"run": run_id, "tool": "pay", "v": version or VERSION, **claims}
+    token = assertion or world.signer.assertion(
+        TENANT, reviewer, RESOLVE, item_id, "not_executed", **bound
+    )
+    payload = body or {
+        "tenant_id": TENANT,
+        "agent_id": AGENT,
+        "item_id": item_id,
+        "resolution": "not_executed",
+        "request_id": request_id or uuid.uuid4().hex,
+    }
+    return world.authority.call("POST", "/v1/decisions/reconciliations", payload, assertion=token)
+
+
+def _item_row(world: World, item_id: str) -> Any:
+    rows = run(
+        world.database.superuser(
+            "SELECT agent_version, resolution, resolved_by FROM panasa.reconciliation_items "
+            "WHERE item_id = $1",
+            item_id,
+        )
+    )
+    return rows[0]
+
+
+@pytest.mark.parametrize(
+    "forged",
+    [{"v": VERSION + 1}, {"v": VERSION + 7}, {"run": "run-other"}, {"tool": "other_tool"}],
+)
+def test_a_resolution_binds_to_the_persisted_original_version_run_and_tool(
+    world: World, forged: dict[str, Any]
+) -> None:
+    item_id = run(world.unknown_item())
+    assert _resolve(world, item_id, **forged) == (403, {"detail": "identity_binding_mismatch"})
+    assert _item_row(world, item_id)["resolution"] is None
+    assert _resolve(world, item_id) == (200, {"recorded": True, "resolved_by": "reviewer-1"})
+    assert _resolve(world, item_id)[0] == 409  # already resolved
+
+
+def test_a_version_in_the_request_body_is_never_accepted(world: World) -> None:
+    item_id = run(world.unknown_item())
     body = {
         "tenant_id": TENANT,
         "agent_id": AGENT,
         "item_id": item_id,
         "resolution": "not_executed",
         "request_id": uuid.uuid4().hex,
+        "agent_version": VERSION + 1,
     }
-    return world.authority.call("POST", "/v1/decisions/reconciliations", body, assertion=token)
+    assert _resolve(world, item_id, body=body)[0] == 422  # extra fields are refused
+    assert _item_row(world, item_id)["resolution"] is None
 
 
-def test_a_resolution_binds_to_a_factory_approved_version(world: World) -> None:
+def test_an_older_and_a_newer_versions_items_each_bind_to_their_own_version(
+    world: World,
+) -> None:
+    """The agent was upgraded between the tool call and its reconciliation: the item of the
+    OLD version resolves under the old version (the newer version's assertion is refused),
+    and the newer version's item under the newer one."""
+    old_item = run(world.unknown_item(VERSION))
+    new_item = run(world.unknown_item(VERSION + 1))
+    assert _resolve(world, old_item, v=VERSION + 1)[0] == 403
+    assert _resolve(world, old_item)[0] == 200
+    assert _resolve(world, new_item, v=VERSION)[0] == 403
+    assert _resolve(world, new_item)[0] == 200
+    assert _item_row(world, old_item)["agent_version"] == VERSION
+    assert _item_row(world, new_item)["agent_version"] == VERSION + 1
+
+
+@pytest.mark.parametrize(
+    "version, code",
+    [(None, "item_version_missing"), (VERSION + 8, "item_version_unregistered")],
+)
+def test_a_missing_or_unregistered_version_fails_closed(
+    world: World, version: int | None, code: str
+) -> None:
+    item_id = run(world.unknown_item(version))
+    assert _resolve(world, item_id, v=version or VERSION) == (409, {"detail": code})
+    assert _item_row(world, item_id)["resolution"] is None
+
+
+def test_another_agents_or_tenants_resolution_finds_nothing(world: World) -> None:
     item_id = run(world.unknown_item())
-    assert _resolve(world, item_id, v=VERSION + 7) == (
-        403,
-        {"detail": "identity_binding_mismatch"},
+    other_agent = world.signer.assertion(
+        TENANT, "reviewer-1", RESOLVE, item_id, "not_executed", a="agent-b", run="r", tool="pay"
     )
-    assert _resolve(world, item_id) == (200, {"recorded": True, "resolved_by": "reviewer-1"})
-    assert _resolve(world, item_id)[0] == 409  # already resolved
+    body = {
+        "tenant_id": TENANT,
+        "agent_id": "agent-b",
+        "item_id": item_id,
+        "resolution": "not_executed",
+        "request_id": uuid.uuid4().hex,
+    }
+    status, _ = world.authority.call(
+        "POST", "/v1/decisions/reconciliations", body, assertion=other_agent
+    )
+    assert status in (401, 404)  # another agent's audience, or no such item for it
+    assert _resolve(world, item_id, body={**body, "agent_id": AGENT, "tenant_id": OFF})[0] == 404
+    assert _item_row(world, item_id)["resolution"] is None
+
+
+def test_concurrent_resolutions_and_a_replay_record_exactly_one(world: World) -> None:
+    item_id = run(world.unknown_item())
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda r: _resolve(world, item_id, r)[0], REVIEWERS * 2))
+    assert results.count(200) == 1 and set(results) <= {200, 409}
+    replay_item = run(world.unknown_item())
+    run_id, _ = world.items[replay_item]
+    token = world.signer.assertion(
+        TENANT, "reviewer-1", RESOLVE, replay_item, "not_executed", run=run_id, tool="pay"
+    )
+    request_id = uuid.uuid4().hex
+    assert _resolve(world, replay_item, assertion=token, request_id=request_id)[0] == 200
+    assert _resolve(world, replay_item, assertion=token, request_id=request_id)[0] == 200
+    assert _resolve(world, replay_item, assertion=token) == (
+        401,
+        {"detail": "identity_assertion_replayed"},
+    )
+
+
+def test_a_resolution_preserves_the_original_version_and_audits_it(world: World) -> None:
+    item_id = run(world.unknown_item(VERSION + 1))
+    assert _resolve(world, item_id, "reviewer-2")[0] == 200
+    row = _item_row(world, item_id)
+    assert (row["agent_version"], row["resolution"], row["resolved_by"]) == (
+        VERSION + 1,
+        "not_executed",
+        "reviewer-2",
+    )
+    [event] = run(
+        world.database.superuser(
+            "SELECT event FROM panasa.audit_events WHERE event LIKE $1",
+            f'%"{item_id}.resolved"%',
+        )
+    )
+    document = json.loads(event["event"])
+    assert document["runtime_version"] == VERSION + 1  # recorded under the ORIGINAL version
+    assert document["principal_id"] == "reviewer-2"
 
 
 def test_the_running_authority_records_its_heartbeat_with_its_own_login(world: World) -> None:

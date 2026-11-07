@@ -261,8 +261,9 @@ class PgToolJournal:
                 inserted = await db.fetchval(
                     "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
                     "tool_name, call_digest, claim_token, state, started_at, initiated_by, "
-                    "initiated_subject, initiated_subject_source) VALUES ($1, $2, $3, $4, $5, "
-                    "$6, $7, 'started', $8, $9, $10, $11) ON CONFLICT DO NOTHING RETURNING 1",
+                    "initiated_subject, initiated_subject_source, agent_version) VALUES ($1, "
+                    "$2, $3, $4, $5, $6, $7, 'started', $8, $9, $10, $11, $12) "
+                    "ON CONFLICT DO NOTHING RETURNING 1",
                     tenant,
                     agent,
                     run_id,
@@ -273,6 +274,7 @@ class PgToolJournal:
                     _utc(at),
                     security_context.principal_id,
                     *named_subject(security_context),
+                    self._version,  # ACT-1: the version this attempt ran under (0020)
                 )
                 if inserted is not None:
                     return True
@@ -347,10 +349,10 @@ class PgToolJournal:
                     "tool_name, call_digest, claim_token, state, started_at, operation_id, "
                     "idempotency, capability_id, capability_version, attempts, lease_until, "
                     "first_attempt_at, last_attempt_at, initiated_by, initiated_subject, "
-                    "initiated_subject_source) VALUES ($1, $2, $3, $4, $5, $6, $7, 'started', "
-                    "clock_timestamp(), $8, $9, $10, $11, 1, clock_timestamp() + "
-                    "make_interval(secs => $12), clock_timestamp(), clock_timestamp(), $13, "
-                    f"$14, $15) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
+                    "initiated_subject_source, agent_version) VALUES ($1, $2, $3, $4, $5, $6, "
+                    "$7, 'started', clock_timestamp(), $8, $9, $10, $11, 1, clock_timestamp() "
+                    "+ make_interval(secs => $12), clock_timestamp(), clock_timestamp(), $13, "
+                    f"$14, $15, $16) ON CONFLICT DO NOTHING RETURNING {_LEASE}",
                     *key,
                     call.tool_name,
                     tool_call_digest(call),
@@ -362,6 +364,7 @@ class PgToolJournal:
                     float(lease_seconds),
                     security_context.principal_id,  # D-1: who started the work
                     *named_subject(security_context),  # E-1: who it was for (not verified)
+                    self._version,  # ACT-1: the version this attempt ran under (0020)
                 )
                 if row is not None:
                     return _lease(row)

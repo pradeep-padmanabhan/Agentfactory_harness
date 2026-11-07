@@ -43,7 +43,7 @@ async def test_fresh_migration_applies_every_file_once(fresh_database: Provision
     release = routine()  # a routine run stops before the gated 0019
     assert first == [m.version for m in release]
     assert second == []  # idempotent
-    assert version == len(release)
+    assert version == max(m.version for m in release)  # 0020; 0019 not activated
     assert await _ledger(fresh_database) == [(m.version, m.sha256) for m in release]
 
 
@@ -97,7 +97,7 @@ async def test_a_failing_migration_leaves_no_partial_state(
 ) -> None:
     release = routine()
     broken = Migration(
-        len(release) + 1,
+        max(m.version for m in release) + 1,
         "broken",
         "CREATE TABLE panasa.half_done (id integer);\nSELECT * FROM panasa.does_not_exist;",
     )
@@ -134,7 +134,7 @@ async def test_service_roles_can_verify_but_not_migrate(database: ProvisionedDat
     for workload in ("factory", "runtime"):
         connection = await database.tenant_connection("tenant-a", workload)  # type: ignore[arg-type]
         try:
-            assert await verify_schema(connection) == len(routine())
+            assert await verify_schema(connection) == max(m.version for m in routine())
             with pytest.raises(MigrationError):
                 await migrate(connection, [*bundled(), Migration(99, "x", "SELECT 1")])
         finally:
@@ -167,7 +167,7 @@ def test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum() -> None:
             "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d",
         )
     )
-    assert [m.version for m in routine()] == list(range(1, 19))
+    assert [m.version for m in routine()] == [*range(1, 19), 20]  # 0019 skipped, 0020 applied
 
 
 async def test_a_routine_run_never_activates_and_activation_is_explicit(
@@ -180,10 +180,10 @@ async def test_a_routine_run_never_activates_and_activation_is_explicit(
     try:
         assert await migrate(connection) == [m.version for m in routine()]
         assert await migrate(connection) == []  # still not activated
-        assert await verify_schema(connection) == 18
+        assert await verify_schema(connection) == 20  # 0019 not activated: accepted
         with pytest.raises(MigrationError):  # its own precondition: no active signing key
             await migrate(connection, activate={"decision_authority_contract"})
-        assert await verify_schema(connection) == 18  # refused: nothing changed
+        assert [v for v, _ in await _ledger(fresh_database)] == [*range(1, 19), 20]  # refused
     finally:
         await connection.close()
     secadmin = await fresh_database.connection("panasa_secadmin_login")
@@ -195,8 +195,15 @@ async def test_a_routine_run_never_activates_and_activation_is_explicit(
     try:
         assert await migrate(connection, activate={"decision_authority_contract"}) == [19]
         assert await migrate(connection) == []
-        assert await verify_schema(connection) == 19
-        assert await verify_schema(connection, routine()) == 19  # the previous release too
+        assert await verify_schema(connection) == 20
+        assert [v for v, _ in await _ledger(fresh_database)] == list(range(1, 21))
+        # a release that does not know 0020 (b015097, f6512d6) refuses this schema: fail closed
+        for previous in (
+            [m for m in bundled() if m.version < 19],
+            [m for m in bundled() if m.version < 20],
+        ):
+            with pytest.raises(SchemaVersionError):
+                await verify_schema(connection, previous)
     finally:
         await connection.close()
 
@@ -206,7 +213,7 @@ async def test_activation_refuses_an_unknown_name_or_an_altered_gated_file(
 ) -> None:
     connection = await fresh_database.connection("panasa_migrator")
     try:
-        await migrate(connection)  # the routine schema, 0001-0018
+        await migrate(connection)  # the routine schema: 0001-0018 and 0020
         with pytest.raises(ActivationError):
             await migrate(connection, activate={"not_a_gate"})
         altered = [
@@ -217,6 +224,6 @@ async def test_activation_refuses_an_unknown_name_or_an_altered_gated_file(
             await migrate(connection, altered, activate={"decision_authority_contract"})
         with pytest.raises(MigrationChecksumError):  # even a routine run with that file
             await migrate(connection, altered)
-        assert [v for v, _ in await _ledger(fresh_database)] == list(range(1, 19))
+        assert [v for v, _ in await _ledger(fresh_database)] == [*range(1, 19), 20]
     finally:
         await connection.close()

@@ -40,7 +40,6 @@ from panasa_providers_postgres.migrations import (
     SchemaVersionError,
     bundled,
     migrate,
-    routine,
     verify_schema,
 )
 from panasa_providers_postgres.operator_identity import TenantNotEnabledError
@@ -59,10 +58,10 @@ from tests.test_runtime_stores import tenant_pools
 
 SOURCE: Final = Path(__file__).resolve().parents[1] / "src" / "panasa_providers_postgres"
 # 0019 is BUNDLED and GATED (2026-11-06): only an explicit activation applies it; these tests
-# activate it on throwaway databases. PREVIOUS is the release before it (b015097: 0001-0018,
-# with 0019 pinned as forward-compatible), the target of an ordinary application rollback.
+# activate it on throwaway databases. PREVIOUS is b015097 (0001-0018, 0019 pinned forward-
+# compatible): since 0020 (ACT-1) it, like f6512d6, refuses a database that has 0020.
 [CONTRACT] = [m for m in bundled() if m.version == 19]
-PREVIOUS: Final = routine()
+PREVIOUS: Final = [m for m in bundled() if m.version < 19]
 EMERGENCY: Final = SOURCE / "emergency_unapproved" / "d16c_db_0019_privilege_restore_UNAPPROVED.sql"
 AGENT, VERSION, REVIEWER = "agent-a", 1, "reviewer-contract"
 SET_STATE: Final = "SELECT panasa.set_decision_enforcement($1, $2, $3)"
@@ -576,21 +575,24 @@ def test_the_forward_compatibility_pin_matches_the_proposed_contract() -> None:
 async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges(
     contracted: tuple[ProvisionedDatabase, str],
 ) -> None:
-    """After the contract, the PREVIOUS release (which did not bundle 0019 and pins it as
-    forward-compatible) starts against the contracted schema and its migration job is a
-    no-op: redeploying it is the compatible application rollback. The schema, every revoked
-    privilege and every record stay exactly as they are, and the runtime still cannot
-    decide. This release's own routine run is a no-op too."""
+    """After the contract, the ordinary rollback is an APPLICATION rollback that restores
+    nothing. Since 0020 (ACT-1) the releases before it (b015097, f6512d6) refuse to start on
+    this schema (fail closed); a build of this release starts and its migration job is a
+    no-op. The schema, every revoked privilege and every record stay exactly as they are,
+    and the runtime still cannot decide."""
     database, tenant = contracted
     review_id, run = await _review(database, tenant)
     await _apply(database)
     privileges, records = await _runtime_privileges(database), await _fingerprint(database)
     migrator = await database.connection("panasa_migrator")
     try:
-        assert await migrate(migrator, PREVIOUS) == []
-        assert await verify_schema(migrator, PREVIOUS) == 19  # 0019 applied, accepted
+        for previous in (PREVIOUS, [m for m in bundled() if m.version < 20]):
+            with pytest.raises(SchemaVersionError):
+                await verify_schema(migrator, previous)
+            with pytest.raises(SchemaVersionError):
+                await migrate(migrator, previous)
         assert await migrate(migrator) == []
-        assert await verify_schema(migrator) == 19
+        assert await verify_schema(migrator) == 20
     finally:
         await migrator.close()
     assert await _contract_applied(database)

@@ -4,12 +4,12 @@
     "exit": 0,
     "stderr": [],
     "stdout": [
-      "applied=[19] schema_version=0019",
+      "applied=[19] schema_version=0020",
       "gated 0019_decision_authority_contract: activated"
     ],
     "user": "panasa_migrator"
   },
-  "authority_decided_after_activation": "TAPR-0f31999aa619401b",
+  "authority_decided_after_activation": "TAPR-5ab8b770a679498a",
   "checksum": {
     "file": "migrations/0019_decision_authority_contract.sql",
     "pinned_GATED": "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d",
@@ -19,23 +19,25 @@
   },
   "history": {
     "legacy": {
-      "approved": "approved-8dd11b",
-      "item": "item-c424c5",
-      "pending": "pending-dbcf53",
-      "rejected": "rejected-2b70e8",
-      "timed": "timed-46d21d"
+      "approved": "approved-1d328b",
+      "item": "item-cdf2e4",
+      "pending": "pending-b1305b",
+      "rejected": "rejected-53efeb",
+      "timed": "timed-0ca3de"
     },
     "tenant-act-1": {
-      "authority_approved": "TAPR-68c15cccd49141f3",
-      "pending": "TAPR-0b711a8e2afd40f0",
-      "runtime_approved": "TAPR-9ac7002adf5e46b6",
-      "runtime_rejected": "TAPR-aefecc8a21764284"
+      "authority_approved": "TAPR-fa01dd15a2ad4729",
+      "open_item": "RCN-818a0437f23fa72357e8aec0",
+      "pending": "TAPR-2d6923acdd6d4680",
+      "runtime_approved": "TAPR-e21b749857ac4852",
+      "runtime_rejected": "TAPR-cfe8cc833d6445d4"
     },
     "tenant-act-2": {
-      "authority_approved": "TAPR-c0f8c92375de4d63",
-      "pending": "TAPR-a318616285e74740",
-      "runtime_approved": "TAPR-f083e70c237a480f",
-      "runtime_rejected": "TAPR-209d28f3bdd441cc"
+      "authority_approved": "TAPR-a63cf73e0906445c",
+      "open_item": "RCN-f96e652d79fa2203338b1083",
+      "pending": "TAPR-fb0b9292eb3a4ce5",
+      "runtime_approved": "TAPR-6b53e69747d94e8b",
+      "runtime_rejected": "TAPR-3239166d7e2843c6"
     }
   },
   "ledger_after": [
@@ -133,6 +135,11 @@
       19,
       "decision_authority_contract",
       "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d"
+    ],
+    [
+      20,
+      "reconciliation_versions",
+      "81b472214e8ecbb38ad95444e33e916d855da047997775ea6756fd9e8d0d263d"
     ]
   ],
   "preservation": {
@@ -162,85 +169,85 @@
     "records_fingerprint_after": {
       "audit_chain_heads": [
         2,
-        "14dd7ae5de7f4a8f771e29e410ae58d9"
+        "e17e629b16f0ccfb2c3841ec0d862789"
       ],
       "audit_events": [
-        6,
-        "007bdc4ae832bcbe8ced755d682dfede"
+        8,
+        "bcecef349e6474f604c0af5bf53756f6"
       ],
       "decision_enforcement": [
         3,
-        "6ed72177f6b424148d0aac7e058c84cf"
+        "e6376f9b97f715a562d13eee6a3a36c0"
       ],
       "decision_enforcement_history": [
         6,
-        "442788cdb6a81315ff005847cec67cce"
+        "830887ae9e8d31f9f516f0857355541d"
       ],
       "legacy_unevidenced_decisions": [
         3,
-        "55ced630c313dd4e1ee70010a545a958"
+        "2a3274e5a99b7e57ecee112428e8d909"
       ],
       "operator_assertion_nonces": [
         7,
-        "ff45fb0c90a66e2bfe9149655316ab8a"
+        "3bd48104d8c42830ddcdad4b8e27e204"
       ],
       "operator_decision_evidence": [
         6,
-        "432a7ccac65bf44a684b122b36106851"
+        "182d4424ae3243426a3e35e312cc8bbc"
       ],
       "operator_signing_keys": [
         1,
-        "9737d2fd8209557e98fc9ad3ee7ec074"
+        "4002c82f4bcc02dbe6f64a1bc4bc4c0c"
       ],
       "reconciliation_items": [
-        2,
-        "80ce76d5b1521163698ce61d81505975"
+        4,
+        "7355eb4ca62106e3f1ff19dcda68e8e4"
       ],
       "reviews": [
         12,
-        "28a586b60fa892621931c0cefd1e9b16"
+        "5d246acf2628571359fc50a05ef5e31c"
       ]
     },
     "records_fingerprint_before": {
       "audit_chain_heads": [
         2,
-        "14dd7ae5de7f4a8f771e29e410ae58d9"
+        "e17e629b16f0ccfb2c3841ec0d862789"
       ],
       "audit_events": [
-        6,
-        "007bdc4ae832bcbe8ced755d682dfede"
+        8,
+        "bcecef349e6474f604c0af5bf53756f6"
       ],
       "decision_enforcement": [
         3,
-        "6ed72177f6b424148d0aac7e058c84cf"
+        "e6376f9b97f715a562d13eee6a3a36c0"
       ],
       "decision_enforcement_history": [
         6,
-        "442788cdb6a81315ff005847cec67cce"
+        "830887ae9e8d31f9f516f0857355541d"
       ],
       "legacy_unevidenced_decisions": [
         3,
-        "55ced630c313dd4e1ee70010a545a958"
+        "2a3274e5a99b7e57ecee112428e8d909"
       ],
       "operator_assertion_nonces": [
         7,
-        "ff45fb0c90a66e2bfe9149655316ab8a"
+        "3bd48104d8c42830ddcdad4b8e27e204"
       ],
       "operator_decision_evidence": [
         6,
-        "432a7ccac65bf44a684b122b36106851"
+        "182d4424ae3243426a3e35e312cc8bbc"
       ],
       "operator_signing_keys": [
         1,
-        "9737d2fd8209557e98fc9ad3ee7ec074"
+        "4002c82f4bcc02dbe6f64a1bc4bc4c0c"
       ],
       "reconciliation_items": [
-        2,
-        "80ce76d5b1521163698ce61d81505975"
+        4,
+        "7355eb4ca62106e3f1ff19dcda68e8e4"
       ],
       "reviews": [
         12,
-        "28a586b60fa892621931c0cefd1e9b16"
+        "5d246acf2628571359fc50a05ef5e31c"
       ]
     }
   },
@@ -1172,21 +1179,37 @@
       "user": "panasa_secadmin_login"
     }
   },
+  "reconciliation_after_activation": {
+    "binding": {
+      "agent_version": 1,
+      "run_id": "run-b669325e",
+      "tool_name": "pay"
+    },
+    "item": "RCN-818a0437f23fa72357e8aec0",
+    "recorded": {
+      "agent_version": 1,
+      "resolution": "not_executed",
+      "resolved_by": "reviewer-activation"
+    }
+  },
   "rollback": {
+    "current_release_migrate_applied": [],
     "current_release_verify": {
       "command": "panasa-db verify",
       "exit": 0,
       "stderr": [],
       "stdout": [
-        "schema_version=0019 ok",
+        "schema_version=0020 ok",
         "gated 0019_decision_authority_contract: activated"
       ],
       "user": "panasa_migrator"
     },
+    "current_release_verify_schema": 20,
     "emergency_script_executed": false,
-    "previous_release_migrate_applied": [],
-    "previous_release_migrations": "0001-0018 (0019 forward-compatible)",
-    "previous_release_verify_schema": 19,
+    "previous_releases_refused_fail_closed": {
+      "b015097 (0001-0018)": "database has migration 0019 that this release does not know",
+      "f6512d6 (0001-0019, 0019 gated)": "database has migration 0020 that this release does not know"
+    },
     "records_unchanged": true,
     "runtime_privileges_unchanged": true
   }

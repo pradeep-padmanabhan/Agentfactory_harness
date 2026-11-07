@@ -421,3 +421,5 @@ Conditional approval was given for isolated integration validation only. 0019 is
 It was activated only on disposable databases. The full evidence, the privilege diff and finding ACT-1
 are in `D16C_DB_0019_ACTIVATION_REPORT.md`. Activation in any persistent environment needs
 separate approval.
+
+**ACT-1 (2026-11-07):** fixed with option 2 and the new routine migration 0020, which persists the original agent version on attempts and items. See the activation report, revision 2, §6. The gating rule changed: a non-activated gated migration is now skipped, not a stop. Persistent activation still needs separate approval.

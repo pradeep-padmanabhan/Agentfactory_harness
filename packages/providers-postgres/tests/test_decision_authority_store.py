@@ -200,28 +200,14 @@ async def test_concurrent_deciders_on_one_review_record_exactly_one_decision(
         )
 
 
-async def test_a_resolution_binds_only_to_a_factory_approved_version(
+async def test_the_decider_never_approves_a_version(
     database: ProvisionedDatabase, runtime: ResolvedTenantPools, decider: ResolvedTenantPools
 ) -> None:
+    """approved_agents (delegation pins) is the Factory's alone; resolutions no longer
+    consult it (ACT-1: they bind to the persisted original version, see
+    test_reconciliation_versions)."""
     tenant = await _ready(database, runtime)
-    store = DecisionAuthorityStore(decider, tenant)
-    assert not await store.approved_version(AGENT, VERSION)
-    factory = tenant_pools(database, "factory")
-    try:
-        async with tenant_tx(factory, tenant) as db:  # only the Factory approves versions
-            await db.execute(
-                "INSERT INTO panasa.approved_agents (tenant_id, agent_id, version, "
-                "definition_hash, approved) VALUES ($1, $2, $3, $4, true)",
-                tenant,
-                AGENT,
-                VERSION,
-                "sha256:" + secrets.token_hex(32),
-            )
-    finally:
-        await factory.close()
-    assert await store.approved_version(AGENT, VERSION)
-    assert not await store.approved_version(AGENT, VERSION + 1)
-    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # it never approves a version
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
         async with tenant_tx(decider, tenant) as db:
             await db.execute(
                 "UPDATE panasa.approved_agents SET approved = true WHERE agent_id = $1", AGENT

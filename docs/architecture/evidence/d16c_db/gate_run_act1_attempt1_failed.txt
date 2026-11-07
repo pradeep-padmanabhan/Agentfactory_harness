@@ -1,0 +1,13 @@
+runner: token 6242986d; started 2026-11-07T17:03:27+00:00
+runtime-core: 1606 passed in 11.02s
+rag-engine: 65 passed in 18.39s
+agent-harness: 573 passed, 3 skipped in 14.20s
+model-gateway: 109 passed in 9.47s
+providers-local: 107 passed in 30.20s
+providers-aws: 170 passed, 3 skipped in 33.78s
+langgraph-adapter: 42 passed in 11.68s
+runtime: 96 passed in 851.47s (0:14:11)
+decision-authority: 88 passed in 39.82s
+control-plane: 194 passed, 1 skipped in 536.85s (0:08:56)
+providers-postgres: 1 failed, 451 passed in 282.82s (0:04:42)
+GATE FAILED: pytest (packages/providers-postgres)

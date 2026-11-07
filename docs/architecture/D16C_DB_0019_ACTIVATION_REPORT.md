@@ -1,193 +1,220 @@
 # D16-C D-B — Migration 0019 Controlled Activation Report
 
-**Scope:** isolated integration validation only (decision of 2026-11-06). Migration 0019 was
-activated **only on disposable databases** that the tests created and then dropped. It was not applied to any shared, development,
-staging, customer or production database. The emergency privilege-restoring script was
-**not executed**. Nothing was pushed, merged or deployed. The protected UI is unchanged.
+**Revision 2 (2026-11-07):** finding ACT-1 is fixed (option 2, conditions as approved), and
+every activation test was repeated. New in this revision: §6 (ACT-1), migration 0020, the
+amended gating rule (§2), and the rollback consequences of 0020 (§9).
+
+**Scope:** isolated integration validation only. Migrations 0019 and 0020 were applied
+**only to disposable databases** that the tests created and then dropped; neither was applied to any
+shared, development, staging, customer or production database. The emergency
+privilege-restoring script was **not executed**. Nothing was pushed, merged or deployed. The
+protected UI is unchanged.
 
 Evidence: `evidence/d16c_db/activation_0019/clean_install.json` and
 `populated_activation.json`, written by `packages/providers-postgres/tests/test_contract_activation.py`
-(`PANASA_ACTIVATION_EVIDENCE`). The full gate is in `evidence/d16c_db/gate_run_activation.txt`.
+(`PANASA_ACTIVATION_EVIDENCE`). The full gates: `evidence/d16c_db/gate_run_act1.txt` (this
+revision) and `gate_run_activation.txt` (revision 1).
 
 ---
 
-## 1. Exact checksum (item 1)
+## 1. Exact checksum
 
 | | Value |
 |---|---|
-| File | `providers-postgres/src/panasa_providers_postgres/migrations/0019_decision_authority_contract.sql` (moved unchanged from `proposed/`, `git mv`) |
+| File | `providers-postgres/src/panasa_providers_postgres/migrations/0019_decision_authority_contract.sql` |
 | SHA-256, bytes on disk | `c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d` |
-| SHA-256, as the runner computes it (line endings normalised) | `c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d` |
-| Reviewed in commit | `b015097` (same hash computed from `git show b015097:…`; `git diff b015097` on the file is empty) |
+| SHA-256, as the runner computes it | `c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d` |
+| Reviewed in commit | `b015097` (identical; unchanged again in this revision) |
 | Pinned in code | `migrations.GATED[19]` and `FORWARD_COMPATIBLE[19]` |
 | Recorded in the ledger after activation | `[19, "decision_authority_contract", c251570c…077d]` |
 
-**Not a single byte was modified, including the header.** The header still says "DRAFT, NOT
-BUNDLED". Correcting that comment would change the checksum, so it was left as reviewed.
+**The header of 0019 is historical text.** It still reads "0019 DRAFT, NOT BUNDLED … lives outside migrations/". It described the file as it was reviewed (in `proposed/`). It is **not** current: 0019 is now bundled and gated (§2). The file is not edited to correct it, because its checksum is pinned and reviewed.
 
 **Guards:**
-- A gated file that differs from the pin is refused by the runner, before anything is applied (`MigrationChecksumError`, `test_activation_refuses_an_unknown_name_or_an_altered_gated_file`).
-- A ledger entry with any other checksum stops both this release and the previous one (`test_a_release_refuses_a_contract_that_differs_from_the_pinned_one`).
+- A gated file that differs from the pin is refused before anything is applied (`test_activation_refuses_an_unknown_name_or_an_altered_gated_file`).
+- A ledger entry with another checksum stops every release (`test_a_release_refuses_a_contract_that_differs_from_the_pinned_one`).
 
-## 2. Bundling: gated activation (item 2)
+## 2. Bundling: gated activation
 
-You chose this over plain bundling. Plain bundling would have made every routine `migrate` attempt the contract, and every service of this release refuse a database without it.
+0019 is in the normal sequence, numbered, checksummed and ordered. It is applied **only** by `panasa-db migrate --activate decision_authority_contract`.
 
-- **0019 is in the normal sequence:** numbered, checksummed and ordered after 0018.
-- **A routine `panasa-db migrate` stops before it.** It is applied only by `panasa-db migrate --activate decision_authority_contract`. A routine run afterwards is a no-op.
-- **Services accept a schema at 0018 (not activated) or at 0019 (activated).** Nothing else is accepted: a gap, an unknown later migration or a changed checksum still stops everything.
-- **The previous release** (`b015097`: 0001–0018, with 0019 pinned as forward-compatible) also starts against an activated database. It is the ordinary rollback target (§8).
-- **CLI:** `panasa-db migrate` and `verify` now print `gated 0019_decision_authority_contract: activated | NOT activated`.
+**Amended for ACT-1:** a routine run now **skips** a non-activated gated migration and applies the ungated ones after it. Before, it stopped at the gate. Without this change, 0020 could never reach a database where 0019 is not activated.
 
-Tests: `test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum`,
-`test_a_routine_run_never_activates_and_activation_is_explicit`.
+| Rule | Detail |
+|---|---|
+| What services accept | The full schema, or the full schema minus not-yet-activated gated migrations |
+| What is refused | A gap in ungated migrations, an unknown migration, or a changed checksum. All still stop everything. |
+| Constraint on authors | A gated migration must not depend on, or be depended on by, the migrations after it |
+| Why 0019 and 0020 are independent | 0020 only adds columns, triggers, a policy and a decider SELECT grant. 0019 only revokes runtime privileges and adds a CHECK. Activation after 0020 is tested on both databases (§3, §4). |
+| CLI output | `gated 0019_decision_authority_contract: activated` or `NOT activated`, read from the ledger |
 
-## 3. Clean disposable database (item 3)
+Tests:
+- `test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum` (the routine set is 0001–0018 plus 0020)
+- `test_a_routine_run_never_activates_and_activation_is_explicit`
 
-Run through the real CLI, as an operator would:
+## 3. Clean disposable database
+
+Every step was run through the real CLI.
 
 | Step | Login | Command | Exit | Output |
 |---|---|---|---|---|
-| 1 | migrator | `panasa-db migrate` | 0 | `applied=[1..18] schema_version=0018`, `gated 0019…: NOT activated` |
-| 2 | migrator | `panasa-db migrate --activate decision_authority_contract` | **2** | `migration 0019_decision_authority_contract failed: CheckViolationError` (no active signing key); ledger still 18 |
-| 3 | security admin | `panasa-db register-key …` | 0 | `registered …` |
-| 4 | security admin | `panasa-db readiness` | 0 | `tenants=0 not_ready=0`, `contract_precondition=met` |
-| 5 | migrator | `panasa-db migrate --activate decision_authority_contract` | 0 | `applied=[19] schema_version=0019`, `gated 0019…: activated` |
-| 6 | migrator | `panasa-db migrate` | 0 | `applied=[] schema_version=0019` |
+| 1 | migrator | `panasa-db migrate` | 0 | `applied=[1..18, 20] schema_version=0020`, `gated 0019…: NOT activated` |
+| 2 | migrator | `migrate --activate decision_authority_contract` | **2** | `0019_decision_authority_contract failed: CheckViolationError` (no active key); ledger unchanged |
+| 3 | security admin | `register-key` | 0 | `registered …` |
+| 4 | security admin | `readiness` | 0 | `tenants=0 not_ready=0`, `contract_precondition=met` |
+| 5 | migrator | `migrate --activate decision_authority_contract` | 0 | `applied=[19]`, `gated 0019…: activated` |
+| 6 | migrator | `migrate` | 0 | `applied=[]` |
 
-A clean install is therefore a **two-step** activation: register a signing key, then activate.
+After step 6 the ledger holds 0001–0020, and its 0019 row carries the reviewed checksum.
 
-`panasa-db readiness` was corrected to mirror the migration exactly. With no tenants, the precondition is met, as the migration sees it. The CLI had previously reported NOT MET in that case.
-
-## 4. Populated disposable database: history, then readiness (items 3 and 4)
-
-Representative history, written in the order it would have happened:
+## 4. Populated disposable database: history and readiness
 
 | Tenant | Records |
 |---|---|
-| `tenant-mig` | Seeded at schema 0013, before evidence existed: approved, rejected, pending and timed-out reviews; an executed and an open reconciliation item; a nonce; a duplicate approval. Cut over later; its legacy snapshot lists the 3 unevidenced decisions and resolutions. |
-| `tenant-act-1`, `tenant-act-2` | Runtime-recorded approval and rejection, with evidence (pre-cut-over path); a pending review; then `authority_enabled`, a Decision Authority approval, then `authority_enforced`. |
+| `tenant-mig` | Seeded at schema 0013, before evidence existed: approved, rejected, pending and timed-out reviews; an executed and an open reconciliation item; a nonce; a duplicate approval. Cut over later; its legacy snapshot lists the 3 unevidenced records. |
+| `tenant-act-1`, `tenant-act-2` | A runtime-recorded approval and rejection with evidence, and a pending review. **New:** an unknown tool outcome of version 1, opened before activation, with that version's stored definition. Then `authority_enabled`, a Decision Authority approval, and `authority_enforced`. |
 
-In total: 12 reviews, 2 reconciliation items, 6 evidence rows, 7 nonces, 3 legacy-snapshot rows, 3 enforcement records with 6 history rows, 6 audit events (2 chains), 1 signing key.
+**Readiness:**
 
-**Readiness before activation:**
-- **Refused while one tenant had no heartbeat:**
-  - `panasa-db readiness` exited **4**: `tenant=tenant-mig … heartbeat_age_s=none NOT READY (no decision-authority heartbeat in the last 300 seconds)`, `tenants=3 not_ready=1`, `contract_precondition=NOT MET`.
-  - `migrate --activate` at the same moment exited **2**, and the ledger stayed at 18.
-- **After that tenant's decider login beat:** readiness exited 0, all three tenants `ready`, `contract_precondition=met`.
+| Moment | `panasa-db readiness` | `migrate --activate` |
+|---|---|---|
+| `tenant-mig` has no heartbeat | exit 4: `tenant-mig … NOT READY (no decision-authority heartbeat in the last 300 seconds)` | exit 2; nothing applied |
+| After its decider login beat | exit 0: all three tenants ready, `contract_precondition=met` | (activation then proceeds) |
 
-## 5. Runtime privilege diff (item 5)
+## 5. Runtime privilege diff (unchanged by ACT-1)
 
-The general runtime role's privileges were read from the catalog ACLs (table, column and `SECURITY DEFINER` EXECUTE) before and after activation.
+**Before activation** the runtime held exactly 21 decision-writing privileges:
 
-**The 21 decision-writing privileges the runtime held before activation:**
-
-| Object | Privileges |
+| Table | Privileges held |
 |---|---|
 | `reviews` | UPDATE `decided_by`, `decision_token` |
 | `reconciliation_items` | UPDATE `resolution`, `resolved_by`, `resolved_at` |
-| `operator_decision_evidence` | INSERT on 10 columns (`tenant_id`, `agent_id`, `issuer`, `nonce`, `action`, `resource`, `subject`, `decision`, `key_id`, `assertion`) |
+| `operator_decision_evidence` | INSERT on 10 columns |
 | `operator_assertion_nonces` | INSERT, DELETE |
-| `review_grants` | SELECT on 4 columns (`tenant_id`, `user_id`, `agent_id`, `version`) |
+| `review_grants` | SELECT on 4 columns |
 
 **After activation:**
 
-| | Result |
+| | Count |
 |---|---|
 | Forbidden privileges held | **0** |
-| Revoked by activation | exactly those **21** |
-| Granted by activation | **none** |
-| `SECURITY DEFINER` functions still executable by the runtime | `append_audit_event` (its own audit chain only), `session_tenant`, `session_workload`, `decision_enforcement_state`, `signing_key_status` (all read-only); unchanged and reviewed |
-| What the runtime keeps | creating reviews, the expiry latch (`status`, `decided_at`), claims, opening items, lookups, tool attempts |
+| Privileges revoked | exactly those **21** (the same set as revision 1) |
+| Privileges granted | **none** |
 
-**Defect found and fixed in my own check:**
-- The forbidden list named some privileges at table level, but the runtime held them **column by column**: evidence INSERT, and `review_grants` SELECT. The earlier inventory test therefore did not count those before activation.
-- After activation nothing remained either way, but the check would not have caught a column-level grant left behind.
-- Fix: a table forbidden as a whole now matches the same privilege on any of its columns. `reviews` and `reconciliation_items` are the exception, because they legitimately keep their status, claim and lookup columns; their decision columns are listed one by one.
+**Runtime `SECURITY DEFINER` functions are unchanged:** `append_audit_event` (it writes only the runtime's own audit chain), `session_tenant`, `session_workload`, `decision_enforcement_state` and `signing_key_status` (all four read-only).
 
-**Raw SQL with the runtime credential after activation** (contract tests):
-- 10 decision, resolution, evidence, nonce and grant statements are refused.
-- 8 attempts to borrow another identity are refused: `SET ROLE` to the decider, owner or security administration; `SET SESSION AUTHORIZATION`; calling their functions with `app.workload='decider'`.
-- In the populated database, the runtime's own decision path refuses for an enforced tenant, and nothing is recorded.
+**0020 grants the runtime nothing.** Its INSERT on `tool_attempts` and `reconciliation_items` is table-level, so it covers the new column.
 
-## 6. Factory → Decision Authority after activation (item 6)
+The inventory check also catches a forbidden privilege granted on a single column of a forbidden table, not only on the whole table. The raw-SQL refusals (10 statements) and the identity-borrowing refusals (8 attempts) are as in revision 1.
 
-Real Factory, real runtimes, real Decision Authority process. Every check below passed on **both engines** (local and LangGraph), on a database where 0019 was activated (`control-plane/tests/test_decision_authority_routing.py`):
+## 6. ACT-1: reconciliation resolutions through the Decision Authority
 
-| Check | Result |
+### 6.1 Cause
+
+- The Decision Authority bound a resolution to a version listed in `panasa.approved_agents`.
+- That table holds **delegation** approvals only: the Factory never lists a deployed agent's own version there.
+- Worse, no table recorded the version a tool call actually ran under. `tool_attempts` and `reconciliation_items` had no version column. The only trace was an optional `runtime_version` field inside the hash-chained audit events.
+
+So a resolution through the Factory for an enforced tenant failed closed (`identity_binding_mismatch`).
+
+### 6.2 Selected design (option 2, with the approved conditions)
+
+| Condition | How it is met |
 |---|---|
-| Approval | 200, recorded with evidence, `decided_by` = the reviewer |
-| Duplicate approval | 409 `review_already_decided`, nothing recorded twice |
-| Rejection | 200, recorded with evidence; a later approval is 409 |
-| Reconciliation resolution | **see finding ACT-1**: refused as deployed today (fail closed); recorded exactly once when the agent version is Factory-approved; a second resolution is 409 |
-| Runtime route for an enforced tenant | 410 `decision_authority_required` |
-| Decision Authority down | 503 `decision_authority_unavailable`, nothing recorded; after restart the same review is approved |
+| 1. Use the original version persisted with the item and its attempt | **Migration 0020.** `tool_attempts.agent_version` is written once by the runtime, from its own verified definition (`PgToolJournal(runtime_version=…)`), when the attempt starts. `reconciliation_items.agent_version` is set **by a database trigger** when the item is opened: from the linked attempt, else the linked review. |
+| 2. Do not require `approved_agents` | The Decision Authority no longer reads it for resolutions. Its `approved_version` and `item_exists` store methods were removed. |
+| 3. Validate against the original definition and execution identity | The Decision Authority loads the Factory's stored `DefinitionArtifact` for (tenant, agent, persisted version). It re-checks the artifact's self-consistency on parsing (identity, and definition hash recomputed from the definition), its identity, and its hash against the stored `definition_hash`. The persisted version must also agree with the attempt row and the review row. |
+| 4. Bind the assertion to tenant, agent, version, run, tool, item and decision | `check_binding` with all seven taken from the database. The Factory signs exactly those values: it reads them with its own login, needs no running runtime, and checks the grant and separation of duties for **that** version before signing. |
+| 5. Never accept the version from caller input | The request body has no version field; an extra field is refused (422). The item's version is set by the trigger, which discards whatever the inserting caller supplies. Both versions are immutable for every role, including the owner and the superuser, enforced by a trigger. |
+| 6. Preserve historical and retired versions | Binding and signing need only the stored rows. An item of a retired version is resolved with no runtime of that version running. |
+| 7. Grants, separation of duties, expiry, replay and revocation | Unchanged, now evaluated for the persisted version: current grant `version IN (0, v)`, the initiator, the assertion lifetime, the single-use nonce, and K-2a key status. |
+| 8. Fail closed | Each failure gets a fixed code, and nothing is signed or recorded. `item_version_missing`: before 0020, or attempt and review disagree. `item_version_inconsistent`. `item_version_unregistered`: no stored definition. `item_version_unverifiable`: tampered or mismatched artifact. |
 
-### Finding ACT-1: resolutions through the Factory are refused for a normally deployed agent
+The runtime-recorded path, for tenants not yet cut over, is unchanged.
 
-**What happens:**
-- The Decision Authority binds a resolution to an agent version recorded as Factory-approved in `panasa.approved_agents`.
-- The Factory writes that table only for **delegation pins**. It never records a deployed agent's **own** version there (`supervisor._approve_pins`).
-- So `POST /api/v1/agents/{id}/reconciliations/{item}/resolution` for an enforced tenant returns **403 `identity_binding_mismatch`**. The failure is closed: nothing is recorded.
+### 6.3 Code changes
 
-**Before ACT-1:** this never showed, because every Decision Authority test seeds `approved_agents` itself, and no earlier test resolved through the Factory after cut-over.
+| Area | Change |
+|---|---|
+| `migrations/0020_reconciliation_versions.sql` (new, routine) | Version columns, the derivation trigger, immutability triggers, and the decider's SELECT on the five needed `agent_versions` columns, with an own-tenant policy |
+| `migrations.py` | The gated skip rule (§2); `routine()` |
+| `tool_journal.py` | Both attempt inserts record `agent_version` |
+| `decision_authority.py` | `item_binding()` with the four refusal codes; approved-version lookups removed |
+| `decision-authority/app.py` | Resolutions bind via `item_binding` (version, run, tool); 409 with the code on an unverifiable binding |
+| `control-plane/proxies.py` | Enforced tenants: `_resolve_via_authority` reads the item binding from the database; separation and grant are checked for that version; signs version, run and tool; a resolved item gets 409 `already_resolved`, an unversioned one 409 `item_version_missing` |
+| `control-plane/supervisor.py` | `operator_assertion_for(tenant, agent, version, …)`, for a version that need not be running |
+| `cli.py` | The gate status line reads the ledger |
 
-**Impact:** for an enforced tenant, an unknown tool outcome cannot be resolved by a human through the Factory until this is fixed. Review approvals and rejections are not affected, because they bind to the version recorded on the review row.
+### 6.4 Regression results
 
-**Not changed here:** the fix is a change to which component is the authority for approved versions. It is your decision, not something to slip into an activation step. Two options:
-- (a) The Factory records each deployed version as approved.
-- (b) The Decision Authority binds a resolution to the version recorded on the attempt or item row, as it does for reviews.
-
-The test documents both sides: refused as deployed today, and recorded exactly once once the version is approved through the Factory's own login.
-
-## 7. Concurrency, replay, retention, expiry, revocation, outage (item 7)
-
-The whole Decision Authority suite runs in two modes: the per-tenant cut-over, and again **after 0019 has been activated** (`decision-authority/tests/test_decision_authority.py[contracted]`).
-
-| Property | Test | Result after activation |
+| Required test | Where | Result |
 |---|---|---|
-| Concurrent decisions on one review | `test_concurrent_decisions_on_one_review_record_exactly_one` | exactly one recorded |
-| Concurrent decisions, resolutions and nonce retention together | `test_concurrent_decisions_resolutions_and_nonce_retention` | 6 decisions and 3 resolutions, each once; 200 expired nonces pruned |
-| Replay (same assertion, another request) | `test_a_verified_decision_is_recorded_once_and_a_lost_acknowledgement_is_recognised` | 401 `identity_assertion_replayed`; the same request retried is recognised |
-| Expired assertion | `test_an_assertion_for_anything_else_is_refused_and_nothing_is_recorded[exp]` | 401, nothing recorded |
-| Key revocation | `test_a_revoked_key_is_refused_at_the_next_decision` | refused at the next decision, though the key is still in the trust document |
-| Nonce cleanup by the Decision Authority, per tenant | `test_the_running_authority_prunes_its_tenants_long_expired_nonces` | expired nonces pruned; recent ones and other tenants' kept |
-| Rejection | `test_a_rejection_is_recorded_once_and_cannot_be_turned_into_an_approval` | recorded once; a later approval is 409 |
-| Outage and restart | `test_a_restarted_authority_recognises_its_committed_decision`; Factory-level outage in §6 | committed decision recognised after restart; 503 during the outage |
+| Normal deployed-agent reconciliation after 0019 | control-plane, both engines | 200, recorded once with the run's version; a second request is 409 |
+| Older-version reconciliation | DA suite (both modes) | each version's item binds only to its own version |
+| Agent upgraded between the tool call and reconciliation | control-plane, both engines | v1 item resolved under v1 with v1 **retired** (stopped); v2 item under v2 |
+| Missing and mismatched versions | DA suite; providers-postgres; control-plane | `item_version_missing`, `item_version_unregistered`, `item_version_unverifiable` (3 tamper cases), `item_version_inconsistent`; nothing recorded |
+| Cross-tenant and cross-agent | DA suite; providers-postgres | 404 or no binding; nothing recorded |
+| Forged version in the request or the assertion | DA suite | body version gives 422; assertion with another version, run or tool gives 403 `identity_binding_mismatch` |
+| Concurrent resolution and replay | DA suite (both modes) | exactly one 200 out of 6; replay 401 `identity_assertion_replayed`; the same request retried is recognised |
+| Decision Authority outage and recovery | control-plane, both engines | 503, nothing recorded; after restart 200 |
+| Original decision and audit preserved | DA suite; activation test | item keeps its version; `resolved_by` is the human; the audit event carries `runtime_version` = the original version |
+| Item version derived only by the database, and immutable | providers-postgres | a forged insert value is discarded; updates refused for runtime, decider, Factory and superuser |
+| Both execution engines | control-plane | every Factory test is parametrised local and LangGraph |
+| After activation, populated database | activation test | an item opened **before** activation resolved after it through the decider login, bound to version 1 |
 
-## 8. Preservation and tenant isolation (item 8)
+### 6.5 Remaining risks, and the data migration reported separately
 
-**Records** (populated database):
-- An order-independent fingerprint of every row of the ten decision-related tables was **identical** before and after activation, after the refused runtime decision, and after the rollback. The tables are reviews, reconciliation items, evidence, nonces, enforcement and its history, the legacy snapshot, signing keys, audit events and audit chain heads.
-- The pre-0014 history, fingerprinted over the 0013 columns, was identical.
+- **Items opened before 0020 have no persisted version.** The Decision Authority and the Factory refuse them (`item_version_missing`). A **backfill is not part of this change** and needs separate approval. It could derive the version from the hash-chained audit event of the attempt (`runtime_version`, present when the runtime ran with a version), and must fail closed where none exists. Nothing in a persistent environment was inspected, so the number of such items is unknown.
+- **The runtime self-reports its version**, as it already does for `reviews.agent_version`. A compromised runtime login could record a wrong version for its own new attempts. It still cannot change any version once written, write another tenant's, or authorise a decision. The version must also exist with a verified stored definition.
+- **The stored definition is integrity-checked, not signature-checked.** Its hash is recomputed and compared, but the customer's activation signature is not verified by the Decision Authority, which does not hold the customer's signing key. The Factory login can still update `agent_versions`, as it always could.
+- **Rollback reach** (§9): releases before 0020 can no longer start on a database that has it.
 
-**Tenant isolation:** each tenant's runtime login sees only its own tenant's reviews, identically before and after activation (`tenant-act-1` 4, `tenant-act-2` 4, `tenant-mig` 4, and nothing of the others).
+## 7. Concurrency, replay, retention, expiry, revocation, outage
 
-## 9. Fail-closed application rollback, without restoring privileges (item 9)
+The whole Decision Authority suite runs in two modes: before the contract and **after 0019 is activated** (30 tests per mode; with 25 identity-proxy and 3 isolation tests, 88 in all). It covers:
+- concurrent decisions;
+- decisions, resolutions and nonce retention running together;
+- replay and lost-acknowledgement recovery;
+- expired assertions and key revocation;
+- per-tenant nonce cleanup, rejection, and restart recovery;
+- the ACT-1 cases in §6.4.
 
-On the activated populated database:
+## 8. Preservation and tenant isolation
+
+- **Ten-table fingerprint** (reviews, items, evidence, nonces, enforcement and history, legacy snapshot, keys, audit events and chain heads): identical across activation, the refused runtime decision and the rollback.
+- **Pre-0014 history:** identical.
+- **Tenant isolation:** each runtime login sees only its own tenant's reviews, before and after activation.
+
+## 9. Fail-closed application rollback, without restoring privileges
+
+On the activated, populated database:
 
 | Check | Result |
 |---|---|
-| The previous release's migration job (`b015097`, 0001–0018) | applied **nothing** |
-| The previous release's schema check | accepted the activated schema (version 19) |
-| This release's `panasa-db verify` | exit 0, `gated 0019…: activated` |
-| Runtime privileges | **identical** before and after the rollback; none restored |
+| Release `b015097` (0001–0018) | **refuses to start**: `database has migration 0019 that this release does not know` |
+| Release `f6512d6` (0001–0019, 0019 gated) | **refuses to start**: `database has migration 0020 that this release does not know` |
+| A build of this release | migration job applies nothing; `verify` exit 0, `gated 0019…: activated` |
+| Runtime privileges | identical before and after; none restored |
 | Records | identical |
-| The runtime | still cannot decide (§5) |
+| The runtime | still cannot decide |
 
-The privilege-restoring emergency script was **not executed**. Since this decision, the tests no longer execute it, not even on a throwaway database:
-- the earlier "drill" test was **removed**;
-- a static test checks that the script's first statement is the approval guard, with no GRANT, REVOKE, policy or ALTER before it;
-- only the guard block, extracted on its own, is run, and it refuses without an approval reference.
+**Changed in this revision:** rolling back to a release before 0020 is no longer possible. That is the forward-only rule for an applied migration. The ordinary rollback target is now any build of this release or later.
 
-The fail-closed service recovery after activation (Decision Authority down: 503, nothing recorded; restart; resume) is in §6.
+The emergency privilege-restoring script was **not executed**. The tests check it statically and run its guard block alone, which refuses without an approval reference.
 
 ## 10. Gate on the final tree
 
-One full gate through `deploy/local/run_gate.py`. The cluster lock was held throughout, there was no host stall, and it passed first time (`evidence/d16c_db/gate_run_activation.txt`, `tracing_on_classification_activation.json`). Before it, Docker Desktop had stopped overnight and was restarted; a targeted test run during that outage failed with connection errors only, and was rerun cleanly.
+Gates run through `deploy/local/run_gate.py`, each holding the cluster lock throughout, with no host stall.
 
-| Package | Result | Change vs `b015097` |
+**Attempt 1 failed.** The evidence is retained (`evidence/d16c_db/gate_run_act1_attempt1_failed.txt`, `…_failure.txt`).
+- `test_the_runtime_role_holds_no_indirect_route` found that my two new 0020 trigger functions kept PostgreSQL's default PUBLIC EXECUTE. The runtime could therefore call them directly.
+- They are invoker-rights and confer nothing the runtime lacks, but the project rule is that the runtime may execute only allowlisted functions.
+- **Fix:** `REVOKE ALL … FROM PUBLIC` on both. This is the existing convention (0011, 0014), and triggers fire without the caller holding EXECUTE.
+- 0020 had never been applied to a persistent database, so it was corrected in place, and the activation evidence was regenerated.
+
+**Attempt 2 passed** (`evidence/d16c_db/gate_run_act1.txt`, `tracing_on_classification_act1.json`).
+
+| Package | Result | Change vs `f6512d6` |
 |---|---|---|
 | runtime-core | 1606 passed | = |
 | rag-engine | 65 passed | = |
@@ -197,23 +224,20 @@ One full gate through `deploy/local/run_gate.py`. The cluster lock was held thro
 | providers-aws | 170 passed, 3 skipped | = |
 | langgraph-adapter | 42 passed | = |
 | runtime | 96 passed | = |
-| decision-authority | 68 passed | +2: rejection, in both modes |
-| control-plane | 188 passed, 1 skipped | +4: rejection and reconciliation resolution after activation, on both engines |
-| providers-postgres | 439 passed | +5: three gated-migration tests and two activation tests (+5); the emergency-script drill and the run of the whole script were replaced by a static guard check and a guard-only run (net 0) |
+| decision-authority | 88 passed | +20: the ACT-1 binding, forgery, version, cross-agent, concurrency and audit cases, in both modes |
+| control-plane | 194 passed, 1 skipped | +6: an upgraded agent with its old version retired, a missing version, and a resolution outage, each on both engines |
+| providers-postgres | 452 passed | +13: the database-level ACT-1 tests (derivation, forgery, immutability, binding refusals, isolation); the approved-version store test replaced |
 | harness on LangGraph | 576 passed, 0 outbound attempts | = |
 | tracing-on | all 285 failures explained by the tracing refusal | = |
 
-The skips are unchanged and environmental.
+The skips are unchanged and environmental. During this work Docker Desktop stopped twice. The affected targeted runs failed with connection errors only, and were rerun after a restart.
 
 ## 11. Remaining production dependencies (still open)
 
-- **Activation in any persistent environment** (shared development, staging, customer, production): needs your separate approval.
-- **ACT-1** (§6): needs your decision before Factory reconciliation resolutions work for enforced tenants.
-- **K-1** (KMS signing) and **K-2** (SSM trust distribution).
-- **F-3.**
-- **Production adapter validation**, including SPIFFE SVID issuance and rotation for the identity proxy (SP-1).
+- **Activation in any persistent environment:** needs your separate approval.
+- **Backfill of pre-0020 reconciliation items** (§6.5): reported separately; not performed.
+- **K-1, K-2, F-3, H-6 (still enabled) and O1.**
+- **Production adapter validation**, including SVID issuance and rotation for the identity proxy.
 - **Real-VPC validation.**
-- **H-6** (still enabled) and **O1.**
-- The 0019 header comment still reads "DRAFT, NOT BUNDLED". It is kept for checksum identity; any correction would need a new forward migration, or a re-review and re-pin.
 
 None of these is marked complete. Nothing here claims production readiness.
