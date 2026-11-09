@@ -5,9 +5,12 @@ certificate. The Decision Authority logs in with the tenant's DECIDER role on th
 database and trusts the Factory key ring's public keys (the same trust document runtimes
 get). The Factory reaches it only through ``PANASA_DA_*`` (mutual TLS)."""
 
+import base64
 import datetime
 import ipaddress
+import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -17,8 +20,14 @@ from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from panasa_runtime_core.config.activation import (
+    ActivationRecord,
+    SignatureAlgorithm,
+    SignedActivationRecord,
+    canonical_activation_payload,
+)
 
 from panasa_factory_api import operator_assertion
 from panasa_factory_api.operator_assertion import FileKeyRing
@@ -76,9 +85,49 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
+class CustomerApprover:
+    """The CUSTOMER's approval system (§4.2): signs activation records with a key the
+    Factory does not hold; its public key is the Decision Authority's trust file."""
+
+    def __init__(self) -> None:
+        self.kid = "cust-" + secrets.token_hex(4)
+        self.key = ed25519.Ed25519PrivateKey.generate()
+
+    def trust_document(self) -> dict[str, Any]:
+        pem = self.key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        return {
+            "anchors": [
+                {"key_id": self.kid, "algorithm": "ED25519", "public_key_pem": pem.decode()}
+            ]
+        }
+
+    def signed(self, tenant: str, agent: str, version: int, definition_hash: str) -> str:
+        record = ActivationRecord.model_validate(
+            {
+                "tenant_id": tenant,
+                "agent_id": agent,
+                "version": version,
+                "definition_hash": definition_hash,
+                "environment": "development",
+                "approved_by_ref": "cab-approval-1",
+                "approved_at": "2026-01-01T00:00:00+00:00",
+                "key_id": self.kid,
+            }
+        )
+        signature = self.key.sign(canonical_activation_payload(record))
+        return SignedActivationRecord(
+            record=record,
+            algorithm=SignatureAlgorithm.ED25519,
+            signature_b64=base64.b64encode(signature).decode("ascii"),
+        ).model_dump_json()
+
+
 class AuthorityProcess:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.customer = CustomerApprover()
         self.pki = root / "pki"
         self.pki.mkdir(parents=True, exist_ok=True)
         ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -117,6 +166,8 @@ class AuthorityProcess:
         ring_folder: Path,
     ) -> None:
         operator_assertion.write_trust(FileKeyRing(ring_folder), self.root)
+        activation = self.root / "activation_trust.json"
+        activation.write_text(json.dumps(self.customer.trust_document()), encoding="utf-8")
         env = {
             **{k: v for k, v in os.environ.items() if not k.startswith(("PANASA_", "VIRTUAL_ENV"))},
             "PANASA_DA_TENANT": tenant,
@@ -125,6 +176,8 @@ class AuthorityProcess:
             "PANASA_DA_TLS_CERT": str(self.pki / "server.pem"),
             "PANASA_DA_TLS_KEY": str(self.pki / "server.key"),
             "PANASA_DA_CLIENT_CA": str(self.pki / "ca.pem"),
+            "PANASA_DA_ACTIVATION_TRUST": str(self.root / "activation_trust.json"),
+            "PANASA_DA_ENVIRONMENT": "development",
             "PANASA_DB_HOST": "127.0.0.1",
             "PANASA_DB_PORT": str(port),
             "PANASA_DB_NAME": database,

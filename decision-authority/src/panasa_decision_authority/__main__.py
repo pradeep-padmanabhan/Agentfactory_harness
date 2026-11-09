@@ -6,6 +6,9 @@ Environment only:
 * ``PANASA_DB_*``: the tenant's DECIDER login (``pt_<digest>_decider``), password from a FILE;
 * ``PANASA_DA_TRUST_FILE``: the operator-assertion trust document (public keys);
 * ``PANASA_DA_TLS_CERT`` / ``PANASA_DA_TLS_KEY``: this service's server certificate;
+* ``PANASA_DA_ACTIVATION_TRUST``: the CUSTOMER's activation trust anchors (public keys;
+  §4.2), and ``PANASA_DA_ENVIRONMENT`` (``production`` | ``development`` | ``test``): a
+  decision is recorded only for a version with a customer-signed activation record;
 * ``PANASA_DA_CLIENT_CA``: the dedicated private CA that issues ONLY the Factory's client
   certificate. A connection without a certificate from it never completes the handshake;
 * ``PANASA_DA_HOST`` (default ``127.0.0.1``; LOOPBACK ONLY, SP-1: the identity proxy in the
@@ -28,7 +31,9 @@ from panasa_providers_postgres.decision_authority import DecisionAuthorityStore
 from panasa_providers_postgres.operator_identity import prune_expired_nonces
 from panasa_providers_postgres.pools import SingleTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings, DatabaseSettingsError
+from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 
+from panasa_decision_authority.activation_trust import ActivationTrust, TrustConfigurationError
 from panasa_decision_authority.app import create_app
 from panasa_decision_authority.trust import TrustFile
 
@@ -42,6 +47,8 @@ REQUIRED: Final = (
     "PANASA_DA_TLS_CERT",
     "PANASA_DA_TLS_KEY",
     "PANASA_DA_CLIENT_CA",
+    "PANASA_DA_ACTIVATION_TRUST",
+    "PANASA_DA_ENVIRONMENT",
 )
 
 
@@ -85,6 +92,14 @@ def preflight(env: dict[str, str]) -> str | None:
             return f"{name.lower()}_unreadable"
     if not Path(env["PANASA_DA_CLIENT_CA"]).is_file():
         return "panasa_da_client_ca_unreadable"
+    try:  # §4.2: no customer trust anchors, no service
+        RuntimeEnvironment(env["PANASA_DA_ENVIRONMENT"])
+    except ValueError:
+        return "panasa_da_environment_invalid"
+    try:
+        ActivationTrust.from_file(Path(env["PANASA_DA_ACTIVATION_TRUST"]))
+    except TrustConfigurationError as refused:
+        return f"activation_trust:{refused}"
     if not loopback(env.get("PANASA_DA_HOST", "127.0.0.1")):
         return "panasa_da_host_not_loopback"
     return None
@@ -136,6 +151,8 @@ async def serve(env: dict[str, str]) -> int:
         tenant,
         DecisionAuthorityStore(pools, tenant),
         TrustFile(Path(env["PANASA_DA_TRUST_FILE"])),
+        activation=ActivationTrust.from_file(Path(env["PANASA_DA_ACTIVATION_TRUST"])),
+        environment=RuntimeEnvironment(env["PANASA_DA_ENVIRONMENT"]),
         health=database_health,
     )
     config = uvicorn.Config(

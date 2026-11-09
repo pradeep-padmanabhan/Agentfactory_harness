@@ -677,6 +677,8 @@ class Proxies:
                 detail = answer.get("detail") if isinstance(answer, Mapping) else None
                 if detail == "approval_binding_mismatch":
                     raise conflict("approval_binding_mismatch")
+                if isinstance(detail, str) and detail.startswith("review_version_"):
+                    raise conflict(detail)  # §4.2: no customer authorisation for the version
                 raise conflict("review_already_decided")
             if status != 200:
                 raise unavailable()

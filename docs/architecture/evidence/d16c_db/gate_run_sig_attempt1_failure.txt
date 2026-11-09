@@ -1,0 +1,98 @@
+................................................................F....... [ 15%]
+........................................................................ [ 31%]
+........................................................................ [ 46%]
+........................................................................ [ 62%]
+........................................................................ [ 77%]
+........................................................................ [ 93%]
+................................                                         [100%]
+================================== FAILURES ===================================
+____ test_migration_cut_over_downgrade_and_rollback_preserve_every_record _____
+
+fresh_database = ProvisionedDatabase(name='panasa_test_96a0204d2bd9', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x0000027684078B90 [unlocked]>)
+
+    async def test_migration_cut_over_downgrade_and_rollback_preserve_every_record(
+        fresh_database: ProvisionedDatabase,
+    ) -> None:
+        release = bundled()
+        migrator = await fresh_database.connection("panasa_migrator")
+        admin = await fresh_database.connection("postgres")  # the superuser sees every row
+        try:
+            await migrate(migrator, release[:13])
+            ids = await _seed(admin)
+            columns = await _columns_at_0013(admin)
+            before = await _fingerprint(admin, columns)
+            assert before["reviews"][0] == 4 and before["reconciliation_items"][0] == 2
+    
+            await migrate(migrator, release)  # 0014 .. 0017
+            assert await _fingerprint(admin, columns) == before
+    
+            provisioner = await fresh_database.connection("panasa_provisioner")
+            try:
+                for workload in ("runtime", "decider"):
+                    await provision(
+                        provisioner,
+                        TENANT,
+                        workload,  # type: ignore[arg-type]
+                        password=role_password(role_name(TENANT, workload)),  # type: ignore[arg-type]
+                    )
+            finally:
+                await provisioner.close()
+            await _secadmin(
+                fresh_database,
+                "SELECT panasa.set_decision_enforcement($1, 'authority_enabled', $2)",
+                TENANT,
+                "cut-over in the preservation test",
+            )
+            legacy = await admin.fetch(
+                "SELECT action, resource FROM panasa.legacy_unevidenced_decisions WHERE "
+                "tenant_id = $1 ORDER BY action, resource",
+                TENANT,
+            )
+            assert [(r["action"], r["resource"]) for r in legacy] == sorted(
+                [
+                    ("hitl.decide", ids["approved"]),
+                    ("hitl.decide", ids["rejected"]),
+                    ("reconciliation.resolve", ids["item"]),
+                ]
+            )
+            assert await _fingerprint(admin, columns) == before
+    
+            # the rollback refuses while a tenant is enabled
+            with pytest.raises(asyncpg.CheckViolationError, match="downgrade every tenant"):
+                await migrator.execute(ROLLBACK.read_text(encoding="utf-8"))
+    
+            await _secadmin(
+                fresh_database,
+                "SELECT panasa.set_decision_enforcement($1, 'runtime_recorded', $2)",
+                TENANT,
+                "rollback drill in the preservation test",
+            )
+            assert await _fingerprint(admin, columns) == before
+    
+            async with migrator.transaction():
+                await migrator.execute(ROLLBACK.read_text(encoding="utf-8"))
+            assert await _fingerprint(admin, columns) == before
+            # the record of the cut-over is kept; the decider holds nothing any more
+            assert (
+                await admin.fetchval(
+                    "SELECT count(*) FROM panasa.decision_enforcement_history WHERE tenant_id = $1",
+                    TENANT,
+                )
+                == 2
+            )
+            assert len(legacy) == await admin.fetchval(
+                "SELECT count(*) FROM panasa.legacy_unevidenced_decisions WHERE tenant_id = $1",
+                TENANT,
+            )
+            rights = await admin.fetchval(
+                "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, "
+                "unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p WHERE n.nspname = 'panasa' "
+                "AND c.relkind = 'r' AND has_table_privilege('panasa_decider', c.oid, p)"
+            )
+>           assert rights == 0
+E           assert 1 == 0
+
+tests\test_decision_authority_migration.py:221: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_decision_authority_migration.py::test_migration_cut_over_downgrade_and_rollback_preserve_every_record
+1 failed, 463 passed in 485.81s (0:08:05)

@@ -586,13 +586,17 @@ async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privi
     privileges, records = await _runtime_privileges(database), await _fingerprint(database)
     migrator = await database.connection("panasa_migrator")
     try:
-        for previous in (PREVIOUS, [m for m in bundled() if m.version < 20]):
+        for previous in (
+            PREVIOUS,
+            [m for m in bundled() if m.version < 20],
+            [m for m in bundled() if m.version < 21],  # b2accf0: does not know 0021
+        ):
             with pytest.raises(SchemaVersionError):
                 await verify_schema(migrator, previous)
             with pytest.raises(SchemaVersionError):
                 await migrate(migrator, previous)
         assert await migrate(migrator) == []
-        assert await verify_schema(migrator) == 20
+        assert await verify_schema(migrator) == max(m.version for m in bundled())
     finally:
         await migrator.close()
     assert await _contract_applied(database)

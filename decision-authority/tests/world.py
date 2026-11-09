@@ -8,6 +8,7 @@
 * A signing key: the private half signs assertions (playing the Factory); the public half is
   in the DA's trust document; the security administrator registers it (K-2a)."""
 
+import base64
 import datetime
 import hashlib
 import http.client
@@ -29,10 +30,16 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.migrations import migrate
-from panasa_providers_postgres.pools import StaticTenantPools
+from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import TenantCredential, provision, role_name
+from panasa_runtime_core.config.activation import (
+    ActivationRecord,
+    SignatureAlgorithm,
+    SignedActivationRecord,
+    canonical_activation_payload,
+)
 from panasa_runtime_core.contracts.operator_assertion import (
     HEADER,
     OperatorAction,
@@ -253,6 +260,92 @@ class Database:
             await boot.close()
 
 
+# --- the customer's activation signing (§4.2) ----------------------------------------------
+
+
+class Customer:
+    """The CUSTOMER's approval system: signs activation records with a key the Factory does
+    not hold. Its public key (and one key it has revoked) is the authority's trust file."""
+
+    def __init__(self) -> None:
+        self.kid = "cust-" + secrets.token_hex(4)
+        self.key = ed25519.Ed25519PrivateKey.generate()
+        self.revoked_kid = "cust-revoked-" + secrets.token_hex(4)
+        self.revoked_key = ed25519.Ed25519PrivateKey.generate()
+
+    @staticmethod
+    def _pem(key: ed25519.Ed25519PrivateKey) -> str:
+        return (
+            key.public_key()
+            .public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+            .decode("ascii")
+        )
+
+    def trust_document(self) -> dict[str, Any]:
+        return {
+            "anchors": [
+                {"key_id": self.kid, "algorithm": "ED25519", "public_key_pem": self._pem(self.key)},
+                {
+                    "key_id": self.revoked_kid,
+                    "algorithm": "ED25519",
+                    "public_key_pem": self._pem(self.revoked_key),
+                },
+            ],
+            "revoked_key_ids": [self.revoked_kid],
+        }
+
+    def signed(
+        self,
+        tenant: str,
+        agent: str,
+        version: int,
+        definition_hash: str,
+        *,
+        environment: str = "development",
+        approved_at: str = "2026-01-01T00:00:00+00:00",
+        not_after: str | None = None,
+        key: ed25519.Ed25519PrivateKey | None = None,
+        kid: str | None = None,
+    ) -> str:
+        record = ActivationRecord.model_validate(
+            {
+                "tenant_id": tenant,
+                "agent_id": agent,
+                "version": version,
+                "definition_hash": definition_hash,
+                "environment": environment,
+                "approved_by_ref": "cab-approval-1",
+                "approved_at": approved_at,
+                "not_after": not_after,
+                "key_id": kid or self.kid,
+            }
+        )
+        signature = (key or self.key).sign(canonical_activation_payload(record))
+        return SignedActivationRecord(
+            record=record,
+            algorithm=SignatureAlgorithm.ED25519,
+            signature_b64=base64.b64encode(signature).decode("ascii"),
+        ).model_dump_json()
+
+
+async def store_activation(pools: Any, tenant: str, signed: str) -> None:
+    """The Factory relays a signed record (it cannot forge one)."""
+    record = SignedActivationRecord.model_validate_json(signed).record
+    async with tenant_tx(pools, tenant) as db:
+        await db.execute(
+            "INSERT INTO panasa.activation_records (tenant_id, agent_id, version, environment, "
+            "record_digest, signed_record) VALUES ($1, $2, $3, $4, $5, $6)",
+            tenant,
+            record.agent_id,
+            record.version,
+            record.environment.value,
+            hashlib.sha256(signed.encode("utf-8")).hexdigest(),
+            signed,
+        )
+
+
 # --- signing (the Factory's role in these tests) -----------------------------------------
 
 
@@ -333,6 +426,8 @@ class Authority:
             "PANASA_DA_TLS_CERT": str(self.pki.root / "server.pem"),
             "PANASA_DA_TLS_KEY": str(self.pki.root / "server.key"),
             "PANASA_DA_CLIENT_CA": str(self.pki.root / "ca.pem"),
+            "PANASA_DA_ACTIVATION_TRUST": str(self.root / "activation_trust.json"),
+            "PANASA_DA_ENVIRONMENT": "development",
             "PANASA_DB_HOST": "127.0.0.1",
             "PANASA_DB_PORT": str(PORT),
             "PANASA_DB_NAME": self.database.name,

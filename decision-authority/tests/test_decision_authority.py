@@ -10,6 +10,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,11 +26,24 @@ from panasa_runtime_core.contracts.tool_idempotency import (
     tool_idempotency_key,
     tool_operation_id,
 )
+from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from panasa_runtime_core.testing.builders import make_artifact, make_call, make_ctx
 
-from tests.world import AGENT, ISSUER, VERSION, Authority, Database, Pki, Signer
+from panasa_decision_authority.activation_trust import ActivationTrust, authorised
+from tests.world import (
+    AGENT,
+    ISSUER,
+    VERSION,
+    Authority,
+    Customer,
+    Database,
+    Pki,
+    Signer,
+    store_activation,
+)
 
 TENANT, OFF = "tenant-da", "tenant-da-off"  # OFF stays runtime_recorded
+UNAUTHORISED = VERSION + 2  # a stored definition, but no customer activation record
 REVIEWERS = ("reviewer-1", "reviewer-2", "reviewer-3")
 REASON = "cut-over approved for the test"
 DECIDE, RESOLVE = OperatorAction.HITL_DECIDE, OperatorAction.RECONCILIATION_RESOLVE
@@ -49,10 +63,12 @@ class World:
     def __init__(self, root: Path, *, contracted: bool = False) -> None:
         self.root = root
         self.contracted = contracted
-        self.items: dict[str, tuple[str, int | None]] = {}  # item -> (run, version ran under)
+        self.items: dict[str, tuple[str, int | None]] = {}
+        self.definitions: dict[tuple[str, int], str] = {}  # item -> (run, version ran under)
         self.database = Database((TENANT,) if contracted else (TENANT, OFF))
         self.pki = Pki(root / "pki")
         self.signer = Signer()
+        self.customer = Customer()  # signs activation records (§4.2)
         self.authority = Authority(root, self.database, TENANT, self.pki)
         self.off = Authority(root / "off", self.database, OFF, self.pki)
 
@@ -70,6 +86,9 @@ class World:
         for authority in (self.authority, self.off):
             authority.root.mkdir(parents=True, exist_ok=True)
             authority.trust.write_text(json.dumps(self.signer.trust_document()), "utf-8")
+            (authority.root / "activation_trust.json").write_text(
+                json.dumps(self.customer.trust_document()), "utf-8"
+            )
 
     async def contract(self) -> None:
         """With TENANT's authority running: enforce, await its heartbeat (the contract's
@@ -103,8 +122,9 @@ class World:
                     )
                 # ACT-1: the Factory's stored definitions of an older and a newer version
                 # (a resolution binds to the version its item ran under, verified here)
-                for version in (VERSION, VERSION + 1):
+                for version in (VERSION, VERSION + 1, UNAUTHORISED):
                     artifact = make_artifact(tenant_id=tenant, agent_id=AGENT, version=version)
+                    self.definitions[(tenant, version)] = artifact.definition_hash
                     await db.execute(
                         "INSERT INTO panasa.agent_versions (tenant_id, agent_id, version, "
                         "identity, configuration, artifact, definition_hash, config_hash, "
@@ -118,14 +138,23 @@ class World:
                         artifact.definition_hash,
                         "0" * 64,
                     )
+            # the customer authorised VERSION and VERSION + 1; UNAUTHORISED has no record
+            for version in (VERSION, VERSION + 1):
+                await store_activation(
+                    factory,
+                    tenant,
+                    self.customer.signed(
+                        tenant, AGENT, version, self.definitions[(tenant, version)]
+                    ),
+                )
         finally:
             await factory.close()
 
-    async def review(self, tenant: str = TENANT) -> tuple[str, str]:
+    async def review(self, tenant: str = TENANT, version: int = VERSION) -> tuple[str, str]:
         run_id = "run-" + uuid.uuid4().hex[:8]
         pools = self.database.pools(tenant, "runtime")
         try:
-            review = await PgHITLProvider(pools, tenant, AGENT, version=VERSION).request_review(
+            review = await PgHITLProvider(pools, tenant, AGENT, version=version).request_review(
                 HITLRequest(
                     security_context=make_ctx(tenant_id=tenant),
                     run_id=run_id,
@@ -649,3 +678,131 @@ def test_a_rejection_is_recorded_once_and_cannot_be_turned_into_an_approval(
     assert run(world.status(review_id)) == ("rejected", "reviewer-2")
     assert world.decide(review_id, run_id, "reviewer-3")[0] == 409  # already decided
     assert run(world.status(review_id)) == ("rejected", "reviewer-2")
+
+
+# --- §4.2: customer authorisation of the bound version ------------------------------------
+
+
+def test_a_decision_for_a_version_without_a_customer_record_is_refused(world: World) -> None:
+    review_id, run_id = run(world.review(version=UNAUTHORISED))
+    token = world.signer.assertion(
+        TENANT, "reviewer-1", DECIDE, review_id, "approved", run=run_id, tool="pay", v=UNAUTHORISED
+    )
+    assert world.decide(review_id, run_id, assertion=token) == (
+        409,
+        {"detail": "review_version_unauthorised"},
+    )
+    assert run(world.status(review_id)) == ("pending", None)
+
+
+def test_a_resolution_for_a_version_without_a_customer_record_is_refused(world: World) -> None:
+    item_id = run(world.unknown_item(UNAUTHORISED))
+    assert _resolve(world, item_id) == (409, {"detail": "item_version_unauthorised"})
+    assert _item_row(world, item_id)["resolution"] is None
+
+
+def test_a_definition_and_hash_rewritten_together_are_refused(world: World) -> None:
+    """The case a recomputed hash cannot catch: the Factory login rewrites a version's stored
+    artifact AND its hash consistently. The customer's signed record names the ORIGINAL hash,
+    so nothing is recorded."""
+    tampered_version = VERSION + 1
+    item_id = run(world.unknown_item(tampered_version))
+    forged = make_artifact(
+        tenant_id=TENANT, agent_id=AGENT, version=tampered_version, name="Forged agent"
+    )
+    original = run(
+        world.database.superuser(
+            "SELECT artifact, definition_hash FROM panasa.agent_versions WHERE tenant_id = $1 AND "
+            "agent_id = $2 AND version = $3",
+            TENANT,
+            AGENT,
+            tampered_version,
+        )
+    )[0]
+    rewrite = (
+        "UPDATE panasa.agent_versions SET artifact = $4, definition_hash = $5 WHERE "
+        "tenant_id = $1 AND agent_id = $2 AND version = $3"
+    )
+    run(
+        world.database.superuser(
+            rewrite,
+            TENANT,
+            AGENT,
+            tampered_version,
+            forged.model_dump_json(),
+            forged.definition_hash,
+        )
+    )
+    try:
+        assert _resolve(world, item_id) == (409, {"detail": "item_version_unauthorised"})
+        assert _item_row(world, item_id)["resolution"] is None
+    finally:
+        run(
+            world.database.superuser(
+                rewrite,
+                TENANT,
+                AGENT,
+                tampered_version,
+                original["artifact"],
+                original["definition_hash"],
+            )
+        )
+    assert _resolve(world, item_id)[0] == 200  # the original definition: authorised again
+
+
+def test_a_retired_versions_work_stays_resolvable_inside_its_window(world: World) -> None:
+    """Authorisation is judged at the time the work RAN: a record whose window has since
+    closed still authorises work done inside it; work done after it closed is refused."""
+    version = VERSION + 1
+    definition = world.definitions[(TENANT, version)]
+    window = world.customer.signed(
+        TENANT,
+        AGENT,
+        version,
+        definition,
+        approved_at="2026-02-01T00:00:00+00:00",
+        not_after="2026-06-01T00:00:00+00:00",
+    )
+    inside, outside = run(world.unknown_item(version)), run(world.unknown_item(version))
+    for item_id, ran_at in (
+        (inside, "2026-03-01T00:00:00+00:00"),
+        (outside, "2026-07-01T00:00:00+00:00"),
+    ):
+        run_id, _ = world.items[item_id]
+        run(
+            world.database.superuser(
+                "UPDATE panasa.tool_attempts SET started_at = $2::text::timestamptz "
+                "WHERE run_id = $1",
+                run_id,
+                ran_at,
+            )
+        )
+    # only the windowed record should decide this: the open-ended seed record is approved
+    # 2026-01-01 without not_after, so judge the windowed one in isolation
+    assert authorised(
+        world_trust(world),
+        [window],
+        tenant=TENANT,
+        agent=AGENT,
+        version=version,
+        definition_hash=definition,
+        environment=RuntimeEnvironment.DEVELOPMENT,
+        ran_at=datetime(2026, 3, 1, tzinfo=UTC),
+    )
+    assert not authorised(
+        world_trust(world),
+        [window],
+        tenant=TENANT,
+        agent=AGENT,
+        version=version,
+        definition_hash=definition,
+        environment=RuntimeEnvironment.DEVELOPMENT,
+        ran_at=datetime(2026, 7, 1, tzinfo=UTC),
+    )
+    # end to end: both still resolve under the open-ended record (approved before both)
+    assert _resolve(world, inside)[0] == 200
+    assert _resolve(world, outside)[0] == 200
+
+
+def world_trust(world: World) -> ActivationTrust:
+    return ActivationTrust.from_file(world.authority.root / "activation_trust.json")

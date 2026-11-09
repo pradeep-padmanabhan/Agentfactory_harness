@@ -35,6 +35,7 @@ from panasa_providers_postgres.migrations import (
     SchemaVersionError,
     bundled,
     migrate,
+    routine,
     verify_schema,
 )
 from panasa_providers_postgres.pools import tenant_tx
@@ -63,6 +64,12 @@ from tests.test_security_cli import _cli
 AGENT, VERSION = "agent-a", 1
 REVIEWER: Final = "reviewer-activation"
 CONTRACT_NAME: Final = "decision_authority_contract"
+
+# Derived from the release (gated 0019 is skipped by a routine run), so a new routine
+# migration does not need every literal updated.
+ROUTINE_VERSIONS: Final = [m.version for m in routine()]
+ALL_VERSIONS: Final = [m.version for m in bundled()]
+LATEST: Final = max(ALL_VERSIONS)
 REASON: Final = "controlled activation validation (disposable database)"
 TENANTS: Final = ("tenant-act-1", "tenant-act-2")
 EVIDENCE: Final = os.environ.get("PANASA_ACTIVATION_EVIDENCE")
@@ -140,12 +147,12 @@ async def test_clean_install_routine_migration_then_explicit_activation() -> Non
         steps.append(_run(database, "panasa_migrator", "migrate"))
         assert steps[-1]["exit"] == 0
         assert "gated 0019_decision_authority_contract: NOT activated" in steps[-1]["stdout"]
-        assert [v for v, _, _ in await _ledger(database)] == [*range(1, 19), 20]
+        assert [v for v, _, _ in await _ledger(database)] == ROUTINE_VERSIONS
 
         steps.append(_run(database, "panasa_migrator", "migrate", "--activate", CONTRACT_NAME))
         assert steps[-1]["exit"] == 2  # its precondition: no active signing key
         assert "0019_decision_authority_contract failed" in "\n".join(steps[-1]["stderr"])
-        assert [v for v, _, _ in await _ledger(database)] == [*range(1, 19), 20]
+        assert [v for v, _, _ in await _ledger(database)] == ROUTINE_VERSIONS
 
         steps.append(
             _run(
@@ -163,7 +170,7 @@ async def test_clean_install_routine_migration_then_explicit_activation() -> Non
         steps.append(_run(database, "panasa_migrator", "migrate"))  # routine: a no-op
         assert steps[-1]["exit"] == 0 and steps[-1]["stdout"][0].startswith("applied=[]")
         ledger = await _ledger(database)
-        assert [v for v, _, _ in ledger] == list(range(1, 21))
+        assert [v for v, _, _ in ledger] == ALL_VERSIONS
         assert ledger[18] == [19, CONTRACT_NAME, GATED[19][1]]  # the reviewed checksum
         privileges = await _runtime_privileges(database)
         assert not forbidden(privileges)
@@ -284,7 +291,7 @@ async def test_populated_database_readiness_activation_preservation_and_rollback
         )
         assert refused_activation["exit"] == 2
         assert "0019_decision_authority_contract failed" in "\n".join(refused_activation["stderr"])
-        assert [v for v, _, _ in await _ledger(database)] == [*range(1, 19), 20]
+        assert [v for v, _, _ in await _ledger(database)] == ROUTINE_VERSIONS
         await _beat(database, LEGACY)
         ready = _run(database, "panasa_secadmin_login", "readiness")
         assert ready["exit"] == 0 and "contract_precondition=met" in ready["stdout"]
@@ -432,6 +439,7 @@ async def test_populated_database_readiness_activation_preservation_and_rollback
             for name, previous in (
                 ("b015097 (0001-0018)", [m for m in bundled() if m.version < 19]),
                 ("f6512d6 (0001-0019, 0019 gated)", [m for m in bundled() if m.version < 20]),
+                ("b2accf0 (0001-0020)", [m for m in bundled() if m.version < 21]),
             ):
                 with pytest.raises(SchemaVersionError) as stopped:
                     await verify_schema(migrator, previous)
@@ -441,7 +449,7 @@ async def test_populated_database_readiness_activation_preservation_and_rollback
         finally:
             await migrator.close()
         verify = _run(database, "panasa_migrator", "verify")
-        assert current_migrate == [] and current_version == 20
+        assert current_migrate == [] and current_version == LATEST
         assert verify["exit"] == 0
         assert await _runtime_privileges(database) == privileges_now  # nothing restored
         assert await _fingerprint(database) == records_now

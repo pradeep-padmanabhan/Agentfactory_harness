@@ -35,7 +35,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from panasa_decision_authority import __main__ as authority_main
 from panasa_decision_authority import identity_proxy
 from tests.test_decision_authority import DECIDE, TENANT, World, run
-from tests.world import AGENT, HEADER, _write
+from tests.world import AGENT, HEADER, Customer, _write
 
 FACTORY_ID: Final = "spiffe://customer.example/panasa/factory/prod"
 TRUST_DOMAIN_CA: Final = "spiffe-trust-domain-ca"
@@ -313,6 +313,8 @@ def test_the_authority_refuses_to_listen_beyond_loopback(tmp_path: Path, host: s
     for name in ("trust", "cert", "key", "ca"):
         files[name] = tmp_path / name
         files[name].write_text("x", encoding="utf-8")
+    activation = tmp_path / "activation_trust.json"
+    activation.write_text(json.dumps(Customer().trust_document()), encoding="utf-8")
     env = {
         "PANASA_DA_TENANT": "t",
         "PANASA_DA_PORT": "1",
@@ -320,6 +322,8 @@ def test_the_authority_refuses_to_listen_beyond_loopback(tmp_path: Path, host: s
         "PANASA_DA_TLS_CERT": str(files["cert"]),
         "PANASA_DA_TLS_KEY": str(files["key"]),
         "PANASA_DA_CLIENT_CA": str(files["ca"]),
+        "PANASA_DA_ACTIVATION_TRUST": str(activation),
+        "PANASA_DA_ENVIRONMENT": "development",
         "PANASA_DA_HOST": host,
     }
     assert authority_main.preflight(env) == "panasa_da_host_not_loopback"

@@ -132,7 +132,11 @@ async def test_an_item_binds_to_the_version_its_attempt_ran_under(
     item, run = await open_item(database, tenant, AGENT, 3)
     await register_version(database, tenant, AGENT, 3)
     assert await _item_version(database, item) == 3
-    assert await _binding(database, tenant, AGENT, item) == ItemBinding(run, "pay", 3)
+    binding = await _binding(database, tenant, AGENT, item)
+    assert isinstance(binding, ItemBinding)
+    assert (binding.run_id, binding.tool_name, binding.agent_version) == (run, "pay", 3)
+    assert binding.definition_hash.startswith("sha256:")  # the stored definition's
+    assert binding.executed_at is not None  # the attempt's start
 
 
 async def test_the_inserting_caller_cannot_choose_an_items_version(

@@ -12,6 +12,10 @@ in ``authority_enabled`` or ``authority_enforced``. One instance per tenant depl
 * Bindings never come from the request body: a review binds to the run, tool and agent
   version recorded on its row; a resolution to the run, tool and ORIGINAL agent version
   persisted with the item (ACT-1), verified against the stored definition artifact.
+* Customer authorisation (§4.2): the bound version must carry a customer-signed activation
+  record verified with this service's own trust anchors (``activation_trust``), valid in
+  this environment when the work ran; otherwise ``409 review_version_unauthorised`` /
+  ``item_version_unauthorised`` and nothing is recorded.
 * ``request_id`` (32 hex, chosen by the Factory) identifies the REQUEST: a retry with the
   same assertion and ``request_id`` after a lost acknowledgement returns the committed result;
   the same assertion with any other ``request_id`` is a replay.
@@ -20,6 +24,7 @@ Responses carry fixed codes only. Nothing about a request is logged."""
 
 import time
 from collections.abc import Callable
+from datetime import datetime
 from typing import Annotated, Any, Final, Literal
 
 from fastapi import FastAPI, Header
@@ -37,8 +42,10 @@ from panasa_runtime_core.contracts.operator_assertion import (
     verified_operator,
 )
 from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
+from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from panasa_decision_authority.activation_trust import ActivationTrust, authorised
 from panasa_decision_authority.trust import TrustFile
 
 REQUEST_ID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
@@ -83,6 +90,8 @@ def create_app(
     store: DecisionAuthorityStore,
     trust: TrustFile,
     *,
+    activation: ActivationTrust,
+    environment: RuntimeEnvironment,
     health: Callable[[], Any] | None = None,
     now: Callable[[], float] = time.time,
 ) -> FastAPI:
@@ -90,6 +99,23 @@ def create_app(
 
     def verify(token: str | None, agent_id: str) -> OperatorAssertionClaims:
         return trust.verify(token, tenant_id, agent_id, now())
+
+    async def customer_authorised(
+        agent_id: str, version: int, definition_hash: str, ran_at: datetime | None
+    ) -> bool:
+        """§4.2: a customer-signed activation record for exactly this version, in this
+        environment, valid when the work ran (``activation_trust``)."""
+        records = await store.activation_records(agent_id, version)
+        return authorised(
+            activation,
+            records,
+            tenant=tenant_id,
+            agent=agent_id,
+            version=version,
+            definition_hash=definition_hash,
+            environment=environment,
+            ran_at=ran_at,
+        )
 
     @app.post("/v1/decisions/reviews")
     async def decide_review(
@@ -114,6 +140,15 @@ def create_app(
                 run_id=binding.run_id,
                 tool_name=binding.tool_name,
             )
+            definition = await store.definition_hash(body.agent_id, binding.agent_version)
+            if definition is None:
+                return _fixed(409, "review_version_unregistered")
+            if not definition:
+                return _fixed(409, "review_version_unverifiable")
+            if not await customer_authorised(
+                body.agent_id, binding.agent_version, definition, binding.requested_at
+            ):
+                return _fixed(409, "review_version_unauthorised")  # no customer authorisation
             operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
             status = ReviewStatus(body.decision)
             recorded = await store.decide(body.agent_id, body.review_id, status, operator, binding)
@@ -154,6 +189,10 @@ def create_app(
                 run_id=binding.run_id,
                 tool_name=binding.tool_name,
             )
+            if not await customer_authorised(
+                body.agent_id, binding.agent_version, binding.definition_hash, binding.executed_at
+            ):
+                return _fixed(409, "item_version_unauthorised")  # no customer authorisation
             operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
             recorded = await store.resolve(
                 body.agent_id,

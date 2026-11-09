@@ -11,11 +11,17 @@ Bindings never come from the caller: a review binds to the run, tool and agent v
 recorded on the review row; a resolution (ACT-1, 2026-11-07) binds to the run, tool and the
 ORIGINAL agent version persisted with the item and its attempt (0020), verified against the
 Factory's stored definition artifact of that version. ``approved_agents`` (delegation pins)
-is no longer consulted for resolutions."""
+is no longer consulted for resolutions.
+
+Customer authorisation (§4.2, migration 0021): each binding also carries the stored
+definition's hash and the time the work ran, and ``activation_records`` returns the
+customer-signed activation records stored for a version. This module only READS them; the
+Decision Authority verifies the signatures with trust anchors from its own configuration
+(it holds the cryptography; nothing here is trusted because it is in the database)."""
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
+from typing import Any, Final
 
 from panasa_runtime_core.config.artifact import DefinitionArtifact
 from panasa_runtime_core.config.integrity import hashes_equal
@@ -32,6 +38,7 @@ class ReviewBinding:
     run_id: str
     tool_name: str | None
     agent_version: int
+    requested_at: datetime | None = None  # when the work awaiting the decision ran
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +46,8 @@ class ItemBinding:
     run_id: str
     tool_name: str | None
     agent_version: int
+    definition_hash: str = ""  # of the stored, self-consistent definition artifact
+    executed_at: datetime | None = None  # the attempt's start (else the linked review's)
 
 
 # Why an item's version cannot be bound (fixed codes; the item is never resolved then).
@@ -46,6 +55,32 @@ VERSION_MISSING: Final = "item_version_missing"  # predates 0020, or attempt and
 VERSION_INCONSISTENT: Final = "item_version_inconsistent"
 VERSION_UNREGISTERED: Final = "item_version_unregistered"
 VERSION_UNVERIFIABLE: Final = "item_version_unverifiable"
+
+
+async def _stored_definition_hash(db: Any, tenant: str, agent: str, version: int) -> str | None:
+    """The definition hash of the Factory's stored artifact for this version, if that
+    artifact is self-consistent (identity, and hash recomputed on parsing); else None. This
+    proves integrity only; customer authorisation is the signed activation record."""
+    stored = await db.fetchrow(
+        "SELECT artifact, definition_hash FROM panasa.agent_versions WHERE tenant_id = $1 "
+        "AND agent_id = $2 AND version = $3",
+        tenant,
+        agent,
+        version,
+    )
+    if stored is None:
+        return None
+    try:
+        artifact = DefinitionArtifact.model_validate_json(stored["artifact"])
+    except ValueError:
+        return ""
+    if (artifact.tenant_id, artifact.agent_id, artifact.version) != (
+        tenant,
+        agent,
+        version,
+    ) or not hashes_equal(artifact.definition_hash, str(stored["definition_hash"])):
+        return ""
+    return artifact.definition_hash
 
 
 class DecisionAuthorityStore:
@@ -57,15 +92,35 @@ class DecisionAuthorityStore:
         """What the review is about, as recorded when it was raised (immutable: 0014)."""
         async with tenant_tx(self._pools, self._tenant) as db:
             row = await db.fetchrow(
-                "SELECT run_id, tool_name, agent_version FROM panasa.reviews WHERE "
-                "tenant_id = $1 AND agent_id = $2 AND review_id = $3",
+                "SELECT run_id, tool_name, agent_version, requested_at FROM panasa.reviews "
+                "WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3",
                 self._tenant,
                 agent_id,
                 review_id,
             )
         if row is None or row["agent_version"] is None:
             return None  # a review without a recorded version cannot be bound
-        return ReviewBinding(str(row["run_id"]), row["tool_name"], int(row["agent_version"]))
+        return ReviewBinding(
+            str(row["run_id"]), row["tool_name"], int(row["agent_version"]), row["requested_at"]
+        )
+
+    async def definition_hash(self, agent_id: str, version: int) -> str | None:
+        """The stored, self-consistent definition hash of a version: ``None`` when no
+        definition is stored, ``""`` when the stored one fails its integrity check."""
+        async with tenant_tx(self._pools, self._tenant) as db:
+            return await _stored_definition_hash(db, self._tenant, agent_id, version)
+
+    async def activation_records(self, agent_id: str, version: int) -> list[str]:
+        """Every signed activation record stored for this version (raw JSON, unverified)."""
+        async with tenant_tx(self._pools, self._tenant) as db:
+            rows = await db.fetch(
+                "SELECT signed_record FROM panasa.activation_records WHERE tenant_id = $1 AND "
+                "agent_id = $2 AND version = $3 ORDER BY recorded_at, record_digest",
+                self._tenant,
+                agent_id,
+                version,
+            )
+        return [str(r["signed_record"]) for r in rows]
 
     async def item_binding(self, agent_id: str, item_id: str) -> ItemBinding | str | None:
         """What an OPEN or resolved item is about, from the database only: its run, tool and
@@ -87,51 +142,40 @@ class DecisionAuthorityStore:
             version = item["agent_version"]
             if version is None:
                 return VERSION_MISSING
-            others = []
+            attempt = review = None
             if item["call_id"] is not None:
-                others.append(
-                    await db.fetchrow(
-                        "SELECT agent_version FROM panasa.tool_attempts WHERE tenant_id = $1 "
-                        "AND agent_id = $2 AND run_id = $3 AND call_id = $4",
-                        self._tenant,
-                        agent_id,
-                        item["run_id"],
-                        item["call_id"],
-                    )
+                attempt = await db.fetchrow(
+                    "SELECT agent_version, started_at FROM panasa.tool_attempts WHERE "
+                    "tenant_id = $1 AND agent_id = $2 AND run_id = $3 AND call_id = $4",
+                    self._tenant,
+                    agent_id,
+                    item["run_id"],
+                    item["call_id"],
                 )
             if item["review_id"] is not None:
-                others.append(
-                    await db.fetchrow(
-                        "SELECT agent_version FROM panasa.reviews WHERE tenant_id = $1 AND "
-                        "agent_id = $2 AND review_id = $3",
-                        self._tenant,
-                        agent_id,
-                        item["review_id"],
-                    )
+                review = await db.fetchrow(
+                    "SELECT agent_version, requested_at FROM panasa.reviews WHERE "
+                    "tenant_id = $1 AND agent_id = $2 AND review_id = $3",
+                    self._tenant,
+                    agent_id,
+                    item["review_id"],
                 )
-            for other in others:
+            for other in (attempt, review):
                 if other is not None and other["agent_version"] not in (None, version):
                     return VERSION_INCONSISTENT
-            stored = await db.fetchrow(
-                "SELECT artifact, definition_hash FROM panasa.agent_versions WHERE "
-                "tenant_id = $1 AND agent_id = $2 AND version = $3",
-                self._tenant,
-                agent_id,
-                version,
-            )
-        if stored is None:
+            definition = await _stored_definition_hash(db, self._tenant, agent_id, version)
+        if definition is None:
             return VERSION_UNREGISTERED
-        try:  # the artifact re-checks its own identity and definition hash on parsing
-            artifact = DefinitionArtifact.model_validate_json(stored["artifact"])
-        except ValueError:
+        if not definition:
             return VERSION_UNVERIFIABLE
-        if (artifact.tenant_id, artifact.agent_id, artifact.version) != (
-            self._tenant,
-            agent_id,
-            version,
-        ) or not hashes_equal(artifact.definition_hash, str(stored["definition_hash"])):
-            return VERSION_UNVERIFIABLE
-        return ItemBinding(str(item["run_id"]), item["tool_name"], int(version))
+        executed_at = (
+            attempt["started_at"]
+            if attempt is not None
+            else (review["requested_at"] if review is not None else None)
+        )
+        return ItemBinding(
+            str(item["run_id"]), item["tool_name"], int(version), definition, executed_at
+        )
 
     async def decide(
         self,
@@ -161,4 +205,4 @@ class DecisionAuthorityStore:
         return await reconciliation.resolve(item_id, resolution, operator, at, version=version)
 
 
-__all__ = ["DecisionAuthorityStore", "ReviewBinding"]
+__all__ = ["DecisionAuthorityStore", "ItemBinding", "ReviewBinding"]

@@ -2,6 +2,7 @@
 handling and the service start-up schema check."""
 
 import asyncio
+from typing import Final
 
 import pytest
 
@@ -19,6 +20,12 @@ from panasa_providers_postgres.migrations import (
     verify_schema,
 )
 from tests.conftest import ProvisionedDatabase
+
+# Derived from the release (gated 0019 is skipped by a routine run), so a new routine
+# migration does not need every literal updated.
+ROUTINE_VERSIONS: Final = [m.version for m in routine()]
+ALL_VERSIONS: Final = [m.version for m in bundled()]
+LATEST: Final = max(ALL_VERSIONS)
 
 
 async def _ledger(db: ProvisionedDatabase) -> list[tuple[int, str]]:
@@ -167,7 +174,7 @@ def test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum() -> None:
             "c251570c252ee4bfaa30bdcc5c486731f5df68aab2e2a48fe2322f1b6fc9077d",
         )
     )
-    assert [m.version for m in routine()] == [*range(1, 19), 20]  # 0019 skipped, 0020 applied
+    assert [v for v in ALL_VERSIONS if v != 19] == ROUTINE_VERSIONS  # 0019 skipped
 
 
 async def test_a_routine_run_never_activates_and_activation_is_explicit(
@@ -180,10 +187,10 @@ async def test_a_routine_run_never_activates_and_activation_is_explicit(
     try:
         assert await migrate(connection) == [m.version for m in routine()]
         assert await migrate(connection) == []  # still not activated
-        assert await verify_schema(connection) == 20  # 0019 not activated: accepted
+        assert await verify_schema(connection) == LATEST  # 0019 not activated: accepted
         with pytest.raises(MigrationError):  # its own precondition: no active signing key
             await migrate(connection, activate={"decision_authority_contract"})
-        assert [v for v, _ in await _ledger(fresh_database)] == [*range(1, 19), 20]  # refused
+        assert [v for v, _ in await _ledger(fresh_database)] == ROUTINE_VERSIONS  # refused
     finally:
         await connection.close()
     secadmin = await fresh_database.connection("panasa_secadmin_login")
@@ -195,12 +202,13 @@ async def test_a_routine_run_never_activates_and_activation_is_explicit(
     try:
         assert await migrate(connection, activate={"decision_authority_contract"}) == [19]
         assert await migrate(connection) == []
-        assert await verify_schema(connection) == 20
-        assert [v for v, _ in await _ledger(fresh_database)] == list(range(1, 21))
+        assert await verify_schema(connection) == LATEST
+        assert [v for v, _ in await _ledger(fresh_database)] == ALL_VERSIONS
         # a release that does not know 0020 (b015097, f6512d6) refuses this schema: fail closed
         for previous in (
             [m for m in bundled() if m.version < 19],
             [m for m in bundled() if m.version < 20],
+            [m for m in bundled() if m.version < 21],  # b2accf0: does not know 0021
         ):
             with pytest.raises(SchemaVersionError):
                 await verify_schema(connection, previous)
@@ -224,6 +232,6 @@ async def test_activation_refuses_an_unknown_name_or_an_altered_gated_file(
             await migrate(connection, altered, activate={"decision_authority_contract"})
         with pytest.raises(MigrationChecksumError):  # even a routine run with that file
             await migrate(connection, altered)
-        assert [v for v, _ in await _ledger(fresh_database)] == [*range(1, 19), 20]
+        assert [v for v, _ in await _ledger(fresh_database)] == ROUTINE_VERSIONS
     finally:
         await connection.close()

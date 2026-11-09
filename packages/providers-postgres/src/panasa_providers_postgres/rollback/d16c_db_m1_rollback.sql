@@ -108,4 +108,23 @@ ALTER POLICY tenant_isolation ON panasa.approved_agents TO panasa_factory, panas
 ALTER POLICY tenant_isolation ON panasa.operator_assertion_nonces TO panasa_runtime;
 DROP POLICY prune_only_long_expired_decider ON panasa.operator_assertion_nonces;
 DROP POLICY decider_read ON panasa.review_grants;
+-- 3. Decider rights granted by migrations AFTER this script was reviewed (0018 heartbeat,
+--    0020 stored-definition read, 0021 activation-record read), so that "every privilege"
+--    stays true (amended 2026-11-09, found by the strengthened rollback test). Each step is
+--    skipped when its object does not exist (a database at an earlier schema).
+DO $later$
+BEGIN
+    IF to_regprocedure('panasa.decision_authority_heartbeat()') IS NOT NULL THEN
+        REVOKE EXECUTE ON FUNCTION panasa.decision_authority_heartbeat() FROM panasa_decider;
+    END IF;
+    IF to_regclass('panasa.agent_versions') IS NOT NULL THEN
+        REVOKE ALL ON panasa.agent_versions FROM panasa_decider;  -- and its column grants
+        DROP POLICY IF EXISTS decider_read ON panasa.agent_versions;
+    END IF;
+    IF to_regclass('panasa.activation_records') IS NOT NULL THEN
+        REVOKE ALL ON panasa.activation_records FROM panasa_decider;
+        DROP POLICY IF EXISTS decider_read ON panasa.activation_records;
+    END IF;
+END
+$later$;
 REVOKE USAGE ON SCHEMA panasa FROM panasa_decider;

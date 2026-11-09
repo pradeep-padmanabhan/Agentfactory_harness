@@ -283,6 +283,17 @@ The first gate failed: new trigger functions were executable by PUBLIC. That was
 
 Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
+### 0.25 Customer signature verification in the Decision Authority (2026-11-09)
+
+`D16C_DB_0019_DEV_ACTIVATION.md` §9:
+
+- **Signed records required.** The Decision Authority records a review decision or a resolution only for an agent version with a customer-signed activation record. The record must be verified with its own read-only trust anchors, in its environment, and valid when the work ran.
+- **Refuses to start** without a trust file and an environment.
+- **Migration 0021** (routine): the append-only `activation_records` transport table.
+- **F-4:** the M1 rollback now also revokes decider rights from later migrations; this needs re-review.
+
+0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

@@ -1,4 +1,9 @@
-"""Isolated PERSISTENT development activation of migration 0019 (D16-C; approved 2026-11-08
+"""HISTORICAL RECORD: run once on 2026-11-08 (commit 0d3a4c2). Since 2026-11-09 the Decision
+Authority also requires customer activation trust (PANASA_DA_ACTIVATION_TRUST) and signed
+activation records (migration 0021); this script supplies neither, so re-running it needs an
+update first. Kept unchanged as the reviewed procedure that produced the evidence.
+
+Isolated PERSISTENT development activation of migration 0019 (D16-C; approved 2026-11-08
 for ONE isolated persistent development database only). LOCAL ONLY.
 
     decision-authority/.venv/Scripts/python.exe scripts/isolated_dev_activation.py prepare

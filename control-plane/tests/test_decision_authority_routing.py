@@ -9,13 +9,14 @@ on the local engine AND on LangGraph (R4, R5, R7):
 * a revoked Factory signing key: the Factory refuses to sign (K-2a)."""
 
 import asyncio
+import hashlib
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from panasa_providers_postgres.pools import StaticTenantPools
+from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.tenancy import role_name
 from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 from panasa_runtime_core.contracts.operator_assertion import HEADER, OperatorAction
@@ -147,7 +148,40 @@ class Routed:
             self.f.services.settings.data_dir / "operator_assertion",
         )
 
-    async def pending_review(self) -> tuple[str, str]:
+    async def authorise(self, agent: str) -> None:
+        """§4.2: the customer's approval system signs an activation record for every stored
+        version of ``agent``; the Factory login relays it (it could not forge one)."""
+        assert self.authority is not None
+        factory = role_name(TENANT, "factory")
+        password = (self.database.credentials / TENANT / "factory").read_text("utf-8").strip()
+        settings = admin("postgres", self.database.name).with_user(factory, password)
+        pools = StaticTenantPools({TENANT: settings}, application_name="test")
+        try:
+            async with tenant_tx(pools, TENANT) as db:
+                versions = await db.fetch(
+                    "SELECT version, definition_hash FROM panasa.agent_versions WHERE "
+                    "tenant_id = $1 AND agent_id = $2",
+                    TENANT,
+                    agent,
+                )
+                for row in versions:
+                    signed = self.authority.customer.signed(
+                        TENANT, agent, int(row["version"]), str(row["definition_hash"])
+                    )
+                    await db.execute(
+                        "INSERT INTO panasa.activation_records (tenant_id, agent_id, version, "
+                        "environment, record_digest, signed_record) VALUES ($1, $2, $3, "
+                        "'development', $4, $5) ON CONFLICT DO NOTHING",  # identical re-sign
+                        TENANT,
+                        agent,
+                        int(row["version"]),
+                        hashlib.sha256(signed.encode("utf-8")).hexdigest(),
+                        signed,
+                    )
+        finally:
+            await pools.close()
+
+    async def pending_review(self, *, authorise: bool = True) -> tuple[str, str]:
         agent = await _standard(
             self.f,
             "Payments",
@@ -155,6 +189,8 @@ class Routed:
         )
         record = await _deploy(self.f, agent)
         assert record["status"] == "ACTIVE", _log(self.f)
+        if authorise and self.authority is not None:
+            await self.authorise(agent)
         paused = await _play(self.f, agent, TRANSFER)
         assert paused["run_status"] == "HITL_PENDING"
         assert (await grant_reviews(self.f, "reviewer", [{"agent_id": agent}]))[0] == 200
@@ -385,6 +421,7 @@ async def test_after_an_upgrade_the_old_versions_item_is_resolved_under_the_old_
     await _update(routed.f, agent, "upgrade before the reconciliation", temperature=0.6)
     record = await _deploy(routed.f, agent)
     assert record["status"] == "ACTIVE", _log(routed.f)
+    await routed.authorise(agent)  # the customer approves the new version too
     supervisor = routed.f.services.supervisor
     await asyncio.to_thread(supervisor.stop, TENANT, agent, old_version)  # v1 retired
     handles = await asyncio.to_thread(supervisor.running, TENANT)
@@ -439,3 +476,16 @@ async def test_a_resolution_outage_fails_closed_and_recovery_resumes(routed: Rou
     status, _ = await routed.f.call("reviewer", "POST", path, {"resolution": "not_executed"})
     assert status == 200
     assert (await _item(routed, item_id))["resolution"] == "not_executed"
+
+
+async def test_without_a_customer_activation_record_nothing_is_decided(routed: Routed) -> None:
+    """§4.2 end to end: a deployed version the customer never signed an activation record
+    for cannot be decided through the Decision Authority (both engines); nothing recorded."""
+    _, review = await routed.pending_review(authorise=False)
+    await routed.enable()
+    status, answer = await routed.f.call(
+        "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
+    )
+    assert (status, answer) == (409, {"detail": "review_version_unauthorised"})
+    row = await routed.review_row(review)
+    assert (row["status"], row["evidence"]) == ("pending", 0)

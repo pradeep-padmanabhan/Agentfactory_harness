@@ -219,6 +219,23 @@ async def test_migration_cut_over_downgrade_and_rollback_preserve_every_record(
             "AND c.relkind = 'r' AND has_table_privilege('panasa_decider', c.oid, p)"
         )
         assert rights == 0
+        # and nothing narrower either: no column grant, no function, no policy (a table-level
+        # check alone missed the decider rights later migrations added; 2026-11-09)
+        columns = await admin.fetchval(
+            "SELECT count(*) FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace, aclexplode(t.attacl) a "
+            "WHERE n.nspname = 'panasa' AND a.grantee = 'panasa_decider'::regrole"
+        )
+        functions = await admin.fetchval(
+            "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace, "
+            "aclexplode(p.proacl) a WHERE n.nspname = 'panasa' "
+            "AND a.grantee = 'panasa_decider'::regrole"
+        )
+        policies = await admin.fetchval(
+            "SELECT count(*) FROM pg_policies WHERE schemaname = 'panasa' "
+            "AND 'panasa_decider' = ANY (roles)"
+        )
+        assert (columns, functions, policies) == (0, 0, 0)
     finally:
         await admin.close()
         await migrator.close()

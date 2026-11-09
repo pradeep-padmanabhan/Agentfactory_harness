@@ -82,7 +82,7 @@
   - the test, renamed `test_a_recorded_version_is_immutable_for_every_application_role`, now states its scope and also checks the schema owner.
 - **Not edited:** 0020's header comment still says "for every role". Changing the file would change its checksum, and `b2accf0`, the accepted rollback target, carries that exact file.
 
-### 4.2 Independent signature verification of the definition (design; required before production activation)
+### 4.2 Independent signature verification of the definition (design; IMPLEMENTED 2026-11-09, see §9)
 
 **The gap.** The Decision Authority recomputes the stored definition's hash. That proves the artifact is self-consistent, **not** that the customer authorised that version. The Factory login can write both the artifact and `definition_hash` in `agent_versions`.
 
@@ -218,10 +218,84 @@ The skips are unchanged and environmental.
 |---|---|
 | Activation in shared development, staging, customer or production | Not approved |
 | Data backfill | Not approved; procedure §6.3 is for review |
-| Independent signature verification (§4.2) | Design only; required before production activation |
+| Independent signature verification (§4.2) | Implemented in this repository (§9); production key distribution and record relay still open |
 | K-1, K-2, F-3, H-6 (still enabled), O1 | Open |
 | Production adapters, including SVID issuance and rotation | Open |
 | Real-VPC validation | Open |
 | Rollback target | `b2accf0` or a later compatible release; runtime decision privileges are never restored |
 
 Nothing here claims production readiness.
+
+
+---
+
+## 9. Signature verification implemented (2026-11-09)
+
+The §4.2 design, implemented as local code only. Nothing was deployed, and no persistent database was changed.
+
+### 9.1 What changed
+
+| Area | Change |
+|---|---|
+| Migration `0021_activation_records.sql` (routine, additive) | `panasa.activation_records`: tenant-isolated (forced row security) and append-only for every application role. The Factory may INSERT and SELECT its own tenant's rows, the decider may only SELECT them, and the runtime has no access. It only **transports** customer-signed records; trust never comes from it. |
+| `decision-authority/…/activation_trust.py` (new) | The customer trust anchors, read from `PANASA_DA_ACTIVATION_TRUST`. The format and semantics match the runtime's activation trust: public keys only, one algorithm per key, Ed25519 or ECDSA P-256, revocation wins. `authorised()` accepts a version only if one stored record names this tenant, agent, version and environment, and carries the stored definition's hash. The record must also have been valid when the work ran (`approved_at <= ran_at` within the runtime's clock skew, and `ran_at < not_after`). Its signature must verify with a trusted, unrevoked key. |
+| `decision-authority/…/__main__.py` | **Refuses to start** without a valid activation trust file and `PANASA_DA_ENVIRONMENT` (`production`, `development` or `test`) |
+| `decision-authority/…/app.py` | **Review decisions and resolutions** both require customer authorisation of the bound version. This check runs after the assertion and its bindings are verified, so an unauthenticated caller learns nothing. Refusals: `409 review_version_unauthorised`, `review_version_unregistered`, `review_version_unverifiable`, `item_version_unauthorised`. |
+| `providers-postgres/…/decision_authority.py` | Bindings now carry the stored definition hash and the time the work ran (the attempt's start, else the review's request time). `activation_records()` reads the stored records; this module does no cryptography. |
+| `control-plane/…/proxies.py` | Passes `review_version_*` refusals through, instead of mapping every 409 to `review_already_decided` |
+
+### 9.2 What it now proves, and what it does not
+
+- **Proves:** a decision or resolution is recorded only for a version the **customer** signed, in this environment, while that approval was valid when the work ran.
+- **Closes the gap from §4.2:** if the Factory login rewrites a stored definition and its hash consistently, the result is now **refused**, because the signed record names the original hash (`test_a_definition_and_hash_rewritten_together_are_refused`).
+- **Does not prove** anything about a customer key that is itself compromised. Revocation in the trust file (refused at the next decision) is the response.
+- **Superseded is not revoked.** An activation that was superseded still authorises work done while it was valid. Withdrawing an approval as *unauthorised* would need its own record type (open).
+
+### 9.3 Tests
+
+| Package | New or changed | What they show |
+|---|---|---|
+| decision-authority | `test_activation_trust.py` (21) | A valid record authorises only its exact tenant, agent and version. Each defect is refused: untrusted key, revoked key, forged signature, wrong algorithm for the key, other definition hash, other environment, approved after the work ran, expired before it ran, malformed record. A bad record never hides a good one. Production and development approvals are separate. ECDSA P-256 keys are accepted. The trust file accepts only customer public keys (7 refusals). The service refuses to start without trust or with an invalid environment. |
+| decision-authority | `test_decision_authority.py` (both modes) | A review and a resolution for a version with no record are refused. The Factory-forgery case is refused. A retired version's window is judged at the time the work ran. Every existing test now runs with customer records. |
+| providers-postgres | `test_activation_records.py` (9) | Tenant isolation; the Factory relays and the decider reads; no application role can update or delete; the runtime has no access; the Factory cannot write another tenant's record |
+| control-plane | `test_decision_authority_routing.py` (both engines) | A deployed version without a customer record cannot be decided (`409 review_version_unauthorised`, nothing recorded). Every other routing test runs with records relayed through the Factory login. |
+
+### 9.4 Consequences and open items
+
+- **Rollback target.** Once 0021 is applied to a database, `b2accf0` (and every earlier release) refuses to start on it. The rollback target becomes this release or later. The tests now include `b2accf0` among the releases that must refuse such a schema.
+- **The persistent development database** (`panasa_devact_0019`) does **not** have 0021, and holds no signed records. This release's services therefore refuse its schema until 0021 is applied, and its tenants' decisions would be refused until records exist. Applying 0021 there is a routine migration, but it moves that database's rollback target off `b2accf0`, so **it was not done without your approval**. The procedure script is marked historical for the same reason.
+- **Record relay is not automated.** Nothing yet brings signed records from the customer's approval system (the DynamoDB activation store in production) into `activation_records`. The tests relay them through the Factory login. A production relay adapter is open, with the other production adapters.
+- **Key distribution** of the customer's public keys to the Decision Authority (a read-only file today) is open with K-1 and K-2.
+
+### 9.5 Gate
+
+Gates run through `deploy/local/run_gate.py`, each holding the cluster lock throughout, with no host stall. Docker Desktop stopped once beforehand; the affected targeted run failed with connection errors only and was rerun.
+
+**Attempt 1 failed** (`evidence/d16c_db/gate_run_sig_attempt1_failed.txt`, `…_failure.txt`). This was a real gap, found by an existing test, and is finding **F-4**:
+- The reviewed **M1 rollback** (`rollback/d16c_db_m1_rollback.sql`) promises that the decider loses **every** privilege. It did not revoke the decider's new SELECT on `activation_records` (0021).
+- The same was true, unnoticed, of the decider's column-level SELECT on `agent_versions` (0020) and its EXECUTE on the heartbeat function (0018). The test checked only table-level privileges.
+
+**Fix:**
+- The rollback now has a guarded section 3. It revokes those later decider rights and drops their policies, and each step is skipped when the object does not exist (an earlier schema).
+- The test now also requires **zero** decider column grants, function grants and policies after the rollback.
+- **Because this amends a reviewed script, it needs re-review.**
+
+**Attempt 2 passed** (`evidence/d16c_db/gate_run_sig.txt`, `tracing_on_classification_sig.json`).
+
+| Package | Result | Change vs `0d3a4c2` |
+|---|---|---|
+| runtime-core | 1606 passed | = |
+| rag-engine | 65 passed | = |
+| agent-harness | 573 passed, 3 skipped | = |
+| model-gateway | 109 passed | = |
+| providers-local | 107 passed | = |
+| providers-aws | 170 passed, 3 skipped | = |
+| langgraph-adapter | 42 passed | = |
+| runtime | 96 passed | = |
+| decision-authority | 117 passed | +29: the verifier and trust-file unit tests (21), and the authorisation cases in both modes (8) |
+| control-plane | 196 passed, 1 skipped | +2: no customer record means no decision, on both engines |
+| providers-postgres | 464 passed | +9: `activation_records` privileges and isolation |
+| harness on LangGraph | 576 passed, 0 outbound attempts | = |
+| tracing-on | all 285 failures explained by the tracing refusal | = |
+
+The skips are unchanged and environmental.
