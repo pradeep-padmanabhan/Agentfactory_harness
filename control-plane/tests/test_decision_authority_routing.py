@@ -150,7 +150,8 @@ class Routed:
 
     async def authorise(self, agent: str) -> None:
         """§4.2: the customer's approval system signs an activation record for every stored
-        version of ``agent``; the Factory login relays it (it could not forge one)."""
+        version of ``agent``; the tenant's RELAY login (0022, the only writer of customer
+        approvals) stores it. Neither the relay nor the Factory could forge one."""
         assert self.authority is not None
         factory = role_name(TENANT, "factory")
         password = (self.database.credentials / TENANT / "factory").read_text("utf-8").strip()
@@ -164,6 +165,15 @@ class Routed:
                     TENANT,
                     agent,
                 )
+        finally:
+            await pools.close()
+        relay = role_name(TENANT, "relay")
+        settings = admin("postgres", self.database.name).with_user(
+            relay, await self.database.relay(TENANT)
+        )
+        pools = StaticTenantPools({TENANT: settings}, application_name="test")
+        try:
+            async with tenant_tx(pools, TENANT) as db:
                 for row in versions:
                     signed = self.authority.customer.signed(
                         TENANT, agent, int(row["version"]), str(row["definition_hash"])

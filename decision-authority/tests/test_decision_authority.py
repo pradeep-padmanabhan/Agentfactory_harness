@@ -10,7 +10,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -40,10 +40,12 @@ from tests.world import (
     Pki,
     Signer,
     store_activation,
+    store_revocation,
 )
 
 TENANT, OFF = "tenant-da", "tenant-da-off"  # OFF stays runtime_recorded
 UNAUTHORISED = VERSION + 2  # a stored definition, but no customer activation record
+REVOCABLE = VERSION + 3  # authorised, then revoked by the customer (0022; its own test)
 REVIEWERS = ("reviewer-1", "reviewer-2", "reviewer-3")
 REASON = "cut-over approved for the test"
 DECIDE, RESOLVE = OperatorAction.HITL_DECIDE, OperatorAction.RECONCILIATION_RESOLVE
@@ -122,7 +124,7 @@ class World:
                     )
                 # ACT-1: the Factory's stored definitions of an older and a newer version
                 # (a resolution binds to the version its item ran under, verified here)
-                for version in (VERSION, VERSION + 1, UNAUTHORISED):
+                for version in (VERSION, VERSION + 1, UNAUTHORISED, REVOCABLE):
                     artifact = make_artifact(tenant_id=tenant, agent_id=AGENT, version=version)
                     self.definitions[(tenant, version)] = artifact.definition_hash
                     await db.execute(
@@ -138,17 +140,22 @@ class World:
                         artifact.definition_hash,
                         "0" * 64,
                     )
-            # the customer authorised VERSION and VERSION + 1; UNAUTHORISED has no record
-            for version in (VERSION, VERSION + 1):
+        finally:
+            await factory.close()
+        # the customer authorised VERSION and VERSION + 1; UNAUTHORISED has no record. Stored
+        # through the tenant's relay login (0022: the only writer of customer approvals).
+        relay = self.database.pools(tenant, "relay")
+        try:
+            for version in (VERSION, VERSION + 1, REVOCABLE):
                 await store_activation(
-                    factory,
+                    relay,
                     tenant,
                     self.customer.signed(
                         tenant, AGENT, version, self.definitions[(tenant, version)]
                     ),
                 )
         finally:
-            await factory.close()
+            await relay.close()
 
     async def review(self, tenant: str = TENANT, version: int = VERSION) -> tuple[str, str]:
         run_id = "run-" + uuid.uuid4().hex[:8]
@@ -806,3 +813,46 @@ def test_a_retired_versions_work_stays_resolvable_inside_its_window(world: World
 
 def world_trust(world: World) -> ActivationTrust:
     return ActivationTrust.from_file(world.authority.root / "activation_trust.json")
+
+
+# --- D16-C D3 (0022): customer-signed revocations, verified by the authority itself ---------
+
+
+def test_a_customer_revocation_withdraws_authorisation_for_later_work(world: World) -> None:
+    """Re-verified at decision time with the authority's own trust: a forged revocation is
+    ignored; a revocation effective in the future leaves work that already ran decidable; a
+    revocation effective from before the approval refuses every later decision."""
+    definition = world.definitions[(TENANT, REVOCABLE)]
+    record = world.customer.signed(TENANT, AGENT, REVOCABLE, definition)
+
+    def decide() -> tuple[int, Any]:
+        review_id, run_id = run(world.review(version=REVOCABLE))
+        return world.decide(review_id, run_id, v=REVOCABLE)
+
+    async def store(signed: str) -> None:
+        relay = world.database.pools(TENANT, "relay")
+        try:
+            await store_revocation(relay, TENANT, signed)
+        finally:
+            await relay.close()
+
+    assert decide()[0] == 200
+    forged = world.customer.revocation(
+        record,
+        effective_from="2025-01-01T00:00:00+00:00",
+        key=world.customer.revoked_key,
+        kid=world.customer.revoked_kid,
+    )
+    run(store(forged))  # signed by a revoked customer key: cannot count
+    assert decide()[0] == 200
+    later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    run(store(world.customer.revocation(record, effective_from=later)))
+    assert decide()[0] == 200  # the work ran before the revocation takes effect
+    run(store(world.customer.revocation(record, effective_from="2025-01-01T00:00:00+00:00")))
+    assert decide() == (409, {"detail": "review_version_unauthorised"})
+    item_id = run(world.unknown_item(REVOCABLE))
+    assert _resolve(world, item_id) == (409, {"detail": "item_version_unauthorised"})
+    assert _item_row(world, item_id)["resolution"] is None
+    # the other versions are untouched by this version's revocation
+    review_id, run_id = run(world.review())
+    assert world.decide(review_id, run_id)[0] == 200

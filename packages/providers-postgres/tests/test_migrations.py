@@ -209,6 +209,7 @@ async def test_a_routine_run_never_activates_and_activation_is_explicit(
             [m for m in bundled() if m.version < 19],
             [m for m in bundled() if m.version < 20],
             [m for m in bundled() if m.version < 21],  # b2accf0: does not know 0021
+            [m for m in bundled() if m.version < 22],  # d1ba603/8dec158: no 0022
         ):
             with pytest.raises(SchemaVersionError):
                 await verify_schema(connection, previous)

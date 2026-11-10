@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.27 0021 on the isolated dev database; relay, revocation, K-2 local validation (2026-11-10)
+
+`D16C_DB_0022_RELAY_REVOCATION.md`:
+
+- **D1:** 0021 applied to `panasa_devact_0019` only (`devact_0021/apply.json`). Before: no unresolved work, checksums verified, backup restored and compared. After: history 1–21, privileges, tenant isolation, start-up and fail-closed verified. No approvals synthesised.
+- **D2:** amended M1 rollback provisionally accepted; extended for 0022; not executed.
+- **D3:** relay group `panasa_record_relay` and `relay` tenant workload; migration 0022 (relay is the only writer of activation records; Factory INSERT revoked; append-only `activation_revocations`); signed revocations enforced by the Decision Authority with its own trust; `panasa_decision_authority.relay` (verifies, idempotent, audited, cannot mint).
+- **D4:** trust document v2 validator and cache, local and unwired.
+
+0022 not applied to any persistent database. Nothing pushed, merged or deployed.
+
 ### 0.26 0021 preflight, revised F-4 review, signed-record ingestion design (2026-11-10)
 
 `D16C_DB_0021_PREFLIGHT_F4_INGESTION.md`:

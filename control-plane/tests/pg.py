@@ -152,6 +152,23 @@ class FactoryDatabase:
         path.write_text(credential.password, encoding="utf-8")
         return path
 
+    async def relay(self, tenant: str) -> str:
+        """D16-C D3 (0022): provision the tenant's customer approval relay login (the only
+        writer of customer-signed approvals); returns its password. Kept out of the Factory's
+        credentials directory: neither the Factory nor a runtime receives it."""
+        provisioner = await connect(admin("panasa_provisioner", self.name), application_name="t")
+        try:
+            credential = await provision(
+                provisioner,
+                tenant,
+                "relay",
+                password=role_password(role_name(tenant, "relay")),
+            )
+        finally:
+            await provisioner.close()
+        ROLES.add(credential.role)
+        return credential.password
+
     async def beat(self, tenant: str) -> None:
         """One Decision Authority heartbeat for ``tenant`` through its OWN decider login
         (what its authority process does every beat)."""

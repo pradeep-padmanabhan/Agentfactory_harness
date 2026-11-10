@@ -42,6 +42,12 @@ CREATE ROLE panasa_secadmin_login LOGIN PASSWORD :'secadmin_pw'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2
     IN ROLE panasa_secadmin;
 GRANT panasa_decider TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+-- D16-C D3 (2026-11-10). The customer approval relay's privilege group: each tenant's relay
+-- login inherits it; it may only bring customer-SIGNED activation records and revocations into
+-- the append-only tables (it verifies them; it cannot mint one). Never granted to a service
+-- that decides or runs agents.
+CREATE ROLE panasa_record_relay NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+GRANT panasa_record_relay TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 -- Rotation and deprovisioning end a tenant role's sessions (pg_terminate_backend). The
 -- built-in pg_signal_backend can never signal a superuser; the provisioner holds no
 -- table privilege, so this grants termination, not data access.

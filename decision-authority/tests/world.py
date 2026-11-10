@@ -38,6 +38,7 @@ from panasa_runtime_core.config.activation import (
     ActivationRecord,
     SignatureAlgorithm,
     SignedActivationRecord,
+    activation_digest,
     canonical_activation_payload,
 )
 from panasa_runtime_core.contracts.operator_assertion import (
@@ -48,6 +49,12 @@ from panasa_runtime_core.contracts.operator_assertion import (
     audience,
     encode_payload,
     signing_input,
+)
+
+from panasa_decision_authority.activation_revocation import (
+    ActivationRevocation,
+    SignedActivationRevocation,
+    canonical_revocation_payload,
 )
 
 REPO: Final = Path(__file__).resolve().parents[2]
@@ -206,11 +213,11 @@ class Database:
             await self.provision_tenant(tenant)
 
     async def provision_tenant(self, tenant: str) -> None:
-        """The tenant's runtime, Factory and decider logins (also for a tenant registered
-        after the global contract)."""
+        """The tenant's runtime, Factory, decider and relay (0022) logins (also for a
+        tenant registered after the global contract)."""
         provisioner = await connect(admin("panasa_provisioner", self.name), application_name="t")
         try:
-            for workload in ("runtime", "factory", "decider"):
+            for workload in ("runtime", "factory", "decider", "relay"):
                 self.credentials[(tenant, workload)] = await provision(
                     provisioner,
                     tenant,
@@ -329,18 +336,72 @@ class Customer:
             signature_b64=base64.b64encode(signature).decode("ascii"),
         ).model_dump_json()
 
+    def revocation(
+        self,
+        signed_record: str,
+        *,
+        effective_from: str = "2026-01-01T00:00:00+00:00",
+        tenant: str | None = None,
+        environment: str | None = None,
+        key: ed25519.Ed25519PrivateKey | None = None,
+        kid: str | None = None,
+    ) -> str:
+        """The customer withdraws the activation ``signed_record`` (D16-C D3, 0022)."""
+        record = SignedActivationRecord.model_validate_json(signed_record).record
+        revocation = ActivationRevocation.model_validate(
+            {
+                "tenant_id": tenant or record.tenant_id,
+                "agent_id": record.agent_id,
+                "version": record.version,
+                "environment": environment or record.environment.value,
+                "activation_digest": activation_digest(record),
+                "effective_from": effective_from,
+                "revoked_by_ref": "cab-revocation-1",
+                "revoked_at": "2026-11-10T00:00:00+00:00",
+                "reason_code": "approval_withdrawn",
+                "key_id": kid or self.kid,
+            }
+        )
+        signature = (key or self.key).sign(canonical_revocation_payload(revocation))
+        return SignedActivationRevocation(
+            revocation=revocation,
+            algorithm=SignatureAlgorithm.ED25519,
+            signature_b64=base64.b64encode(signature).decode("ascii"),
+        ).model_dump_json()
+
 
 async def store_activation(pools: Any, tenant: str, signed: str) -> None:
-    """The Factory relays a signed record (it cannot forge one)."""
+    """Store a signed record AS GIVEN through ``pools`` (the tenant's RELAY login since 0022),
+    bypassing the relay's own checks, so the Decision Authority's independent verification
+    is what is tested."""
     record = SignedActivationRecord.model_validate_json(signed).record
     async with tenant_tx(pools, tenant) as db:
         await db.execute(
             "INSERT INTO panasa.activation_records (tenant_id, agent_id, version, environment, "
-            "record_digest, signed_record) VALUES ($1, $2, $3, $4, $5, $6)",
+            "record_digest, signed_record) VALUES ($1, $2, $3, $4, $5, $6) "
+            "ON CONFLICT DO NOTHING",
             tenant,
             record.agent_id,
             record.version,
             record.environment.value,
+            hashlib.sha256(signed.encode("utf-8")).hexdigest(),
+            signed,
+        )
+
+
+async def store_revocation(pools: Any, tenant: str, signed: str) -> None:
+    """Store a signed revocation AS GIVEN through the relay login (see ``store_activation``)."""
+    revocation = SignedActivationRevocation.model_validate_json(signed).revocation
+    async with tenant_tx(pools, tenant) as db:
+        await db.execute(
+            "INSERT INTO panasa.activation_revocations (tenant_id, agent_id, version, "
+            "environment, activation_digest, revocation_digest, signed_revocation) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING",
+            tenant,
+            revocation.agent_id,
+            revocation.version,
+            revocation.environment.value,
+            revocation.activation_digest,
             hashlib.sha256(signed.encode("utf-8")).hexdigest(),
             signed,
         )

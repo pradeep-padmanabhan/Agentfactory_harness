@@ -590,6 +590,7 @@ async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privi
             PREVIOUS,
             [m for m in bundled() if m.version < 20],
             [m for m in bundled() if m.version < 21],  # b2accf0: does not know 0021
+            [m for m in bundled() if m.version < 22],  # d1ba603/8dec158: no 0022
         ):
             with pytest.raises(SchemaVersionError):
                 await verify_schema(migrator, previous)

@@ -25,10 +25,10 @@ import asyncpg
 import pytest
 
 from panasa_providers_postgres.connection import connect
-from panasa_providers_postgres.tenancy import CONNECTIONS, deprovision, provision, role_name
+from panasa_providers_postgres.tenancy import CONNECTIONS, GROUP, deprovision, provision, role_name
 from tests.conftest import ProvisionedDatabase
 
-APP_GROUPS = ("panasa_factory", "panasa_runtime", "panasa_decider")
+APP_GROUPS = ("panasa_factory", "panasa_runtime", "panasa_decider", "panasa_record_relay")
 # Tables WITHOUT tenant rows. Each is reachable by application roles read-only or not at all.
 GLOBAL_TABLES = {
     "schema_migrations": "migration history (owner only)",
@@ -149,6 +149,8 @@ def test_every_application_policy_binds_rows_to_the_authenticated_login(
             text = policy[clause] or ""
             if policy["cmd"] == "SELECT" and clause == "with_check":
                 continue
+            if policy["cmd"] == "INSERT" and clause == "qual":
+                continue  # an INSERT policy has only WITH CHECK (0022 relay)
             assert "session_tenant()" in text, (policy["tablename"], policy["policyname"], clause)
             assert "current_setting('app.tenant_id'" in text, (policy["tablename"], clause)
     # every tenant table an application can touch has such a policy
@@ -192,13 +194,13 @@ def test_tenant_logins_are_plain_limited_and_cannot_assume_their_group(
             role[a]
             for a in ("rolsuper", "rolbypassrls", "rolcreaterole", "rolcreatedb", "rolreplication")
         ), role["rolname"]
-        workload = role["rolname"].rsplit("_", 1)[1]  # factory | runtime | decider
+        workload = role["rolname"].rsplit("_", 1)[1]  # factory | runtime | decider | relay
         assert role["rolconnlimit"] == CONNECTIONS[workload], role["rolname"]
         config = " ".join(role["rolconfig"] or [])
         assert "statement_timeout=" in config and "idle_in_transaction_session_timeout=" in config
         memberships = [m for m in catalogue["memberships"] if m["member"] == role["rolname"]]
         assert [(m["grp"], m["set_option"], m["admin_option"]) for m in memberships] == [
-            (f"panasa_{workload}", False, False)
+            (GROUP[workload], False, False)
         ], role["rolname"]
         assert memberships[0]["inherit_option"] is True
 

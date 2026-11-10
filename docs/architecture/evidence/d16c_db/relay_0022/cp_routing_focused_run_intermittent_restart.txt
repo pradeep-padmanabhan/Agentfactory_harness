@@ -1,0 +1,17 @@
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError("decision authority exited")
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", self.port)) == 0:
+                    return
+            time.sleep(0.2)
+>       raise RuntimeError("decision authority did not start")
+E       RuntimeError: decision authority did not start
+
+tests\da_support.py:203: RuntimeError
+=========================== short test summary info ===========================
+FAILED tests/test_decision_authority_routing.py::test_a_resolution_outage_fails_closed_and_recovery_resumes[local]
+1 failed, 24 passed in 335.25s (0:05:35)
+
+[exited with code 0]

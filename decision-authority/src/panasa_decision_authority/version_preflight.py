@@ -12,7 +12,8 @@ nothing and creates nothing (no synthetic approvals). It reports, as JSON:
   version it is bound to and when its work ran;
 * for every relevant (agent, version): the stored definition's integrity, and every stored
   customer-signed activation record with its exact defects (``activation_trust``), including
-  records that approve OTHER content (conflicting evidence);
+  records that approve OTHER content (conflicting evidence), and every stored customer-signed
+  revocation (0022, when applied) with its defects;
 * per unresolved work item: whether the Decision Authority would accept a decision for it;
 * the tenant's trust-file and environment configuration as given.
 
@@ -36,7 +37,9 @@ from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from panasa_decision_authority.activation_trust import (
     ActivationTrust,
     TrustConfigurationError,
+    effective_revocations,
     record_defects,
+    revocation_defects,
 )
 
 NOT_READY: Final = 6
@@ -80,6 +83,9 @@ async def preflight(
         ]
         has_records = bool(
             await db.fetchval("SELECT to_regclass('panasa.activation_records') IS NOT NULL")
+        )
+        has_revocations = bool(
+            await db.fetchval("SELECT to_regclass('panasa.activation_revocations') IS NOT NULL")
         )
         reviews = await db.fetch(
             "SELECT review_id, agent_id, agent_version, requested_at FROM panasa.reviews "
@@ -138,8 +144,36 @@ async def preflight(
                 if has_records
                 else []
             )
-            versions[key] = {"definition": state, "hash": definition_hash, "records": raws}
+            revocations = (
+                [
+                    str(r["signed_revocation"])
+                    for r in await db.fetch(
+                        "SELECT signed_revocation FROM panasa.activation_revocations WHERE "
+                        "tenant_id = $1 AND agent_id = $2 AND version = $3 "
+                        "ORDER BY recorded_at, revocation_digest",
+                        tenant,
+                        *key,
+                    )
+                ]
+                if has_revocations
+                else []
+            )
+            versions[key] = {
+                "definition": state,
+                "hash": definition_hash,
+                "records": raws,
+                "revocations": revocations,
+            }
     env = environment or RuntimeEnvironment.PRODUCTION  # judged strictly when not given
+    for (agent, version), info in versions.items():
+        info["revoked"] = effective_revocations(
+            trust,
+            info["revocations"],
+            tenant=tenant,
+            agent=agent,
+            version=version,
+            environment=env,
+        )
     report_work, report_versions = [], []
     for entry in work:
         result: dict[str, Any] = {k: v for k, v in entry.items() if k != "ran_at"}
@@ -158,6 +192,7 @@ async def preflight(
                     definition_hash=info["hash"],
                     environment=env,
                     ran_at=entry["ran_at"],
+                    revoked=info["revoked"],
                 )
                 for raw in info["records"]
             ]
@@ -198,6 +233,14 @@ async def preflight(
                 "stored_definition": info["definition"],
                 "signed_records": len(info["records"]),
                 "record_defects": evaluated,
+                "signed_revocations": len(info["revocations"]),
+                "revocation_defects": [
+                    revocation_defects(
+                        trust, raw, tenant=tenant, agent=agent, version=version, environment=env
+                    )
+                    for raw in info["revocations"]
+                ],
+                "revoked_activations": sorted(info["revoked"]),
                 "conflicting_evidence": len(hashes) > 1
                 or any("definition_hash_mismatch" in d for d in evaluated),
             }
@@ -216,6 +259,7 @@ async def preflight(
         "schema": {
             "ledger": ledger,
             "migration_0021_applied": has_records,
+            "migration_0022_applied": has_revocations,
             "minimum_application_release_after_0021": MINIMUM_RELEASE,
         },
         "configuration": configuration,

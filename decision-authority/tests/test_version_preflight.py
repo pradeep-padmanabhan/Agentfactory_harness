@@ -33,11 +33,11 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[World]:
 
 
 async def _relay(world: World, signed: str) -> None:
-    factory = world.database.pools(TENANT, "factory")
+    relay = world.database.pools(TENANT, "relay")
     try:
-        await store_activation(factory, TENANT, signed)
+        await store_activation(relay, TENANT, signed)
     finally:
-        await factory.close()
+        await relay.close()
 
 
 def _counts(world: World) -> dict[str, int]:

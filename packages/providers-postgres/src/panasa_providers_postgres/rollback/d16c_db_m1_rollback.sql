@@ -109,7 +109,7 @@ ALTER POLICY tenant_isolation ON panasa.operator_assertion_nonces TO panasa_runt
 DROP POLICY prune_only_long_expired_decider ON panasa.operator_assertion_nonces;
 DROP POLICY decider_read ON panasa.review_grants;
 -- 3. Decider rights granted by migrations AFTER this script was reviewed (0018 heartbeat,
---    0020 stored-definition read, 0021 activation-record read), so that "every privilege"
+--    0020 stored-definition read, 0021 activation-record read, 0022 revocation read), so that "every privilege"
 --    stays true (amended 2026-11-09, found by the strengthened rollback test). Each step is
 --    skipped when its object does not exist (a database at an earlier schema).
 DO $later$
@@ -124,6 +124,10 @@ BEGIN
     IF to_regclass('panasa.activation_records') IS NOT NULL THEN
         REVOKE ALL ON panasa.activation_records FROM panasa_decider;
         DROP POLICY IF EXISTS decider_read ON panasa.activation_records;
+    END IF;
+    IF to_regclass('panasa.activation_revocations') IS NOT NULL THEN  -- 0022 (D16-C D3)
+        REVOKE ALL ON panasa.activation_revocations FROM panasa_decider;
+        DROP POLICY IF EXISTS decider_read ON panasa.activation_revocations;
     END IF;
 END
 $later$;

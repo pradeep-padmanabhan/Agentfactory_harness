@@ -24,14 +24,18 @@ A version is authorised for a decision when ANY stored record for it:
   ``ran_at < not_after`` when set. A retired version therefore stays resolvable for work it
   did while authorised; ``not_after`` is not compared with today;
 * is signed by a trusted, unrevoked key with that key's single allowed algorithm, over the
-  record's canonical bytes.
+  record's canonical bytes;
+* is not withdrawn for that work by a customer-signed revocation this service verifies
+  itself (``activation_revocation``, migration 0022): a verified revocation of the record's
+  activation digest whose ``effective_from`` is at or before the time the work ran (judged
+  with the clock skew towards the revocation).
 
 Otherwise the decision is refused with a fixed code. Nothing about a record is logged."""
 
 import base64
 import binascii
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -45,11 +49,17 @@ from panasa_runtime_core.config.activation import (
     CLOCK_SKEW,
     SignatureAlgorithm,
     SignedActivationRecord,
+    activation_digest,
     canonical_activation_payload,
 )
 from panasa_runtime_core.config.integrity import hashes_equal
 from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from pydantic import ValidationError
+
+from panasa_decision_authority.activation_revocation import (
+    SignedActivationRevocation,
+    canonical_revocation_payload,
+)
 
 MAX_ANCHORS: Final = 64
 PUBLIC_PEM_HEADER: Final = "-----BEGIN PUBLIC KEY-----"
@@ -127,15 +137,33 @@ class ActivationTrust:
             raise TrustConfigurationError("duplicate_key_id")
         return cls(anchors, revoked)
 
-    def verifies(self, signed: SignedActivationRecord) -> bool:
-        anchor = self._anchors.get(signed.record.key_id)
-        if anchor is None or anchor.algorithm is not signed.algorithm:
+    def _verify(
+        self, key_id: str, algorithm: SignatureAlgorithm, payload: bytes, signature_b64: str
+    ) -> bool:
+        anchor = self._anchors.get(key_id)
+        if anchor is None or anchor.algorithm is not algorithm:
             return False  # unknown, revoked, or the key's algorithm is not this one
         try:
-            signature = base64.b64decode(signed.signature_b64, validate=True)
+            signature = base64.b64decode(signature_b64, validate=True)
         except (binascii.Error, ValueError):
             return False
-        return anchor.verify(canonical_activation_payload(signed.record), signature)
+        return anchor.verify(payload, signature)
+
+    def verifies(self, signed: SignedActivationRecord) -> bool:
+        return self._verify(
+            signed.record.key_id,
+            signed.algorithm,
+            canonical_activation_payload(signed.record),
+            signed.signature_b64,
+        )
+
+    def verifies_revocation(self, signed: SignedActivationRevocation) -> bool:
+        return self._verify(
+            signed.revocation.key_id,
+            signed.algorithm,
+            canonical_revocation_payload(signed.revocation),
+            signed.signature_b64,
+        )
 
 
 def record_defects(
@@ -148,10 +176,13 @@ def record_defects(
     definition_hash: str,
     environment: RuntimeEnvironment,
     ran_at: datetime | None,
+    revoked: Mapping[str, datetime] | None = None,
 ) -> list[str]:
     """Every reason (fixed codes) this stored record does NOT authorise the work; empty when
     it does. ``trust=None`` (no trust anchors configured) always yields ``trust_not_configured``
-    for the signature. Used by the decision path and by the read-only preflight."""
+    for the signature. ``revoked`` maps activation digests to the earliest ``effective_from``
+    of a VERIFIED revocation (``effective_revocations``). Used by the decision path and by
+    the read-only preflight."""
     try:
         signed = SignedActivationRecord.model_validate_json(raw)
     except (ValidationError, ValueError):
@@ -176,7 +207,61 @@ def record_defects(
         defects.append("trust_not_configured")
     elif not trust.verifies(signed):
         defects.append("signature_untrusted_or_invalid")  # unknown/revoked key, bad signature
+    if revoked:
+        effective = revoked.get(activation_digest(record))
+        if effective is not None and (ran_at is None or ran_at + CLOCK_SKEW >= effective):
+            defects.append("activation_revoked")
     return defects
+
+
+def revocation_defects(
+    trust: ActivationTrust | None,
+    raw: str,
+    *,
+    tenant: str,
+    agent: str,
+    version: int,
+    environment: RuntimeEnvironment,
+) -> list[str]:
+    """Every reason (fixed codes) this stored revocation does NOT count; empty when it does."""
+    try:
+        signed = SignedActivationRevocation.model_validate_json(raw)
+    except (ValidationError, ValueError):
+        return ["revocation_unparsable"]
+    revocation, defects = signed.revocation, []
+    if (revocation.tenant_id, revocation.agent_id, revocation.version) != (tenant, agent, version):
+        defects.append("identity_mismatch")
+    if revocation.environment is not environment:
+        defects.append("environment_mismatch")
+    if trust is None:
+        defects.append("trust_not_configured")
+    elif not trust.verifies_revocation(signed):
+        defects.append("signature_untrusted_or_invalid")
+    return defects
+
+
+def effective_revocations(
+    trust: ActivationTrust | None,
+    stored_revocations: Iterable[str],
+    *,
+    tenant: str,
+    agent: str,
+    version: int,
+    environment: RuntimeEnvironment,
+) -> dict[str, datetime]:
+    """Activation digest -> earliest ``effective_from`` over the revocations this service
+    verifies itself. Anything else is ignored (it cannot widen authorisation)."""
+    revoked: dict[str, datetime] = {}
+    for raw in stored_revocations:
+        if revocation_defects(
+            trust, raw, tenant=tenant, agent=agent, version=version, environment=environment
+        ):
+            continue
+        revocation = SignedActivationRevocation.model_validate_json(raw).revocation
+        current = revoked.get(revocation.activation_digest)
+        if current is None or revocation.effective_from < current:
+            revoked[revocation.activation_digest] = revocation.effective_from
+    return revoked
 
 
 def authorised(
@@ -189,11 +274,21 @@ def authorised(
     definition_hash: str,
     environment: RuntimeEnvironment,
     ran_at: datetime | None,
+    stored_revocations: Iterable[str] = (),
 ) -> bool:
     """True when one stored record proves the customer authorised this exact version, in
-    this environment, at the time the work ran (see the module docstring). Fails closed."""
+    this environment, at the time the work ran, and no verified revocation withdraws it for
+    that work (see the module docstring). Fails closed."""
     if ran_at is None or not definition_hash:
         return False
+    revoked = effective_revocations(
+        trust,
+        stored_revocations,
+        tenant=tenant,
+        agent=agent,
+        version=version,
+        environment=environment,
+    )
     return any(
         not record_defects(
             trust,
@@ -204,9 +299,17 @@ def authorised(
             definition_hash=definition_hash,
             environment=environment,
             ran_at=ran_at,
+            revoked=revoked,
         )
         for raw in stored_records
     )
 
 
-__all__ = ["ActivationTrust", "TrustConfigurationError", "authorised", "record_defects"]
+__all__ = [
+    "ActivationTrust",
+    "TrustConfigurationError",
+    "authorised",
+    "effective_revocations",
+    "record_defects",
+    "revocation_defects",
+]

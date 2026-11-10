@@ -14,7 +14,8 @@ in ``authority_enabled`` or ``authority_enforced``. One instance per tenant depl
   persisted with the item (ACT-1), verified against the stored definition artifact.
 * Customer authorisation (§4.2): the bound version must carry a customer-signed activation
   record verified with this service's own trust anchors (``activation_trust``), valid in
-  this environment when the work ran; otherwise ``409 review_version_unauthorised`` /
+  this environment when the work ran, and not withdrawn for that work by a customer-signed
+  revocation (0022) this service verifies itself; otherwise ``409 review_version_unauthorised`` /
   ``item_version_unauthorised`` and nothing is recorded.
 * ``request_id`` (32 hex, chosen by the Factory) identifies the REQUEST: a retry with the
   same assertion and ``request_id`` after a lost acknowledgement returns the committed result;
@@ -106,6 +107,7 @@ def create_app(
         """§4.2: a customer-signed activation record for exactly this version, in this
         environment, valid when the work ran (``activation_trust``)."""
         records = await store.activation_records(agent_id, version)
+        revocations = await store.activation_revocations(agent_id, version)  # 0022
         return authorised(
             activation,
             records,
@@ -115,6 +117,7 @@ def create_app(
             definition_hash=definition_hash,
             environment=environment,
             ran_at=ran_at,
+            stored_revocations=revocations,
         )
 
     @app.post("/v1/decisions/reviews")

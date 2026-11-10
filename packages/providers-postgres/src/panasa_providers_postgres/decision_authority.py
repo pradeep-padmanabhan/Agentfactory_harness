@@ -122,6 +122,20 @@ class DecisionAuthorityStore:
             )
         return [str(r["signed_record"]) for r in rows]
 
+    async def activation_revocations(self, agent_id: str, version: int) -> list[str]:
+        """Every signed activation revocation stored for this version (raw JSON, unverified;
+        0022). The Decision Authority verifies each with its own trust before it counts."""
+        async with tenant_tx(self._pools, self._tenant) as db:
+            rows = await db.fetch(
+                "SELECT signed_revocation FROM panasa.activation_revocations WHERE "
+                "tenant_id = $1 AND agent_id = $2 AND version = $3 "
+                "ORDER BY recorded_at, revocation_digest",
+                self._tenant,
+                agent_id,
+                version,
+            )
+        return [str(r["signed_revocation"]) for r in rows]
+
     async def item_binding(self, agent_id: str, item_id: str) -> ItemBinding | str | None:
         """What an OPEN or resolved item is about, from the database only: its run, tool and
         the agent version persisted when it was opened (0020), which must agree with its
