@@ -27,6 +27,10 @@ INSERT = (
     "record_digest, signed_record) VALUES ($1, $2, $3, 'development', $4, $5)"
 )
 IDEMPOTENT = INSERT + " ON CONFLICT DO NOTHING"
+CHECKPOINT = (
+    "INSERT INTO panasa.activation_revocation_checkpoints (tenant_id, environment, sequence, "
+    "checkpoint_digest, signed_checkpoint) VALUES ($1, 'development', $2, $3, $4)"
+)
 REVOKE = (
     "INSERT INTO panasa.activation_revocations (tenant_id, agent_id, version, environment, "
     "activation_digest, revocation_digest, signed_revocation) "
@@ -111,6 +115,17 @@ async def test_relay_ingestion_is_idempotent(database: ProvisionedDatabase) -> N
         ("relay", "SELECT * FROM panasa.reconciliation_items"),
         ("relay", "SELECT * FROM panasa.agent_versions"),
         ("relay", "UPDATE panasa.reviews SET status = 'approved'"),
+        # 0023 checkpoints: relay insert-only, decider read-only, nobody else
+        ("relay", "SELECT * FROM panasa.activation_revocation_checkpoints"),
+        ("relay", "UPDATE panasa.activation_revocation_checkpoints SET sequence = 9"),
+        ("relay", "DELETE FROM panasa.activation_revocation_checkpoints"),
+        ("decider", CHECKPOINT),
+        ("decider", "UPDATE panasa.activation_revocation_checkpoints SET sequence = 9"),
+        ("decider", "DELETE FROM panasa.activation_revocation_checkpoints"),
+        ("factory", CHECKPOINT),
+        ("factory", "SELECT * FROM panasa.activation_revocation_checkpoints"),
+        ("runtime", CHECKPOINT),
+        ("runtime", "SELECT * FROM panasa.activation_revocation_checkpoints"),
     ],
 )
 async def test_no_application_role_can_change_or_misuse_a_record(
@@ -118,8 +133,10 @@ async def test_no_application_role_can_change_or_misuse_a_record(
 ) -> None:
     tenant = _tenant()
     await database.tenant(tenant, "decider")
-    if sql == INSERT:
-        args: tuple[Any, ...] = (tenant, AGENT, 2, "c" * 64, "{}")
+    if sql == CHECKPOINT:
+        args: tuple[Any, ...] = (tenant, 1, "c" * 64, "{}")
+    elif sql == INSERT:
+        args = (tenant, AGENT, 2, "c" * 64, "{}")
     elif sql == REVOKE:
         args = (tenant, AGENT, 2, "c" * 64, "d" * 64, "{}")
     else:
@@ -128,16 +145,16 @@ async def test_no_application_role_can_change_or_misuse_a_record(
         await _as(database, workload, tenant, sql, *args)
 
 
-@pytest.mark.parametrize("sql", [INSERT, REVOKE])
+@pytest.mark.parametrize("sql", [INSERT, REVOKE, CHECKPOINT])
 async def test_the_relay_cannot_write_another_tenants_row(
     database: ProvisionedDatabase, sql: str
 ) -> None:
     tenant, other = _tenant(), _tenant()
-    args = (
-        (other, AGENT, 2, "d" * 64, "{}")
-        if sql == INSERT
-        else (other, AGENT, 2, "d" * 64, "e" * 64, "{}")
-    )
+    args: tuple[Any, ...] = {
+        INSERT: (other, AGENT, 2, "d" * 64, "{}"),
+        REVOKE: (other, AGENT, 2, "d" * 64, "e" * 64, "{}"),
+        CHECKPOINT: (other, 1, "d" * 64, "{}"),
+    }[sql]
     with pytest.raises(asyncpg.InsufficientPrivilegeError):  # row security WITH CHECK
         await _as(database, "relay", tenant, sql, *args)
 
@@ -181,6 +198,7 @@ async def test_the_relay_login_is_bound_and_least_privileged(
     assert privileges == {
         ("activation_records", "INSERT"),
         ("activation_revocations", "INSERT"),
+        ("activation_revocation_checkpoints", "INSERT"),
         ("schema_migrations", "SELECT"),
     }
 
@@ -231,7 +249,7 @@ async def test_0022_on_a_populated_0021_database_preserves_records_and_privilege
         runtime_before = await _runtime_privileges(database)
         migrator = await database.connection("panasa_migrator")
         try:
-            assert await migrate(migrator) == [22]
+            assert await migrate(migrator, [m for m in bundled() if m.version < 23]) == [22]
         finally:
             await migrator.close()
         assert await _runtime_privileges(database) == runtime_before
@@ -248,5 +266,113 @@ async def test_0022_on_a_populated_0021_database_preserves_records_and_privilege
             await pools.close()
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
             await _as(database, "factory", tenant, INSERT, tenant, AGENT, 2, "8" * 64, "{}")
+    finally:
+        await drop_database(database)
+
+
+async def test_the_relay_writes_and_the_decider_reads_its_own_tenants_checkpoints(
+    database: ProvisionedDatabase,
+) -> None:
+    """0023: checkpoints are append-only, tenant-isolated, read only by the decider."""
+    tenant, other = _tenant(), _tenant()
+    for t in (tenant, other):
+        await database.tenant(t, "decider")
+    idempotent = CHECKPOINT + " ON CONFLICT DO NOTHING"
+    assert await _as(database, "relay", tenant, idempotent, tenant, 1, "1" * 64, "{}") == (
+        "INSERT 0 1"
+    )
+    assert await _as(database, "relay", tenant, idempotent, tenant, 1, "1" * 64, "{}") == (
+        "INSERT 0 0"
+    )
+    await _as(database, "relay", other, CHECKPOINT, other, 1, "2" * 64, "[]")
+    pools = tenant_pools(database, "decider")
+    try:
+        state = await DecisionAuthorityStore(pools, tenant).revocation_state("development")
+    finally:
+        await pools.close()
+    assert state == (["{}"], [])
+
+
+async def test_0023_on_a_populated_0022_database_preserves_records_and_privileges() -> None:
+    """A database at 0022 (contract activated, a record and a revocation relayed) migrated to
+    0023: everything kept and readable; the runtime's privileges identical; the relay and the
+    decider gain exactly the checkpoint grants."""
+    from panasa_providers_postgres.migrations import bundled, migrate
+    from tests.conftest import create_database, drop_database, security_admin
+    from tests.privilege_inventory import diff, inventory
+    from tests.test_decision_authority_contract import _runtime_privileges, forbidden
+
+    database = await create_database(migrated=False)
+    try:
+        tenant = _tenant()
+        release_22 = [m for m in bundled() if m.version < 23]
+        migrator = await database.connection("panasa_migrator")
+        try:
+            await migrate(migrator, release_22)
+        finally:
+            await migrator.close()
+        principals = {}
+        for workload in ("runtime", "factory", "decider", "relay"):
+            credential = await database.tenant(tenant, workload)  # type: ignore[arg-type]
+            principals[workload] = credential.role
+        await security_admin(database, "SELECT panasa.register_signing_key('i', 'oa-0023')")
+        for state in ("authority_enabled", "authority_enforced"):
+            await security_admin(
+                database,
+                "SELECT panasa.set_decision_enforcement($1, $2, '0023 populated test')",
+                tenant,
+                state,
+            )
+        decider = tenant_pools(database, "decider")
+        try:
+            async with tenant_tx(decider, tenant) as db:
+                await db.fetchval("SELECT panasa.decision_authority_heartbeat()")
+        finally:
+            await decider.close()
+        migrator = await database.connection("panasa_migrator")
+        try:
+            await migrate(migrator, release_22, activate={"decision_authority_contract"})
+        finally:
+            await migrator.close()
+        await _as(database, "relay", tenant, INSERT, tenant, AGENT, 2, "7" * 64, '{"r": 0}')
+        await _as(
+            database, "relay", tenant, REVOKE, tenant, AGENT, 2, "7" * 64, "8" * 64, '{"v": 0}'
+        )
+        admin = await database.connection("postgres")
+        try:
+            before = await inventory(admin, principals)
+        finally:
+            await admin.close()
+        runtime_before = await _runtime_privileges(database)
+        migrator = await database.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator) == [23]
+        finally:
+            await migrator.close()
+        admin = await database.connection("postgres")
+        try:
+            after = await inventory(admin, principals)
+        finally:
+            await admin.close()
+        runtime_after = await _runtime_privileges(database)
+        assert runtime_after == runtime_before and not forbidden(runtime_after)
+        changes = diff(before, after)["effective"]
+        assert changes["relay"] == {
+            "added": ["table:activation_revocation_checkpoints:INSERT"],
+            "removed": [],
+        }
+        assert changes["decider"] == {
+            "added": ["table:activation_revocation_checkpoints:SELECT"],
+            "removed": [],
+        }
+        assert changes["runtime"] == {"added": [], "removed": []}
+        assert changes["factory"] == {"added": [], "removed": []}
+        pools = tenant_pools(database, "decider")
+        try:
+            store = DecisionAuthorityStore(pools, tenant)
+            assert await store.activation_records(AGENT, 2) == ['{"r": 0}']
+            assert await store.revocation_state("development") == ([], ['{"v": 0}'])
+        finally:
+            await pools.close()
     finally:
         await drop_database(database)

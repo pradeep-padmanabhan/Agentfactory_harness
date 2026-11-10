@@ -17,6 +17,10 @@ in ``authority_enabled`` or ``authority_enforced``. One instance per tenant depl
   this environment when the work ran, and not withdrawn for that work by a customer-signed
   revocation (0022) this service verifies itself; otherwise ``409 review_version_unauthorised`` /
   ``item_version_unauthorised`` and nothing is recorded.
+* Revocation readiness (B-1, 0023): before that, the tenant's revocation state must be READY:
+  a fresh, unambiguous customer-signed checkpoint whose listed revocations are all present
+  (``revocation_readiness``). Otherwise ``503 no_checkpoint`` / ``revocation_state_stale`` /
+  ``revocation_state_incomplete`` / ``checkpoint_conflict`` and nothing is recorded.
 * ``request_id`` (32 hex, chosen by the Factory) identifies the REQUEST: a retry with the
   same assertion and ``request_id`` after a lost acknowledgement returns the committed result;
   the same assertion with any other ``request_id`` is a replay.
@@ -25,7 +29,7 @@ Responses carry fixed codes only. Nothing about a request is logged."""
 
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Final, Literal
 
 from fastapi import FastAPI, Header
@@ -46,7 +50,13 @@ from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttempt
 from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from panasa_decision_authority.activation_trust import ActivationTrust, authorised
+from panasa_decision_authority.activation_trust import ActivationTrust
+from panasa_decision_authority.revocation_readiness import (
+    DEFAULT_MAX_AGE,
+    ReadinessState,
+    assess,
+    authorised_when_ready,
+)
 from panasa_decision_authority.trust import TrustFile
 
 REQUEST_ID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
@@ -86,6 +96,11 @@ def _fixed(status: int, code: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": code})
 
 
+READINESS_REFUSALS: Final = frozenset(
+    s.value for s in ReadinessState if s is not ReadinessState.READY
+)
+
+
 def create_app(
     tenant_id: str,
     store: DecisionAuthorityStore,
@@ -95,6 +110,7 @@ def create_app(
     environment: RuntimeEnvironment,
     health: Callable[[], Any] | None = None,
     now: Callable[[], float] = time.time,
+    revocation_max_age: timedelta = DEFAULT_MAX_AGE,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -103,22 +119,38 @@ def create_app(
 
     async def customer_authorised(
         agent_id: str, version: int, definition_hash: str, ran_at: datetime | None
-    ) -> bool:
-        """§4.2: a customer-signed activation record for exactly this version, in this
-        environment, valid when the work ran (``activation_trust``)."""
-        records = await store.activation_records(agent_id, version)
-        revocations = await store.activation_revocations(agent_id, version)  # 0022
-        return authorised(
+    ) -> str | None:
+        """None when authorised. Otherwise the refusal: a revocation-readiness state (B-1,
+        0023: no fresh, complete, unambiguous customer checkpoint; answered 503) or
+        ``unauthorised`` (no valid, unrevoked customer activation for the work; 409).
+
+        §4.2 + B-1: the tenant's revocation state must be READY at decision time; then a
+        customer-signed activation record for exactly this version, in this environment,
+        valid when the work ran and not withdrawn by an effective revocation."""
+        checkpoints, revocations = await store.revocation_state(environment.value)
+        readiness = assess(
             activation,
-            records,
+            checkpoints,
+            revocations,
+            tenant=tenant_id,
+            environment=environment,
+            now=datetime.fromtimestamp(now(), UTC),
+            max_age=revocation_max_age,
+        )
+        if readiness.state is not ReadinessState.READY:
+            return readiness.state.value
+        ok, _ = authorised_when_ready(
+            activation,
+            readiness,
+            await store.activation_records(agent_id, version),
             tenant=tenant_id,
             agent=agent_id,
             version=version,
             definition_hash=definition_hash,
             environment=environment,
             ran_at=ran_at,
-            stored_revocations=revocations,
         )
+        return None if ok else "unauthorised"
 
     @app.post("/v1/decisions/reviews")
     async def decide_review(
@@ -148,9 +180,12 @@ def create_app(
                 return _fixed(409, "review_version_unregistered")
             if not definition:
                 return _fixed(409, "review_version_unverifiable")
-            if not await customer_authorised(
+            refusal = await customer_authorised(
                 body.agent_id, binding.agent_version, definition, binding.requested_at
-            ):
+            )
+            if refusal in READINESS_REFUSALS:
+                return _fixed(503, str(refusal))  # B-1: revocation state not ready
+            if refusal is not None:
                 return _fixed(409, "review_version_unauthorised")  # no customer authorisation
             operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
             status = ReviewStatus(body.decision)
@@ -192,9 +227,12 @@ def create_app(
                 run_id=binding.run_id,
                 tool_name=binding.tool_name,
             )
-            if not await customer_authorised(
+            refusal = await customer_authorised(
                 body.agent_id, binding.agent_version, binding.definition_hash, binding.executed_at
-            ):
+            )
+            if refusal in READINESS_REFUSALS:
+                return _fixed(503, str(refusal))  # B-1: revocation state not ready
+            if refusal is not None:
                 return _fixed(409, "item_version_unauthorised")  # no customer authorisation
             operator = verified_operator(claims, body.request_id, panasa_operator_assertion)
             recorded = await store.resolve(

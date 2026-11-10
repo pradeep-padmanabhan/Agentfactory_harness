@@ -69,7 +69,8 @@ def login(tenant: str, workload: str, database: str = DB) -> DatabaseSettings:
 def docker(*args: str) -> None:
     pw = (SECRETS / "pg_bootstrap").read_text(encoding="utf-8").strip()
     subprocess.run(
-        ["docker", "exec", "-e", f"PGPASSWORD={pw}", CONTAINER, *args],
+        ["docker", "exec", "-e", "PGPASSWORD", CONTAINER, *args],  # by name: never on argv
+        env={**os.environ, "PGPASSWORD": pw},
         check=True,
         capture_output=True,
     )

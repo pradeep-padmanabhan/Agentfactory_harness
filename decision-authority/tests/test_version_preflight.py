@@ -128,3 +128,16 @@ def test_the_cli_exits_6_when_not_ready(world: World, tmp_path: Path) -> None:
     )
     assert done.returncode == 6, done.stderr
     assert json.loads(done.stdout)["read_only"] is True
+
+
+def test_the_preflight_reports_revocation_readiness(world: World) -> None:
+    """B-1: the readiness state is reported, and ``ready`` requires it."""
+    trust = ActivationTrust.from_file(world.authority.root / "activation_trust.json")
+    report = run(_report(world, trust, RuntimeEnvironment.DEVELOPMENT))
+    assert report["schema"]["migration_0023_applied"] is True
+    assert report["revocation_readiness"]["state"] == "ready"
+    assert report["revocation_readiness"]["checkpoint_sequence"] >= 1
+    # judged as production (the wrong environment), no checkpoint exists: never ready
+    strict = run(_report(world, trust, RuntimeEnvironment.PRODUCTION))
+    assert strict["revocation_readiness"]["state"] == "no_checkpoint"
+    assert strict["ready"] is False

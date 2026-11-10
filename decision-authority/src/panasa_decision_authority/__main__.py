@@ -9,6 +9,8 @@ Environment only:
 * ``PANASA_DA_ACTIVATION_TRUST``: the CUSTOMER's activation trust anchors (public keys;
   §4.2), and ``PANASA_DA_ENVIRONMENT`` (``production`` | ``development`` | ``test``): a
   decision is recorded only for a version with a customer-signed activation record;
+* ``PANASA_DA_REVOCATION_MAX_AGE_SECONDS`` (optional; default 3600, 60-86400): the maximum
+  age of the customer's revocation checkpoint (B-1); older state refuses every decision;
 * ``PANASA_DA_CLIENT_CA``: the dedicated private CA that issues ONLY the Factory's client
   certificate. A connection without a certificate from it never completes the handshake;
 * ``PANASA_DA_HOST`` (default ``127.0.0.1``; LOOPBACK ONLY, SP-1: the identity proxy in the
@@ -23,6 +25,7 @@ import ipaddress
 import os
 import ssl
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Final
 
@@ -35,6 +38,7 @@ from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 
 from panasa_decision_authority.activation_trust import ActivationTrust, TrustConfigurationError
 from panasa_decision_authority.app import create_app
+from panasa_decision_authority.revocation_readiness import DEFAULT_MAX_AGE, MAX_MAX_AGE
 from panasa_decision_authority.trust import TrustFile
 
 EXIT_REFUSED: Final = 3
@@ -100,9 +104,24 @@ def preflight(env: dict[str, str]) -> str | None:
         ActivationTrust.from_file(Path(env["PANASA_DA_ACTIVATION_TRUST"]))
     except TrustConfigurationError as refused:
         return f"activation_trust:{refused}"
+    if revocation_max_age(env) is None:
+        return "panasa_da_revocation_max_age_invalid"
     if not loopback(env.get("PANASA_DA_HOST", "127.0.0.1")):
         return "panasa_da_host_not_loopback"
     return None
+
+
+def revocation_max_age(env: dict[str, str]) -> timedelta | None:
+    raw = env.get("PANASA_DA_REVOCATION_MAX_AGE_SECONDS")
+    if not raw:
+        return DEFAULT_MAX_AGE
+    try:
+        seconds = int(raw)
+    except ValueError:
+        return None
+    if not 60 <= seconds <= int(MAX_MAX_AGE.total_seconds()):
+        return None
+    return timedelta(seconds=seconds)
 
 
 def loopback(host: str) -> bool:
@@ -154,6 +173,7 @@ async def serve(env: dict[str, str]) -> int:
         activation=ActivationTrust.from_file(Path(env["PANASA_DA_ACTIVATION_TRUST"])),
         environment=RuntimeEnvironment(env["PANASA_DA_ENVIRONMENT"]),
         health=database_health,
+        revocation_max_age=revocation_max_age(env) or DEFAULT_MAX_AGE,
     )
     config = uvicorn.Config(
         app,

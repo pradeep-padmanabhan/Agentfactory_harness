@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.29 B-1 enforced (0023), E-1 validated, C-1 transport, D-1 IaC (2026-11-10)
+
+`D16C_SECURITY_GATE_B1_E1_C1_D1.md`, with the contract `D16C_B1_REVOCATION_CHECKPOINT_CONTRACT.md` written first:
+
+- **B-1:** migration 0023 (append-only checkpoints, relay insert, decider read). The Decision Authority refuses every decision without a fresh, complete, unambiguous customer checkpoint (503), and attested revocations survive key retirement. The relay and preflight support checkpoints. Disposable databases only; `panasa_devact_0019` stays at schema 22.
+- **E-1:** hardening of `postgres` and `template1` validated on a disposable cluster. The persistent cluster is unchanged.
+- **C-1:** `ManifestStore` transport, `pending` state for an eventually consistent store, durable cursor.
+- **D-1:** `deploy/aws/k2_trust` (validated, not applied); publisher and fetcher (unwired).
+
+Nothing pushed, merged or deployed.
+
 ### 0.28 0022 on the isolated dev database; readiness, delivery, K-2 designs (2026-11-10)
 
 `D16C_DB_0022_ACTIVATION_AND_NEXT_GATE.md`:

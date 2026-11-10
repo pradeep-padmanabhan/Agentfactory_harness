@@ -55,6 +55,12 @@ from panasa_decision_authority.activation_revocation import (
     ActivationRevocation,
     SignedActivationRevocation,
     canonical_revocation_payload,
+    revocation_digest,
+)
+from panasa_decision_authority.revocation_readiness import (
+    RevocationCheckpoint,
+    SignedRevocationCheckpoint,
+    canonical_checkpoint_payload,
 )
 
 REPO: Final = Path(__file__).resolve().parents[2]
@@ -368,6 +374,62 @@ class Customer:
             algorithm=SignatureAlgorithm.ED25519,
             signature_b64=base64.b64encode(signature).decode("ascii"),
         ).model_dump_json()
+
+    def checkpoint(
+        self,
+        tenant: str,
+        revocations: list[str],
+        sequence: int,
+        *,
+        environment: str = "development",
+        issued_at: datetime.datetime | None = None,
+        validity: datetime.timedelta = datetime.timedelta(minutes=55),
+        key: ed25519.Ed25519PrivateKey | None = None,
+        kid: str | None = None,
+    ) -> str:
+        """B-1: the customer's signed statement of the COMPLETE set of revocations in force."""
+        issued = issued_at or datetime.datetime.now(datetime.UTC)
+        checkpoint = RevocationCheckpoint.model_validate(
+            {
+                "tenant_id": tenant,
+                "environment": environment,
+                "sequence": sequence,
+                "issued_at": issued.isoformat(),
+                "valid_until": (issued + validity).isoformat(),
+                "revocation_digests": sorted(
+                    {
+                        revocation_digest(
+                            SignedActivationRevocation.model_validate_json(r).revocation
+                        )
+                        for r in revocations
+                    }
+                ),
+                "issuer_ref": "approval-system",
+                "key_id": kid or self.kid,
+            }
+        )
+        signature = (key or self.key).sign(canonical_checkpoint_payload(checkpoint))
+        return SignedRevocationCheckpoint(
+            checkpoint=checkpoint,
+            algorithm=SignatureAlgorithm.ED25519,
+            signature_b64=base64.b64encode(signature).decode("ascii"),
+        ).model_dump_json()
+
+
+async def store_checkpoint(pools: Any, tenant: str, signed: str) -> None:
+    """Store a signed checkpoint AS GIVEN through the relay login (see ``store_activation``)."""
+    checkpoint = SignedRevocationCheckpoint.model_validate_json(signed).checkpoint
+    async with tenant_tx(pools, tenant) as db:
+        await db.execute(
+            "INSERT INTO panasa.activation_revocation_checkpoints (tenant_id, environment, "
+            "sequence, checkpoint_digest, signed_checkpoint) VALUES ($1, $2, $3, $4, $5) "
+            "ON CONFLICT DO NOTHING",
+            tenant,
+            checkpoint.environment.value,
+            checkpoint.sequence,
+            hashlib.sha256(signed.encode("utf-8")).hexdigest(),
+            signed,
+        )
 
 
 async def store_activation(pools: Any, tenant: str, signed: str) -> None:

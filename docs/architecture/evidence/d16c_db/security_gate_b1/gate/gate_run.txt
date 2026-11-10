@@ -1,0 +1,15 @@
+runner: token 91440609; started 2026-11-10T17:19:50+00:00
+runtime-core: 1606 passed in 9.68s
+rag-engine: 65 passed in 16.39s
+agent-harness: 573 passed, 3 skipped in 14.02s
+model-gateway: 109 passed in 7.25s
+providers-local: 107 passed in 15.98s
+providers-aws: 170 passed, 3 skipped in 37.62s
+langgraph-adapter: 42 passed in 7.01s
+runtime: 96 passed in 829.51s (0:13:49)
+decision-authority: 230 passed in 61.82s (0:01:01)
+control-plane: 198 passed, 1 skipped in 556.45s (0:09:16)
+providers-postgres: 500 passed in 305.94s (0:05:05)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=517 outbound_attempts=0 | 576 passed in 21.35s
+harness-on-langgraph TRACING=on: panasa_lg_guard: tracing-on classification failed=285 explained_by_refusal=285 unexplained=0 refusals_observed=300 | 285 failed, 291 passed in 28.29s
+ALL GATES PASSED (including tracing-on)

@@ -1,4 +1,5 @@
-"""D16-C Decision B: revocation readiness (``revocation_readiness``, NOT wired into the service).
+"""D16-C Decision B / B-1: revocation readiness (``revocation_readiness``), enforced by the
+Decision Authority since 0023.
 Distinguishes forged or invalid items, missing authoritative updates, expired synchronisation
 freshness, trust-key rotation and revocation, and historical work with a valid earlier
 activation. Every state but ``ready`` refuses."""
@@ -171,7 +172,7 @@ def test_a_missing_authoritative_update_is_incomplete(customer: Customer, tmp_pa
 @pytest.mark.parametrize(
     "issued, valid, now",
     [
-        (NOW - timedelta(hours=2), NOW + timedelta(hours=1), NOW),  # older than max_age
+        (NOW - timedelta(minutes=61), NOW - timedelta(minutes=2), NOW),  # older than max_age
         (NOW - timedelta(minutes=30), NOW - timedelta(minutes=1), NOW),  # past valid_until
         (NOW + timedelta(minutes=10), NOW + timedelta(minutes=50), NOW),  # from the future
     ],
@@ -250,11 +251,21 @@ def test_newer_revocations_count_only_when_verified(customer: Customer, tmp_path
     assert _decide(trust, _assess(trust, base, [json.dumps(forged)]), [record], NOW)[0] is True
 
 
-def test_readiness_is_not_wired_into_the_service() -> None:
+def test_a_validity_window_longer_than_max_age_is_invalid(
+    customer: Customer, tmp_path: Path
+) -> None:
+    """Contract §5: valid_until - issued_at <= max_age; a longer promise is not accepted."""
+    trust = _trust(tmp_path, customer.trust_document())
+    long = checkpoint(
+        customer, [], issued_at=NOW - timedelta(minutes=1), valid_until=NOW + timedelta(hours=3)
+    )
+    readiness = _assess(trust, [long], [])
+    assert readiness.state is ReadinessState.NO_CHECKPOINT and readiness.ignored_checkpoints == 1
+
+
+def test_readiness_is_enforced_by_the_service() -> None:
+    """B-1: the Decision Authority's decision path imports and applies it."""
     package = Path(panasa_decision_authority.__file__).parent
-    for module in package.glob("*.py"):
-        if module.name == "revocation_readiness.py":
-            continue
-        tree = ast.parse(module.read_text(encoding="utf-8"))
-        imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        assert not any("revocation_readiness" in m for m in imported), module.name
+    tree = ast.parse((package / "app.py").read_text(encoding="utf-8"))
+    imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    assert "panasa_decision_authority.revocation_readiness" in imported

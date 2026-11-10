@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, Final
+from typing import Annotated, Any, Final, Literal
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -28,6 +28,9 @@ from panasa_runtime_core.config.activation import (
     SignedActivationRecord,
     canonical_activation_payload,
 )
+from panasa_runtime_core.contracts.common import CoreModel
+from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
+from pydantic import AwareDatetime, PositiveInt, StringConstraints
 
 from panasa_factory_api import operator_assertion
 from panasa_factory_api.operator_assertion import FileKeyRing
@@ -85,6 +88,24 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
+CHECKPOINT_DOMAIN: Final = b"panasa.revocation-checkpoint.v1\n"
+
+
+class _Checkpoint(CoreModel):
+    """Mirror of the Decision Authority's ``RevocationCheckpoint`` (B-1): this test
+    environment cannot import that package; the canonical bytes must be identical."""
+
+    checkpoint_schema_version: Literal["1"] = "1"
+    tenant_id: str
+    environment: RuntimeEnvironment
+    sequence: PositiveInt
+    issued_at: AwareDatetime
+    valid_until: AwareDatetime
+    revocation_digests: list[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]]
+    issuer_ref: str
+    key_id: str
+
+
 class CustomerApprover:
     """The CUSTOMER's approval system (§4.2): signs activation records with a key the
     Factory does not hold; its public key is the Decision Authority's trust file."""
@@ -102,6 +123,34 @@ class CustomerApprover:
                 {"key_id": self.kid, "algorithm": "ED25519", "public_key_pem": pem.decode()}
             ]
         }
+
+    def checkpoint(self, tenant: str, sequence: int) -> str:
+        """B-1 (0023): the customer's signed revocation checkpoint: nothing revoked."""
+        issued = datetime.datetime.now(datetime.UTC)
+        checkpoint = _Checkpoint(
+            tenant_id=tenant,
+            environment=RuntimeEnvironment.DEVELOPMENT,
+            sequence=sequence,
+            issued_at=issued,
+            valid_until=issued + datetime.timedelta(minutes=55),
+            revocation_digests=[],
+            issuer_ref="approval-system",
+            key_id=self.kid,
+        )
+        payload = CHECKPOINT_DOMAIN + json.dumps(
+            checkpoint.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        return json.dumps(
+            {
+                "checkpoint": checkpoint.model_dump(mode="json"),
+                "algorithm": "ED25519",
+                "signature_b64": base64.b64encode(self.key.sign(payload)).decode("ascii"),
+            }
+        )
 
     def signed(self, tenant: str, agent: str, version: int, definition_hash: str) -> str:
         record = ActivationRecord.model_validate(

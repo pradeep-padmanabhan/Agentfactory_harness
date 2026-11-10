@@ -356,6 +356,7 @@ _MINTING_NAMES = {
         "activation_trust.py",
         "delivery.py",
         "revocation_readiness.py",
+        "trust_distribution.py",
     ],
 )
 def test_the_relay_has_no_signing_or_private_key_code(module: str) -> None:

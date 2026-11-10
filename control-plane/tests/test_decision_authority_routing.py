@@ -50,6 +50,7 @@ REASON = "cut-over approved for the routing test"
 class Routed:
     def __init__(self, factory: Factory, authority: AuthorityProcess | None) -> None:
         self.f, self.authority = factory, authority
+        self.checkpoints = 0  # B-1: the customer's checkpoint sequence for TENANT
 
     @property
     def database(self) -> Any:
@@ -148,7 +149,7 @@ class Routed:
             self.f.services.settings.data_dir / "operator_assertion",
         )
 
-    async def authorise(self, agent: str) -> None:
+    async def authorise(self, agent: str, *, checkpoint: bool = True) -> None:
         """§4.2: the customer's approval system signs an activation record for every stored
         version of ``agent``; the tenant's RELAY login (0022, the only writer of customer
         approvals) stores it. Neither the relay nor the Factory could forge one."""
@@ -188,6 +189,33 @@ class Routed:
                         hashlib.sha256(signed.encode("utf-8")).hexdigest(),
                         signed,
                     )
+        finally:
+            await pools.close()
+        if checkpoint:
+            await self.publish_checkpoint()
+
+    async def publish_checkpoint(self) -> None:
+        """B-1 (0023): the customer's current revocation checkpoint (nothing revoked), stored
+        through the tenant's relay login."""
+        assert self.authority is not None
+        relay = role_name(TENANT, "relay")
+        settings = admin("postgres", self.database.name).with_user(
+            relay, await self.database.relay(TENANT)
+        )
+        pools = StaticTenantPools({TENANT: settings}, application_name="test")
+        self.checkpoints += 1
+        checkpoint = self.authority.customer.checkpoint(TENANT, self.checkpoints)
+        try:
+            async with tenant_tx(pools, TENANT) as db:
+                await db.execute(
+                    "INSERT INTO panasa.activation_revocation_checkpoints (tenant_id, "
+                    "environment, sequence, checkpoint_digest, signed_checkpoint) VALUES "
+                    "($1, 'development', $2, $3, $4)",
+                    TENANT,
+                    self.checkpoints,
+                    hashlib.sha256(checkpoint.encode("utf-8")).hexdigest(),
+                    checkpoint,
+                )
         finally:
             await pools.close()
 
@@ -493,9 +521,30 @@ async def test_without_a_customer_activation_record_nothing_is_decided(routed: R
     for cannot be decided through the Decision Authority (both engines); nothing recorded."""
     _, review = await routed.pending_review(authorise=False)
     await routed.enable()
+    await routed.publish_checkpoint()  # B-1 satisfied: the activation is what is missing
     status, answer = await routed.f.call(
         "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
     )
     assert (status, answer) == (409, {"detail": "review_version_unauthorised"})
     row = await routed.review_row(review)
     assert (row["status"], row["evidence"]) == ("pending", 0)
+
+
+async def test_without_a_customer_revocation_checkpoint_nothing_is_decided(
+    routed: Routed,
+) -> None:
+    """B-1 (0023) end to end through the Factory: activations are present but the customer has
+    published no revocation checkpoint, so the Decision Authority cannot know the revocation
+    state: 503 (reported as decision_authority_unavailable); nothing recorded."""
+    agent, review = await routed.pending_review(authorise=False)
+    await routed.enable()
+    await routed.authorise(agent, checkpoint=False)  # activations, but no checkpoint
+    status, answer = await routed.f.call(
+        "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
+    )
+    assert (status, answer) == (503, {"detail": "decision_authority_unavailable"})
+    row = await routed.review_row(review)
+    assert (row["status"], row["evidence"]) == ("pending", 0)
+    await routed.publish_checkpoint()
+    status, _ = await routed.f.call("reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve")
+    assert status == 200

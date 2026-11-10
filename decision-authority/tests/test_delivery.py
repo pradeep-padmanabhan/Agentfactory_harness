@@ -324,3 +324,86 @@ def test_the_delivery_adapter_is_not_wired_into_the_relay_cli_or_the_service() -
         tree = ast.parse(module.read_text(encoding="utf-8"))
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         assert not any(m.endswith("delivery") for m in imported), module.name
+
+
+class _EventuallyConsistent:
+    """A ManifestStore over a directory that hides chosen items, like an object store whose
+    upload of a batch is not yet complete (manifest visible, item not)."""
+
+    def __init__(self, folder: Path, hidden: set[str]) -> None:
+        from panasa_decision_authority.delivery import DirectoryStore
+
+        self.inner = DirectoryStore(folder)
+        self.hidden = hidden
+
+    def manifests(self) -> list[str]:
+        return self.inner.manifests()
+
+    def read(self, name: str, limit: int) -> bytes | None:
+        return None if name in self.hidden else self.inner.read(name, limit)
+
+
+def test_an_item_not_yet_visible_leaves_the_manifest_pending(
+    database: Database, customer: Customer, trust: ActivationTrust, tmp_path: Path
+) -> None:
+    folder, cursor = tmp_path / "out", tmp_path / "cursor.json"
+    v1, h1 = _version()
+    publish(folder, customer, 1, {"a.json": customer.signed(TENANT, AGENT, v1, h1)}, None)
+    store = _EventuallyConsistent(folder, {"a.json"})
+    report = run(_deliver(database, store, cursor, trust))  # type: ignore[arg-type]
+    assert report.applied == () and report.stopped == "item_not_yet_available"
+    assert not cursor.exists() and run(_records(database, v1)) == []
+    assert run(_delivery_audit(database))[-1]["type"] == "activation.delivery.pending"
+    store.hidden.clear()  # the upload completes
+    assert run(_deliver(database, store, cursor, trust)).applied == (1,)  # type: ignore[arg-type]
+
+
+def test_a_crash_before_the_cursor_is_saved_recovers_idempotently(
+    database: Database,
+    customer: Customer,
+    trust: ActivationTrust,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder, cursor = tmp_path / "out", tmp_path / "cursor.json"
+    v1, h1 = _version()
+    publish(folder, customer, 1, {"a.json": customer.signed(TENANT, AGENT, v1, h1)}, None)
+
+    def crash(self: Cursor, path: Path) -> None:
+        raise OSError("host lost power")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Cursor, "save", crash)
+        with pytest.raises(OSError):
+            run(_deliver(database, folder, cursor, trust))
+    assert not cursor.exists()  # the items were inserted, the cursor never moved
+    assert len(run(_records(database, v1))) == 1
+    report = run(_deliver(database, folder, cursor, trust))
+    assert report.applied == (1,) and {o.result for o in report.outcomes} == {"duplicate"}
+    assert Cursor.load(cursor, CHANNEL).sequence == 1
+
+
+def test_the_directory_store_refuses_unsafe_names_and_oversized_objects(tmp_path: Path) -> None:
+    from panasa_decision_authority.delivery import DirectoryStore, ItemTooLargeError
+
+    folder = tmp_path / "store"
+    folder.mkdir()
+    (folder / "big.json").write_bytes(b"x" * 100)
+    (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
+    store = DirectoryStore(folder)
+    assert store.read("../outside.json", 1000) is None
+    assert store.read(".hidden.json", 1000) is None
+    assert store.read("missing.json", 1000) is None
+    with pytest.raises(ItemTooLargeError):
+        store.read("big.json", 10)
+    assert store.read("big.json", 100) == b"x" * 100
+
+
+def test_the_cursor_is_written_durably_and_atomically(tmp_path: Path) -> None:
+    path = tmp_path / "cursor.json"
+    Cursor(CHANNEL, 3, "a" * 64).save(path)
+    Cursor(CHANNEL, 4, "b" * 64).save(path)
+    assert Cursor.load(path, CHANNEL) == Cursor(CHANNEL, 4, "b" * 64)
+    assert not path.with_suffix(".tmp").exists()
+    with pytest.raises(ValueError, match="cursor_for_another_channel"):
+        Cursor.load(path, "another-channel")

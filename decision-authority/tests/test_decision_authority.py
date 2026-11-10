@@ -40,6 +40,7 @@ from tests.world import (
     Pki,
     Signer,
     store_activation,
+    store_checkpoint,
     store_revocation,
 )
 
@@ -71,6 +72,8 @@ class World:
         self.pki = Pki(root / "pki")
         self.signer = Signer()
         self.customer = Customer()  # signs activation records (§4.2)
+        self.sequences: dict[str, int] = {}  # B-1: per-tenant checkpoint sequence
+        self.in_force: dict[str, list[str]] = {}  # revocations each checkpoint lists
         self.authority = Authority(root, self.database, TENANT, self.pki)
         self.off = Authority(root / "off", self.database, OFF, self.pki)
 
@@ -154,8 +157,40 @@ class World:
                         tenant, AGENT, version, self.definitions[(tenant, version)]
                     ),
                 )
+            await self.publish_checkpoint(tenant, relay)
         finally:
             await relay.close()
+
+    async def publish_checkpoint(
+        self, tenant: str, relay: Any | None = None, *, extra: list[str] | None = None, **kw: Any
+    ) -> str:
+        """B-1: the customer publishes its next checkpoint (complete set in force)."""
+        self.sequences[tenant] = self.sequences.get(tenant, 0) + 1
+        signed = self.customer.checkpoint(
+            tenant,
+            self.in_force.get(tenant, []) + (extra or []),
+            kw.pop("sequence", self.sequences[tenant]),
+            **kw,
+        )
+        own = relay is None
+        pools = relay or self.database.pools(tenant, "relay")
+        try:
+            await store_checkpoint(pools, tenant, signed)
+        finally:
+            if own:
+                await pools.close()
+        return signed
+
+    async def revoke(self, tenant: str, signed_revocation: str, *, attest: bool = True) -> None:
+        """Store a customer revocation and (``attest``) publish a checkpoint listing it."""
+        relay = self.database.pools(tenant, "relay")
+        try:
+            await store_revocation(relay, tenant, signed_revocation)
+        finally:
+            await relay.close()
+        if attest:
+            self.in_force.setdefault(tenant, []).append(signed_revocation)
+            await self.publish_checkpoint(tenant)
 
     async def review(self, tenant: str = TENANT, version: int = VERSION) -> tuple[str, str]:
         run_id = "run-" + uuid.uuid4().hex[:8]
@@ -821,20 +856,14 @@ def world_trust(world: World) -> ActivationTrust:
 def test_a_customer_revocation_withdraws_authorisation_for_later_work(world: World) -> None:
     """Re-verified at decision time with the authority's own trust: a forged revocation is
     ignored; a revocation effective in the future leaves work that already ran decidable; a
-    revocation effective from before the approval refuses every later decision."""
+    revocation effective from before the approval refuses every later decision. Each genuine
+    revocation is listed in the customer's next checkpoint (B-1)."""
     definition = world.definitions[(TENANT, REVOCABLE)]
     record = world.customer.signed(TENANT, AGENT, REVOCABLE, definition)
 
     def decide() -> tuple[int, Any]:
         review_id, run_id = run(world.review(version=REVOCABLE))
         return world.decide(review_id, run_id, v=REVOCABLE)
-
-    async def store(signed: str) -> None:
-        relay = world.database.pools(TENANT, "relay")
-        try:
-            await store_revocation(relay, TENANT, signed)
-        finally:
-            await relay.close()
 
     assert decide()[0] == 200
     forged = world.customer.revocation(
@@ -843,16 +872,99 @@ def test_a_customer_revocation_withdraws_authorisation_for_later_work(world: Wor
         key=world.customer.revoked_key,
         kid=world.customer.revoked_kid,
     )
-    run(store(forged))  # signed by a revoked customer key: cannot count
+    run(world.revoke(TENANT, forged, attest=False))  # revoked customer key: cannot count
     assert decide()[0] == 200
     later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
-    run(store(world.customer.revocation(record, effective_from=later)))
+    run(world.revoke(TENANT, world.customer.revocation(record, effective_from=later)))
     assert decide()[0] == 200  # the work ran before the revocation takes effect
-    run(store(world.customer.revocation(record, effective_from="2025-01-01T00:00:00+00:00")))
+    total = world.customer.revocation(record, effective_from="2025-01-01T00:00:00+00:00")
+    run(world.revoke(TENANT, total))
     assert decide() == (409, {"detail": "review_version_unauthorised"})
     item_id = run(world.unknown_item(REVOCABLE))
     assert _resolve(world, item_id) == (409, {"detail": "item_version_unauthorised"})
     assert _item_row(world, item_id)["resolution"] is None
+
+    # replaying the activation record (relayed again) cannot restore it
+    async def replay() -> None:
+        relay = world.database.pools(TENANT, "relay")
+        try:
+            await store_activation(relay, TENANT, record)
+        finally:
+            await relay.close()
+
+    run(replay())
+    assert decide() == (409, {"detail": "review_version_unauthorised"})
     # the other versions are untouched by this version's revocation
     review_id, run_id = run(world.review())
+    assert world.decide(review_id, run_id)[0] == 200
+
+
+# --- B-1 (0023): revocation readiness, enforced by the running authority -------------------
+
+
+def _pending(world: World) -> tuple[str, str]:
+    return run(world.review())
+
+
+def test_without_a_checkpoint_every_decision_is_refused(world: World) -> None:
+    """The checkpoints are set aside by the superuser (test set-up only; no application role
+    can delete one), then put back unchanged."""
+    review_id, run_id = _pending(world)
+    saved = run(
+        world.database.superuser(
+            "DELETE FROM panasa.activation_revocation_checkpoints WHERE tenant_id = $1 "
+            "RETURNING tenant_id, environment, sequence, checkpoint_digest, signed_checkpoint, "
+            "recorded_at",
+            TENANT,
+        )
+    )
+    try:
+        assert world.decide(review_id, run_id) == (503, {"detail": "no_checkpoint"})
+        item_id = run(world.unknown_item())
+        assert _resolve(world, item_id) == (503, {"detail": "no_checkpoint"})
+        assert run(world.status(review_id)) == ("pending", None)
+        assert _item_row(world, item_id)["resolution"] is None
+    finally:
+        for row in saved:
+            run(
+                world.database.superuser(
+                    "INSERT INTO panasa.activation_revocation_checkpoints VALUES "
+                    "($1, $2, $3, $4, $5, $6)",
+                    *row.values(),
+                )
+            )
+    assert world.decide(review_id, run_id)[0] == 200
+
+
+def test_a_stale_checkpoint_refuses_until_a_fresh_one_is_published(world: World) -> None:
+    review_id, run_id = _pending(world)
+    old = datetime.now(UTC) - timedelta(hours=2)
+    run(world.publish_checkpoint(TENANT, issued_at=old))  # the highest sequence, but stale
+    assert world.decide(review_id, run_id) == (503, {"detail": "revocation_state_stale"})
+    assert run(world.status(review_id)) == ("pending", None)
+    run(world.publish_checkpoint(TENANT))
+    assert world.decide(review_id, run_id)[0] == 200
+
+
+def test_conflicting_checkpoints_refuse_until_a_higher_sequence(world: World) -> None:
+    review_id, run_id = _pending(world)
+    sequence = world.sequences[TENANT] + 1
+    run(world.publish_checkpoint(TENANT, sequence=sequence))
+    run(world.publish_checkpoint(TENANT, sequence=sequence, validity=timedelta(minutes=40)))
+    assert world.decide(review_id, run_id) == (503, {"detail": "checkpoint_conflict"})
+    world.sequences[TENANT] = sequence
+    run(world.publish_checkpoint(TENANT))
+    assert world.decide(review_id, run_id)[0] == 200
+
+
+def test_a_checkpoint_listing_an_undelivered_revocation_refuses(world: World) -> None:
+    review_id, run_id = _pending(world)
+    # a revocation of an activation of UNAUTHORISED (never approved): harmless once present
+    unrelated = world.customer.signed(
+        TENANT, AGENT, UNAUTHORISED, world.definitions[(TENANT, UNAUTHORISED)]
+    )
+    revocation = world.customer.revocation(unrelated)
+    run(world.publish_checkpoint(TENANT, extra=[revocation]))  # listed, not yet delivered
+    assert world.decide(review_id, run_id) == (503, {"detail": "revocation_state_incomplete"})
+    run(world.revoke(TENANT, revocation))  # delivered (and listed from now on)
     assert world.decide(review_id, run_id)[0] == 200

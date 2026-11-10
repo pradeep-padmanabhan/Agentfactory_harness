@@ -17,8 +17,13 @@ customer-signed MANIFEST per batch. The relay only READS the location.
 * **Ordering:** ``sequence`` is contiguous per channel and each manifest names the digest of
   the previous one (a hash chain). Manifests are applied strictly in order; a GAP stops
   ingestion (``delivery_gap``) rather than skipping: a missing batch may hold a revocation.
-* **Integrity:** each listed item has its SHA-256; a missing, extra-large or altered item
-  rejects the whole manifest (nothing from it is applied; the cursor does not move).
+* **Integrity:** each listed item has its SHA-256; an oversized or altered item rejects the
+  whole manifest (nothing from it is applied; the cursor does not move). An item not yet
+  visible (eventual consistency, a partial upload) makes the manifest ``pending``: ingestion
+  stops there, the cursor does not move, and the next run tries again.
+* **Transport (C-1):** the relay reads through ``ManifestStore``. ``DirectoryStore`` is a
+  directory: locally, or in a VPC the read-only mount of a mirror of the customer's store
+  kept by a customer-run sync, so the relay needs no cloud SDK and no egress.
 * **Idempotency and replay protection:** inserts are idempotent and append-only and
   revocations are irreversible, so applying anything twice changes nothing. A manifest at or
   below the cursor is a replay: skipped and audited. The same sequence with a different digest
@@ -27,7 +32,8 @@ customer-signed MANIFEST per batch. The relay only READS the location.
   next run re-applies the same manifest idempotently. ``deliver(..., attempts=n)`` retries in
   process with back-off.
 * **Audit evidence:** per manifest, in the tenant's audit chain through the relay login:
-  ``activation.delivery.applied`` / ``replay`` / ``gap`` / ``rejected`` / ``replay_conflict``
+  ``activation.delivery.applied`` / ``replay`` / ``gap`` / ``pending`` / ``rejected`` /
+  ``replay_conflict``
   with channel, sequence, manifest digest, item count and reason codes (no content), plus the
   relay's per-item events.
 * **Recovery:** the cursor (channel, sequence, manifest digest) is local state written
@@ -43,16 +49,15 @@ import os
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, Protocol
 
 from panasa_runtime_core.config.activation import SignatureAlgorithm
 from panasa_runtime_core.contracts.common import CoreModel, Identifier, TenantId
 from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from pydantic import AwareDatetime, Field, PositiveInt, StringConstraints, ValidationError
 
-from panasa_decision_authority.activation_revocation import MAX_SIGNED_LENGTH
 from panasa_decision_authority.activation_trust import ActivationTrust
-from panasa_decision_authority.relay import Outcome, relay
+from panasa_decision_authority.relay import MAX_CHECKPOINT_LENGTH, Outcome, relay
 
 MANIFEST_DOMAIN: Final = b"panasa.approval-delivery.v1\n"
 MAX_ITEMS: Final = 1000
@@ -117,21 +122,81 @@ class Cursor:
         return cls(channel, int(data["sequence"]), data.get("manifest_digest"))
 
     def save(self, path: Path) -> None:
+        """Durable and atomic: the new cursor is written and fsync'd to a temporary file,
+        then renamed over the old one (and, where the platform allows, the directory entry
+        is fsync'd). After a crash the cursor is either the old or the new one, never torn;
+        an old cursor only causes an idempotent re-application."""
         temporary = path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(
-                {
-                    "channel": self.channel,
-                    "sequence": self.sequence,
-                    "manifest_digest": self.manifest_digest,
-                }
-            ),
-            encoding="utf-8",
-        )
-        os.replace(temporary, path)  # atomic: the cursor is either old or new
+        data = json.dumps(
+            {
+                "channel": self.channel,
+                "sequence": self.sequence,
+                "manifest_digest": self.manifest_digest,
+            }
+        ).encode("utf-8")
+        with temporary.open("wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        try:  # POSIX: persist the rename itself (not available on Windows)
+            directory = os.open(path.parent, os.O_RDONLY)
+        except OSError:
+            return
+        try:
+            os.fsync(directory)
+        except OSError:
+            pass
+        finally:
+            os.close(directory)
 
 
-Verdict = Literal["apply", "replay", "replay_conflict", "gap", "rejected"]
+Verdict = Literal["apply", "replay", "replay_conflict", "gap", "rejected", "pending"]
+
+
+class ItemTooLargeError(Exception):
+    """An item or manifest exceeds its size limit (never read further)."""
+
+
+class ManifestStore(Protocol):
+    """The relay's READ-ONLY view of the customer-controlled delivery location (C-1)."""
+
+    def manifests(self) -> list[str]:
+        """Names of the manifests present, in any order."""
+        ...
+
+    def read(self, name: str, limit: int) -> bytes | None:
+        """The named object, or None when it is not (yet) present. Raises
+        ``ItemTooLargeError`` beyond ``limit`` bytes."""
+        ...
+
+
+class DirectoryStore:
+    """A directory: locally, or in a VPC the read-only mount of a mirror of the customer's
+    store, kept by a customer-run sync (the relay itself needs no cloud SDK and no egress).
+    Only regular files with a safe name are visible; symlinks are ignored."""
+
+    def __init__(self, folder: Path) -> None:
+        self._folder = folder
+
+    def manifests(self) -> list[str]:
+        return [
+            p.name
+            for p in self._folder.glob("manifest-*.json")
+            if p.is_file() and not p.is_symlink()
+        ]
+
+    def read(self, name: str, limit: int) -> bytes | None:
+        if "/" in name or "\\" in name or name.startswith("."):
+            return None
+        path = self._folder / name
+        if not path.is_file() or path.is_symlink():
+            return None
+        with path.open("rb") as handle:
+            data = handle.read(limit + 1)
+        if len(data) > limit:
+            raise ItemTooLargeError(name)
+        return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,16 +214,8 @@ class Batch:
         yield from self.contents
 
 
-def _read(path: Path, limit: int) -> bytes | None:
-    if not path.is_file() or path.is_symlink():
-        return None
-    with path.open("rb") as handle:
-        data = handle.read(limit + 1)
-    return None if len(data) > limit else data
-
-
 def plan(
-    folder: Path,
+    source: "ManifestStore | Path",
     cursor: Cursor,
     *,
     trust: ActivationTrust,
@@ -168,14 +225,15 @@ def plan(
     """Every manifest in ``folder``, classified against ``cursor``: replays and conflicts
     first, then the contiguous run that can be applied, then (at most) one gap or rejection,
     after which nothing further is planned."""
+    store: ManifestStore = DirectoryStore(source) if isinstance(source, Path) else source
     verified: list[Batch] = []
-    for path in sorted(folder.glob("manifest-*.json")):
-        raw = _read(path, MAX_MANIFEST_BYTES)
+    for name in sorted(store.manifests()):
         reasons: list[str] = []
         try:
+            raw = store.read(name, MAX_MANIFEST_BYTES)
             signed = SignedDeliveryManifest.model_validate_json(raw or b"")
-        except (ValidationError, ValueError):
-            verified.append(Batch(path.name, None, None, "rejected", ("manifest_unparsable",)))
+        except (ValidationError, ValueError, ItemTooLargeError):
+            verified.append(Batch(name, None, None, "rejected", ("manifest_unparsable",)))
             continue
         m = signed.manifest
         if m.tenant_id != tenant:
@@ -191,7 +249,7 @@ def plan(
         if len({i.name for i in m.items}) != len(m.items):
             reasons.append("duplicate_item_name")
         verdict: Verdict = "rejected" if reasons else "apply"
-        verified.append(Batch(path.name, m, manifest_digest(m), verdict, tuple(reasons)))
+        verified.append(Batch(name, m, manifest_digest(m), verdict, tuple(reasons)))
 
     planned: list[Batch] = []
     rejected = [b for b in verified if b.verdict == "rejected"]
@@ -242,10 +300,22 @@ def plan(
         contents: list[tuple[str, bytes]] = []
         problem = None
         for item in batch.manifest.items:
-            data = _read(folder / item.name, MAX_SIGNED_LENGTH)
-            if data is None:
-                problem = "item_missing_or_too_large"
+            try:
+                data = store.read(item.name, MAX_CHECKPOINT_LENGTH)
+            except ItemTooLargeError:
+                problem = "item_too_large"
                 break
+            if data is None:  # not yet visible (eventual consistency, partial upload)
+                planned.append(
+                    Batch(
+                        batch.file,
+                        batch.manifest,
+                        batch.digest,
+                        "pending",
+                        ("item_not_yet_available",),
+                    )
+                )
+                return rejected + planned
             if hashlib.sha256(data).hexdigest() != item.sha256:
                 problem = "item_digest_mismatch"
                 break
@@ -296,7 +366,7 @@ async def _audit(pools: Any, tenant: str, batch: Batch, kind: str) -> None:
 async def deliver(
     pools: Any,
     tenant: str,
-    folder: Path,
+    folder: "ManifestStore | Path",
     cursor_path: Path,
     *,
     channel: str,
@@ -360,6 +430,9 @@ __all__ = [
     "DeliveryItem",
     "DeliveryManifest",
     "DeliveryReport",
+    "DirectoryStore",
+    "ItemTooLargeError",
+    "ManifestStore",
     "SignedDeliveryManifest",
     "canonical_manifest_payload",
     "deliver",

@@ -1,5 +1,5 @@
 """F-4 review (2026-11-09): the amended M1 rollback (``rollback/d16c_db_m1_rollback.sql``) on a
-disposable database at the full routine schema (0001-0018, 0020-0022; 0019 not activated,
+disposable database at the full routine schema (0001-0018, 0020-0023; 0019 not activated,
 the only state the M1 rollback allows), with a COMPLETE before-and-after privilege inventory
 (``privilege_inventory``) and the ACTUAL principals exercising their work before and after.
 
@@ -59,6 +59,10 @@ async def _behaviour(database: ProvisionedDatabase) -> dict[str, str]:
             "decider",
             "SELECT count(*) FROM panasa.activation_records",
         ),
+        "decider: read revocation checkpoints (0023)": (
+            "decider",
+            "SELECT count(*) FROM panasa.activation_revocation_checkpoints",
+        ),
         "decider: read activation revocations (0022)": (
             "decider",
             "SELECT count(*) FROM panasa.activation_revocations",
@@ -106,7 +110,7 @@ async def database() -> Any:
     db = await create_database(migrated=False)
     migrator = await db.connection("panasa_migrator")
     try:
-        await migrate(migrator)  # routine: 0001-0018, 0020-0022 (0019 not activated)
+        await migrate(migrator)  # routine: 0001-0018, 0020-0023 (0019 not activated)
     finally:
         await migrator.close()
     yield db
@@ -189,7 +193,7 @@ async def test_the_m1_rollback_removes_only_the_deciders_rights(
             _write_evidence,
             {
                 "rollback_script": "rollback/d16c_db_m1_rollback.sql",
-                "schema": "0001-0018, 0020-0022 (0019 not activated)",
+                "schema": "0001-0018, 0020-0023 (0019 not activated)",
                 "principals": principals,
                 "before": before,
                 "after": after,

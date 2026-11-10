@@ -15,7 +15,8 @@ nothing and creates nothing (no synthetic approvals). It reports, as JSON:
   records that approve OTHER content (conflicting evidence), and every stored customer-signed
   revocation (0022, when applied) with its defects;
 * per unresolved work item: whether the Decision Authority would accept a decision for it;
-* the tenant's trust-file and environment configuration as given.
+* the tenant's trust-file and environment configuration as given;
+* the revocation readiness state (B-1, 0023, when applied): ``ready`` is required.
 
 Exit 0 only when every unresolved work item is authorised and the configuration is complete;
 otherwise ``NOT_READY`` (6)."""
@@ -25,6 +26,7 @@ import asyncio
 import contextlib
 import json
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -40,6 +42,11 @@ from panasa_decision_authority.activation_trust import (
     effective_revocations,
     record_defects,
     revocation_defects,
+)
+from panasa_decision_authority.revocation_readiness import (
+    DEFAULT_MAX_AGE,
+    ReadinessState,
+    assess,
 )
 
 NOT_READY: Final = 6
@@ -74,8 +81,9 @@ async def preflight(
     trust: ActivationTrust | None,
     environment: RuntimeEnvironment | None,
     configuration: dict[str, Any],
+    max_age: timedelta = DEFAULT_MAX_AGE,
 ) -> dict[str, Any]:
-    async with db.transaction(readonly=True):
+    async with db.transaction(readonly=True, isolation="repeatable_read"):
         await db.execute("SELECT set_config('app.tenant_id', $1, true)", tenant)
         ledger = [
             int(r["version"])
@@ -86,6 +94,38 @@ async def preflight(
         )
         has_revocations = bool(
             await db.fetchval("SELECT to_regclass('panasa.activation_revocations') IS NOT NULL")
+        )
+        has_checkpoints = bool(
+            await db.fetchval(
+                "SELECT to_regclass('panasa.activation_revocation_checkpoints') IS NOT NULL"
+            )
+        )
+        judged_env = (environment or RuntimeEnvironment.PRODUCTION).value
+        state_checkpoints = (
+            [
+                str(r["signed_checkpoint"])
+                for r in await db.fetch(
+                    "SELECT signed_checkpoint FROM panasa.activation_revocation_checkpoints "
+                    "WHERE tenant_id = $1 AND environment = $2",
+                    tenant,
+                    judged_env,
+                )
+            ]
+            if has_checkpoints
+            else []
+        )
+        state_revocations = (
+            [
+                str(r["signed_revocation"])
+                for r in await db.fetch(
+                    "SELECT signed_revocation FROM panasa.activation_revocations "
+                    "WHERE tenant_id = $1 AND environment = $2",
+                    tenant,
+                    judged_env,
+                )
+            ]
+            if has_revocations
+            else []
         )
         reviews = await db.fetch(
             "SELECT review_id, agent_id, agent_version, requested_at FROM panasa.reviews "
@@ -165,6 +205,15 @@ async def preflight(
                 "revocations": revocations,
             }
     env = environment or RuntimeEnvironment.PRODUCTION  # judged strictly when not given
+    readiness = assess(
+        trust,
+        state_checkpoints,
+        state_revocations,
+        tenant=tenant,
+        environment=env,
+        now=datetime.now(UTC),
+        max_age=max_age,
+    )
     for (agent, version), info in versions.items():
         info["revoked"] = effective_revocations(
             trust,
@@ -192,7 +241,9 @@ async def preflight(
                     definition_hash=info["hash"],
                     environment=env,
                     ran_at=entry["ran_at"],
-                    revoked=info["revoked"],
+                    revoked=readiness.revoked
+                    if readiness.state is ReadinessState.READY
+                    else info["revoked"],
                 )
                 for raw in info["records"]
             ]
@@ -206,6 +257,8 @@ async def preflight(
             )
             if info["definition"] != "verified":
                 ok, reasons = False, [f"stored_definition_{info['definition']}", *reasons]
+            if readiness.state is not ReadinessState.READY:  # B-1: refused before anything
+                ok, reasons = False, [readiness.state.value, *reasons]
             result.update(authorised=ok, reasons=reasons)
         report_work.append(result)
     for (agent, version), info in sorted(versions.items()):
@@ -260,10 +313,18 @@ async def preflight(
             "ledger": ledger,
             "migration_0021_applied": has_records,
             "migration_0022_applied": has_revocations,
+            "migration_0023_applied": has_checkpoints,
             "minimum_application_release_after_0021": MINIMUM_RELEASE,
         },
         "configuration": configuration,
         "configuration_gaps": configuration_gaps,
+        "revocation_readiness": {
+            "state": readiness.state.value,
+            "checkpoint_sequence": readiness.sequence,
+            "ignored_checkpoints": readiness.ignored_checkpoints,
+            "missing_revocations": list(readiness.missing_revocations),
+            "max_age_seconds": int(max_age.total_seconds()),
+        },
         "unresolved_work": report_work,
         "versions": report_versions,
         "summary": {
@@ -275,7 +336,9 @@ async def preflight(
                 1 for v in report_versions if v["conflicting_evidence"]
             ),
         },
-        "ready": not configuration_gaps and all(w["authorised"] for w in report_work),
+        "ready": not configuration_gaps
+        and readiness.state is ReadinessState.READY
+        and all(w["authorised"] for w in report_work),
     }
 
 

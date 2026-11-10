@@ -1,7 +1,7 @@
 """Revocation READINESS: fail closed on stale or incomplete revocation state (D16-C Decision B,
-2026-11-10). LOCAL DESIGN VALIDATION ONLY: NOT WIRED into the service (``app``/``__main__``
-do not import it; a test asserts this) and not activated in any persistent or production
-environment. Storage-agnostic: it judges raw signed items handed to it.
+2026-11-10; B-1 implementation, contract D16C_B1_REVOCATION_CHECKPOINT_CONTRACT.md).
+Enforced by the Decision Authority (``app``) on every decision and resolution; checkpoints
+are stored by migration 0023. Storage-agnostic: it judges raw signed items handed to it.
 
 The gap it closes: without it, the ABSENCE of a revocation row reads as "not revoked". If
 delivery stalls or loses an update, the Decision Authority would keep authorising an
@@ -58,7 +58,13 @@ from typing import Annotated, Final, Literal
 from panasa_runtime_core.config.activation import CLOCK_SKEW, SignatureAlgorithm
 from panasa_runtime_core.contracts.common import CoreModel, Identifier, TenantId
 from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
-from pydantic import AwareDatetime, Field, PositiveInt, StringConstraints, ValidationError
+from pydantic import (
+    AwareDatetime,
+    Field,
+    PositiveInt,
+    StringConstraints,
+    ValidationError,
+)
 
 from panasa_decision_authority.activation_revocation import (
     SignedActivationRevocation,
@@ -72,6 +78,7 @@ from panasa_decision_authority.activation_trust import (
 
 CHECKPOINT_DOMAIN: Final = b"panasa.revocation-checkpoint.v1\n"
 DEFAULT_MAX_AGE: Final = timedelta(hours=1)
+MAX_MAX_AGE: Final = timedelta(hours=24)
 MAX_LISTED: Final = 10_000
 
 Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -85,6 +92,7 @@ class RevocationCheckpoint(CoreModel):
     issued_at: AwareDatetime
     valid_until: AwareDatetime
     revocation_digests: Annotated[list[Digest], Field(max_length=MAX_LISTED)]
+    """The COMPLETE set in force, sorted and unique (canonical: one state, one list)."""
     issuer_ref: Identifier
     key_id: Identifier
 
@@ -127,7 +135,12 @@ class Readiness:
 
 
 def checkpoint_defects(
-    trust: ActivationTrust | None, raw: str, *, tenant: str, environment: RuntimeEnvironment
+    trust: ActivationTrust | None,
+    raw: str,
+    *,
+    tenant: str,
+    environment: RuntimeEnvironment,
+    max_age: timedelta = DEFAULT_MAX_AGE,
 ) -> list[str]:
     try:
         signed = SignedRevocationCheckpoint.model_validate_json(raw)
@@ -138,8 +151,10 @@ def checkpoint_defects(
         defects.append("identity_mismatch")
     if c.environment is not environment:
         defects.append("environment_mismatch")
-    if c.valid_until <= c.issued_at:
+    if c.valid_until <= c.issued_at or c.valid_until - c.issued_at > max_age:
         defects.append("invalid_validity_window")
+    if c.revocation_digests != sorted(set(c.revocation_digests)):
+        defects.append("revocation_digests_not_canonical")
     if trust is None:
         defects.append("trust_not_configured")
     elif not trust.verifies_payload(
@@ -167,7 +182,7 @@ def assess(
     verified: list[RevocationCheckpoint] = []
     ignored = 0
     for raw in stored_checkpoints:
-        if checkpoint_defects(trust, raw, tenant=tenant, environment=environment):
+        if checkpoint_defects(trust, raw, tenant=tenant, environment=environment, max_age=max_age):
             ignored += 1
             continue
         verified.append(SignedRevocationCheckpoint.model_validate_json(raw).checkpoint)

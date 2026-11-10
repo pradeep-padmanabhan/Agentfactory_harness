@@ -136,6 +136,28 @@ class DecisionAuthorityStore:
             )
         return [str(r["signed_revocation"]) for r in rows]
 
+    async def revocation_state(self, environment: str) -> tuple[list[str], list[str]]:
+        """B-1 (0023): every signed checkpoint and every signed revocation of this tenant in
+        ``environment`` (raw JSON, unverified), read in ONE snapshot so the two agree. The
+        Decision Authority verifies and judges them (``revocation_readiness``). One statement:
+        one snapshot, so a checkpoint and the revocations it lists are read consistently."""
+        async with tenant_tx(self._pools, self._tenant) as db:
+            rows = await db.fetch(
+                "SELECT 'checkpoint' AS kind, signed_checkpoint AS signed, sequence AS position, "
+                "checkpoint_digest AS tie FROM panasa.activation_revocation_checkpoints "
+                "WHERE tenant_id = $1 AND environment = $2 "
+                "UNION ALL SELECT 'revocation', signed_revocation, "
+                "extract(epoch FROM recorded_at)::bigint, revocation_digest "
+                "FROM panasa.activation_revocations WHERE tenant_id = $1 AND environment = $2 "
+                "ORDER BY 1, 3, 4",
+                self._tenant,
+                environment,
+            )
+        return (
+            [str(r["signed"]) for r in rows if r["kind"] == "checkpoint"],
+            [str(r["signed"]) for r in rows if r["kind"] == "revocation"],
+        )
+
     async def item_binding(self, agent_id: str, item_id: str) -> ItemBinding | str | None:
         """What an OPEN or resolved item is about, from the database only: its run, tool and
         the agent version persisted when it was opened (0020), which must agree with its

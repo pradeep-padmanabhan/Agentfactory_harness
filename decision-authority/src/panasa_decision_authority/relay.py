@@ -9,7 +9,8 @@ other table, or decide anything.
 
 For every item from its source (``*.json`` files in one directory, read-only) it:
 
-1. parses it as a ``SignedActivationRecord`` or a ``SignedActivationRevocation``;
+1. parses it as a ``SignedActivationRecord``, a ``SignedActivationRevocation`` or (B-1,
+   0023) a ``SignedRevocationCheckpoint``;
 2. checks it names this tenant and this deployment's environment;
 3. verifies the customer's signature with ITS OWN copy of the customer trust anchors
    (public keys only; a private key in the trust file is refused);
@@ -57,10 +58,16 @@ from panasa_decision_authority.activation_revocation import (
     SignedActivationRevocation,
 )
 from panasa_decision_authority.activation_trust import ActivationTrust, TrustConfigurationError
+from panasa_decision_authority.revocation_readiness import (
+    MAX_MAX_AGE,
+    SignedRevocationCheckpoint,
+    checkpoint_defects,
+)
 
 REFUSED: Final = 3
 REJECTED: Final = 7
-RELAY_SCHEMA_VERSION: Final = 22  # activation_revocations and the relay grants
+RELAY_SCHEMA_VERSION: Final = 23  # 0022 revocations and grants; 0023 checkpoints (B-1)
+MAX_CHECKPOINT_LENGTH: Final = 1048576  # the 0023 column limit
 REQUIRED: Final = (
     "PANASA_RELAY_TENANT",
     "PANASA_RELAY_ENVIRONMENT",
@@ -68,12 +75,16 @@ REQUIRED: Final = (
     "PANASA_RELAY_SOURCE",
 )
 
-Kind = Literal["activation_record", "activation_revocation", "unknown"]
+Kind = Literal["activation_record", "activation_revocation", "revocation_checkpoint", "unknown"]
 Result = Literal["inserted", "duplicate", "rejected"]
 
 INSERT_RECORD: Final = (
     "INSERT INTO panasa.activation_records (tenant_id, agent_id, version, environment, "
     "record_digest, signed_record) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING"
+)
+INSERT_CHECKPOINT: Final = (
+    "INSERT INTO panasa.activation_revocation_checkpoints (tenant_id, environment, sequence, "
+    "checkpoint_digest, signed_checkpoint) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING"
 )
 INSERT_REVOCATION: Final = (
     "INSERT INTO panasa.activation_revocations (tenant_id, agent_id, version, environment, "
@@ -101,7 +112,7 @@ class DirectorySource:
         for path in sorted(self._folder.glob("*.json")):
             if path.is_file() and not path.is_symlink():
                 with path.open("rb") as handle:
-                    yield path.name, handle.read(MAX_SIGNED_LENGTH + 1)
+                    yield path.name, handle.read(MAX_CHECKPOINT_LENGTH + 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +145,7 @@ def validate(
     raw: bytes, *, trust: ActivationTrust, tenant: str, environment: RuntimeEnvironment
 ) -> tuple[Kind, _Validated | list[str]]:
     """Classify and verify one item. Returns reason codes (never content) on rejection."""
-    if len(raw) > MAX_SIGNED_LENGTH:
+    if len(raw) > MAX_CHECKPOINT_LENGTH:
         return "unknown", ["too_large"]
     try:
         text = raw.decode("utf-8")
@@ -143,6 +154,27 @@ def validate(
         return "unknown", ["unparsable"]
     if not isinstance(document, dict):
         return "unknown", ["unparsable"]
+    if set(document) == {"checkpoint", "algorithm", "signature_b64"}:
+        # B-1 (0023). The window is checked against the longest allowed max age here; the
+        # Decision Authority judges freshness with its own configured max age.
+        defects = checkpoint_defects(
+            trust, text, tenant=tenant, environment=environment, max_age=MAX_MAX_AGE
+        )
+        if defects:
+            reasons = ["tenant_mismatch" if d == "identity_mismatch" else d for d in defects]
+            return "revocation_checkpoint", reasons
+        checkpoint = SignedRevocationCheckpoint.model_validate_json(text)
+        normalised = checkpoint.model_dump_json()
+        return "revocation_checkpoint", _Validated(
+            "revocation_checkpoint",
+            "",
+            checkpoint.checkpoint.sequence,
+            checkpoint.checkpoint.environment.value,
+            _digest(normalised),
+            normalised,
+        )
+    if len(raw) > MAX_SIGNED_LENGTH:
+        return "unknown", ["too_large"]
     if "record" in document and "revocation" not in document:
         try:
             record = SignedActivationRecord.model_validate_json(text)
@@ -226,7 +258,16 @@ async def relay(
             if isinstance(checked, list):
                 outcome = Outcome(name, kind, "rejected", tuple(checked))
             else:
-                if checked.kind == "activation_record":
+                if checked.kind == "revocation_checkpoint":
+                    status = await db.execute(
+                        INSERT_CHECKPOINT,
+                        tenant,
+                        checked.environment,
+                        checked.version,  # the checkpoint sequence
+                        checked.digest,
+                        checked.normalised,
+                    )
+                elif checked.kind == "activation_record":
                     status = await db.execute(
                         INSERT_RECORD,
                         tenant,
@@ -252,7 +293,7 @@ async def relay(
                     kind,
                     "inserted" if status == "INSERT 0 1" else "duplicate",
                     (),
-                    checked.agent_id,
+                    checked.agent_id or None,
                     checked.version,
                     checked.digest,
                 )

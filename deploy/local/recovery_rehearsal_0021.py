@@ -15,6 +15,7 @@ DISPOSABLE DATABASES ONLY; both are dropped at the end. LOCAL ONLY.
 
 import asyncio
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -52,7 +53,8 @@ CONTRACT = "decision_authority_contract"
 def _docker(*args: str) -> None:
     password = (SECRETS / "pg_bootstrap").read_text(encoding="utf-8").strip()
     subprocess.run(
-        ["docker", "exec", "-e", f"PGPASSWORD={password}", CONTAINER, *args],
+        ["docker", "exec", "-e", "PGPASSWORD", CONTAINER, *args],  # by name: never on argv
+        env={**os.environ, "PGPASSWORD": password},
         check=True,
         capture_output=True,
     )
