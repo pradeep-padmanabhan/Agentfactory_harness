@@ -1,0 +1,49 @@
+{
+  "configuration": {
+    "environment": null,
+    "trust_file": null
+  },
+  "configuration_gaps": [
+    "activation_trust_file",
+    "environment"
+  ],
+  "exit": 6,
+  "read_only": true,
+  "ready": false,
+  "schema": {
+    "ledger": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "migration_0021_applied": false,
+    "minimum_application_release_after_0021": "d1ba603"
+  },
+  "summary": {
+    "authorised": 0,
+    "not_authorised": 0,
+    "unresolved_items": 0,
+    "unresolved_reviews": 0,
+    "versions_with_conflicting_evidence": 0
+  },
+  "tenant_id": "devact-tenant-b",
+  "unresolved_work": [],
+  "versions": []
+}

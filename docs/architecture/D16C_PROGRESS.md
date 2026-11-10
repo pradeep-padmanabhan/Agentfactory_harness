@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.26 0021 preflight, revised F-4 review, signed-record ingestion design (2026-11-10)
+
+`D16C_DB_0021_PREFLIGHT_F4_INGESTION.md`:
+
+- **Read-only 0021 preflight** (`version_preflight`, decider login) run on `panasa_devact_0019`: no unresolved work; 0021 not applied; trust file and environment missing for both tenants, so not ready; no approvals synthesised.
+- **`d1ba603` compatibility and recovery rehearsal** on disposable databases: the backup and restore came back identical (ledger, records, complete privilege inventory); earlier releases refuse; `d1ba603`+ starts.
+- **F-4:** a complete before-and-after inventory, with the actual principals. Only the decider's rights are removed.
+- **Ingestion design** (design only).
+
+0021 not applied to any persistent database. Nothing pushed, merged or deployed.
+
 ## 1. Delivered
 
 | Step | Commit | Content |

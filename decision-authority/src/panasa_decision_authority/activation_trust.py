@@ -138,6 +138,47 @@ class ActivationTrust:
         return anchor.verify(canonical_activation_payload(signed.record), signature)
 
 
+def record_defects(
+    trust: ActivationTrust | None,
+    raw: str,
+    *,
+    tenant: str,
+    agent: str,
+    version: int,
+    definition_hash: str,
+    environment: RuntimeEnvironment,
+    ran_at: datetime | None,
+) -> list[str]:
+    """Every reason (fixed codes) this stored record does NOT authorise the work; empty when
+    it does. ``trust=None`` (no trust anchors configured) always yields ``trust_not_configured``
+    for the signature. Used by the decision path and by the read-only preflight."""
+    try:
+        signed = SignedActivationRecord.model_validate_json(raw)
+    except (ValidationError, ValueError):
+        return ["record_unparsable"]
+    record, defects = signed.record, []
+    if (record.tenant_id, record.agent_id, record.version) != (tenant, agent, version):
+        defects.append("identity_mismatch")
+    if record.environment is not environment:
+        defects.append("environment_mismatch")
+    if not definition_hash:
+        defects.append("stored_definition_unverifiable")
+    elif not hashes_equal(record.definition_hash, definition_hash):
+        defects.append("definition_hash_mismatch")  # an approval of OTHER content
+    if ran_at is None:
+        defects.append("execution_time_unknown")
+    else:
+        if record.approved_at > ran_at + CLOCK_SKEW:
+            defects.append("approved_after_the_work_ran")
+        if record.not_after is not None and ran_at >= record.not_after:
+            defects.append("expired_before_the_work_ran")
+    if trust is None:
+        defects.append("trust_not_configured")
+    elif not trust.verifies(signed):
+        defects.append("signature_untrusted_or_invalid")  # unknown/revoked key, bad signature
+    return defects
+
+
 def authorised(
     trust: ActivationTrust,
     stored_records: Iterable[str],
@@ -153,22 +194,19 @@ def authorised(
     this environment, at the time the work ran (see the module docstring). Fails closed."""
     if ran_at is None or not definition_hash:
         return False
-    for raw in stored_records:
-        try:
-            signed = SignedActivationRecord.model_validate_json(raw)
-        except (ValidationError, ValueError):
-            continue
-        record = signed.record
-        if (
-            (record.tenant_id, record.agent_id, record.version) == (tenant, agent, version)
-            and record.environment is environment
-            and hashes_equal(record.definition_hash, definition_hash)
-            and record.approved_at <= ran_at + CLOCK_SKEW
-            and (record.not_after is None or ran_at < record.not_after)
-            and trust.verifies(signed)
-        ):
-            return True
-    return False
+    return any(
+        not record_defects(
+            trust,
+            raw,
+            tenant=tenant,
+            agent=agent,
+            version=version,
+            definition_hash=definition_hash,
+            environment=environment,
+            ran_at=ran_at,
+        )
+        for raw in stored_records
+    )
 
 
-__all__ = ["ActivationTrust", "TrustConfigurationError", "authorised"]
+__all__ = ["ActivationTrust", "TrustConfigurationError", "authorised", "record_defects"]
