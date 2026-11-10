@@ -348,7 +348,16 @@ _MINTING_NAMES = {
 }
 
 
-@pytest.mark.parametrize("module", ["relay.py", "activation_revocation.py", "activation_trust.py"])
+@pytest.mark.parametrize(
+    "module",
+    [
+        "relay.py",
+        "activation_revocation.py",
+        "activation_trust.py",
+        "delivery.py",
+        "revocation_readiness.py",
+    ],
+)
 def test_the_relay_has_no_signing_or_private_key_code(module: str) -> None:
     path = Path(panasa_decision_authority.__file__).parent / module
     tree = ast.parse(path.read_text(encoding="utf-8"))

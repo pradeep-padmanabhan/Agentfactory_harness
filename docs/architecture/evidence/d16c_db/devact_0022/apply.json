@@ -1,0 +1,709 @@
+{
+  "apply": {
+    "command": "panasa-db migrate",
+    "exit": 0,
+    "stderr": [],
+    "stdout": [
+      "applied=[22] schema_version=0022",
+      "gated 0019_decision_authority_contract: activated"
+    ]
+  },
+  "backup": {
+    "bytes": 224760,
+    "file": "deploy\\local\\devact_0019\\snapshots\\panasa_devact_0019_before_0022.dump",
+    "sha256": "1b6c19d677812fa3221ceb903e90d1b5173995a98d3dc5533fb8ba1a1b8dc552",
+    "verified_by_restore": {
+      "counts": true,
+      "default_privileges": true,
+      "inventory": true,
+      "ledger": true,
+      "records": true
+    }
+  },
+  "database": "panasa_devact_0019",
+  "decision_authority_privileges": {
+    "devact-tenant-a": [
+      "column:agent_versions.agent_id:SELECT",
+      "column:agent_versions.artifact:SELECT",
+      "column:agent_versions.definition_hash:SELECT",
+      "column:agent_versions.tenant_id:SELECT",
+      "column:agent_versions.version:SELECT",
+      "column:business_operations.settled_at:UPDATE",
+      "column:business_operations.state:UPDATE",
+      "column:operator_decision_evidence.action:INSERT",
+      "column:operator_decision_evidence.agent_id:INSERT",
+      "column:operator_decision_evidence.assertion:INSERT",
+      "column:operator_decision_evidence.decision:INSERT",
+      "column:operator_decision_evidence.issuer:INSERT",
+      "column:operator_decision_evidence.key_id:INSERT",
+      "column:operator_decision_evidence.nonce:INSERT",
+      "column:operator_decision_evidence.resource:INSERT",
+      "column:operator_decision_evidence.subject:INSERT",
+      "column:operator_decision_evidence.tenant_id:INSERT",
+      "column:reconciliation_items.resolution:UPDATE",
+      "column:reconciliation_items.resolved_at:UPDATE",
+      "column:reconciliation_items.resolved_by:UPDATE",
+      "column:review_grants.agent_id:SELECT",
+      "column:review_grants.tenant_id:SELECT",
+      "column:review_grants.user_id:SELECT",
+      "column:review_grants.version:SELECT",
+      "column:reviews.decided_at:UPDATE",
+      "column:reviews.decided_by:UPDATE",
+      "column:reviews.decision_token:UPDATE",
+      "column:reviews.status:UPDATE",
+      "column:tool_attempts.failure_class:UPDATE",
+      "column:tool_attempts.last_failure:UPDATE",
+      "column:tool_attempts.state:UPDATE",
+      "database:CONNECT",
+      "function:append_audit_event(event text):EXECUTE DEFINER",
+      "function:decision_authority_heartbeat():EXECUTE DEFINER",
+      "function:decision_enforcement_state(p_tenant text):EXECUTE DEFINER",
+      "function:session_tenant():EXECUTE DEFINER",
+      "function:session_workload():EXECUTE DEFINER",
+      "function:signing_key_status(p_issuer text, p_key_id text):EXECUTE DEFINER",
+      "member_of:panasa_decider",
+      "schema:panasa:USAGE",
+      "table:activation_records:SELECT",
+      "table:activation_revocations:SELECT",
+      "table:approved_agents:SELECT",
+      "table:business_operations:SELECT",
+      "table:operator_assertion_nonces:DELETE",
+      "table:operator_assertion_nonces:INSERT",
+      "table:operator_assertion_nonces:SELECT",
+      "table:operator_decision_evidence:SELECT",
+      "table:reconciliation_items:SELECT",
+      "table:reviews:SELECT",
+      "table:schema_migrations:SELECT",
+      "table:tool_attempts:SELECT"
+    ],
+    "devact-tenant-b": [
+      "column:agent_versions.agent_id:SELECT",
+      "column:agent_versions.artifact:SELECT",
+      "column:agent_versions.definition_hash:SELECT",
+      "column:agent_versions.tenant_id:SELECT",
+      "column:agent_versions.version:SELECT",
+      "column:business_operations.settled_at:UPDATE",
+      "column:business_operations.state:UPDATE",
+      "column:operator_decision_evidence.action:INSERT",
+      "column:operator_decision_evidence.agent_id:INSERT",
+      "column:operator_decision_evidence.assertion:INSERT",
+      "column:operator_decision_evidence.decision:INSERT",
+      "column:operator_decision_evidence.issuer:INSERT",
+      "column:operator_decision_evidence.key_id:INSERT",
+      "column:operator_decision_evidence.nonce:INSERT",
+      "column:operator_decision_evidence.resource:INSERT",
+      "column:operator_decision_evidence.subject:INSERT",
+      "column:operator_decision_evidence.tenant_id:INSERT",
+      "column:reconciliation_items.resolution:UPDATE",
+      "column:reconciliation_items.resolved_at:UPDATE",
+      "column:reconciliation_items.resolved_by:UPDATE",
+      "column:review_grants.agent_id:SELECT",
+      "column:review_grants.tenant_id:SELECT",
+      "column:review_grants.user_id:SELECT",
+      "column:review_grants.version:SELECT",
+      "column:reviews.decided_at:UPDATE",
+      "column:reviews.decided_by:UPDATE",
+      "column:reviews.decision_token:UPDATE",
+      "column:reviews.status:UPDATE",
+      "column:tool_attempts.failure_class:UPDATE",
+      "column:tool_attempts.last_failure:UPDATE",
+      "column:tool_attempts.state:UPDATE",
+      "database:CONNECT",
+      "function:append_audit_event(event text):EXECUTE DEFINER",
+      "function:decision_authority_heartbeat():EXECUTE DEFINER",
+      "function:decision_enforcement_state(p_tenant text):EXECUTE DEFINER",
+      "function:session_tenant():EXECUTE DEFINER",
+      "function:session_workload():EXECUTE DEFINER",
+      "function:signing_key_status(p_issuer text, p_key_id text):EXECUTE DEFINER",
+      "member_of:panasa_decider",
+      "schema:panasa:USAGE",
+      "table:activation_records:SELECT",
+      "table:activation_revocations:SELECT",
+      "table:approved_agents:SELECT",
+      "table:business_operations:SELECT",
+      "table:operator_assertion_nonces:DELETE",
+      "table:operator_assertion_nonces:INSERT",
+      "table:operator_assertion_nonces:SELECT",
+      "table:operator_decision_evidence:SELECT",
+      "table:reconciliation_items:SELECT",
+      "table:reviews:SELECT",
+      "table:schema_migrations:SELECT",
+      "table:tool_attempts:SELECT"
+    ]
+  },
+  "fail_closed": {
+    "no_version_authorised_even_with_an_ephemeral_trust_anchor": {
+      "devact-tenant-a": [
+        {
+          "agent_id": "agent-a",
+          "authorised": false,
+          "signed_records": 0,
+          "signed_revocations": 0,
+          "version": 1
+        },
+        {
+          "agent_id": "agent-hist-both-sources-agree",
+          "authorised": false,
+          "signed_records": 0,
+          "signed_revocations": 0,
+          "version": 1
+        },
+        {
+          "agent_id": "agent-hist-no-evidence",
+          "authorised": false,
+          "signed_records": 0,
+          "signed_revocations": 0,
+          "version": 1
+        },
+        {
+          "agent_id": "agent-hist-runtime-audit-only",
+          "authorised": false,
+          "signed_records": 0,
+          "signed_revocations": 0,
+          "version": 1
+        }
+      ],
+      "devact-tenant-b": [
+        {
+          "agent_id": "agent-a",
+          "authorised": false,
+          "signed_records": 0,
+          "signed_revocations": 0,
+          "version": 1
+        }
+      ]
+    },
+    "preflight_after": {
+      "devact-tenant-a": {
+        "configuration_gaps": [
+          "activation_trust_file",
+          "environment"
+        ],
+        "ready": false,
+        "schema": {
+          "ledger": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22
+          ],
+          "migration_0021_applied": true,
+          "migration_0022_applied": true,
+          "minimum_application_release_after_0021": "d1ba603"
+        },
+        "summary": {
+          "authorised": 0,
+          "not_authorised": 0,
+          "unresolved_items": 0,
+          "unresolved_reviews": 0,
+          "versions_with_conflicting_evidence": 0
+        }
+      },
+      "devact-tenant-b": {
+        "configuration_gaps": [
+          "activation_trust_file",
+          "environment"
+        ],
+        "ready": false,
+        "schema": {
+          "ledger": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22
+          ],
+          "migration_0021_applied": true,
+          "migration_0022_applied": true,
+          "minimum_application_release_after_0021": "d1ba603"
+        },
+        "summary": {
+          "authorised": 0,
+          "not_authorised": 0,
+          "unresolved_items": 0,
+          "unresolved_reviews": 0,
+          "versions_with_conflicting_evidence": 0
+        }
+      }
+    }
+  },
+  "finished_at": "2026-11-10T12:52:29.883577+00:00",
+  "migration_history": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22
+  ],
+  "not_run": [
+    "M1 rollback (F-4)",
+    "emergency privilege restore",
+    "relay login provisioning",
+    "relay CONNECT grant"
+  ],
+  "precheck_cluster_cleanup": {
+    "orphaned_disposable_test_databases_dropped_before_this_run": [
+      "panasa_test_c6ccf4406585",
+      "panasa_test_099f5d290b45",
+      "panasa_test_1ad7784f665b",
+      "panasa_rt_62558e04ccc9",
+      "panasa_rt_6107afcc4be8",
+      "panasa_f_2594719708cb",
+      "panasa_rt_87857e126939",
+      "panasa_test_0cf3edf21e6f",
+      "panasa_rt_dbbd8b9f1bdd",
+      "panasa_rt_627baf69f185",
+      "panasa_rt_922878b968af",
+      "panasa_da_a45955bae578",
+      "panasa_test_93c0b899eec9",
+      "panasa_rt_754321332c4d"
+    ],
+    "why": "left by the interrupted gate attempt 1; test-harness names, idle, test data only"
+  },
+  "precheck_inventory": {
+    "default_privileges": [],
+    "principals": {
+      "devact-tenant-a decider login": "pt_4e3709aefbd1a60984ac_decider",
+      "devact-tenant-a factory login": "pt_4e3709aefbd1a60984ac_factory",
+      "devact-tenant-a runtime login": "pt_4e3709aefbd1a60984ac_runtime",
+      "devact-tenant-b decider login": "pt_b88419788702461b1d8f_decider",
+      "devact-tenant-b factory login": "pt_b88419788702461b1d8f_factory",
+      "devact-tenant-b runtime login": "pt_b88419788702461b1d8f_runtime",
+      "migrator": "panasa_migrator",
+      "operations": "panasa_ops",
+      "provisioner": "panasa_provisioner",
+      "relay group": "panasa_record_relay",
+      "security administration login": "panasa_secadmin_login"
+    },
+    "relay_group_effective_in_this_database": [],
+    "relay_group_rights_per_database": {
+      "maintenance_database": {
+        "decider_group_for_comparison": [
+          "CONNECT",
+          "TEMPORARY"
+        ],
+        "origin": "PostgreSQL default PUBLIC CONNECT, TEMPORARY on the maintenance database; every role inherits it; not introduced or changed by 0022",
+        "relay_direct_acl_entries_on_any_database": 0,
+        "relay_group": [
+          "CONNECT",
+          "TEMPORARY"
+        ]
+      },
+      "panasa_databases": {
+        "panasa": [],
+        "panasa_devact_0019": []
+      },
+      "panasa_databases_without_relay_rights": true
+    },
+    "runtime_decision_privileges_held": []
+  },
+  "precheck_no_unresolved_work": {
+    "devact-tenant-a": {
+      "authorised": 0,
+      "not_authorised": 0,
+      "unresolved_items": 0,
+      "unresolved_reviews": 0,
+      "versions_with_conflicting_evidence": 0
+    },
+    "devact-tenant-b": {
+      "authorised": 0,
+      "not_authorised": 0,
+      "unresolved_items": 0,
+      "unresolved_reviews": 0,
+      "versions_with_conflicting_evidence": 0
+    }
+  },
+  "precheck_only_development_tenants": [
+    "devact-tenant-a",
+    "devact-tenant-b"
+  ],
+  "precheck_release_compatibility": {
+    "8dec158 (0001-0021)": "starts (schema 21)",
+    "b2accf0 (0001-0020)": "refused: SchemaVersionError",
+    "this release (d837522+, 0001-0022)": "refused: SchemaVersionError"
+  },
+  "precheck_schema_and_checksums": {
+    "0019_pinned_checksum_unchanged": true,
+    "0022_file_sha256": "3dc50e3b8c165d5644f8a12960a77a55894c2ef466a14594ad1f8624268ba8b4",
+    "0022_sha256": "3dc50e3b8c165d5644f8a12960a77a55894c2ef466a14594ad1f8624268ba8b4",
+    "applied": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "applied_checksums_match_release": true,
+    "pending": [
+      22
+    ]
+  },
+  "privileges": {
+    "default_privileges_unchanged": true,
+    "diff": {
+      "direct": {
+        "added": [
+          "function:append_audit_event(event text):panasa_record_relay:EXECUTE",
+          "function:session_tenant():panasa_record_relay:EXECUTE",
+          "policy:activation_records:relay_insert:INSERT:panasa_record_relay",
+          "policy:activation_revocations:decider_read:SELECT:panasa_decider",
+          "policy:activation_revocations:relay_insert:INSERT:panasa_record_relay",
+          "schema:panasa:panasa_record_relay:USAGE",
+          "table:activation_records:panasa_record_relay:INSERT",
+          "table:activation_revocations:panasa_decider:SELECT",
+          "table:activation_revocations:panasa_migrator:DELETE",
+          "table:activation_revocations:panasa_migrator:INSERT",
+          "table:activation_revocations:panasa_migrator:MAINTAIN",
+          "table:activation_revocations:panasa_migrator:REFERENCES",
+          "table:activation_revocations:panasa_migrator:SELECT",
+          "table:activation_revocations:panasa_migrator:TRIGGER",
+          "table:activation_revocations:panasa_migrator:TRUNCATE",
+          "table:activation_revocations:panasa_migrator:UPDATE",
+          "table:activation_revocations:panasa_record_relay:INSERT",
+          "table:activation_revocations_pkey:panasa_migrator:DELETE",
+          "table:activation_revocations_pkey:panasa_migrator:INSERT",
+          "table:activation_revocations_pkey:panasa_migrator:MAINTAIN",
+          "table:activation_revocations_pkey:panasa_migrator:REFERENCES",
+          "table:activation_revocations_pkey:panasa_migrator:SELECT",
+          "table:activation_revocations_pkey:panasa_migrator:TRIGGER",
+          "table:activation_revocations_pkey:panasa_migrator:TRUNCATE",
+          "table:activation_revocations_pkey:panasa_migrator:UPDATE",
+          "table:schema_migrations:panasa_record_relay:SELECT"
+        ],
+        "removed": [
+          "table:activation_records:panasa_factory:INSERT"
+        ]
+      },
+      "effective": {
+        "devact-tenant-a decider login": {
+          "added": [
+            "table:activation_revocations:SELECT"
+          ],
+          "removed": []
+        },
+        "devact-tenant-a factory login": {
+          "added": [],
+          "removed": [
+            "table:activation_records:INSERT"
+          ]
+        },
+        "devact-tenant-a runtime login": {
+          "added": [],
+          "removed": []
+        },
+        "devact-tenant-b decider login": {
+          "added": [
+            "table:activation_revocations:SELECT"
+          ],
+          "removed": []
+        },
+        "devact-tenant-b factory login": {
+          "added": [],
+          "removed": [
+            "table:activation_records:INSERT"
+          ]
+        },
+        "devact-tenant-b runtime login": {
+          "added": [],
+          "removed": []
+        },
+        "migrator": {
+          "added": [
+            "table:activation_revocations:DELETE",
+            "table:activation_revocations:INSERT",
+            "table:activation_revocations:REFERENCES",
+            "table:activation_revocations:SELECT",
+            "table:activation_revocations:TRIGGER",
+            "table:activation_revocations:TRUNCATE",
+            "table:activation_revocations:UPDATE"
+          ],
+          "removed": []
+        },
+        "operations": {
+          "added": [
+            "table:activation_revocations:SELECT"
+          ],
+          "removed": []
+        },
+        "provisioner": {
+          "added": [],
+          "removed": []
+        },
+        "relay group": {
+          "added": [
+            "function:append_audit_event(event text):EXECUTE DEFINER",
+            "function:session_tenant():EXECUTE DEFINER",
+            "schema:panasa:USAGE",
+            "table:activation_records:INSERT",
+            "table:activation_revocations:INSERT",
+            "table:schema_migrations:SELECT"
+          ],
+          "removed": []
+        },
+        "security administration login": {
+          "added": [],
+          "removed": []
+        }
+      }
+    },
+    "identical_to_rehearsal": true,
+    "unexpected_privilege_changes": []
+  },
+  "records": {
+    "counts": {
+      "activation_records": 0,
+      "agent_versions": 5,
+      "audit_events": 8,
+      "tenant_roles": 6
+    },
+    "unchanged": true
+  },
+  "rehearsal_on_restored_copy": {
+    "applied": [
+      22
+    ],
+    "default_privileges_unchanged": true,
+    "diff": {
+      "direct": {
+        "added": [
+          "function:append_audit_event(event text):panasa_record_relay:EXECUTE",
+          "function:session_tenant():panasa_record_relay:EXECUTE",
+          "policy:activation_records:relay_insert:INSERT:panasa_record_relay",
+          "policy:activation_revocations:decider_read:SELECT:panasa_decider",
+          "policy:activation_revocations:relay_insert:INSERT:panasa_record_relay",
+          "schema:panasa:panasa_record_relay:USAGE",
+          "table:activation_records:panasa_record_relay:INSERT",
+          "table:activation_revocations:panasa_decider:SELECT",
+          "table:activation_revocations:panasa_migrator:DELETE",
+          "table:activation_revocations:panasa_migrator:INSERT",
+          "table:activation_revocations:panasa_migrator:MAINTAIN",
+          "table:activation_revocations:panasa_migrator:REFERENCES",
+          "table:activation_revocations:panasa_migrator:SELECT",
+          "table:activation_revocations:panasa_migrator:TRIGGER",
+          "table:activation_revocations:panasa_migrator:TRUNCATE",
+          "table:activation_revocations:panasa_migrator:UPDATE",
+          "table:activation_revocations:panasa_record_relay:INSERT",
+          "table:activation_revocations_pkey:panasa_migrator:DELETE",
+          "table:activation_revocations_pkey:panasa_migrator:INSERT",
+          "table:activation_revocations_pkey:panasa_migrator:MAINTAIN",
+          "table:activation_revocations_pkey:panasa_migrator:REFERENCES",
+          "table:activation_revocations_pkey:panasa_migrator:SELECT",
+          "table:activation_revocations_pkey:panasa_migrator:TRIGGER",
+          "table:activation_revocations_pkey:panasa_migrator:TRUNCATE",
+          "table:activation_revocations_pkey:panasa_migrator:UPDATE",
+          "table:schema_migrations:panasa_record_relay:SELECT"
+        ],
+        "removed": [
+          "table:activation_records:panasa_factory:INSERT"
+        ]
+      },
+      "effective": {
+        "devact-tenant-a decider login": {
+          "added": [
+            "table:activation_revocations:SELECT"
+          ],
+          "removed": []
+        },
+        "devact-tenant-a factory login": {
+          "added": [],
+          "removed": [
+            "table:activation_records:INSERT"
+          ]
+        },
+        "devact-tenant-a runtime login": {
+          "added": [],
+          "removed": []
+        },
+        "devact-tenant-b decider login": {
+          "added": [
+            "table:activation_revocations:SELECT"
+          ],
+          "removed": []
+        },
+        "devact-tenant-b factory login": {
+          "added": [],
+          "removed": [
+            "table:activation_records:INSERT"
+          ]
+        },
+        "devact-tenant-b runtime login": {
+          "added": [],
+          "removed": []
+        },
+        "migrator": {
+          "added": [
+            "table:activation_revocations:DELETE",
+            "table:activation_revocations:INSERT",
+            "table:activation_revocations:REFERENCES",
+            "table:activation_revocations:SELECT",
+            "table:activation_revocations:TRIGGER",
+            "table:activation_revocations:TRUNCATE",
+            "table:activation_revocations:UPDATE"
+          ],
+          "removed": []
+        },
+        "operations": {
+          "added": [
+            "table:activation_revocations:SELECT"
+          ],
+          "removed": []
+        },
+        "provisioner": {
+          "added": [],
+          "removed": []
+        },
+        "relay group": {
+          "added": [
+            "function:append_audit_event(event text):EXECUTE DEFINER",
+            "function:session_tenant():EXECUTE DEFINER",
+            "schema:panasa:USAGE",
+            "table:activation_records:INSERT",
+            "table:activation_revocations:INSERT",
+            "table:schema_migrations:SELECT"
+          ],
+          "removed": []
+        },
+        "security administration login": {
+          "added": [],
+          "removed": []
+        }
+      }
+    },
+    "records_unchanged": true,
+    "rehearsal_database_dropped": true,
+    "runtime_decision_privileges_held": [],
+    "unexpected_privilege_changes": []
+  },
+  "relay": {
+    "group_effective_in_this_database": [
+      "function:append_audit_event(event text):EXECUTE DEFINER",
+      "function:session_tenant():EXECUTE DEFINER",
+      "schema:panasa:USAGE",
+      "table:activation_records:INSERT",
+      "table:activation_revocations:INSERT",
+      "table:schema_migrations:SELECT"
+    ],
+    "group_rights_per_database": {
+      "maintenance_database": {
+        "decider_group_for_comparison": [
+          "CONNECT",
+          "TEMPORARY"
+        ],
+        "origin": "PostgreSQL default PUBLIC CONNECT, TEMPORARY on the maintenance database; every role inherits it; not introduced or changed by 0022",
+        "relay_direct_acl_entries_on_any_database": 0,
+        "relay_group": [
+          "CONNECT",
+          "TEMPORARY"
+        ]
+      },
+      "panasa_databases": {
+        "panasa": [],
+        "panasa_devact_0019": []
+      },
+      "panasa_databases_without_relay_rights": true
+    },
+    "note": "no CONNECT and no relay login here: enabling ingestion is a separate step",
+    "relay_logins_provisioned_here": []
+  },
+  "runtime": {
+    "decision_privileges_held": [],
+    "privileges_unchanged": true
+  },
+  "service_startup": {
+    "8dec158 (0001-0021)": "refused: SchemaVersionError",
+    "b2accf0 (0001-0020)": "refused: SchemaVersionError",
+    "decision authority without customer trust": "refused to start (exit 3): refused: missing PANASA_DA_ACTIVATION_TRUST,PANASA_DA_ENVIRONMENT",
+    "devact-tenant-a factory: schema check": "ok (schema 22)",
+    "devact-tenant-a runtime: schema check": "ok (schema 22)",
+    "devact-tenant-b factory: schema check": "ok (schema 22)",
+    "devact-tenant-b runtime: schema check": "ok (schema 22)",
+    "this release (d837522+, 0001-0022)": "starts (schema 22)"
+  },
+  "started_at": "2026-11-10T12:52:16.931718+00:00",
+  "tenant_isolation_and_writers": {
+    "devact-tenant-a": {
+      "decider: insert an activation record for its other tenant": "refused",
+      "decider: insert an activation record for its own tenant": "refused",
+      "decider: other-tenant rows visible in activation_revocations": 0,
+      "factory: insert an activation record for its other tenant": "refused",
+      "factory: insert an activation record for its own tenant": "refused",
+      "factory: other-tenant rows visible in activation_records": 0
+    },
+    "devact-tenant-b": {
+      "decider: insert an activation record for its other tenant": "refused",
+      "decider: insert an activation record for its own tenant": "refused",
+      "decider: other-tenant rows visible in activation_revocations": 0,
+      "factory: insert an activation record for its other tenant": "refused",
+      "factory: insert an activation record for its own tenant": "refused",
+      "factory: other-tenant rows visible in activation_records": 0
+    }
+  }
+}

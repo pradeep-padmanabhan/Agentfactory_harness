@@ -24,6 +24,7 @@ GROUPS: Final = (
     "panasa_factory",
     "panasa_runtime",
     "panasa_decider",
+    "panasa_record_relay",
     "panasa_secadmin",
     "panasa_migrator",
     "panasa_ops",

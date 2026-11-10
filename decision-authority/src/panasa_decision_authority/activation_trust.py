@@ -149,6 +149,12 @@ class ActivationTrust:
             return False
         return anchor.verify(payload, signature)
 
+    def verifies_payload(
+        self, key_id: str, algorithm: SignatureAlgorithm, payload: bytes, signature_b64: str
+    ) -> bool:
+        """Any domain-separated customer-signed payload (checkpoints, delivery manifests)."""
+        return self._verify(key_id, algorithm, payload, signature_b64)
+
     def verifies(self, signed: SignedActivationRecord) -> bool:
         return self._verify(
             signed.record.key_id,

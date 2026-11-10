@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.28 0022 on the isolated dev database; readiness, delivery, K-2 designs (2026-11-10)
+
+`D16C_DB_0022_ACTIVATION_AND_NEXT_GATE.md`:
+
+- **A:** 0022 applied to `panasa_devact_0019` only, after a verified backup and a rehearsal on a restored copy whose privilege diff matched an allowlist. The real diff is identical to the rehearsal's. Records and default privileges unchanged; runtime decision privileges still revoked; nothing authorised (`devact_0022/apply.json`). Two stopped runs recorded, with their causes.
+- **B:** revocation readiness (signed checkpoints; fail closed when stale, incomplete, conflicting or absent), local and unwired.
+- **C:** customer-controlled delivery adapter (signed manifests, ordering, replay protection, retries, recovery), local and unwired.
+- **D:** K-2 integration design. Trust v2 stays disconnected.
+
+Nothing pushed, merged or deployed.
+
 ### 0.27 0021 on the isolated dev database; relay, revocation, K-2 local validation (2026-11-10)
 
 `D16C_DB_0022_RELAY_REVOCATION.md`:
