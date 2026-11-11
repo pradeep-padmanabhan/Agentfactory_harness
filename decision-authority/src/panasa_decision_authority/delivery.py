@@ -48,10 +48,11 @@ import json
 import os
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal, Protocol
 
-from panasa_runtime_core.config.activation import SignatureAlgorithm
+from panasa_runtime_core.config.activation import CLOCK_SKEW, SignatureAlgorithm
 from panasa_runtime_core.contracts.common import CoreModel, Identifier, TenantId
 from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 from pydantic import AwareDatetime, Field, PositiveInt, StringConstraints, ValidationError
@@ -111,15 +112,40 @@ class Cursor:
     channel: str
     sequence: int
     manifest_digest: str | None
+    tenant: str | None = None
+    environment: str | None = None
+    """C-1 (2026-11-11): the cursor is bound to the tenant and environment as well as the
+    channel. Without that, a cursor copied or mounted for another tenant on the same channel
+    name would classify that tenant's earlier manifests as replays and skip them."""
 
     @classmethod
-    def load(cls, path: Path, channel: str) -> "Cursor":
+    def load(
+        cls,
+        path: Path,
+        channel: str,
+        *,
+        tenant: str | None = None,
+        environment: str | None = None,
+    ) -> "Cursor":
         if not path.is_file():
-            return cls(channel, 0, None)
+            return cls(channel, 0, None, tenant, environment)
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("channel") != channel:
             raise ValueError("cursor_for_another_channel")
-        return cls(channel, int(data["sequence"]), data.get("manifest_digest"))
+        for field_name, expected in (("tenant", tenant), ("environment", environment)):
+            if expected is None:
+                continue
+            if field_name not in data:  # written before C-1 binding: delete it to re-apply
+                raise ValueError("cursor_not_bound")
+            if data[field_name] != expected:
+                raise ValueError(f"cursor_for_another_{field_name}")
+        return cls(
+            channel,
+            int(data["sequence"]),
+            data.get("manifest_digest"),
+            data.get("tenant", tenant),
+            data.get("environment", environment),
+        )
 
     def save(self, path: Path) -> None:
         """Durable and atomic: the new cursor is written and fsync'd to a temporary file,
@@ -127,13 +153,16 @@ class Cursor:
         is fsync'd). After a crash the cursor is either the old or the new one, never torn;
         an old cursor only causes an idempotent re-application."""
         temporary = path.with_suffix(".tmp")
-        data = json.dumps(
-            {
-                "channel": self.channel,
-                "sequence": self.sequence,
-                "manifest_digest": self.manifest_digest,
-            }
-        ).encode("utf-8")
+        document: dict[str, Any] = {
+            "channel": self.channel,
+            "sequence": self.sequence,
+            "manifest_digest": self.manifest_digest,
+        }
+        if self.tenant is not None:
+            document["tenant"] = self.tenant
+        if self.environment is not None:
+            document["environment"] = self.environment
+        data = json.dumps(document).encode("utf-8")
         with temporary.open("wb") as handle:
             handle.write(data)
             handle.flush()
@@ -379,7 +408,7 @@ async def deliver(
 ) -> DeliveryReport:
     """Apply every manifest that can be applied, in order. The cursor moves only after a
     manifest's items are ALL inserted or already present."""
-    cursor = Cursor.load(cursor_path, channel)
+    cursor = Cursor.load(cursor_path, channel, tenant=tenant, environment=environment.value)
     batches = plan(folder, cursor, trust=trust, tenant=tenant, environment=environment)
     applied: list[int] = []
     replays: list[int] = []
@@ -416,11 +445,45 @@ async def deliver(
                 "rejected",
             )
             break
-        cursor = Cursor(channel, batch.manifest.sequence, batch.digest)
+        cursor = Cursor(channel, batch.manifest.sequence, batch.digest, tenant, environment.value)
         cursor.save(cursor_path)
         applied.append(batch.manifest.sequence)
         await _audit(pools, tenant, batch, "applied")
     return DeliveryReport(tuple(applied), tuple(replays), stopped, cursor, tuple(outcomes))
+
+
+def checkpoint_cadence_defects(
+    *,
+    publish_interval: timedelta,
+    validity: timedelta,
+    max_age: timedelta,
+    delivery_latency: timedelta,
+    clock_skew: timedelta = CLOCK_SKEW,
+) -> list[str]:
+    """C-1 checkpoint publication cadence (fixed codes; empty when sound). The customer signs a
+    checkpoint every ``publish_interval`` with ``valid_until = issued_at + validity``; it
+    reaches the Decision Authority after ``delivery_latency`` (customer sync + relay run).
+
+    * ``validity`` must not exceed the Decision Authority's ``max_age``: it IGNORES a
+      checkpoint with a longer window (``invalid_validity_window``), which reads as
+      ``no_checkpoint``;
+    * the next checkpoint must arrive before the current one expires, with headroom for ONE
+      missed publication: ``validity > 2 * publish_interval + delivery_latency + clock_skew``.
+      Otherwise a single late or lost publication stops every decision
+      (``revocation_state_stale``) even though nothing is wrong with the activations.
+
+    Short validity is what bounds how long a withheld revocation can go unnoticed, so the
+    recommended setting is the SMALLEST validity that satisfies the second rule."""
+    defects: list[str] = []
+    if min(publish_interval, validity, max_age) <= timedelta(0) or delivery_latency < timedelta(0):
+        return ["non_positive_interval"]
+    if max_age > timedelta(hours=24):
+        defects.append("max_age_above_24h")
+    if validity > max_age:
+        defects.append("validity_exceeds_decision_authority_max_age")
+    if validity <= 2 * publish_interval + delivery_latency + clock_skew:
+        defects.append("no_headroom_for_one_missed_publication")
+    return defects
 
 
 __all__ = [
@@ -435,6 +498,7 @@ __all__ = [
     "ManifestStore",
     "SignedDeliveryManifest",
     "canonical_manifest_payload",
+    "checkpoint_cadence_defects",
     "deliver",
     "manifest_digest",
     "plan",

@@ -1,0 +1,8 @@
+# terraform fmt -check
+fmt: clean
+
+# terraform validate (provider pinned in .terraform.lock.hcl)
+provider "registry.terraform.io/hashicorp/aws" {
+  version     = "6.72.0"
+Success! The configuration is valid.
+

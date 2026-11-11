@@ -407,3 +407,91 @@ def test_the_cursor_is_written_durably_and_atomically(tmp_path: Path) -> None:
     assert not path.with_suffix(".tmp").exists()
     with pytest.raises(ValueError, match="cursor_for_another_channel"):
         Cursor.load(path, "another-channel")
+
+
+# --- C-1 (2026-11-11): cursor bound to tenant and environment; checkpoint cadence -------
+
+
+def test_the_cursor_is_bound_to_tenant_and_environment(tmp_path: Path) -> None:
+    path = tmp_path / "cursor.json"
+    Cursor(CHANNEL, 5, "a" * 64, TENANT, "development").save(path)
+    loaded = Cursor.load(path, CHANNEL, tenant=TENANT, environment="development")
+    assert loaded == Cursor(CHANNEL, 5, "a" * 64, TENANT, "development")
+    with pytest.raises(ValueError, match="cursor_for_another_tenant"):
+        Cursor.load(path, CHANNEL, tenant="tenant-other", environment="development")
+    with pytest.raises(ValueError, match="cursor_for_another_environment"):
+        Cursor.load(path, CHANNEL, tenant=TENANT, environment="production")
+    legacy = tmp_path / "legacy.json"
+    Cursor(CHANNEL, 5, "a" * 64).save(legacy)  # written before the binding existed
+    with pytest.raises(ValueError, match="cursor_not_bound"):
+        Cursor.load(legacy, CHANNEL, tenant=TENANT, environment="development")
+
+
+def test_another_tenants_cursor_stops_delivery_before_anything_is_read(
+    tmp_path: Path, trust: ActivationTrust
+) -> None:
+    """Without the binding, tenant B's manifests 1..5 would be skipped as replays."""
+    folder, cursor = tmp_path / "out", tmp_path / "cursor.json"
+    folder.mkdir()
+    Cursor(CHANNEL, 5, "a" * 64, "tenant-other", "development").save(cursor)
+
+    class NoStore:
+        def manifests(self) -> list[str]:
+            raise AssertionError("nothing may be read with another tenant's cursor")
+
+        def read(self, name: str, limit: int) -> bytes | None:
+            raise AssertionError("nothing may be read with another tenant's cursor")
+
+    with pytest.raises(ValueError, match="cursor_for_another_tenant"):
+        run(deliver(None, TENANT, NoStore(), cursor, channel=CHANNEL, trust=trust, environment=DEV))
+
+
+def test_a_delivered_cursor_records_its_tenant_and_environment(
+    database: Database, customer: Customer, trust: ActivationTrust, tmp_path: Path
+) -> None:
+    folder, cursor = tmp_path / "out", tmp_path / "cursor.json"
+    version, definition_hash = _version()
+    publish(
+        folder,
+        customer,
+        1,
+        {"a.json": customer.signed(TENANT, AGENT, version, definition_hash)},
+        None,
+    )
+    assert run(_deliver(database, folder, cursor, trust)).applied == (1,)
+    stored = json.loads(cursor.read_text(encoding="utf-8"))
+    assert (stored["tenant"], stored["environment"], stored["sequence"]) == (
+        TENANT,
+        "development",
+        1,
+    )
+
+
+def test_checkpoint_cadence_rules() -> None:
+    from datetime import timedelta
+
+    from panasa_decision_authority.delivery import checkpoint_cadence_defects
+
+    minutes = lambda n: timedelta(minutes=n)  # noqa: E731
+    sound = {
+        "publish_interval": minutes(15),
+        "validity": minutes(60),
+        "max_age": minutes(60),
+        "delivery_latency": minutes(5),
+    }
+    assert checkpoint_cadence_defects(**sound) == []
+    assert checkpoint_cadence_defects(**{**sound, "validity": minutes(90)}) == [
+        "validity_exceeds_decision_authority_max_age"
+    ]
+    assert checkpoint_cadence_defects(**{**sound, "publish_interval": minutes(30)}) == [
+        "no_headroom_for_one_missed_publication"
+    ]
+    assert checkpoint_cadence_defects(**{**sound, "delivery_latency": minutes(25)}) == [
+        "no_headroom_for_one_missed_publication"
+    ]
+    assert checkpoint_cadence_defects(**{**sound, "max_age": timedelta(hours=25)}) == [
+        "max_age_above_24h"
+    ]
+    assert checkpoint_cadence_defects(**{**sound, "publish_interval": timedelta(0)}) == [
+        "non_positive_interval"
+    ]

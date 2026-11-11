@@ -1,0 +1,24 @@
+# Probe: does AWS provider 6.72.0 accept ECC_NIST_EDWARDS25519? (throwaway config; literal key specs)
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+  }
+}
+resource "aws_kms_key" "e" {
+  key_usage = "SIGN_VERIFY"
+  customer_master_key_spec = "ECC_NIST_EDWARDS25519"
+}
+resource "aws_kms_key" "bad" {
+  key_usage = "SIGN_VERIFY"
+  customer_master_key_spec = "NOT_A_SPEC"
+}
+
+# terraform validate
+
+Error: expected customer_master_key_spec to be one of ["RSA_2048" "RSA_3072" "RSA_4096" "ECC_NIST_P256" "ECC_NIST_P384" "ECC_NIST_P521" "ECC_SECG_P256K1" "SYMMETRIC_DEFAULT" "HMAC_224" "HMAC_256" "HMAC_384" "HMAC_512" "SM2" "ML_DSA_44" "ML_DSA_65" "ML_DSA_87" "ECC_NIST_EDWARDS25519"], got NOT_A_SPEC
+
+  with aws_kms_key.bad,
+  on main.tf line 12, in resource "aws_kms_key" "bad":
+  12:   customer_master_key_spec = "NOT_A_SPEC"
+
+exit=1

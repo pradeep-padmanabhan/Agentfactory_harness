@@ -69,6 +69,24 @@ async def call[T](fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
     return await asyncio.to_thread(fn, *args, **kwargs)
 
 
+def kms_client_for_profile(profile: str | None, region: str) -> Any:
+    """PV-K1 only (``pv_k1``, run by the customer against its target account): a KMS client
+    for a named credential profile, so the signer and an unauthorised principal can be
+    exercised separately. Never used by a runtime or the Factory."""
+    import boto3  # the single AWS SDK import
+    from botocore.config import Config
+
+    session = boto3.session.Session(profile_name=profile, region_name=region)
+    return session.client(
+        "kms",
+        config=Config(
+            connect_timeout=CONNECT_TIMEOUT_SECONDS,
+            read_timeout=READ_TIMEOUT_SECONDS,
+            retries={"max_attempts": MAX_ATTEMPTS, "mode": "standard"},
+        ),
+    )
+
+
 # --- Amazon Bedrock (Phase 5, MG-B4) ---------------------------------------------------
 
 BEDROCK_SERVICES: Final = frozenset({"bedrock-runtime", "bedrock", "sts"})

@@ -294,6 +294,18 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.31 K-1/PV-K1 prepared, K-2 SSM client, C-1 cursor binding, acceptance matrix (2026-11-11)
+
+`D16C_K1_K2_C1_ACCEPTANCE_MILESTONE.md`:
+
+- **K-1:** a bound KMS signer for every customer-signed item and for `pa1`: exact binding, default deny, replay ledger, local verification of every KMS signature, fail-closed audit. Key IaC `deploy/aws/k1_signing` validated, not applied. Findings K1-F1 (Ed25519 RAW limit of 4096 bytes), K1-F2 (non-canonical timestamps; fixed), K1-F3 (checkpoint window vs `max_age`), K1-F4 (emulator double-hashes DIGEST).
+- **PV-K1:** validator and policy analyser prepared; never run (needs the target account).
+- **K-2:** SSM `ParameterStore` client (emulated); integration design; gap K2-G1 (the trust document is unsigned) for decision.
+- **C-1:** cursor bound to tenant and environment (a real gap, fixed); checkpoint cadence validator.
+- **Acceptance matrix:** K-1, PV-K1, K-2, C-1, F-3, H-6, O1 and real-VPC all OPEN, with what each still needs.
+
+Gate passed. Nothing pushed, merged or deployed.
+
 ### 0.30 Credential rotation, A-1 (0023 on the dev DB), E-1 applied, gate cleanup (2026-11-11)
 
 `D16C_APPROVAL_ROUND_ROTATION_A1_E1.md`:
