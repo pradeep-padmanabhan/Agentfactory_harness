@@ -279,9 +279,9 @@ def test_workloads_may_only_read_exactly_the_parameter() -> None:
 def test_the_publisher_writes_only_the_parameter_and_reads_only_public_keys() -> None:
     key = "arn:aws:kms:eu-west-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
     policy = _render("publisher.json.tpl", parameter_arn=ARN, signing_key_arns=json.dumps([key]))
-    resources = {json.dumps(s["Resource"]) for s in policy["Statement"]}
+    resources = {json.dumps(s["Resource"]) for s in policy["Statement"] if s["Effect"] == "Allow"}
     assert resources == {json.dumps(ARN), json.dumps([key])}
-    actions = {a for s in policy["Statement"] for a in s["Action"]}
+    actions = {a for s in policy["Statement"] if s["Effect"] == "Allow" for a in s["Action"]}
     assert actions == {
         "ssm:PutParameter",
         "ssm:GetParameter",
@@ -290,6 +290,8 @@ def test_the_publisher_writes_only_the_parameter_and_reads_only_public_keys() ->
         "kms:DescribeKey",
     }
     assert "kms:Sign" not in actions  # the publisher never signs anything
+    denied = {a for s in policy["Statement"] if s["Effect"] == "Deny" for a in s["Action"]}
+    assert "kms:Sign" in denied  # K2-D1: an SSM writer can never be a trust signer
 
 
 def test_only_named_customer_principals_may_assume_the_publisher() -> None:
@@ -312,10 +314,10 @@ def test_the_module_creates_one_parameter_per_deployment_and_forbids_wildcards()
 def test_trust_distribution_is_not_wired_into_the_service() -> None:
     package = Path(panasa_decision_authority.__file__).parent
     for module in package.glob("*.py"):
-        if module.name in ("trust_distribution.py", "trust_v2.py"):
+        if module.name in ("trust_distribution.py", "trust_v2.py", "trust_signed.py"):
             continue
         tree = ast.parse(module.read_text(encoding="utf-8"))
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        assert not any(m.endswith(("trust_distribution", "trust_v2")) for m in imported), (
-            module.name
-        )
+        assert not any(
+            m.endswith(("trust_distribution", "trust_v2", "trust_signed")) for m in imported
+        ), module.name

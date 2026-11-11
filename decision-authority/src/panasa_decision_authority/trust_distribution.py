@@ -30,6 +30,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
+from panasa_decision_authority.trust_signed import (
+    RootTrust,
+    SignedTrustCache,
+    SignedTrustError,
+    verify_envelope,
+)
 from panasa_decision_authority.trust_v2 import (
     FORMAT,
     MAX_DOCUMENT_BYTES,
@@ -138,13 +144,83 @@ def publish(
     return previous + 1
 
 
+def highest_signed_version(
+    store: ParameterStore,
+    name: str,
+    *,
+    issuer: str,
+    root: RootTrust,
+    tenant_id: str,
+    environment: str,
+) -> int:
+    """K2-D1: the highest version among the SIGNED, VERIFIED documents the parameter ever held.
+    Unverifiable values (a forgery by an SSM writer, the placeholder) are ignored, so a forged
+    huge version cannot push the customer's next version out of reach."""
+    try:
+        values = store.history(name)
+    except Exception:
+        values = []
+    highest = 0
+    for raw in values:
+        try:
+            inner = verify_envelope(
+                raw.encode("utf-8"), root, tenant_id=tenant_id, environment=environment
+            )
+            highest = max(highest, parse(inner, expected_issuer=issuer).version)
+        except (SignedTrustError, TrustDocumentError):
+            continue
+    return highest
+
+
+def publish_signed(
+    store: ParameterStore,
+    name: str,
+    signed_envelope: str,
+    *,
+    issuer: str,
+    root: RootTrust,
+    tenant_id: str,
+    environment: str,
+    now: datetime,
+) -> int:
+    """K2-D1: the publisher (an SSM writer, NOT a signer) writes a document the customer's
+    trust-signing role already signed. It runs the workloads' own checks first and refuses
+    anything they would refuse: a bad signature, another tenant or environment, an expired
+    document, or a version not above every verified version ever published."""
+    try:
+        inner = verify_envelope(
+            signed_envelope.encode("utf-8"), root, tenant_id=tenant_id, environment=environment
+        )
+        document = parse(inner, expected_issuer=issuer)
+    except (SignedTrustError, TrustDocumentError) as refused:
+        raise PublishRefusedError(str(refused)) from None
+    if document.not_after <= now:
+        raise PublishRefusedError("document_expired")
+    previous = highest_signed_version(
+        store, name, issuer=issuer, root=root, tenant_id=tenant_id, environment=environment
+    )
+    if document.version <= previous:
+        raise PublishRefusedError("version_not_above_published")
+    store.put(name, signed_envelope)
+    return document.version
+
+
 class TrustFetcher:
     """A workload's read-only view: SSM parameter -> ``TrustCache``."""
 
-    def __init__(self, store: ParameterStore, name: str, issuer: str) -> None:
+    def __init__(
+        self,
+        store: ParameterStore,
+        name: str,
+        issuer: str,
+        *,
+        cache: "TrustCache | SignedTrustCache | None" = None,
+    ) -> None:
+        """``cache``: a ``trust_signed.SignedTrustCache`` for customer-signed documents
+        (K2-D1); by default the unsigned v2 cache (local design validation only)."""
         self._store = store
         self._name = name
-        self.cache = TrustCache(issuer)
+        self.cache: TrustCache | SignedTrustCache = cache or TrustCache(issuer)
         self.alerts: list[str] = []
 
     def refresh(self, now: datetime) -> Offer | None:
@@ -185,5 +261,7 @@ __all__ = [
     "TrustFetcher",
     "TrustUnavailableError",
     "build_document",
+    "highest_signed_version",
     "publish",
+    "publish_signed",
 ]

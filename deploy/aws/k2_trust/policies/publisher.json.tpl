@@ -12,6 +12,12 @@
       "Effect": "Allow",
       "Action": ["kms:GetPublicKey", "kms:DescribeKey"],
       "Resource": ${signing_key_arns}
+    },
+    {
+      "Sid": "AnSsmWriterNeverSigns",
+      "Effect": "Deny",
+      "Action": ["kms:Sign", "kms:CreateGrant", "kms:PutKeyPolicy"],
+      "Resource": "*"
     }
   ]
 }

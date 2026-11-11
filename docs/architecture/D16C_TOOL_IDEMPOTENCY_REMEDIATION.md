@@ -1,5 +1,7 @@
 # D16-C Tool Idempotency: Remediation of D-1, D-2 and D-3
 
+> **Renamed 2026-11-11:** this document's finding "F-3" (crashed standard runs are not continued automatically) is now **F-3T**, to separate it from the unrelated deploy-diagnostics finding F-3 (`D16C_DB_0019_DEV_ACTIVATION.md` §7). Recovery policy: `D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md`.
+
 **Dates:** D-2 and D-3 2026-10-28 (`d5a3c66`); D-1 2026-10-29. **Branch:** `p0/runtime-delegation-slice` (local commits only; not pushed,
 merged or deployed). **Basis:** the architecture review
 (`D16C_TOOL_IDEMPOTENCY_ARCHITECTURE_REVIEW.md`, §8) and the approval to remediate D-1, D-2 and
@@ -414,9 +416,9 @@ D-1, D-2, D-3, F-1, F-10 and S1–S30 tests are all included and passing.
 
 - Production keys and trust distribution; the runtime database credential (detection and prevention options); application API-key identity. Designs and decisions are in `D16C_D1_FOLLOWUP_DESIGNS.md`.
 - The cause of the 420 s run is unexplained (§6).
-- F-3, production adapter validation and real-VPC production validation remain open.
+- F-3T, production adapter validation and real-VPC production validation remain open.
 
-F-3, production adapter validation and real-VPC production validation remain open. No
+F-3T, production adapter validation and real-VPC production validation remain open. No
 production readiness is claimed.
 
 ---
@@ -524,7 +526,7 @@ on the third full attempt. The earlier attempts are retained:
 - The verifier cannot re-check a resolution's agent version (items carry none). Its grant check is current, not historical.
 - K-1, K-2 (with K-2a) and E-2 are not implemented.
 - The cause of the host stalls: explained in §10 (host suspension).
-- F-3, production adapter validation and real-VPC production validation remain open. No production readiness is claimed.
+- F-3T, production adapter validation and real-VPC production validation remain open. No production readiness is claimed.
 
 ---
 
@@ -607,5 +609,5 @@ ALL GATES PASSED (including tracing-on)
 **All gates passed** (no host stall recorded). providers-postgres: 336 → **339** (the three
 lock tests). Every other package unchanged. D-1, D-2, D-3, F-1, F-10, the follow-up and S1–S30
 tests are all included and passing. Not pushed, merged or deployed; not production-validated.
-F-3, production adapter validation and real-VPC validation remain open.
+F-3T, production adapter validation and real-VPC validation remain open.
 

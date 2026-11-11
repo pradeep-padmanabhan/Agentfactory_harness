@@ -1,0 +1,35 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.6.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\.venv\Scripts\python.exe
+rootdir: E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws
+configfile: pyproject.toml
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 25 items
+
+tests/test_trust_document_signing.py::test_constants_match_the_decision_authority_verifier PASSED [  4%]
+tests/test_trust_document_signing.py::test_the_envelope_is_der_ecdsa_over_the_domain_separated_bound_payload PASSED [  8%]
+tests/test_trust_document_signing.py::test_versions_never_go_back_or_conflict PASSED [ 12%]
+tests/test_trust_document_signing.py::test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs0-tenant_mismatch] PASSED [ 16%]
+tests/test_trust_document_signing.py::test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs1-environment_mismatch] PASSED [ 20%]
+tests/test_trust_document_signing.py::test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs2-key_purpose_mismatch] PASSED [ 24%]
+tests/test_trust_document_signing.py::test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs3-key_purpose_mismatch] PASSED [ 28%]
+tests/test_trust_document_signing.py::test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs4-unknown_key_id] PASSED [ 32%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides0-trust_document_invalid] PASSED [ 36%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides1-trust_document_invalid] PASSED [ 40%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides2-invalid_version] PASSED [ 44%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides3-trust_document_expired] PASSED [ 48%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides4-trust_document_keys_invalid] PASSED [ 52%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides5-trust_document_keys_invalid] PASSED [ 56%]
+tests/test_trust_document_signing.py::test_invalid_trust_documents_are_never_signed[overrides6-trust_document_keys_invalid] PASSED [ 60%]
+tests/test_trust_document_signing.py::test_the_bootstrap_file_holds_only_the_trust_keys_of_one_scope PASSED [ 64%]
+tests/test_ssm_trust_store.py::test_the_publisher_overwrites_and_reads_the_full_history PASSED [ 68%]
+tests/test_ssm_trust_store.py::test_a_restored_old_value_is_still_visible_in_history PASSED [ 72%]
+tests/test_ssm_trust_store.py::test_workloads_can_only_read PASSED       [ 76%]
+tests/test_ssm_trust_store.py::test_only_the_one_trust_parameter_is_reachable[/panasa/acme-prod/other-parameter] PASSED [ 80%]
+tests/test_ssm_trust_store.py::test_only_the_one_trust_parameter_is_reachable[/panasa/acme-prod/operator-assertion-trust/extra] PASSED [ 84%]
+tests/test_ssm_trust_store.py::test_only_the_one_trust_parameter_is_reachable[/other/acme-prod/operator-assertion-trust] PASSED [ 88%]
+tests/test_ssm_trust_store.py::test_only_the_one_trust_parameter_is_reachable[operator-assertion-trust] PASSED [ 92%]
+tests/test_ssm_trust_store.py::test_store_failures_are_reason_codes PASSED [ 96%]
+tests/test_ssm_trust_store.py::test_an_oversized_value_is_refused_before_writing PASSED [100%]
+
+============================= 25 passed in 4.83s ==============================

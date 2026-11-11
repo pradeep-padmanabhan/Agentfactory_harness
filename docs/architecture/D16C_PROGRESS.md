@@ -294,6 +294,18 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.32 K-1 split enforced, K-2 signed trust, C-1 checkpoint cadence, F-3, F-3T policy (2026-11-11)
+
+`D16C_SECURITY_INTEGRATION_MILESTONE.md`:
+
+- **K-1:** K1-D1 enforced in the signer and the IaC; DIGEST, DER and wrong-key tests; Terraform binding tests with a mocked provider (6/6). PV-K1 live acceptance tests prepared and skipped (target account required).
+- **K-2 (K2-D1):** customer-signed trust documents verified against a pinned, mounted bootstrap key set; signer independent of SSM writers; SCP defense in depth. Not wired.
+- **C-1:** cadence constants (15/60/5) and minute-by-minute readiness simulation; complete-state commitment, isolation and conflict tests.
+- **F-3:** the deployer records the failed stage and the exception class (audit only; API shape unchanged).
+- **F-3T:** renamed; recovery policy for crashed standard runs (cases A–D); behaviour unchanged.
+
+Gate passed. Nothing pushed, merged or deployed.
+
 ### 0.31 K-1/PV-K1 prepared, K-2 SSM client, C-1 cursor binding, acceptance matrix (2026-11-11)
 
 `D16C_K1_K2_C1_ACCEPTANCE_MILESTONE.md`:

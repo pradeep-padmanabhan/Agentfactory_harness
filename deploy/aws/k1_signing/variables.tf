@@ -1,10 +1,10 @@
 variable "signing_keys" {
   description = "Panasa key id => binding. One current key per (purpose, tenant, environment) is enforced by the signer configuration (kms_bound_signing)."
   type = map(object({
-    purpose     = string # activation | activation_revocation | revocation_checkpoint | delivery_manifest | operator_assertion
+    purpose     = string # activation | activation_revocation | revocation_checkpoint | delivery_manifest | operator_assertion | trust_document
     tenant_id   = string
     environment = string # production | development | test
-    algorithm   = string # ECDSA_P256_SHA256 (approval items, recommended) | ED25519
+    algorithm   = string # ECDSA_P256_SHA256 (approval items, trust documents) | ED25519 (operator_assertion only; K1-D1)
   }))
   validation {
     condition = alltrue([
@@ -23,6 +23,16 @@ variable "approval_signer_role_arn" {
 variable "factory_signer_role_arn" {
   description = "The Factory task role: the ONLY principal that can sign operator assertions."
   type        = string
+}
+
+variable "trust_signer_role_arn" {
+  description = "K2-D1: the customer trust-signing role, the ONLY principal that can sign trust documents. Never an SSM writer."
+  type        = string
+}
+
+variable "ssm_writer_role_arns" {
+  description = "Roles that can write the trust parameter (the k2_trust publisher role): refused as signers."
+  type        = list(string)
 }
 
 variable "key_admin_role_arns" {

@@ -8,8 +8,9 @@
 # denied (an explicit Deny cannot be overridden by any IAM policy in the account). Approval
 # items (activation, revocation, checkpoint, delivery manifest) are signed by the customer
 # approval system role; operator assertions by the Factory task role; the two can never be the
-# same role (precondition). Grants are denied. Asymmetric keys have no automatic rotation:
-# rotation is a new key (see the K-1 runbook).
+# same role (precondition). Trust documents (K2-D1) are signed by a third role, the customer
+# trust signer, which can never be an SSM writer (precondition and the k2_trust SCP). Grants
+# are denied. Asymmetric keys have no automatic rotation: rotation is a new key (K-1 runbook).
 
 terraform {
   required_version = ">= 1.6"
@@ -31,9 +32,12 @@ locals {
   approval_purposes = ["activation", "activation_revocation", "revocation_checkpoint", "delivery_manifest"]
   signer_for = {
     for k, v in var.signing_keys : k => (
-      v.purpose == "operator_assertion" ? var.factory_signer_role_arn : var.approval_signer_role_arn
+      v.purpose == "operator_assertion" ? var.factory_signer_role_arn : (
+        v.purpose == "trust_document" ? var.trust_signer_role_arn : var.approval_signer_role_arn
+      )
     )
   }
+  signer_roles = [var.factory_signer_role_arn, var.approval_signer_role_arn, var.trust_signer_role_arn]
 }
 
 resource "aws_kms_key" "signing" {
@@ -65,7 +69,7 @@ resource "aws_kms_key" "signing" {
 
   lifecycle {
     precondition {
-      condition     = contains(concat(local.approval_purposes, ["operator_assertion"]), each.value.purpose)
+      condition     = contains(concat(local.approval_purposes, ["operator_assertion", "trust_document"]), each.value.purpose)
       error_message = "Unknown signing purpose."
     }
     precondition {
@@ -73,8 +77,16 @@ resource "aws_kms_key" "signing" {
       error_message = "Operator assertions (pa1) are Ed25519 only (K-1)."
     }
     precondition {
-      condition     = var.factory_signer_role_arn != var.approval_signer_role_arn
-      error_message = "The Factory must never be able to sign approval items, and the approval system never operator assertions."
+      condition     = each.value.purpose == "operator_assertion" || each.value.algorithm == "ECDSA_P256_SHA256"
+      error_message = "K1-D1: approval items and trust documents are ECDSA P-256 only."
+    }
+    precondition {
+      condition     = length(distinct(local.signer_roles)) == 3
+      error_message = "The Factory, the approval system and the trust signer must be three different roles."
+    }
+    precondition {
+      condition     = length(setintersection(toset(local.signer_roles), toset(var.ssm_writer_role_arns))) == 0
+      error_message = "K2-D1: no SSM writer (the trust publisher) may hold a signing role."
     }
     precondition {
       condition     = !contains(var.key_admin_role_arns, local.signer_for[each.key])

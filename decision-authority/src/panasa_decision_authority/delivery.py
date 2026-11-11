@@ -452,6 +452,16 @@ async def deliver(
     return DeliveryReport(tuple(applied), tuple(replays), stopped, cursor, tuple(outcomes))
 
 
+CHECKPOINT_PUBLISH_INTERVAL: Final = timedelta(minutes=15)
+CHECKPOINT_VALIDITY: Final = timedelta(minutes=60)
+CHECKPOINT_DELIVERY_TARGET: Final = timedelta(minutes=5)
+"""C1-D2 (approved 2026-11-11 for local development, subject to operational validation): the
+customer signs a checkpoint every 15 minutes, valid for 60 minutes, delivered to the Decision
+Authority within 5 minutes. 60 minutes equals the Decision Authority's default ``max_age``
+(``PANASA_DA_REVOCATION_MAX_AGE_SECONDS=3600``) and the K-1 signer's default checkpoint
+window. Tolerates two consecutive missed publications; a third makes readiness stale."""
+
+
 def checkpoint_cadence_defects(
     *,
     publish_interval: timedelta,
@@ -487,6 +497,9 @@ def checkpoint_cadence_defects(
 
 
 __all__ = [
+    "CHECKPOINT_DELIVERY_TARGET",
+    "CHECKPOINT_PUBLISH_INTERVAL",
+    "CHECKPOINT_VALIDITY",
     "MANIFEST_DOMAIN",
     "Batch",
     "Cursor",

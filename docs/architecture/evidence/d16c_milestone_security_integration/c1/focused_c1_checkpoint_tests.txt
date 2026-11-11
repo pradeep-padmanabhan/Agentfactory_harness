@@ -1,0 +1,21 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.7.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\decision-authority\.venv\Scripts\python.exe
+rootdir: E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\decision-authority
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 11 items
+
+tests/test_c1_checkpoint_delivery.py::test_the_approved_cadence_is_consistent_with_the_decision_authority PASSED [  9%]
+tests/test_c1_checkpoint_delivery.py::test_on_cadence_readiness_never_lapses_after_the_first_delivery PASSED [ 18%]
+tests/test_c1_checkpoint_delivery.py::test_two_missed_publications_are_tolerated PASSED [ 27%]
+tests/test_c1_checkpoint_delivery.py::test_three_missed_publications_make_readiness_stale_then_recover PASSED [ 36%]
+tests/test_c1_checkpoint_delivery.py::test_a_delayed_delivery_within_validity_does_not_lapse PASSED [ 45%]
+tests/test_c1_checkpoint_delivery.py::test_a_long_outage_fails_closed_and_late_checkpoints_never_restore_readiness PASSED [ 54%]
+tests/test_c1_checkpoint_delivery.py::test_the_checkpoint_commits_to_the_complete_revocation_state PASSED [ 63%]
+tests/test_c1_checkpoint_delivery.py::test_conflicting_checkpoints_for_one_sequence_refuse PASSED [ 72%]
+tests/test_c1_checkpoint_delivery.py::test_another_tenants_or_environments_checkpoint_never_counts[kwargs0] PASSED [ 81%]
+tests/test_c1_checkpoint_delivery.py::test_another_tenants_or_environments_checkpoint_never_counts[kwargs1] PASSED [ 90%]
+tests/test_c1_checkpoint_delivery.py::test_a_checkpoint_signed_by_another_key_never_counts PASSED [100%]
+
+============================= 11 passed in 5.18s ==============================

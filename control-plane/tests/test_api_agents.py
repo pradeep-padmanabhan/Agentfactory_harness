@@ -402,3 +402,63 @@ async def test_internal_errors_are_json_and_never_leak(f: Factory) -> None:
 @pytest.fixture
 async def f(factory: Factory) -> Factory:
     return factory
+
+
+async def test_f3_an_unexpected_deploy_failure_records_its_cause_class_only(
+    tmp_path: Any,
+) -> None:
+    """F-3 (approved 2026-11-11): an unexpected exception during a deploy used to leave only
+    ``internal_error``. Now the failed stage is recorded in the existing fields and the
+    exception's CLASS in the audit event; its message never leaves the process."""
+    from tests.conftest import make_factory
+
+    f = await make_factory(tmp_path)
+    agent = await _create(f)
+    await f.call("dev", "POST", f"/api/v1/agents/{agent}/generate-iac")
+    secret = "synthetic-customer-detail-that-must-not-be-recorded"
+
+    class UnexpectedFaultError(RuntimeError):
+        pass
+
+    def broken_start(spec: Any) -> Any:
+        raise UnexpectedFaultError(secret)
+
+    f.services.deployer._supervisor.start = broken_start  # type: ignore[method-assign]
+    status, started = await f.call("dev", "POST", f"/api/v1/agents/{agent}/deploy")
+    assert status == 200
+    await f.services.deployer.wait(started["deployment_id"])
+    _, record = await f.call("dev", "GET", f"/api/v1/deployments/{started['deployment_id']}")
+    assert (record["status"], record["failure_reason"], record["failed_stage"]) == (
+        "FAILED",
+        "internal_error",
+        "DEPLOYING",
+    )
+    assert record["stages"]["DEPLOYING"]["status"] == "FAILED"
+    assert record["stages"]["DEPLOYING"]["blocking_issue"] == "internal_error"
+    assert "failure_cause" not in record  # the public deployment shape is unchanged
+    events = [
+        e
+        for e in await asyncio.to_thread(f.services.audit.events, "tenant-a")
+        if e["event_type"] == "agent.deploy.failed"
+    ]
+    assert (
+        events[-1]["attributes"]["failure_cause"]
+        == (
+            "tests.test_api_agents.test_f3_an_unexpected_deploy_failure_records_its_cause_class_only."
+            "<locals>.UnexpectedFaultError"
+        )[:128]
+    )
+    assert events[-1]["attributes"]["reason_code"] == "internal_error"
+    everything = json.dumps(await f.services.database.audit("tenant-a"))  # type: ignore[attr-defined]
+    assert secret not in everything and secret not in json.dumps(record)
+    _, detail = await f.call("dev", "GET", f"/api/v1/agents/{agent}")
+    assert detail["agent"]["status"] == "FAILED"
+
+
+def test_f3_cause_is_a_bounded_class_name() -> None:
+    from panasa_factory_api.deployer import failure_cause_of
+
+    assert failure_cause_of(KeyError("customer value")) == "builtins.KeyError"
+    assert "customer value" not in failure_cause_of(KeyError("customer value"))
+    long_name = type("X" * 300, (Exception,), {})
+    assert len(failure_cause_of(long_name())) == 128

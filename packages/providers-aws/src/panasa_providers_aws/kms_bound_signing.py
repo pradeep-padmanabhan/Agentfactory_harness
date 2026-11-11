@@ -103,6 +103,8 @@ class Purpose(StrEnum):
     CHECKPOINT = "revocation_checkpoint"
     DELIVERY_MANIFEST = "delivery_manifest"
     OPERATOR_ASSERTION = "operator_assertion"
+    TRUST_DOCUMENT = "trust_document"
+    """K2-D1: the customer trust-signing role signs operator-assertion trust documents."""
 
 
 APPROVAL_PURPOSES: Final = frozenset(
@@ -172,11 +174,16 @@ TIMESTAMPS: Final[Mapping[Purpose, tuple[str, ...]]] = {
 
 ALLOWED_ALGORITHMS: Final[Mapping[Purpose, frozenset[SignatureAlgorithm]]] = {
     Purpose.OPERATOR_ASSERTION: frozenset({SignatureAlgorithm.ED25519}),
-    **{
-        p: frozenset({SignatureAlgorithm.ECDSA_P256_SHA256, SignatureAlgorithm.ED25519})
-        for p in APPROVAL_PURPOSES
-    },
+    Purpose.TRUST_DOCUMENT: frozenset({SignatureAlgorithm.ECDSA_P256_SHA256}),
+    **{p: frozenset({SignatureAlgorithm.ECDSA_P256_SHA256}) for p in APPROVAL_PURPOSES},
 }
+"""K1-D1 (approved 2026-11-11): Ed25519 for operator assertions only; ECDSA P-256 (SHA-256,
+KMS DIGEST mode, DER signatures) for customer approval items and trust documents."""
+
+TRUST_ENVELOPE_FORMAT: Final = "panasa.operator-assertion-trust.signed.v1"
+TRUST_SIGNED_DOMAIN: Final = b"panasa.operator-assertion-trust.signed.v1\n"
+TRUST_INNER_FORMAT: Final = "panasa.operator-assertion-trust.v2"
+"""Pinned against ``decision-authority/trust_signed.py`` by tests in both packages."""
 
 MAX_RAW_MESSAGE_BYTES: Final = 4096  # KMS limit for MessageType=RAW
 CHECKPOINT_DEFAULT_WINDOW: Final = timedelta(hours=1)  # the Decision Authority's DEFAULT_MAX_AGE
@@ -702,6 +709,94 @@ class KmsBoundSigner:
             raise SigningRefusedError("invalid_channel")
         return f"{base}|{channel}", sequence
 
+    # --- trust documents (K2-D1) --------------------------------------------------------
+
+    def sign_trust_document(
+        self,
+        trust_document: Mapping[str, Any],
+        *,
+        key_id: str,
+        tenant_id: str,
+        environment: RuntimeEnvironment,
+    ) -> str:
+        """The signed envelope (JSON text) for one operator-assertion trust document v2 of one
+        tenant and environment. Its ``version`` goes through the sequence ledger: never
+        lower, never the same version with other content."""
+        document = dict(trust_document)
+        if document.get("format") != TRUST_INNER_FORMAT or set(document) != {
+            "format",
+            "issuer",
+            "version",
+            "not_after",
+            "keys",
+        }:
+            raise SigningRefusedError("trust_document_invalid")
+        version = _positive_int(document.get("version"), "invalid_version")
+        if _aware(document.get("not_after"), "invalid_not_after") <= self._clock():
+            raise SigningRefusedError("trust_document_expired")
+        keys = document.get("keys")
+        if (
+            not isinstance(keys, dict)
+            or not keys
+            or any(
+                not isinstance(k, dict) or k.get("alg") != "EdDSA" or "PRIVATE KEY" in str(k)
+                for k in keys.values()
+            )
+        ):
+            raise SigningRefusedError("trust_document_keys_invalid")
+        payload = TRUST_SIGNED_DOMAIN + json.dumps(
+            {"environment": environment.value, "tenant_id": tenant_id, "trust": document},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        with self._lock:
+            binding = self._binding_for(key_id, Purpose.TRUST_DOCUMENT)
+            if binding.tenant_id != tenant_id:
+                raise SigningRefusedError("tenant_mismatch")
+            if binding.environment is not environment:
+                raise SigningRefusedError("environment_mismatch")
+            scope = f"{Purpose.TRUST_DOCUMENT.value}|{tenant_id}|{environment.value}"
+            signature = self._sign(binding, payload, sequence_scope=scope, sequence=version)
+        return json.dumps(
+            {
+                "format": TRUST_ENVELOPE_FORMAT,
+                "key_id": key_id,
+                "algorithm": SignatureAlgorithm.ECDSA_P256_SHA256.value,
+                "payload_b64": base64.b64encode(payload).decode("ascii"),
+                "signature_b64": base64.b64encode(signature).decode("ascii"),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    def trust_root_document(self, tenant_id: str, environment: RuntimeEnvironment) -> str:
+        """The BOOTSTRAP verification file (``panasa.trust-root.v1``) for one tenant and
+        environment: every configured trust-document key's public key. Distributed to the
+        workloads out of band (read-only mount), never through SSM."""
+        keys = [
+            {
+                "key_id": b.key_id,
+                "algorithm": b.algorithm.value,
+                "public_key_pem": self.public_key_pem(b.key_id),
+            }
+            for b in sorted(self._bindings.values(), key=lambda b: b.key_id)
+            if b.scope == (Purpose.TRUST_DOCUMENT, tenant_id, environment)
+        ]
+        if not keys:
+            raise SigningRefusedError("no_trust_document_keys")
+        return json.dumps(
+            {
+                "format": "panasa.trust-root.v1",
+                "tenant_id": tenant_id,
+                "environment": environment.value,
+                "keys": keys,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
     async def asign_activation(self, record: ActivationRecord) -> SignedActivationRecord:
         return await _sdk.call(self.sign_activation, record)
 
@@ -813,6 +908,8 @@ __all__ = [
     "DOMAINS",
     "FIELDS",
     "KMS_PROFILES",
+    "TRUST_ENVELOPE_FORMAT",
+    "TRUST_SIGNED_DOMAIN",
     "FileSequenceLedger",
     "FileSigningAudit",
     "KeyBinding",

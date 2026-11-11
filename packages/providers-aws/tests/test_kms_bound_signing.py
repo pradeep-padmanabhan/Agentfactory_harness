@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
     PublicFormat,
@@ -31,6 +32,7 @@ from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
 
 from panasa_providers_aws import _sdk
 from panasa_providers_aws.kms_bound_signing import (
+    APPROVAL_PURPOSES,
     DOMAINS,
     FileSequenceLedger,
     FileSigningAudit,
@@ -72,6 +74,8 @@ class FakeKms:
         self.fail_with: str | None = None
         self.answer_key: str | None = None
         self.corrupt = False
+        self.p1363 = False
+        self.foreign: Any = None
 
     def create(self, spec: str, **meta: Any) -> str:
         arn = f"arn:aws:kms:{self.region}:{self.account}:key/{uuid.uuid4()}"
@@ -129,7 +133,11 @@ class FakeKms:
             assert kwargs["MessageType"] == "DIGEST" and len(message) == 32
             from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 
-            signature = key["private"].sign(message, ec.ECDSA(Prehashed(hashes.SHA256())))
+            private = self.foreign or key["private"]
+            signature = private.sign(message, ec.ECDSA(Prehashed(hashes.SHA256())))
+            if self.p1363:
+                r, s = decode_dss_signature(signature)
+                signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
         if self.corrupt:
             signature = bytes([signature[0]]) + bytes(b ^ 1 for b in signature[1:])
         return {
@@ -149,6 +157,7 @@ class World:
         self.approval_arn = self.kms.create("ECC_NIST_P256")
         self.approval_ed_arn = self.kms.create("ECC_NIST_EDWARDS25519")
         self.factory_arn = self.kms.create("ECC_NIST_EDWARDS25519")
+        self.trust_arn = self.kms.create("ECC_NIST_P256")
         self.bindings = [
             KeyBinding(
                 "appr-a",
@@ -167,12 +176,12 @@ class World:
                 SignatureAlgorithm.ECDSA_P256_SHA256,
             ),
             KeyBinding(
-                "chk-ed",
-                self.approval_ed_arn,
-                Purpose.CHECKPOINT,
+                "td-a",
+                self.trust_arn,
+                Purpose.TRUST_DOCUMENT,
                 TENANT,
-                RuntimeEnvironment.DEVELOPMENT,
-                SignatureAlgorithm.ED25519,
+                PROD,
+                SignatureAlgorithm.ECDSA_P256_SHA256,
             ),
             KeyBinding(
                 "man-a",
@@ -336,17 +345,64 @@ def test_a_checkpoint_beyond_the_kms_raw_limit_is_signed_with_ecdsa_digest(
     )
 
 
-def test_finding_k1_f1_ed25519_cannot_sign_a_large_checkpoint(world: World) -> None:
-    world.now = NOW
-    digests = sorted(hashlib.sha256(str(i).encode()).hexdigest() for i in range(200))
-    document = checkpoint(revocation_digests=digests, key_id="chk-ed", environment="development")
-    with pytest.raises(SigningRefusedError, match="payload_exceeds_kms_raw_limit"):
-        world.signer().sign_document(Purpose.CHECKPOINT, document)
-    assert world.kms.sign_calls == 0
-    small = checkpoint(key_id="chk-ed", environment="development")
-    algorithm, signature_b64 = world.signer().sign_document(Purpose.CHECKPOINT, small)
-    assert algorithm is SignatureAlgorithm.ED25519
-    assert len(base64.b64decode(signature_b64)) == 64
+@pytest.mark.parametrize("purpose", sorted(APPROVAL_PURPOSES | {Purpose.TRUST_DOCUMENT}))
+def test_k1_d1_customer_items_are_ecdsa_p256_only(world: World, purpose: Purpose) -> None:
+    """K1-D1 (approved): Ed25519 is for operator assertions only. An Ed25519 key can never be
+    configured for an approval item or a trust document (finding K1-F1: KMS Ed25519 is
+    RAW-only, at most 4096 bytes)."""
+    with pytest.raises(SigningRefusedError, match="algorithm_not_allowed_for_purpose"):
+        world.signer(
+            [
+                KeyBinding(
+                    "ed",
+                    world.approval_ed_arn,
+                    purpose,
+                    TENANT,
+                    PROD,
+                    SignatureAlgorithm.ED25519,
+                )
+            ]
+        )
+
+
+def test_ecdsa_items_are_signed_as_a_32_byte_sha256_digest_in_der(world: World) -> None:
+    """``MessageType=DIGEST`` with exactly the SHA-256 of the canonical bytes; KMS returns a
+    DER ``ECDSA-Sig-Value`` that verifies as ECDSA-SHA256 over the bytes themselves."""
+    sent: list[dict[str, Any]] = []
+    original = world.kms.sign
+
+    def spy(**kwargs: Any) -> dict[str, Any]:
+        sent.append(kwargs)
+        return original(**kwargs)
+
+    world.kms.sign = spy  # type: ignore[method-assign]
+    signer = world.signer()
+    document = checkpoint()
+    _, signature_b64 = signer.sign_document(Purpose.CHECKPOINT, document)
+    payload = canonical_document_payload(Purpose.CHECKPOINT, document)
+    [call] = sent
+    assert call["MessageType"] == "DIGEST" and call["SigningAlgorithm"] == "ECDSA_SHA_256"
+    assert call["Message"] == hashlib.sha256(payload).digest()
+    signature = base64.b64decode(signature_b64)
+    r, s = decode_dss_signature(signature)  # parses only as DER
+    assert signature[0] == 0x30 and r > 0 and s > 0
+    world.public(signer, "chk-a").verify(signature, payload, ec.ECDSA(hashes.SHA256()))
+
+
+def test_a_raw_r_s_signature_from_kms_is_refused(world: World) -> None:
+    """Verifiers accept DER only (C4A-4); a P1363 ``r || s`` answer is never released."""
+    world.kms.p1363 = True
+    with pytest.raises(SigningRefusedError, match="kms_signature_invalid"):
+        world.signer().sign_document(Purpose.CHECKPOINT, checkpoint())
+
+
+def test_a_signature_by_another_key_is_refused(world: World) -> None:
+    """KMS names the right key but the signature is another key's: local verification with
+    the pinned public key refuses it (wrong-key rejection)."""
+    world.kms.foreign = ec.generate_private_key(ec.SECP256R1())
+    with pytest.raises(SigningRefusedError, match="kms_signature_invalid"):
+        world.signer().sign_activation(record_for(key_id="appr-a"))
+    assert not world.audit_path.exists()
 
 
 def test_operator_assertion_is_raw_ed25519_over_the_pa1_signing_input(world: World) -> None:
@@ -634,7 +690,15 @@ def test_keys_that_are_not_enabled_single_region_kms_generated_signing_keys_are_
 
 def test_an_algorithm_that_does_not_match_the_key_spec_is_refused(world: World) -> None:
     with pytest.raises(SigningRefusedError, match="key_spec_mismatch"):
-        world.signer([_binding(world, algorithm=SignatureAlgorithm.ED25519)])
+        world.signer(  # an Ed25519 binding on a P-256 key
+            [
+                _binding(
+                    world,
+                    purpose=Purpose.OPERATOR_ASSERTION,
+                    algorithm=SignatureAlgorithm.ED25519,
+                )
+            ]
+        )
 
 
 def test_the_kms_public_key_must_equal_the_published_trust_anchor(world: World) -> None:

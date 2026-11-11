@@ -13,6 +13,7 @@
 """
 
 import asyncio
+import contextlib
 import json
 import secrets
 from collections.abc import Mapping
@@ -53,6 +54,13 @@ def _stage(name: str) -> dict[str, Any]:
         "output_summary": None,
         "blocking_issue": None,
     }
+
+
+def failure_cause_of(error: BaseException) -> str:
+    """F-3: the exception's fully qualified CLASS name (e.g. ``builtins.KeyError``), at most
+    128 characters (the audit attribute limit). Never the message, arguments or traceback."""
+    kind = type(error)
+    return f"{kind.__module__}.{kind.__qualname__}"[:128]
 
 
 class DeployFailedError(Exception):
@@ -216,6 +224,7 @@ class Deployer:
                 record["stages"][name]["status"] = "SKIPPED"
                 record["stages"][name]["output_summary"] = "not applicable locally"
         started = False
+        failure_cause: str | None = None
         try:
             self._mark(tenant, record, "VALIDATING", "RUNNING", "re-checking pins and hash")
             spec = self._spec(tenant, agent_id, version, record["definition_hash"])
@@ -246,8 +255,21 @@ class Deployer:
             self._save(tenant, record)
             self._fail(tenant, agent_id, version)
             outcome = "agent.deploy.failed"
-        except Exception:
-            record.update(status="FAILED", failure_reason="internal_error")
+        except Exception as error:
+            # F-3 (approved 2026-11-11): an unexpected failure was recorded only as
+            # ``internal_error``, so its cause could never be diagnosed. Now the stage that was
+            # running is marked FAILED (existing record fields; the API shape is unchanged) and
+            # the exception's CLASS goes to the audit event. Never its message or traceback:
+            # those can carry configuration or customer content.
+            failure_cause = failure_cause_of(error)
+            stage = str(record.get("current_stage") or "VALIDATING")
+            if started:
+                with contextlib.suppress(Exception):
+                    self._supervisor.stop(tenant, agent_id, version)
+            with contextlib.suppress(Exception):
+                self._mark(tenant, record, stage, "FAILED", "internal_error")
+                record["stages"][stage]["blocking_issue"] = "internal_error"
+            record.update(status="FAILED", failure_reason="internal_error", failed_stage=stage)
             self._save(tenant, record)
             self._fail(tenant, agent_id, version)
             outcome = "agent.deploy.failed"
@@ -260,6 +282,7 @@ class Deployer:
             version=version,
             deployment_id=record["deployment_id"],
             reason_code=record.get("failure_reason"),
+            **({"failure_cause": failure_cause} if failure_cause else {}),
         )
 
     def _spec(self, tenant: str, agent_id: str, version: int, definition_hash: str) -> RuntimeSpec:

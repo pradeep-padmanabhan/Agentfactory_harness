@@ -1,5 +1,7 @@
 # Tool idempotency: contract review and implementation plan (revision 3)
 
+> **Renamed 2026-11-11:** this document's finding "F-3" (crashed standard runs are not continued automatically) is now **F-3T**, to separate it from the unrelated deploy-diagnostics finding F-3 (`D16C_DB_0019_DEV_ACTIVATION.md` §7). Recovery policy: `D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md`.
+
 **Date:** 2026-10-28. **Status:** FINALISED PLAN for review. Every design decision (D1–D7, N1–N8) has an approval status (§2, §8); the plan is submitted for the final review before any implementation.
 
 **Not implemented.** No code, contract, schema or interface has changed. **Design approval is not implementation.** Implementation starts only after the final review of this revision.
@@ -40,7 +42,7 @@
 | F-1 | **Existing gap.** A provider *exception* (for example a timeout after sending) becomes `ToolResult(ERROR, "tool_failed")`. The attempt is **finished**, and the error is returned to the model | `agent_harness/execution.py` `_execute` (catches `Exception`) and `_execute_checked` | An outcome that may have taken effect externally is recorded as a definite error. The model can call the tool again under a **new** `call_id`, so the effect can happen twice with no reconciliation item. Fixed by the failure classes (§3.2, D2) |
 | F-1b | **The same gap inside a provider.** `LocalToolProvider` catches its handler's exception and itself returns `ERROR "tool_failed"` | `providers-local/tools.py` `execute` | Under the new rules, an `ERROR` without a definite reason code is `UNKNOWN` (§3.2), so this path is closed too; the adapter is reclassified (§4) |
 | F-2 | Risk and approval are declared **per operation** (`OperationPolicy`, carried as `ExposedOperation`) | `config/agent_definition.py` | Idempotency is declared per operation (D1, approved) |
-| F-3 | Only **orchestrator** runs are continued automatically after a crash (`recovery_sweep`) | `runtime/composition.py` | A keyed takeover after a crash happens only on a resume (orchestrator recovery or HITL resume). A crashed standard run ends in reconciliation. Not changed in this phase |
+| F-3T | Only **orchestrator** runs are continued automatically after a crash (`recovery_sweep`) | `runtime/composition.py` | A keyed takeover after a crash happens only on a resume (orchestrator recovery or HITL resume). A crashed standard run ends in reconciliation. Not changed in this phase |
 | F-4 | `PgToolJournal.begin` does not compare `call_digest` on conflict | `providers-postgres/tool_journal.py` | Harmless today (any second attempt is refused). Takeover must require an equal digest (§5.3) |
 | F-5 | Tool calls do not reserve or spend budget | No budget call in the tool step | Retries change no budget accounting; they are bounded by the run deadline (§3.6) |
 | F-6 | `ToolBinding.retry_count` is read by nothing | Repository search | Effective value 0 unless the operation has an approved capability (§3.4) |
@@ -383,7 +385,7 @@ class OperationJournal(ToolJournal, Protocol):
 |---|---|---|
 | Orchestrator recovery (`recovery_sweep`) | T1 is refused, so the attempt is not executed and goes to reconciliation (unchanged) | T3 with the same operation id, digest and key, only after the lease has expired. **No resend** unless the takeover rule (§5.3) allows it; otherwise lookup (record only) and reconciliation. When allowed, the same retry bounds apply (the attempts count and `first_attempt_at` are durable) |
 | HITL resume | The single-use claim (unchanged), then T1. A crash after the claim leads to `approved_resume_interrupted` (unchanged) | The same; on a re-entry after a crash during the call, T3 under the same takeover rule. **The approval is not consumed twice**: the claim was consumed once, and T3 continues the same operation, not a new approval |
-| Crashed **standard** run | Reconciliation (unchanged) | Reconciliation (F-3; no automatic retry in this phase) |
+| Crashed **standard** run | Reconciliation (unchanged) | Reconciliation (F-3T; no automatic retry in this phase) |
 | Attempt `finished` but the step not checkpointed (crash between T4 and the checkpoint) | Refused; reconciliation (unchanged) | Refused; reconciliation. Re-sending to fetch the original result is **not** done in this phase, because the platform does not store tool results (N5) |
 | Attempt `unknown` | The run has stopped; no resume | The same |
 
@@ -494,7 +496,7 @@ class DuplicateApproval(CoreModel):      # stored in business_operations' compan
 | S3 | A journal acknowledgement is lost (T1–T5) | Read-back by token; only the owner proceeds; if unconfirmed, no execution | The same, for T2 and T3 as well |
 | S4 | The external acknowledgement is lost (effect applied, then a timeout) | `UNKNOWN`: T5, run stops, never shown to the model | Retried with the same key (T2 first); applied once |
 | S5 | Crash before T1 | Nothing ran; a resume executes normally | The same |
-| S6 | Crash after T1, before the call | Unknown by design; reconciliation after the lease | Orchestrator or HITL resume: T3 after the lease, resend only under the takeover rule; otherwise reconciliation. Standard run: reconciliation (F-3) |
+| S6 | Crash after T1, before the call | Unknown by design; reconciliation after the lease | Orchestrator or HITL resume: T3 after the lease, resend only under the takeover rule; otherwise reconciliation. Standard run: reconciliation (F-3T) |
 | S7 | Crash after the external effect, before T4 | Reconciliation (unchanged) | As S6; the external system deduplicates |
 | S8 | HITL: approved, crash after the claim, before T1 | `approved_resume_interrupted` (unchanged) | The same |
 | S9 | HITL: approved, crash during the call | Reconciliation | Resume, T3, the same key, resend only under the takeover rule; the approval is not consumed twice |

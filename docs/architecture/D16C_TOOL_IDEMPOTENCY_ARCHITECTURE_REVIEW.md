@@ -1,10 +1,12 @@
 # D16-C Tool Idempotency: Evidence for Final Architecture Review
 
+> **Renamed 2026-11-11:** this document's finding "F-3" (crashed standard runs are not continued automatically) is now **F-3T**, to separate it from the unrelated deploy-diagnostics finding F-3 (`D16C_DB_0019_DEV_ACTIVATION.md` §7). Recovery policy: `D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md`.
+
 **Baseline:** commit `8a2b070` (implementation P1-P6 on top of plan revision 3, `c85cd4a`), branch `p0/runtime-delegation-slice`. Local only: not pushed, merged or deployed.
 
 **Status:** Revision 3 implementation is provisionally accepted at the local production-equivalent testing (PET) level. F-1 and F-10 are recorded as **locally fixed with passing tests**. They are **not production-validated**.
 
-**Still open:** F-3, production adapter validation and real-VPC production validation.
+**Still open:** F-3T, production adapter validation and real-VPC production validation.
 
 **Method:**
 
@@ -168,7 +170,7 @@ Tests:
 2. **A capability re-check** (`capability_usable`) after the wait of up to 60 s. The N2 rule "expiry or revocation stops new attempts" is therefore not applied to this one attempt. Activation **is** re-checked (`:247`).
 
 - **Probe** (temporary, deleted), using `test_s25`'s setup with `retention_window_s=100`. The first attempt was 120 s earlier, which is beyond 80 s. Result: a second request **was sent** (`received` = 2). Past the window, the external system may no longer hold the key, so the resend could produce a second external effect.
-- **Production reachability:** none today. Implementation record §6.1: takeover is not reachable in production (no tool-step re-entry, F-3). The defect is still in the code that a future re-entry path would use.
+- **Production reachability:** none today. Implementation record §6.1: takeover is not reachable in production (no tool-step re-entry, F-3T). The defect is still in the code that a future re-entry path would use.
 
 ## 6. The three modified existing tests
 

@@ -1,0 +1,19 @@
+{
+  "_comment": "Produced by packages/providers-aws KmsBoundSigner.sign_trust_document (emulated KMS, 2026-11-11). Verified by decision-authority trust_signed. Public keys only.",
+  "tenant_id": "tenant-a",
+  "environment": "production",
+  "issuer": "panasa-factory:tenant-a-production",
+  "root": {
+    "environment": "production",
+    "format": "panasa.trust-root.v1",
+    "keys": [
+      {
+        "algorithm": "ECDSA_P256_SHA256",
+        "key_id": "td-a",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPxopsmawVsUXVo8u7LnXF2drfHmg\nYE836SyH00eVkpcQc/hnqdnRvVg81IG/u5EfbT1PPmlcPmyNMELrBlLgfw==\n-----END PUBLIC KEY-----\n"
+      }
+    ],
+    "tenant_id": "tenant-a"
+  },
+  "envelope": "{\"algorithm\":\"ECDSA_P256_SHA256\",\"format\":\"panasa.operator-assertion-trust.signed.v1\",\"key_id\":\"td-a\",\"payload_b64\":\"cGFuYXNhLm9wZXJhdG9yLWFzc2VydGlvbi10cnVzdC5zaWduZWQudjEKeyJlbnZpcm9ubWVudCI6InByb2R1Y3Rpb24iLCJ0ZW5hbnRfaWQiOiJ0ZW5hbnQtYSIsInRydXN0Ijp7ImZvcm1hdCI6InBhbmFzYS5vcGVyYXRvci1hc3NlcnRpb24tdHJ1c3QudjIiLCJpc3N1ZXIiOiJwYW5hc2EtZmFjdG9yeTp0ZW5hbnQtYS1wcm9kdWN0aW9uIiwia2V5cyI6eyJvYS1hIjp7ImFsZyI6IkVkRFNBIiwibm90X2FmdGVyIjoiMjAzMC0wMS0wMVQwMDowMDowMFoiLCJub3RfYmVmb3JlIjoiMjAyNi0wMS0wMVQwMDowMDowMFoiLCJwdWJsaWNfa2V5X3BlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBR1VXSHVVSnhab21KdCsyK0ZJYk9XcG5ZMlFnZFBsdlBlcFFzUWl1RUVicz1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn19LCJub3RfYWZ0ZXIiOiIyMDMwLTAxLTAxVDAwOjAwOjAwWiIsInZlcnNpb24iOjV9fQ==\",\"signature_b64\":\"MEUCIBF0EkQgQPriV3PQpDKJp38ANUoMph39FIcvhnD3LSVVAiEA7dZx3s4rXtUN07LqwhLRXhdYmlRN69t1DTXJfUhAamc=\"}"
+}

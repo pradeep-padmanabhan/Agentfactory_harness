@@ -1,5 +1,7 @@
 # Tool idempotency: implementation record
 
+> **Renamed 2026-11-11:** this document's finding "F-3" (crashed standard runs are not continued automatically) is now **F-3T**, to separate it from the unrelated deploy-diagnostics finding F-3 (`D16C_DB_0019_DEV_ACTIVATION.md` §7). Recovery policy: `D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md`.
+
 **Design baseline:** `D16C_TOOL_IDEMPOTENCY_REVIEW_AND_PLAN.md` revision 3 (commit `c85cd4a`), approved for implementation on 2026-10-28.
 
 **Status:** IMPLEMENTED (P1-P6), full gate passed 2026-10-28; stopped for architecture review. Not pushed, merged or deployed. Not production-validated (PV): local production-equivalent testing only (PostgreSQL container, real processes).
@@ -85,7 +87,7 @@
 
 ## 6. Outstanding risks and limits
 
-1. **Takeover is not reachable in production today.** Orchestrator runs have no tool step, crashed standard runs are not recovered (F-3, unchanged in this phase), and a HITL resume claim is single use. Takeover is implemented and tested at the Harness and database level; in real deployments every uncertain outcome after a crash goes to reconciliation.
+1. **Takeover is not reachable in production today.** Orchestrator runs have no tool step, crashed standard runs are not recovered (F-3T, unchanged in this phase), and a HITL resume claim is single use. Takeover is implemented and tested at the Harness and database level; in real deployments every uncertain outcome after a crash goes to reconciliation.
 2. **No production external tool adapter exists** (roadmap item 11). The capability rules, the adapter classification record (plan §4.2) and the protocol bind future adapters; only test and development adapters exist.
 3. **Exactly-once external execution is not claimed.** A keyed retry relies on the external system honouring the key as its approved, evidence-backed record states.
 4. **A stalled owner with an in-flight request** can overlap an in-step retry only where the capability guarantees same-key concurrency; without a `takeover_resend` guarantee a takeover resends nothing.
