@@ -171,6 +171,12 @@ async def main() -> None:
         acl = "SELECT datname, coalesce(datacl::text, 'NULL (PostgreSQL default)') AS acl FROM pg_database WHERE datname IN ('postgres', 'template1', 'panasa', 'panasa_e1_app') ORDER BY 1"
         evidence["database_acls_before"] = {r["datname"]: r["acl"] for r in await superuser("postgres", acl)}
         evidence["access_before"] = await access_matrix(logins, app)
+        # 2026-11-11: initdb/30_harden_maintenance_databases.sql hardens a NEW cluster at
+        # bootstrap; recorded (not asserted) so the same script also validates older images
+        evidence["hardened_at_bootstrap"] = all(
+            row["postgres"] == "refused" and row["template1"] == "refused"
+            for row in evidence["access_before"].values()
+        )
 
         hardening = (LOCAL / "postgres" / "harden_maintenance_databases.sql").read_text("utf-8")
         boot = await connect(settings("postgres", "postgres"), application_name="e1")
@@ -257,7 +263,7 @@ async def main() -> None:
         evidence["disposable_cluster_removed"] = True
         evidence["finished_at"] = datetime.now(UTC).isoformat()
         EVIDENCE.mkdir(parents=True, exist_ok=True)
-        (EVIDENCE / "hardening.json").write_text(
+        (EVIDENCE / os.environ.get("E1_EVIDENCE", "hardening.json")).write_text(
             json.dumps(evidence, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8"
         )
     print(json.dumps({k: v for k, v in evidence.items() if k not in ("access_before",)}, indent=1, default=str)[:6000])

@@ -16,6 +16,7 @@ from typing import Any, Final
 
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.coordination_stores import PgAgentRegistry
+from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings
@@ -75,6 +76,7 @@ class PgWorld:
         admin = await connect(admin_settings("postgres", "panasa"), application_name="test")
         try:
             await admin.execute(f'CREATE DATABASE "{self.name}"')
+            await mark_disposable(admin, self.name, "runtime")
         finally:
             await admin.close()
         bootstrap = await connect(admin_settings("postgres", self.name), application_name="test")

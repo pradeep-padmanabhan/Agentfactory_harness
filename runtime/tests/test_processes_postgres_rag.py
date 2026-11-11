@@ -20,6 +20,7 @@ from typing import Any, Final
 import pytest
 from panasa_providers_local.runner import example_definition
 from panasa_providers_postgres.connection import connect
+from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.knowledge_index import PgKnowledgeIndex
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
@@ -92,6 +93,7 @@ async def _provision(name: str, objects: Path) -> tuple[str, dict[str, str]]:
     admin = await connect(settings("postgres", "panasa"), application_name="test-admin")
     try:
         await admin.execute(f'CREATE DATABASE "{name}"')
+        await mark_disposable(admin, name, "runtime")
     finally:
         await admin.close()
     bootstrap = await connect(settings("postgres", name), application_name="test-admin")

@@ -476,7 +476,7 @@ def snapshot(database: str) -> dict[str, Any]:
             "docker",
             "exec",
             "-e",
-            f"PGPASSWORD={password}",
+            "PGPASSWORD",  # by name: the value comes from env=, never the command line
             CONTAINER,
             "pg_dump",
             "-h",
@@ -491,6 +491,7 @@ def snapshot(database: str) -> dict[str, Any]:
         ],
         check=True,
         capture_output=True,
+        env={**os.environ, "PGPASSWORD": password},
     )
     subprocess.run(["docker", "cp", f"{CONTAINER}:{inside}", str(target)], check=True)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -505,7 +506,8 @@ def snapshot(database: str) -> dict[str, Any]:
 
 def restore(snapshot_inside: str, database: str) -> None:
     password = (SECRETS / "pg_bootstrap").read_text(encoding="utf-8").strip()
-    base = ["docker", "exec", "-e", f"PGPASSWORD={password}", CONTAINER]
+    base = ["docker", "exec", "-e", "PGPASSWORD", CONTAINER]  # by name, never the value
+    env = {**os.environ, "PGPASSWORD": password}
     subprocess.run(
         [
             *base,
@@ -521,6 +523,7 @@ def restore(snapshot_inside: str, database: str) -> None:
         ],
         check=True,
         capture_output=True,
+        env=env,
     )
     subprocess.run(
         [
@@ -537,6 +540,7 @@ def restore(snapshot_inside: str, database: str) -> None:
         ],
         check=True,
         capture_output=True,
+        env=env,
     )
     # A custom-format dump carries no DATABASE-level privileges (CONNECT for each role group,
     # CREATE for the migrator): re-provision exactly those, from the provisioning file,
@@ -562,6 +566,7 @@ def restore(snapshot_inside: str, database: str) -> None:
         ],
         check=True,
         capture_output=True,
+        env=env,
     )
     subprocess.run(
         [
@@ -578,6 +583,7 @@ def restore(snapshot_inside: str, database: str) -> None:
         ],
         check=True,
         capture_output=True,
+        env=env,
     )
 
 

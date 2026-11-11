@@ -1,0 +1,49 @@
+All checks passed!
+Traceback (most recent call last):
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connection.py", line 2443, in connect
+    return await connect_utils._connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connect_utils.py", line 1218, in _connect
+    conn = await _connect_addr(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connect_utils.py", line 1050, in _connect_addr
+    return await __connect_addr(params, False, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connect_utils.py", line 1102, in __connect_addr
+    await connected
+asyncio.exceptions.CancelledError
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\e1_persistent_apply.py", line 209, in <module>
+    asyncio.run(main())
+  File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\e1_persistent_apply.py", line 195, in main
+    evidence["access_identical_after_restart"] = await access_checks() == access
+                                                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\e1_persistent_apply.py", line 145, in access_checks
+    db: await reach(role, secret, db) for db in (*MAINTENANCE, "panasa_devact_0019")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\e1_persistent_apply.py", line 121, in reach
+    conn = await connect(settings(user, secret, database), application_name="e1")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\src\panasa_providers_postgres\connection.py", line 104, in connect
+    return await asyncpg.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Lib\site-packages\asyncpg\connection.py", line 2442, in connect
+    async with compat.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\timeouts.py", line 115, in __aexit__
+    raise TimeoutError from exc_val
+TimeoutError
+
+[exited with code 0]

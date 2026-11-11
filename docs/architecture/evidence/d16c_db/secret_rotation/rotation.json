@@ -1,0 +1,90 @@
+{
+  "after_new_credentials": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "after_old_credentials": {
+    "panasa_migrator": false,
+    "panasa_ops": false,
+    "panasa_provisioner": false,
+    "panasa_secadmin_login": false,
+    "postgres": false
+  },
+  "after_restart_new_bootstrap": true,
+  "before": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "cluster": "panasa-local-postgres-1",
+  "container_health_check_with_mounted_secret": true,
+  "devact_after_new": {
+    "pt_4e3709aefbd1a60984ac_decider": true,
+    "pt_4e3709aefbd1a60984ac_factory": true,
+    "pt_4e3709aefbd1a60984ac_runtime": true,
+    "pt_b88419788702461b1d8f_decider": true,
+    "pt_b88419788702461b1d8f_factory": true,
+    "pt_b88419788702461b1d8f_runtime": true
+  },
+  "devact_after_old": {
+    "pt_4e3709aefbd1a60984ac_decider": false,
+    "pt_4e3709aefbd1a60984ac_factory": false,
+    "pt_4e3709aefbd1a60984ac_runtime": false,
+    "pt_b88419788702461b1d8f_decider": false,
+    "pt_b88419788702461b1d8f_factory": false,
+    "pt_b88419788702461b1d8f_runtime": false
+  },
+  "devact_before": {
+    "pt_4e3709aefbd1a60984ac_decider": true,
+    "pt_4e3709aefbd1a60984ac_factory": true,
+    "pt_4e3709aefbd1a60984ac_runtime": true,
+    "pt_b88419788702461b1d8f_decider": true,
+    "pt_b88419788702461b1d8f_factory": true,
+    "pt_b88419788702461b1d8f_runtime": true
+  },
+  "finished_at": "2026-11-11T10:37:16.465194+00:00",
+  "health_after_restart": "healthy",
+  "recovery_path": "local peer authentication as OS user postgres (no password): verified",
+  "result": "PASS",
+  "rotated": {
+    "administrative_logins": [
+      "panasa_migrator",
+      "panasa_ops",
+      "panasa_provisioner",
+      "panasa_secadmin_login",
+      "postgres"
+    ],
+    "method": "SCRAM-SHA-256 verifiers over peer-authenticated psql stdin, one transaction",
+    "tenant_logins": 261
+  },
+  "secret_files": {
+    "location": "deploy/local/secrets (git-ignored)",
+    "rewritten_in_place": [
+      "pg_bootstrap",
+      "pg_migrator",
+      "pg_ops",
+      "pg_provisioner",
+      "pg_secadmin"
+    ]
+  },
+  "secret_values_recorded": false,
+  "started_at": "2026-11-11T10:37:04.130683+00:00",
+  "tenant_sample_old_refused": {
+    "pt_04e500ec0a1411d42110_decider": true,
+    "pt_16fd41d1ea20a8c6d285_runtime": true,
+    "pt_2cfffc2c7a29a992d56f_factory": true,
+    "pt_37cbab31803e3af7572f_factory": true,
+    "pt_51684b25dc46ea084566_factory": true,
+    "pt_6b5412aff62252451526_relay": true,
+    "pt_92eca580852bca2d0ddc_decider": true,
+    "pt_b88419788702461b1d8f_decider": true,
+    "pt_d72a175fe84d61faa14d_decider": true,
+    "pt_ed7d762438033c351b0f_decider": true,
+    "pt_fc11ac38390532e4c770_runtime": true
+  }
+}

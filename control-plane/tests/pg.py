@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from panasa_providers_postgres.connection import connect
+from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
@@ -91,6 +92,7 @@ class FactoryDatabase:
         bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
         try:
             await bootstrap.execute(f'CREATE DATABASE "{self.name}"')
+            await mark_disposable(bootstrap, self.name, "control-plane")
         finally:
             await bootstrap.close()
         db = await connect(admin("postgres", self.name), application_name="test")

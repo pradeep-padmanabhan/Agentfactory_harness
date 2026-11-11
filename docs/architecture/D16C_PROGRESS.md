@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.30 Credential rotation, A-1 (0023 on the dev DB), E-1 applied, gate cleanup (2026-11-11)
+
+`D16C_APPROVAL_ROUND_ROTATION_A1_E1.md`:
+
+- **Rotation:** all local database credentials rotated (5 administrative logins, 261 tenant logins) over peer authentication, using SCRAM verifiers only. Old credentials refused, new ones verified, health checks pass. The exposed value appears in no file or commit.
+- **A-1:** 0023 applied to `panasa_devact_0019` with backup, rehearsal and allowlist; the real diff is identical to the rehearsal. Fail-closed: `no_checkpoint` refuses every decision.
+- **E-1:** hardening applied to the persistent local cluster (271 roles inventoried; no non-superuser right on `postgres` or `template1`); repeatable through `initdb/30`; verified on a fresh cluster.
+- **Cleanup:** marked disposable test databases are swept by the gate runner, with killed-run regression tests.
+
+Nothing pushed, merged or deployed.
+
 ### 0.29 B-1 enforced (0023), E-1 validated, C-1 transport, D-1 IaC (2026-11-10)
 
 `D16C_SECURITY_GATE_B1_E1_C1_D1.md`, with the contract `D16C_B1_REVOCATION_CHECKPOINT_CONTRACT.md` written first:

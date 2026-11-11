@@ -91,6 +91,7 @@ def main(evidence: Path, start: str | None = None) -> int:
 
     uv = os.environ.get("UV") or shutil.which("uv") or str(Path.home() / ".local/bin/uv.exe")
     say(f"runner: token {token[:8]}; started {datetime.now(UTC).isoformat(timespec='seconds')}")
+    say(f"runner: cleanup before: {_cleanup(role_settings('postgres', 'panasa'))}")
     failed: str | None = None
     try:
         packages = PACKAGES if start is None else PACKAGES[PACKAGES.index(start) :]
@@ -124,6 +125,7 @@ def main(evidence: Path, start: str | None = None) -> int:
         _keep_awake(False)
         stalls = watchdog.stop()
         children.close()
+    say(f"runner: cleanup after: {_cleanup(role_settings('postgres', 'panasa'))}")
     for start, seconds in stalls:
         say(f"host stall: {seconds:.0f} s from {start}")
     lost = lost_reason()
@@ -141,6 +143,30 @@ def main(evidence: Path, start: str | None = None) -> int:
         code = 0
     log.close()
     return code
+
+
+def _cleanup(settings: Any) -> str:
+    """Drop disposable test databases left by killed or interrupted runs: ONLY those a test
+    harness marked at creation, with a generated test name, never a protected (persistent)
+    name, and with no session (``panasa_providers_postgres.disposable``). Never fails the
+    gate: a cleanup error is logged."""
+    import asyncio
+
+    from panasa_providers_postgres.connection import connect
+    from panasa_providers_postgres.disposable import drop_orphans
+
+    async def run() -> dict[str, list[str]]:
+        connection = await connect(settings, application_name="gate-cleanup")
+        try:
+            return await drop_orphans(connection)
+        finally:
+            await connection.close()
+
+    try:
+        result = asyncio.run(run())
+    except Exception as error:  # noqa: BLE001 - reported, never fatal
+        return f"error ({type(error).__name__})"
+    return f"dropped {len(result['dropped'])} {result['dropped']}; kept {result['kept']}"
 
 
 def _langgraph(children: "_Children", env: dict[str, str], evidence: Path, say: Any) -> str | None:

@@ -1,0 +1,189 @@
+{
+  "access_after": {
+    "migrator": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "operations": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "provisioner": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "security administration": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant decider login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant factory login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant relay login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant runtime login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    }
+  },
+  "access_after_restart": {
+    "migrator": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "operations": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "provisioner": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "security administration": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant decider login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant factory login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant relay login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant runtime login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    }
+  },
+  "access_before": {
+    "migrator": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "operations": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "provisioner": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "security administration": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant decider login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant factory login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant relay login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    },
+    "tenant runtime login": {
+      "panasa_e1_app": "connect allowed, temporary refused",
+      "postgres": "refused",
+      "template1": "refused"
+    }
+  },
+  "access_differences_after_restart": {},
+  "application_database_migrations_applied": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    20,
+    21,
+    22,
+    23
+  ],
+  "cluster": "panasa-e1",
+  "database_acls_after": {
+    "panasa": "{postgres=CTc/postgres,panasa_migrator=Cc/postgres,panasa_factory=c/postgres,panasa_runtime=c/postgres,panasa_ops=c/postgres,panasa_provisioner=c/postgres,panasa_decider=c/postgres,panasa_secadmin=c/postgres,panasa_record_relay=c/postgres}",
+    "panasa_e1_app": "{postgres=CTc/postgres,panasa_migrator=Cc/postgres,panasa_factory=c/postgres,panasa_runtime=c/postgres,panasa_ops=c/postgres,panasa_provisioner=c/postgres,panasa_decider=c/postgres,panasa_secadmin=c/postgres,panasa_record_relay=c/postgres}",
+    "postgres": "{postgres=CTc/postgres}",
+    "template1": "{postgres=CTc/postgres}"
+  },
+  "database_acls_before": {
+    "panasa": "{postgres=CTc/postgres,panasa_migrator=Cc/postgres,panasa_factory=c/postgres,panasa_runtime=c/postgres,panasa_ops=c/postgres,panasa_provisioner=c/postgres,panasa_decider=c/postgres,panasa_secadmin=c/postgres,panasa_record_relay=c/postgres}",
+    "panasa_e1_app": "{postgres=CTc/postgres,panasa_migrator=Cc/postgres,panasa_factory=c/postgres,panasa_runtime=c/postgres,panasa_ops=c/postgres,panasa_provisioner=c/postgres,panasa_decider=c/postgres,panasa_secadmin=c/postgres,panasa_record_relay=c/postgres}",
+    "postgres": "{postgres=CTc/postgres}",
+    "template1": "{postgres=CTc/postgres}"
+  },
+  "disposable_cluster_removed": true,
+  "finished_at": "2026-11-11T10:58:14.209013+00:00",
+  "hardened_at_bootstrap": true,
+  "operations_after_hardening": {
+    "cluster restart and health check": "healthy",
+    "create database from template1, provision, full migration, tenant logins": "ok: applied 1..23 (22 migrations)",
+    "hardening persists across restart": true,
+    "new database ACL after provisioning (no PUBLIC entry)": "{postgres=CTc/postgres,panasa_migrator=Cc/postgres,panasa_factory=c/postgres,panasa_runtime=c/postgres,panasa_ops=c/postgres,panasa_provisioner=c/postgres,panasa_decider=c/postgres,panasa_secadmin=c/postgres,panasa_record_relay=c/postgres}",
+    "operations on the application database": "ok (6 sessions visible)",
+    "pg_dump and pg_restore (superuser)": "ok: ledger identical (22 migrations)",
+    "superuser on postgres and template1": [
+      "connect allowed, temporary allowed",
+      "connect allowed, temporary allowed"
+    ],
+    "tenant logins on the new database": {
+      "tenant decider login": "schema 23",
+      "tenant factory login": "schema 23",
+      "tenant relay login": "ledger readable: max 23",
+      "tenant runtime login": "schema 23"
+    }
+  },
+  "result": "PASS: no administrative or migration operation needs PUBLIC on postgres or template1",
+  "started_at": "2026-11-11T10:57:51.587902+00:00"
+}

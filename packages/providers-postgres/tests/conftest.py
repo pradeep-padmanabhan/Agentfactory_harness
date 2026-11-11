@@ -19,6 +19,7 @@ from typing import Any, Final
 import pytest
 
 from panasa_providers_postgres.connection import connect, create_pool
+from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
@@ -133,6 +134,7 @@ async def create_database(*, migrated: bool = True) -> ProvisionedDatabase:
     admin = await connect(role_settings("postgres", "panasa"), application_name="test-admin")
     try:
         await admin.execute(f'CREATE DATABASE "{name}"')
+        await mark_disposable(admin, name, "providers-postgres")  # gate cleanup can find it
     finally:
         await admin.close()
     bootstrap = await connect(role_settings("postgres", name), application_name="test-admin")

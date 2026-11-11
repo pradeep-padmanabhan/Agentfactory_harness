@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from panasa_providers_postgres.connection import connect
+from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
 from panasa_providers_postgres.settings import DatabaseSettings
@@ -202,6 +203,7 @@ class Database:
         boot = await connect(admin("postgres", "panasa"), application_name="test")
         try:
             await boot.execute(f'CREATE DATABASE "{self.name}"')
+            await mark_disposable(boot, self.name, "decision-authority")
         finally:
             await boot.close()
         boot = await connect(admin("postgres", self.name), application_name="test")

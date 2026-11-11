@@ -1,6 +1,8 @@
--- E-1 (D16-C, 2026-11-10): PROPOSED cluster hardening, NOT applied to any persistent cluster
--- (separate approval needed; validated on a disposable cluster by
--- deploy/local/e1_maintenance_hardening.py). Run once by the bootstrap superuser.
+-- E-1 (D16-C; approved and applied to the local persistent cluster 2026-11-11 by
+-- deploy/local/e1_persistent_apply.py; validated on a disposable cluster by
+-- deploy/local/e1_maintenance_hardening.py). For EXISTING clusters; new clusters get the same
+-- statements from initdb/30_harden_maintenance_databases.sql. Idempotent; run by the bootstrap
+-- superuser.
 --
 -- PostgreSQL grants PUBLIC CONNECT and TEMPORARY on the maintenance databases. Every role
 -- of the cluster therefore inherits them: tenant logins (runtime, Factory, decider, relay),
