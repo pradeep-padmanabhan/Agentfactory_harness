@@ -18,7 +18,7 @@ unfinished attempts into reconciliation items).
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol, runtime_checkable
@@ -71,6 +71,43 @@ class _Row:
     items: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True, slots=True)
+class AttemptRecord:
+    """F-3T: what the journal durably knows about one tool call (codes only)."""
+
+    state: str
+    """``started`` | ``finished`` | ``unknown``."""
+    outcome: str | None
+    failure_class: str | None
+    """``not_executed`` | ``failed`` | ``unknown`` | None."""
+
+
+class AttemptView(Protocol):
+    """Any journal row seen as codes (``AttemptRecord`` here; ``ToolAttemptRow`` in
+    providers-postgres, which never depends on the Harness)."""
+
+    @property
+    def state(self) -> str: ...
+
+    @property
+    def outcome(self) -> str | None: ...
+
+    @property
+    def failure_class(self) -> str | None: ...
+
+
+@runtime_checkable
+class ToolAttemptReader(Protocol):
+    """F-3T (optional): read-only view of the journal rows of one run, in the caller's tenant.
+    Used only to classify a crashed standard run before any claim; never to execute."""
+
+    async def read_attempts(
+        self, security_context: SecurityContext, run_id: str, call_ids: Sequence[str]
+    ) -> Mapping[str, AttemptView]:
+        """call_id -> record, for the ids that have a row; absent ids have none."""
+        ...
+
+
 class InMemoryToolJournal:
     """TEST ONLY (not durable). ``ToolJournal`` (begin/finish) only."""
 
@@ -112,6 +149,16 @@ class InMemoryToolJournal:
         self.rows[key] = _Row(state="started", digest=tool_call_digest(call))
         self._sync(key)
         return True
+
+    async def read_attempts(
+        self, security_context: SecurityContext, run_id: str, call_ids: Sequence[str]
+    ) -> dict[str, AttemptRecord]:
+        found = {}
+        for call_id in call_ids:
+            row = self.rows.get(self._key(security_context, run_id, call_id))
+            if row is not None:
+                found[call_id] = AttemptRecord(row.state, row.outcome, row.failure_class)
+        return found
 
     async def finish(
         self,
@@ -286,7 +333,10 @@ class InMemoryOperationJournal(InMemoryToolJournal):
 
 __all__ = [
     "TOOL_OUTCOME_UNKNOWN",
+    "AttemptRecord",
+    "AttemptView",
     "InMemoryOperationJournal",
     "InMemoryToolJournal",
+    "ToolAttemptReader",
     "ToolJournal",
 ]

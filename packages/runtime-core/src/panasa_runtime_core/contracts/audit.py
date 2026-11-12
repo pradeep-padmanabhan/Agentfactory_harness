@@ -61,6 +61,11 @@ class AuditEventType(StrEnum):
     RUN_RESUME_REFUSED = "run.resume_refused"
     """New (draft.7, C4A-3): a paused run was not resumed. Attributes: reason code, run id,
     definition version, key-version state/number. Never the subject or its binding."""
+    RUN_RECOVERED = "run.recovered"
+    """New (F-3T, 2026-11-12, additive): a crashed STANDARD run was classified for automatic
+    recovery. Result SUCCESS (continued, cases A/C) or DENIED (left to reconciliation, cases
+    B/D). Attributes: recovery case, reason code, replayed call count, definition version,
+    recovered_by. Codes only."""
     SUBJECT_KEY_REVOKED = "subject_key.revoked"
     """New (draft.6, G4): the customer explicitly revoked a subject-binding key version.
     Paused runs bound under it can no longer resume (fail closed)."""

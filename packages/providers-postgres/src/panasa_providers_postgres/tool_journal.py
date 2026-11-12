@@ -36,6 +36,7 @@ Every row is tenant-bound by row-level security through the runtime's own creden
 import hashlib
 import json
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final, Literal
@@ -238,6 +239,16 @@ class ReconciliationItem:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class ToolAttemptRow:
+    """F-3T: one journal row as codes (structurally the Harness's ``AttemptRecord``; this
+    package never depends on the Harness)."""
+
+    state: str
+    outcome: str | None
+    failure_class: str | None
+
+
 class PgToolJournal:
     """``ToolJournal`` (legacy ``begin``/``finish``) and ``OperationJournal`` (T1-T5)."""
 
@@ -246,6 +257,33 @@ class PgToolJournal:
     def __init__(self, pools: TenantPools, *, runtime_version: int | None = None) -> None:
         self._pools = pools
         self._version = runtime_version
+
+    # --- F-3T: read-only classification of a crashed run's in-flight step ----------------
+
+    async def read_attempts(
+        self, security_context: SecurityContext, run_id: str, call_ids: Sequence[str]
+    ) -> dict[str, ToolAttemptRow]:
+        """``agent_harness.tool_journal.ToolAttemptReader``: state, outcome and failure class
+        of the given calls, in the caller's tenant (RLS) and agent. Codes only; no token."""
+        if not call_ids:
+            return {}
+        async with tenant_tx(self._pools, security_context.tenant_id) as db:
+            rows = await db.fetch(
+                "SELECT call_id, state, outcome, failure_class FROM panasa.tool_attempts "
+                "WHERE tenant_id = $1 AND agent_id = $2 AND run_id = $3 AND call_id = ANY($4)",
+                security_context.tenant_id,
+                security_context.agent_id,
+                run_id,
+                list(call_ids),
+            )
+        return {
+            str(r["call_id"]): ToolAttemptRow(
+                str(r["state"]),
+                None if r["outcome"] is None else str(r["outcome"]),
+                None if r["failure_class"] is None else str(r["failure_class"]),
+            )
+            for r in rows
+        }
 
     # --- legacy NONE path (0009, unchanged) ---------------------------------------------
 
@@ -894,4 +932,5 @@ __all__ = [
     "PgToolJournal",
     "ReconciliationItem",
     "Resolution",
+    "ToolAttemptRow",
 ]

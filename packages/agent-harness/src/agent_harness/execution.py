@@ -66,6 +66,8 @@ from panasa_runtime_core.contracts.delegation import (
     DELEGATION_SCOPE,
     EnvelopeSlice,
     effective_deadline,
+    is_recovery_principal,
+    recovered_initiator_context,
 )
 from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
@@ -170,8 +172,14 @@ from agent_harness.resume_refusal import (
 )
 from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
+from agent_harness.standard_recovery import (
+    Classification,
+    InitiatorSource,
+    call_ids_to_read,
+    classify,
+)
 from agent_harness.tool_execution import ToolCallExecutor, ToolCallPlan
-from agent_harness.tool_journal import ToolJournal
+from agent_harness.tool_journal import ToolAttemptReader, ToolJournal
 
 EngineFactory = Callable[[StateProvider, CheckpointPayloadStore], ExecutionEngine]
 """H-3: in PRODUCTION the factory must declare ``production_grade = True`` (the approved
@@ -336,6 +344,10 @@ def _call_from(data: Mapping[str, Any]) -> ToolCall:
     )
 
 
+STANDARD_RECOVERY_MARGIN: Final = timedelta(seconds=30)
+"""The same margin as orchestrator recovery (``orchestration.RECOVERY_MARGIN``)."""
+
+
 class HarnessExecutionLoop:
     """``agent_harness.loop.ExecutionLoop`` implementation (framework-neutral)."""
 
@@ -351,6 +363,7 @@ class HarnessExecutionLoop:
         reconciliation_recovery: ReconciliationRecovery | None = None,
         alerts: RecoveryAlerts | None = None,
         tool_journal: ToolJournal | None = None,
+        initiator_source: "InitiatorSource | None" = None,
         business_guard: BusinessOperationGuard | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
@@ -373,6 +386,9 @@ class HarnessExecutionLoop:
         self._recovery = reconciliation_recovery
         self._alerts = alerts
         self._journal = tool_journal
+        self._initiator_source: InitiatorSource | None = initiator_source
+        self._replay: dict[tuple[str, str], ToolResult] = {}
+        """F-3T: recorded results replayed (never executed) while recovering a run."""
         self._business = business_guard
         self._quota_safety = QuotaSafety()
         self._reservation_usd = runtime.model_call_reservation_usd
@@ -539,6 +555,150 @@ class HarnessExecutionLoop:
             raise
         return await self._finish(capabilities, outcome, security_context, definition)
 
+    # --- F-3T: automatic recovery of a crashed STANDARD run ------------------------------
+
+    async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+        """Continue a crashed standard run, ONLY in cases A and C of the F-3T policy, as its
+        checkpointed initiator, when the caller is the runtime's RECOVERY principal
+        (``run:recover`` only). Claimed exactly once (the engine's compare-and-set) and only
+        after the lease. Cases B and D raise ``ResumeRefusedError(NOT_RECOVERABLE)`` and stay
+        with reconciliation, exactly as before. Composed only behind the runtime's
+        default-off ``PANASA_RECOVER_STANDARD_RUNS``. Overridden by the orchestrator loop."""
+        if security_context.principal_type is not PrincipalType.OPERATOR:
+            raise AuthorizationError()  # only the recovery principal recovers standard runs
+        recovered_by = security_context.principal_id
+        runtime = self._runtime
+        active = runtime.resolve_resume_capabilities(self._registry)
+        d = runtime.definition.definition
+        if not is_recovery_principal(security_context, d.tenant_id, d.agent_id):
+            await self._refused(active, security_context, run_id, None, None, AuthorizationError())
+            raise AuthorizationError()
+        try:
+            checkpoint = await active.state.load(run_id, security_context)
+            state = run_state_from_payload(
+                await self._payloads.get(security_context, checkpoint.payload_ref)
+            )
+        except (LookupError, ValueError):
+            raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
+        if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):
+            raise AuthorizationError()
+        audit = active.audit if active.is_bound(CapabilityName.AUDIT) else None
+        # 1. Classify from durable evidence only, read with the recovery principal's tenant
+        #    scope (journal rows are keyed by tenant and agent, never by subject).
+        attempts = None
+        reader = self._journal if isinstance(self._journal, ToolAttemptReader) else None
+        wanted = call_ids_to_read(state)
+        if wanted and reader is not None:
+            try:
+                attempts = await reader.read_attempts(security_context, run_id, wanted)
+            except Exception:
+                attempts = None  # unreadable: classified as unknown (fail closed)
+        classification = classify(state, attempts)
+        if not classification.continuable:
+            await self._recovery_audit(
+                audit, security_context, run_id, classification, recovered_by, AuditResult.DENIED
+            )
+            raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
+        # 2. The ORIGINAL initiator (open decision F3T-D2: standard checkpoints hold no
+        #    identity, so only an injected source can supply it). None: never continued.
+        initiator = None
+        if self._initiator_source is not None:
+            try:
+                initiator = await self._initiator_source.initiator(security_context, run_id)
+            except Exception:
+                initiator = None
+        if initiator is None:
+            await self._recovery_audit(
+                audit,
+                security_context,
+                run_id,
+                Classification(classification.case, "initiator_unavailable", {}),
+                recovered_by,
+                AuditResult.DENIED,
+            )
+            raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
+        initiator_context = recovered_initiator_context(
+            security_context,
+            initiator,
+            tenant_id=d.tenant_id,
+            agent_id=d.agent_id,
+            now=runtime.now(),
+        )
+        try:
+            checkpoint = await active.state.load(run_id, initiator_context)
+            definition = await runtime.resume_definition(checkpoint)
+            capabilities = runtime.resolve_capabilities(self._registry, definition)
+            ctx = await runtime.resume_step_context(initiator_context, capabilities, checkpoint)
+            self._check_delegation_on_resume(checkpoint, state, initiator_context)
+            if not ctx.subject_binder.matches(initiator_context, run_id, state.subject_binding):
+                raise AuthorizationError()
+            await self._entry_checks(capabilities, initiator_context, definition, run_id)
+            stale_before = runtime.now() - (
+                timedelta(seconds=self._settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
+            )
+            for call_id, result in classification.replay.items():
+                self._replay[(run_id, call_id)] = result
+            try:
+                with self._span(capabilities, "agent.run", run_id, definition):
+                    outcome = await self._engine(capabilities).recover(
+                        self._graph,
+                        self._steps(capabilities),
+                        run_id,
+                        ctx,
+                        self._settings,
+                        stale_before=stale_before,
+                    )
+            except CheckpointError:
+                raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE) from None
+            finally:
+                for call_id in classification.replay:
+                    self._replay.pop((run_id, call_id), None)
+        except (CheckpointError, AuthorizationError) as error:
+            await self._refused(active, initiator_context, run_id, checkpoint, None, error)
+            raise
+        await self._recovery_audit(
+            capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None,
+            initiator_context,
+            run_id,
+            classification,
+            recovered_by,
+            AuditResult.SUCCESS,
+            version=str(definition.definition.version),
+        )
+        return await self._finish(capabilities, outcome, initiator_context, definition)
+
+    async def _recovery_audit(
+        self,
+        audit: AuditSink | None,
+        sc: SecurityContext,
+        run_id: RunId,
+        classification: Classification,
+        recovered_by: str,
+        result: AuditResult,
+        *,
+        version: str | None = None,
+    ) -> None:
+        attributes: dict[str, str | int] = {
+            "run_id": run_id,
+            "recovery_case": classification.case.value,
+            "reason_code": classification.reason,
+            "replayed_calls": len(classification.replay),
+            "recovered_by": recovered_by,
+        }
+        if version is not None:
+            attributes["definition_version"] = version
+        await self._write(
+            audit,
+            self._event(
+                sc,
+                AuditEventType.RUN_RECOVERED,
+                "run.recover",
+                f"run:{run_id}",
+                result,
+                attributes,
+            ),
+        )
+
     @staticmethod
     def _check_delegation_on_resume(
         checkpoint: Checkpoint, state: RunState, security_context: SecurityContext
@@ -620,7 +780,10 @@ class HarnessExecutionLoop:
         security_context: SecurityContext,
         definition: VerifiedDefinition,
     ) -> dict[str, Any]:
-        """Hook: the orchestrator loop adds its Harness-owned orchestration state."""
+        """Hook: the orchestrator loop adds its Harness-owned orchestration state.
+
+        A standard run's checkpoint deliberately carries NO initiator identity (only the
+        HMAC subject binding); F-3T recovery obtains it from an ``InitiatorSource``."""
         return data
 
     # --- graph steps --------------------------------------------------------------------
@@ -1039,6 +1202,7 @@ class HarnessExecutionLoop:
         while pending:
             call = pending[0]
             op = exposed.get(call.tool_name)
+            replayed = self._replay.pop((state.execution.run_id, call.call_id), None)
             duplicate_resumed = (
                 state.resume is not None
                 and isinstance(awaiting, Mapping)
@@ -1046,7 +1210,12 @@ class HarnessExecutionLoop:
                 and awaiting.get("review_id") == state.resume.review_id
                 and awaiting.get("call_id") == call.call_id
             )
-            if op is None or not op.is_executable_at(now) or tools is None:
+            if replayed is not None:
+                # F-3T: the journal durably recorded this call's definite outcome before the
+                # crash (not executed, or a definite rejection): give the model that result;
+                # never execute it again.
+                result = replayed
+            elif op is None or not op.is_executable_at(now) or tools is None:
                 result = ToolResult(
                     call_id=call.call_id,
                     outcome=ToolOutcome.DENIED,

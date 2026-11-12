@@ -1,0 +1,17 @@
+runner: token 7b8d73e6; started 2026-11-12T10:49:02+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1606 passed in 9.06s
+rag-engine: 65 passed in 16.02s
+agent-harness: 604 passed, 3 skipped in 12.02s
+model-gateway: 109 passed in 5.23s
+providers-local: 107 passed in 15.64s
+providers-aws: 299 passed, 5 skipped in 27.31s
+langgraph-adapter: 42 passed in 6.87s
+runtime: 105 passed in 847.47s (0:14:07)
+decision-authority: 287 passed in 72.86s (0:01:12)
+control-plane: 200 passed, 1 skipped in 672.78s (0:11:12)
+providers-postgres: 511 passed in 350.15s (0:05:50)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=534 outbound_attempts=0 | 607 passed in 19.46s
+harness-on-langgraph TRACING=on: panasa_lg_guard: tracing-on classification failed=298 explained_by_refusal=298 unexplained=0 refusals_observed=313 | 298 failed, 309 passed in 27.03s
+runner: cleanup after: dropped 0 []; kept []
+ALL GATES PASSED (including tracing-on)

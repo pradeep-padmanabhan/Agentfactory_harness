@@ -667,3 +667,10 @@ request: `P0_PHASE6_UI_CHANGE_REQUEST.md`.
 | D14-5 | No local malware scanner for KB ingestion (R69 check 1) | Refuse-by-default, or approve a scanner dependency |
 | D14-6 | Local embeddings: stdlib feature hashing is not semantic | Accept for LOCAL_MOCK, or approve a local embedding model dependency |
 | D14-7 | Citations need a field in the Core chat response | Core draft.15 `citations[]` (source_ref, score) |
+
+
+### F-3T audit event type (2026-11-12)
+
+| ID | Change | Status |
+|---|---|---|
+| F3T-A1 | Core `AuditEventType.RUN_RECOVERED = "run.recovered"`, additive, for automatic recovery of crashed standard runs (`D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md` §6). Added to the approved-additions list in `runtime-core/tests/legacy_parity/test_audit_event_types.py`. No legacy event, result value or public API changes. | Implemented; **to be confirmed at architecture review** |

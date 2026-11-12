@@ -61,6 +61,11 @@ from pydantic import SecretStr
 ENV_TRUST_FILES: Final = "PANASA_DELEGATION_TRUST_FILES"
 ENV_APPROVED_ORCHESTRATORS: Final = "PANASA_APPROVED_ORCHESTRATORS"
 ENV_SPECIALIST_ENDPOINTS: Final = "PANASA_SPECIALIST_ENDPOINTS"
+ENV_RECOVER_STANDARD_RUNS: Final = "PANASA_RECOVER_STANDARD_RUNS"
+"""F-3T: automatic recovery of crashed STANDARD runs (cases A and C). Default OFF. It needs a
+production ``InitiatorSource`` (open decision F3T-D2: a standard checkpoint holds no initiator
+identity), so enabling it is REFUSED at start-up until that source is approved and composed;
+it never silently does nothing."""
 OPERATOR_TOKEN_FILE: Final = "operator_token"
 KEYED_KIND: Final = "tool_outcome_unknown_keyed"
 DELEGATION_KEY_FILE: Final = "delegation_key.pem"
@@ -244,6 +249,11 @@ def _read_endpoints(path: str) -> dict[str, str]:
 
 async def compose_runtime(env: Mapping[str, str]) -> RuntimeComposition:
     """Raises ``HarnessStartupError`` (reason codes only) when the Harness refuses."""
+    standard_recovery = env.get(ENV_RECOVER_STANDARD_RUNS, "").strip().lower()
+    if standard_recovery not in ("", "false", "0"):
+        if standard_recovery not in ("true", "1"):
+            raise HarnessStartupError(["standard_run_recovery_setting_invalid"])
+        raise HarnessStartupError(["standard_run_recovery_needs_initiator_source"])
     merged = runner_environment(env)
     try:
         faults(merged)  # development/test-only fault injection, refused anywhere else

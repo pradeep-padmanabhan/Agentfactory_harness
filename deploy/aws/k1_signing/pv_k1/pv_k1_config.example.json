@@ -1,0 +1,48 @@
+{
+  "_comment": "PV-K1 configuration EXAMPLE. Replace every value with the customer's target-account values. Profiles are local AWS CLI credential profiles: three DIFFERENT principals. No credentials belong in this file.",
+  "account_id": "111122223333",
+  "region": "eu-west-2",
+  "live_sign": true,
+  "reader_profile": "pv-k1-reader",
+  "keys": [
+    {
+      "binding": {
+        "key_id": "chk-tenant-a-production",
+        "key_arn": "arn:aws:kms:eu-west-2:111122223333:key/11111111-2222-3333-4444-555555555555",
+        "purpose": "revocation_checkpoint",
+        "tenant_id": "tenant-a",
+        "environment": "production",
+        "algorithm": "ECDSA_P256_SHA256"
+      },
+      "signer_role_arn": "arn:aws:iam::111122223333:role/customer-approval-system",
+      "signer_profile": "pv-k1-approval-signer",
+      "unauthorised_profile": "pv-k1-unauthorised"
+    },
+    {
+      "binding": {
+        "key_id": "oa-tenant-a-production",
+        "key_arn": "arn:aws:kms:eu-west-2:111122223333:key/66666666-7777-8888-9999-aaaaaaaaaaaa",
+        "purpose": "operator_assertion",
+        "tenant_id": "tenant-a",
+        "environment": "production",
+        "algorithm": "ED25519"
+      },
+      "signer_role_arn": "arn:aws:iam::111122223333:role/panasa-factory-task",
+      "signer_profile": "pv-k1-factory-signer",
+      "unauthorised_profile": "pv-k1-unauthorised"
+    },
+    {
+      "binding": {
+        "key_id": "td-tenant-a-production",
+        "key_arn": "arn:aws:kms:eu-west-2:111122223333:key/bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+        "purpose": "trust_document",
+        "tenant_id": "tenant-a",
+        "environment": "production",
+        "algorithm": "ECDSA_P256_SHA256"
+      },
+      "signer_role_arn": "arn:aws:iam::111122223333:role/customer-trust-signer",
+      "signer_profile": "pv-k1-trust-signer",
+      "unauthorised_profile": "pv-k1-unauthorised"
+    }
+  ]
+}

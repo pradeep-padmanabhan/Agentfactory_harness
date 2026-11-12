@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.33 PV-K1 acceptance package, emergency trust drills, operational checkpoint failures, F-3T (2026-11-12)
+
+`D16C_PV_K1_RECOVERY_MILESTONE.md`:
+
+- **PV-K1:** acceptance package (runbook, example configuration, offline `check-config` and `verify-report` with report digest, live acceptance tests). Not run; PV-K1 stays open.
+- **Emergency drills:** K-2 root-key compromise, total key loss, `pa1` key compromise, deleted parameter, tampered bootstrap; K-1 approval-key compromise. New finding K2-F1 (rollback across a restart), fixed with a deployment version floor.
+- **C-1 operational failures:** stalled mirror, partial upload, backlog, gap, revoked key, corrupted or lost cursor, clock skew, key rotation mid-cadence.
+- **F-3T:** classifier, journal read, standard-run `recover` with replay of recorded outcomes. Enabling it is refused until decision F3T-D2 (initiator identity source; standard checkpoints hold no identity, by an enforced privacy property). Additive audit type `run.recovered` (F3T-A1, to confirm).
+
+Gate passed. Nothing pushed, merged or deployed.
+
 ### 0.32 K-1 split enforced, K-2 signed trust, C-1 checkpoint cadence, F-3, F-3T policy (2026-11-11)
 
 `D16C_SECURITY_INTEGRATION_MILESTONE.md`:

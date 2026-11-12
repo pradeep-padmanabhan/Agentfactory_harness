@@ -795,3 +795,39 @@ async def test_tenant_b_cannot_read_take_over_mark_or_settle_tenant_a_rows(
     other_op = tool_operation_id(OTHER.tenant_id, CTX.agent_id, "run-iso", call)
     assert other_op != op.operation_id
     assert tool_idempotency_key(other_op) != op.idempotency_key
+
+
+# --- F-3T: read-only classification view -------------------------------------------------
+
+
+async def test_f3t_read_attempts_reports_codes_per_call_and_is_tenant_isolated(
+    pools: ResolvedTenantPools,
+) -> None:
+    """The recovery classifier reads state, outcome and failure class of a crashed run's
+    pending calls. Absent calls have no row; another tenant never sees the rows."""
+    journal = PgToolJournal(pools)
+    run = "run-f3t"
+    rejected = make_call("c-rejected", "pay", amount="1")
+    succeeded = make_call("c-succeeded", "pay", amount="2")
+    started = make_call("c-started", "pay", amount="3")
+    for call in (rejected, succeeded, started):
+        lease = await journal.begin_operation(
+            CTX, run, call, _op(run, call, ToolIdempotency.NONE), 30
+        )
+        assert lease is not None
+        if call is rejected:
+            await journal.finish_operation(
+                CTX, run, call.call_id, lease, ToolOutcome.ERROR, ToolFailureClass.FAILED
+            )
+        elif call is succeeded:
+            await journal.finish_operation(CTX, run, call.call_id, lease, ToolOutcome.SUCCESS, None)
+    found = await journal.read_attempts(
+        CTX, run, ["c-rejected", "c-succeeded", "c-started", "c-never"]
+    )
+    assert {k: (v.state, v.outcome, v.failure_class) for k, v in found.items()} == {
+        "c-rejected": ("finished", "error", "failed"),
+        "c-succeeded": ("finished", "success", None),
+        "c-started": ("started", None, None),
+    }
+    assert await journal.read_attempts(CTX, run, []) == {}
+    assert await journal.read_attempts(OTHER, run, ["c-rejected"]) == {}  # RLS

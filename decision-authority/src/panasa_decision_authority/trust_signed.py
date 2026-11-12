@@ -229,10 +229,24 @@ class SignedTrustCache:
     """``TrustCache`` behind signature verification: the same interface the fetcher uses."""
 
     def __init__(
-        self, expected_issuer: str, root: RootTrust, *, tenant_id: str, environment: str
+        self,
+        expected_issuer: str,
+        root: RootTrust,
+        *,
+        tenant_id: str,
+        environment: str,
+        min_version: int = 0,
     ) -> None:
+        """``min_version`` (finding K2-F1): the version FLOOR pinned in the deployment next to
+        the bootstrap digest. The cache's rollback protection lives in memory only, so a
+        RESTARTED workload would otherwise accept any older genuine document an SSM writer
+        puts back (until its ``not_after``). Raising the floor at a redeploy (routinely, and
+        always after an emergency) closes that window."""
         if (root.tenant_id, root.environment) != (tenant_id, environment):
             raise SignedTrustError("bootstrap_for_another_scope")
+        if min_version < 0:
+            raise SignedTrustError("invalid_min_version")
+        self._min_version = min_version
         self._inner = TrustCache(expected_issuer)
         self._root = root
         self._tenant = tenant_id
@@ -249,6 +263,12 @@ class SignedTrustCache:
             )
         except SignedTrustError as refused:
             return Offer(False, str(refused), security_alert=True)
+        try:
+            version = json.loads(inner)["version"]
+        except (ValueError, KeyError, TypeError):
+            version = None
+        if not isinstance(version, int) or version < self._min_version:
+            return Offer(False, "version_below_deployment_floor", security_alert=True)
         return self._inner.offer(inner, now)
 
     def refresh_failed(self) -> None:

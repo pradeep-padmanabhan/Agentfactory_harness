@@ -1,6 +1,6 @@
 # F-3T: recovery policy for crashed standard runs
 
-**Date:** 2026-11-11. **Status:** POLICY PROPOSAL for architecture review. **No behaviour changed:** production recovery is exactly as before. Implementing any "proposed" action below needs separate approval.
+**Date:** 2026-11-11 (policy); 2026-11-12 (implementation, §6). **Status:** cases A and C IMPLEMENTED behind a default-off setting that is refused at start-up until decision F3T-D2 (§6.2) supplies the initiator identity source; cases B and D unchanged. **No behaviour changed:** production recovery is exactly as before. Implementing any "proposed" action below needs separate approval.
 
 **Identifier.** The tool-idempotency finding previously labelled "F-3" ("only orchestrator runs are continued automatically after a crash") is now **F-3T**. That separates it from **F-3**, the deploy-diagnostics finding (`D16C_DB_0019_DEV_ACTIVATION.md` §7), implemented in this milestone. The four tool-idempotency documents carry a rename note.
 
@@ -63,3 +63,46 @@ A run with several in-flight steps, such as bounded-parallel tool calls, is cont
 ## 5. Decision requested
 
 **F3T-D1:** approve this classification and these actions as the target policy. Separately, authorise implementing cases A and C behind a default-off setting. Recommendation: approve the policy; implement A and C after PV-K1 and real-VPC validation, so the recovery principal's credentials are validated first.
+
+## 6. Implementation (2026-11-12)
+
+### 6.1 What exists
+
+| Piece | Where |
+|---|---|
+| Classifier (pure; durable evidence only; ambiguity is D) | `packages/agent-harness/src/agent_harness/standard_recovery.py` |
+| `HarnessExecutionLoop.recover`: recovery principal only; classify, then (A/C only) continue as the initiator through the engine compare-and-set claim after the lease; recorded outcomes REPLAYED, never executed | `packages/agent-harness/src/agent_harness/execution.py` |
+| Journal read (`ToolAttemptReader`): state, outcome and failure class of the pending calls, in the caller's tenant | in-memory journal; `PgToolJournal.read_attempts` (RLS, no new grant) |
+| Audit `run.recovered` (SUCCESS for A/C, DENIED for B/D or no initiator; codes only) | `runtime-core` `AuditEventType` (additive; recorded in `DECISIONS_AND_CONFLICTS.md`) |
+| Runtime setting `PANASA_RECOVER_STANDARD_RUNS`, default off; `true` refused at start-up (`standard_run_recovery_needs_initiator_source`) | `runtime/src/panasa_runtime_api/composition.py` |
+
+Production behaviour is unchanged: the setting cannot be enabled, `recovery_sweep` still continues orchestrator runs only, and every crashed standard run stays with reconciliation.
+
+**Deviation from §3 invariant 5:** the `run.recovered` event uses the loop's existing best-effort audit write, like every other run event, not a write committed with the state change.
+
+### 6.2 Open decision F3T-D2: where the initiator identity comes from
+
+Continuing a run "as its original initiator" needs that initiator's `principal_id` and `subject_id`. Orchestrator runs store them in their checkpoint (draft.14). **Standard checkpoints deliberately do not:** an existing security test, `test_capability_providers_never_receive_trusted_runtime_objects`, enforces that a standard checkpoint contains no subject identity, only its HMAC binding. Storing it was tried and refused by that test, so it was reverted.
+
+| Option | Effect | Cost |
+|---|---|---|
+| (a) Store the initiator authority in standard checkpoints, as orchestrators do | Simplest | Changes an enforced privacy property for every standard run |
+| (b) Seal the initiator authority with a customer key (AEAD under the subject-key ring) in the checkpoint | Privacy kept; recoverable only with the customer key | A crypto design and key-management review |
+| (c) A separate, tenant-scoped, short-retention "recovery initiator" table, deleted on terminal status | Privacy of checkpoints kept | A migration and retention rules |
+| (d) No automatic continuation; an operator re-submits | Nothing to build | Availability only |
+
+**Recommendation:** (c), with retention equal to the run lease plus the sweep interval. It keeps checkpoint privacy, and the row lives only while the run can still be recovered.
+
+### 6.3 Tests
+
+`packages/agent-harness/tests/security/test_standard_recovery.py` (31), `runtime/tests/test_standard_recovery_setting.py` (9), and the real-database read in `providers-postgres` `test_tool_idempotency.py` (1). They cover:
+- case A: a model-step crash, and a crash before the write-ahead record, with the tool executed exactly once;
+- case C: a definite rejection replayed, never re-executed, with the model receiving `tool_rejected`;
+- a `not_executed` attempt replayed;
+- B: never re-executed; D: never resent;
+- no initiator source: classified and stopped;
+- an impostor initiator fails the subject binding;
+- only the exact recovery principal recovers;
+- nothing is recovered before the lease, and nothing twice;
+- standard checkpoints still carry no identity;
+- 17 classifier cases.

@@ -25,6 +25,7 @@ The report holds ids, ARNs and PASS/FAIL details only, never key material or sig
 import argparse
 import hashlib
 import json
+import re
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
@@ -355,19 +356,173 @@ def run(config: Mapping[str, Any], make_client: Callable[[str | None], Any]) -> 
     }
 
 
+# --- the acceptance package: configuration and report checks (offline) -------------------
+
+REQUIRED_CHECKS: Final = (
+    "key_arn_in_target_account_and_region",
+    "key_enabled",
+    "key_usage_sign_verify",
+    "key_spec",
+    "single_region",
+    "origin",
+    "binding_tags",
+    "public_key_names_the_key",
+    "signing_algorithm_offered",
+    "public_key_type",
+    "signer_allowed_to_sign",
+    "no_other_principal_allowed_to_sign",
+    "no_wildcard_principal_allow",
+    "sign_denied_to_every_other_principal",
+    "signing_algorithm_pinned",
+    "message_type_pinned",
+    "other_accounts_denied",
+    "signer_dry_run_permitted",
+    "unauthorised_principal_denied",
+    "live_signature_verifies",
+)
+"""Every check a report must contain, PASSED, for every key, before PV-K1 can be accepted.
+A missing check is a failure: ``validate_key`` only appends some checks when it could run
+them (for example no live signature when the public key could not be read)."""
+
+ROLE_ARN: Final = re.compile(r"^arn:(aws|aws-cn|aws-us-gov):iam::(\d{12}):role/[\w+=,.@/-]{1,512}$")
+
+
+def validate_config(config: Mapping[str, Any]) -> list[str]:
+    """Problems with a PV-K1 configuration (empty: runnable). Checked BEFORE any AWS call."""
+    from panasa_runtime_core.registry.descriptors import RuntimeEnvironment
+
+    from panasa_providers_aws.kms_bound_signing import ALLOWED_ALGORITHMS, Purpose
+
+    problems: list[str] = []
+    account, region = config.get("account_id"), config.get("region")
+    if not (isinstance(account, str) and re.fullmatch(r"\d{12}", account)):
+        problems.append("account_id")
+    if not (isinstance(region, str) and re.fullmatch(r"[a-z]{2}(-[a-z]+)+-\d", region)):
+        problems.append("region")
+    if config.get("live_sign") is not True:
+        problems.append("live_sign_must_be_true_for_acceptance")
+    keys = config.get("keys")
+    if not isinstance(keys, list) or not keys:
+        return [*problems, "keys"]
+    seen: set[str] = set()
+    for index, entry in enumerate(keys):
+        where = f"keys[{index}]"
+        b = entry.get("binding") if isinstance(entry, dict) else None
+        if not isinstance(b, dict):
+            problems.append(f"{where}.binding")
+            continue
+        try:
+            purpose = Purpose(str(b.get("purpose")))
+            algorithm = SignatureAlgorithm(str(b.get("algorithm")))
+            RuntimeEnvironment(str(b.get("environment")))
+        except ValueError:
+            problems.append(f"{where}.binding_values")
+            continue
+        if algorithm not in ALLOWED_ALGORITHMS[purpose]:
+            problems.append(f"{where}.algorithm_not_allowed_for_purpose")
+        match = KEY_ARN.fullmatch(str(b.get("key_arn", "")))
+        if match is None or match.group(3) != account or match.group(2) != region:
+            problems.append(f"{where}.key_arn")
+        if b.get("key_id") in seen or not b.get("key_id") or not b.get("tenant_id"):
+            problems.append(f"{where}.key_id_or_tenant")
+        seen.add(str(b.get("key_id")))
+        role = ROLE_ARN.fullmatch(str(entry.get("signer_role_arn", "")))
+        if role is None or role.group(2) != account:
+            problems.append(f"{where}.signer_role_arn")
+        profiles = [
+            config.get("reader_profile"),
+            entry.get("signer_profile"),
+            entry.get("unauthorised_profile"),
+        ]
+        if not entry.get("signer_profile") or not entry.get("unauthorised_profile"):
+            problems.append(f"{where}.profiles_missing")
+        elif len(set(profiles)) != 3:
+            problems.append(f"{where}.profiles_must_be_three_distinct_principals")
+    return problems
+
+
+def report_digest(report: Mapping[str, Any]) -> str:
+    """SHA-256 of the canonical report: recorded with the acceptance decision, so the report
+    reviewed is provably the report accepted."""
+    canonical = json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def verify_report(report: Mapping[str, Any], config: Mapping[str, Any]) -> list[str]:
+    """Reasons a returned report does NOT accept PV-K1 for this configuration (empty: it does).
+    Run offline by the reviewer; needs no AWS access."""
+    reasons: list[str] = []
+    if report.get("validation") != "PV-K1":
+        reasons.append("not_a_pv_k1_report")
+    if (report.get("account_id"), report.get("region")) != (
+        config.get("account_id"),
+        config.get("region"),
+    ):
+        reasons.append("report_for_another_account_or_region")
+    expected = {e["binding"]["key_id"]: e["binding"] for e in config.get("keys", [])}
+    found: dict[str, Mapping[str, Any]] = {}
+    for key in report.get("keys", []):
+        key_id = str(key.get("key_id"))
+        if key_id in found:
+            reasons.append(key_id + ":duplicate")
+        found[key_id] = key
+    for key_id in sorted(set(expected) - set(found)):
+        reasons.append(key_id + ":missing_from_report")
+    for key_id in sorted(set(found) - set(expected)):
+        reasons.append(key_id + ":not_in_configuration")
+    for key_id in sorted(set(expected) & set(found)):
+        key, binding = found[key_id], expected[key_id]
+        for field in ("key_arn", "purpose", "algorithm", "tenant_id", "environment"):
+            if key.get(field) != binding.get(field):
+                reasons.append(key_id + ":" + field + "_differs_from_configuration")
+        results = {c.get("name"): c.get("passed") for c in key.get("checks", [])}
+        for name in REQUIRED_CHECKS:
+            if name not in results:
+                reasons.append(key_id + ":" + name + ":missing")
+            elif results[name] is not True:
+                reasons.append(key_id + ":" + name + ":failed")
+        if "kms_read" in results:
+            reasons.append(key_id + ":kms_read:failed")
+    if report.get("passed") is not True:
+        reasons.append("report_not_passed")
+    return reasons
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs a real account
+    """``check-config`` (offline), ``run`` (target account, after approval) and
+    ``verify-report`` (offline, by the reviewer)."""
     parser = argparse.ArgumentParser(description="PV-K1 target-account key validation")
-    parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("check-config", "run", "verify-report"):
+        command = sub.add_parser(name)
+        command.add_argument("--config", type=Path, required=True)
+        if name == "run":
+            command.add_argument("--out", type=Path, required=True)
+        if name == "verify-report":
+            command.add_argument("--report", type=Path, required=True)
     args = parser.parse_args(argv)
     config = json.loads(args.config.read_text(encoding="utf-8"))
+    problems = validate_config(config)
+    if args.command == "check-config" or problems:
+        print(json.dumps({"config_problems": problems}, indent=2))
+        return 0 if not problems else 2
+    if args.command == "verify-report":
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        reasons = verify_report(report, config)
+        verdict = {
+            "accepted": not reasons,
+            "reasons": reasons,
+            "report_sha256": report_digest(report),
+        }
+        print(json.dumps(verdict, indent=2))
+        return 0 if not reasons else 1
 
     def make_client(profile: str | None) -> Any:
         return _sdk.kms_client_for_profile(profile, config["region"])
 
     report = run(config, make_client)
     args.out.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
-    return 0 if report["passed"] else 1
+    return 0 if report["passed"] and not verify_report(report, config) else 1
 
 
 if __name__ == "__main__":  # pragma: no cover
