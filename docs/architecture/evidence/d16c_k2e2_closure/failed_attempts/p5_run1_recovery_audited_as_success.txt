@@ -1,0 +1,60 @@
+FF....                                                                   [100%]
+================================== FAILURES ===================================
+____ test_a_revocation_after_the_recovery_check_stops_the_tool_call[local] ____
+
+cluster = <tests.pg_support.PgCluster object at 0x0000012750DE0650>
+
+    def test_a_revocation_after_the_recovery_check_stops_the_tool_call(cluster: PgCluster) -> None:
+        """P5 (deterministic): the principal is authorised at the recovery check and revoked
+        immediately afterwards; the recovered run's tool-time revalidation (F3T-D3) refuses, so
+        the external system receives NOTHING."""
+        deploy(cluster)
+        crash(cluster, "exit_before_begin:1")
+        start(cluster, PANASA_FAULT_INJECTION="revoke_principal_after:1")
+        assert wait_for(
+            lambda: any(
+                e.get("attributes", {}).get("reason_code") == "recovery_principal_inactive"
+                for e in cluster.audit(AGENT)
+            ),
+            LEASE_WAIT,
+        ), cluster.log(AGENT)
+        wait_for(lambda: False, 5)  # further sweeps
+        assert external(cluster)["received"] == []
+>       assert recovered(cluster, "completed") == []
+E       AssertionError: assert [{'action': '...0a68d7', ...}] == []
+E         
+E         Left contains one more item: {'action': 'run.recover', 'agent_id': 'agent-local', 'attributes': {'checkpoint_sequence': 2, 'definition_version': '1...MEDIUM', 'effective_scope_count': 0, ...}, 'event_id': 'run-recovered-completed-a9d6f4ee42e8b81f8d7a25ac640a68d7', ...}
+E         Use -v to get more diff
+
+tests\test_processes_standard_recovery.py:213: AssertionError
+__ test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph] __
+
+cluster = <tests.pg_support.PgCluster object at 0x0000012750E5D340>
+
+    def test_a_revocation_after_the_recovery_check_stops_the_tool_call(cluster: PgCluster) -> None:
+        """P5 (deterministic): the principal is authorised at the recovery check and revoked
+        immediately afterwards; the recovered run's tool-time revalidation (F3T-D3) refuses, so
+        the external system receives NOTHING."""
+        deploy(cluster)
+        crash(cluster, "exit_before_begin:1")
+        start(cluster, PANASA_FAULT_INJECTION="revoke_principal_after:1")
+        assert wait_for(
+            lambda: any(
+                e.get("attributes", {}).get("reason_code") == "recovery_principal_inactive"
+                for e in cluster.audit(AGENT)
+            ),
+            LEASE_WAIT,
+        ), cluster.log(AGENT)
+        wait_for(lambda: False, 5)  # further sweeps
+        assert external(cluster)["received"] == []
+>       assert recovered(cluster, "completed") == []
+E       AssertionError: assert [{'action': '...f878db', ...}] == []
+E         
+E         Left contains one more item: {'action': 'run.recover', 'agent_id': 'agent-local', 'attributes': {'checkpoint_sequence': 2, 'definition_version': '1...MEDIUM', 'effective_scope_count': 0, ...}, 'event_id': 'run-recovered-completed-c34acf8c0cdd2bc0200f29fe16f878db', ...}
+E         Use -v to get more diff
+
+tests\test_processes_standard_recovery.py:213: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+FAILED tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+2 failed, 4 passed, 21 deselected in 116.99s (0:01:56)

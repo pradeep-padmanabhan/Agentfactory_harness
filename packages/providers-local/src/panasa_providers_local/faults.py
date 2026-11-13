@@ -15,7 +15,12 @@
   attempt was recorded as sent and before it is sent (draft.16);
 - ``exit_after_finish:N``: the process hard-exits right after the N-th journal ``finish``
   durably recorded a DEFINITE outcome, before the step is checkpointed (F3T-E1: confirmed
-  success / confirmed failure).
+  success / confirmed failure);
+- ``revoke_principal_after:N``: the local principal-status service marks EVERY principal
+  inactive right after its N-th successful answer (F3T-D3: a revocation between the recovery
+  check and a tool call, deterministically);
+- ``fail_recovery_precheck:N``: the first N attempts of the F3T-E1 start-up database check
+  raise ``ConnectionError`` (the retry path).
 
 Refused unless ``RUNTIME_ENVIRONMENT`` is ``development`` or ``test`` and the deployment
 target is ``local``; local providers are refused in production regardless.
@@ -58,6 +63,8 @@ def faults(env: Mapping[str, str]) -> dict[str, int]:
             "exit_after_begin",
             "exit_after_attempt_record",
             "exit_after_finish",
+            "revoke_principal_after",
+            "fail_recovery_precheck",
         ):
             raise ValueError(f"unknown fault: {name}")
         parsed[name] = max(1, int(count or "1"))
@@ -252,3 +259,34 @@ __all__ = [
     "with_tool_faults",
     "with_transport_faults",
 ]
+
+
+def with_principal_status_faults(status: Any, env: Mapping[str, str]) -> Any:
+    """``revoke_principal_after:N``: after the N-th successful answer, rewrite the status file
+    so that every principal is inactive (same instance patching)."""
+    count = faults(env).get("revoke_principal_after")
+    if count is None or status is None:
+        return status
+    inner = status.current
+    remaining = {"n": count}
+
+    async def current(*args: Any, **kwargs: Any) -> Any:
+        answer = await inner(*args, **kwargs)
+        remaining["n"] -= 1
+        if remaining["n"] == 0:
+            import json
+
+            path = status.status_file
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            for entry in loaded["principals"].values():
+                entry["active"] = False
+            path.write_text(json.dumps(loaded), encoding="utf-8")
+        return answer
+
+    status.current = current
+    return status
+
+
+def precheck_failures(env: Mapping[str, str]) -> int:
+    """``fail_recovery_precheck:N``: how many start-up check attempts must fail."""
+    return faults(env).get("fail_recovery_precheck", 0)

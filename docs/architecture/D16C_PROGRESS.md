@@ -294,6 +294,29 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.37 K2-E2 closure (F1–F4), P5 investigation, customer acceptance packages (2026-11-13)
+
+`D16C_K2_E2_CLOSURE.md`:
+
+- **F1:** cancellation of a pending reset; never an approved one; the race with approval has one outcome.
+- **F2:** a database-enforced single active reset per tenant and environment.
+- **F3:**
+  - a chained outbox, plus an exporter (chain check, write-once, read-back, idempotent acknowledgement);
+  - no approval and no recovery without acknowledged evidence;
+  - local write-once store only.
+- **F4:**
+  - individual administrators registered by customer provisioning;
+  - shared login refused;
+  - person-level separation;
+  - authentication evidence on history.
+- **P5:**
+  - the original failure was a start-up refusal misreported as "not disposable" (fixed in 0.36); the underlying exception class is unrecoverable, so it stays open;
+  - deterministic revocation and start-up-check faults added;
+  - a recovered run that failed closed is no longer audited as a successful recovery.
+- `D16C_CUSTOMER_ACCEPTANCE_PACKAGES.md`: seven customer packages.
+
+Nothing pushed, merged or deployed; no persistent activation.
+
 ### 0.36 F3T-D3, F3T-E1, K2-E1 local integration; K2-E2 runbook; T12 backups; acceptance matrix (2026-11-13)
 
 `D16C_FINAL_LOCAL_INTEGRATION_ACCEPTANCE_PREP.md`:

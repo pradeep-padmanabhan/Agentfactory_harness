@@ -22,7 +22,24 @@
 --   trust-update principal raises a new verified document above the reset value (fail closed
 --   on incomplete recovery).
 -- * History, root revocations and requests are append-only evidence (triggers refuse UPDATE
---   and DELETE of history and revocations for everyone, including the owner).
+--   and DELETE of history and revocations for everyone; NOT superuser-proof: a superuser can
+--   disable triggers, hence the external audit export below).
+--
+-- Revised 2026-11-13 (K2-E2 closure, still before any persistent activation):
+-- * F1 a pending reset can be CANCELLED (reason, actor, time) by an in-scope security
+--   administrator; an approved reset is never reversed. Cancel and approve lock the same row.
+-- * F2 at most ONE active (pending) reset per tenant and environment: a partial unique index;
+--   stale pending requests are marked expired inside the requesting transaction.
+-- * F3 every history row is chained (sha256 over the previous digest and the row) into a
+--   durable OUTBOX that a separately registered exporter delivers to a customer-owned
+--   immutable store and acknowledges. Failure policy: a reset cannot be APPROVED until its
+--   request is acknowledged, and the floor cannot leave the post-reset state until the
+--   approval and revocations are acknowledged.
+-- * F4 reset operations need an INDIVIDUAL administrator: a login registered by customer
+--   identity provisioning (panasa_provisioner, never security administration itself) to
+--   exactly one person, with IdP subject, MFA method and tenant/environment scope. Shared
+--   bootstrap logins are never registrable; requester and approver must be different PEOPLE.
+--   Every history row records the person, client address and server process id.
 
 CREATE TABLE panasa.trust_version_floors (
     tenant_id text NOT NULL CHECK (tenant_id <> ''),
@@ -38,7 +55,10 @@ CREATE TABLE panasa.trust_version_floor_history (
     tenant_id text NOT NULL,
     environment text NOT NULL,
     action text NOT NULL CHECK (action IN ('raised', 'reset_requested', 'reset_approved',
-                                           'root_revoked', 'updater_registered')),
+                                           'root_revoked', 'updater_registered',
+                                           'reset_cancelled', 'reset_expired',
+                                           'admin_registered', 'admin_deregistered',
+                                           'exporter_registered')),
     from_version bigint,
     to_version bigint,
     document_digest text,
@@ -46,7 +66,10 @@ CREATE TABLE panasa.trust_version_floor_history (
     request_id text,
     actor text NOT NULL,
     reason text,
-    changed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+    changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    actor_person text,
+    client_addr inet,
+    backend_pid integer
 );
 CREATE TABLE panasa.trust_updaters (
     role_name name PRIMARY KEY,
@@ -75,7 +98,68 @@ CREATE TABLE panasa.trust_floor_reset_requests (
     requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     approved_by text,
     approved_at timestamptz,
-    CHECK ((category = 'root_compromise') = (cardinality(compromised_key_ids) > 0))
+    status text NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'cancelled', 'expired')),
+    requested_by_person text NOT NULL,
+    approved_by_person text,
+    cancelled_by text,
+    cancelled_by_person text,
+    cancelled_at timestamptz,
+    cancel_reason text CHECK (cancel_reason IS NULL OR length(cancel_reason) BETWEEN 10 AND 500),
+    expired_at timestamptz,
+    CHECK ((category = 'root_compromise') = (cardinality(compromised_key_ids) > 0)),
+    CHECK ((status = 'approved') = (approved_at IS NOT NULL)),
+    CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL))
+);
+-- F2: at most one ACTIVE reset per tenant and environment, enforced by the database.
+CREATE UNIQUE INDEX trust_floor_one_active_reset ON panasa.trust_floor_reset_requests
+    (tenant_id, environment) WHERE status = 'pending';
+
+-- F4: individual security administrators (customer identity governance).
+CREATE TABLE panasa.trust_security_admins (
+    login name PRIMARY KEY,
+    person_id text NOT NULL CHECK (person_id ~ '^[A-Za-z0-9][A-Za-z0-9._@-]{2,127}$'),
+    idp_issuer text NOT NULL CHECK (length(idp_issuer) BETWEEN 3 AND 256),
+    idp_subject text NOT NULL CHECK (length(idp_subject) BETWEEN 1 AND 256),
+    mfa_method text NOT NULL CHECK (mfa_method IN ('webauthn', 'totp', 'smartcard', 'push')),
+    mfa_verified_at timestamptz NOT NULL,
+    registered_by text NOT NULL,
+    registered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    deregistered_at timestamptz
+);
+-- one ACTIVE login per person: one person can never hold two approving identities
+CREATE UNIQUE INDEX trust_security_admin_one_login ON panasa.trust_security_admins (person_id)
+    WHERE deregistered_at IS NULL;
+CREATE TABLE panasa.trust_security_admin_scopes (
+    login name NOT NULL REFERENCES panasa.trust_security_admins (login),
+    tenant_id text NOT NULL CHECK (tenant_id <> ''),
+    environment text NOT NULL CHECK (environment IN ('production', 'development', 'test')),
+    PRIMARY KEY (login, tenant_id, environment)
+);
+
+-- F3: the durable, chained outbox of every history row, and its exporter principals.
+CREATE TABLE panasa.trust_audit_outbox (
+    seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id text NOT NULL,
+    environment text NOT NULL,
+    history_id bigint NOT NULL UNIQUE,
+    action text NOT NULL,
+    request_id text,
+    body text NOT NULL,
+    prev_digest text CHECK (prev_digest IS NULL OR prev_digest ~ '^[0-9a-f]{64}$'),
+    digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    acknowledged_at timestamptz,
+    receipt text CHECK (receipt IS NULL OR length(receipt) BETWEEN 1 AND 512),
+    acknowledged_by text,
+    CHECK ((acknowledged_at IS NULL) = (receipt IS NULL))
+);
+CREATE INDEX trust_audit_outbox_pending ON panasa.trust_audit_outbox (seq)
+    WHERE acknowledged_at IS NULL;
+CREATE TABLE panasa.trust_audit_exporters (
+    role_name name PRIMARY KEY,
+    registered_by text NOT NULL,
+    registered_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
 DO $rls$
@@ -84,7 +168,9 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY['trust_version_floors', 'trust_version_floor_history',
                              'trust_updaters', 'trust_root_revocations',
-                             'trust_floor_reset_requests'] LOOP
+                             'trust_floor_reset_requests', 'trust_security_admins',
+                             'trust_security_admin_scopes', 'trust_audit_outbox',
+                             'trust_audit_exporters'] LOOP
         EXECUTE format('ALTER TABLE panasa.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE panasa.%I FORCE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY owner_all ON panasa.%I FOR ALL TO panasa_migrator '
@@ -111,11 +197,140 @@ CREATE TRIGGER history_append_only BEFORE UPDATE OR DELETE ON panasa.trust_versi
 CREATE TRIGGER revocations_append_only BEFORE UPDATE OR DELETE ON panasa.trust_root_revocations
     FOR EACH ROW EXECUTE FUNCTION panasa._append_only();
 
+-- A finished reset request is immutable; a pending one changes only by one transition.
+CREATE FUNCTION panasa._reset_request_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'append-only evidence: DELETE refused';
+    END IF;
+    IF OLD.status <> 'pending' THEN
+        RAISE EXCEPTION 'a finished reset request can never change (it was %)', OLD.status;
+    END IF;
+    IF (NEW.request_id, NEW.tenant_id, NEW.environment, NEW.target_version, NEW.category,
+        NEW.compromised_key_ids, NEW.reason, NEW.requested_by, NEW.requested_at,
+        NEW.requested_by_person)
+       IS DISTINCT FROM
+       (OLD.request_id, OLD.tenant_id, OLD.environment, OLD.target_version, OLD.category,
+        OLD.compromised_key_ids, OLD.reason, OLD.requested_by, OLD.requested_at,
+        OLD.requested_by_person) THEN
+        RAISE EXCEPTION 'reset request fields are immutable';
+    END IF;
+    RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION panasa._reset_request_guard() FROM PUBLIC;
+CREATE TRIGGER reset_requests_guard BEFORE UPDATE OR DELETE ON panasa.trust_floor_reset_requests
+    FOR EACH ROW EXECUTE FUNCTION panasa._reset_request_guard();
+
+-- Authentication evidence on every history row (who, as which person, from where, since when).
+CREATE FUNCTION panasa._history_identity() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+BEGIN
+    SELECT a.person_id INTO NEW.actor_person FROM panasa.trust_security_admins a
+        WHERE a.login = session_user AND a.deregistered_at IS NULL;
+    NEW.client_addr := pg_catalog.inet_client_addr();
+    -- the server process id links this row to the server's own connection/authentication log
+    -- (log_connections, a customer control); the session's start time is not visible here
+    NEW.backend_pid := pg_catalog.pg_backend_pid();
+    RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION panasa._history_identity() FROM PUBLIC;
+CREATE TRIGGER history_identity BEFORE INSERT ON panasa.trust_version_floor_history
+    FOR EACH ROW EXECUTE FUNCTION panasa._history_identity();
+
+-- F3: chain every history row into the outbox in the SAME transaction (durable by commit).
+CREATE FUNCTION panasa._history_outbox() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    prev text;
+    payload text := pg_catalog.to_jsonb(NEW)::text;
+BEGIN
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtext('panasa.trust_audit:' || NEW.tenant_id || '/' || NEW.environment));
+    SELECT o.digest INTO prev FROM panasa.trust_audit_outbox o
+        WHERE o.tenant_id = NEW.tenant_id AND o.environment = NEW.environment
+        ORDER BY o.seq DESC LIMIT 1;
+    INSERT INTO panasa.trust_audit_outbox (tenant_id, environment, history_id, action,
+        request_id, body, prev_digest, digest)
+        VALUES (NEW.tenant_id, NEW.environment, NEW.id, NEW.action, NEW.request_id, payload,
+                prev, pg_catalog.encode(pg_catalog.sha256(
+                    pg_catalog.convert_to(coalesce(prev, '') || payload, 'UTF8')), 'hex'));
+    RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION panasa._history_outbox() FROM PUBLIC;
+CREATE TRIGGER history_outbox AFTER INSERT ON panasa.trust_version_floor_history
+    FOR EACH ROW EXECUTE FUNCTION panasa._history_outbox();
+
+-- The outbox is append-only except ONE acknowledgement per row (never undone or changed).
+CREATE FUNCTION panasa._outbox_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'append-only evidence: DELETE refused';
+    END IF;
+    IF OLD.acknowledged_at IS NOT NULL
+       OR (NEW.seq, NEW.tenant_id, NEW.environment, NEW.history_id, NEW.action, NEW.request_id,
+           NEW.body, NEW.prev_digest, NEW.digest, NEW.created_at)
+          IS DISTINCT FROM
+          (OLD.seq, OLD.tenant_id, OLD.environment, OLD.history_id, OLD.action, OLD.request_id,
+           OLD.body, OLD.prev_digest, OLD.digest, OLD.created_at) THEN
+        RAISE EXCEPTION 'outbox rows are immutable once written; acknowledged once only';
+    END IF;
+    RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION panasa._outbox_guard() FROM PUBLIC;
+CREATE TRIGGER outbox_guard BEFORE UPDATE OR DELETE ON panasa.trust_audit_outbox
+    FOR EACH ROW EXECUTE FUNCTION panasa._outbox_guard();
+
 CREATE FUNCTION panasa._is_secadmin() RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path = pg_catalog
     AS $$ SELECT pg_catalog.pg_has_role(session_user, 'panasa_secadmin', 'MEMBER') $$;
 REVOKE ALL ON FUNCTION panasa._is_secadmin() FROM PUBLIC;
+
+-- F4: the INDIVIDUAL administrator behind this session, for this scope; refuses otherwise.
+CREATE FUNCTION panasa._secadmin_person(p_tenant text, p_environment text) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    person text;
+BEGIN
+    IF NOT panasa._is_secadmin() THEN
+        RAISE EXCEPTION 'security administration only';
+    END IF;
+    SELECT a.person_id INTO person FROM panasa.trust_security_admins a
+        WHERE a.login = session_user AND a.deregistered_at IS NULL;
+    IF person IS NULL THEN
+        RAISE EXCEPTION 'not an individually registered security administrator';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM panasa.trust_security_admin_scopes c
+                   WHERE c.login = session_user AND c.tenant_id = p_tenant
+                     AND c.environment = p_environment) THEN
+        RAISE EXCEPTION 'outside the security administrator''s tenant and environment';
+    END IF;
+    RETURN person;
+END
+$$;
+REVOKE ALL ON FUNCTION panasa._secadmin_person(text, text) FROM PUBLIC;
+
+CREATE FUNCTION panasa._is_provisioner() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$ SELECT session_user = 'panasa_provisioner' $$;
+REVOKE ALL ON FUNCTION panasa._is_provisioner() FROM PUBLIC;
 
 -- --- workloads: read only, own tenant ------------------------------------------------------
 
@@ -210,6 +425,15 @@ BEGIN
     IF current_row.state = 'awaiting_new_document' AND p_version <= current_row.floor_version THEN
         RETURN 'not_above_reset';
     END IF;
+    -- F3 failure policy: recovery from a reset completes only once the reset's evidence
+    -- (approval and revocations) has been acknowledged by the external immutable store.
+    IF current_row.state = 'awaiting_new_document' AND EXISTS (
+        SELECT 1 FROM panasa.trust_audit_outbox o
+        WHERE o.tenant_id = p_tenant AND o.environment = p_environment
+          AND o.acknowledged_at IS NULL
+          AND o.action IN ('reset_requested', 'reset_approved', 'root_revoked')) THEN
+        RETURN 'evidence_not_exported';
+    END IF;
     IF p_version < current_row.floor_version THEN
         RETURN 'below_floor';
     END IF;
@@ -241,9 +465,7 @@ DECLARE
     r pg_catalog.pg_roles%ROWTYPE;
     g text;
 BEGIN
-    IF NOT panasa._is_secadmin() THEN
-        RAISE EXCEPTION 'security administration only';
-    END IF;
+    PERFORM panasa._secadmin_person(p_tenant, p_environment);  -- F4: an individual, in scope
     SELECT * INTO r FROM pg_catalog.pg_roles WHERE rolname = p_role;
     IF NOT FOUND OR NOT r.rolcanlogin OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole
        OR r.rolcreatedb OR r.rolreplication THEN
@@ -259,6 +481,9 @@ BEGIN
     IF EXISTS (SELECT 1 FROM panasa.tenant_roles t WHERE t.role_name = p_role) THEN
         RAISE EXCEPTION 'a trust-update principal must not be a tenant workload login';
     END IF;
+    IF EXISTS (SELECT 1 FROM panasa.trust_audit_exporters e WHERE e.role_name = p_role) THEN
+        RAISE EXCEPTION 'a trust-update principal cannot also export audit';
+    END IF;
     INSERT INTO panasa.trust_updaters (role_name, tenant_id, environment, registered_by)
         VALUES (p_role, p_tenant, p_environment, session_user);
     -- USAGE on the schema is name lookup only (no data); the two functions are its whole
@@ -272,7 +497,99 @@ BEGIN
 END
 $$;
 
--- Step 1 of 2: request a reset. Returns the request id.
+-- F4: customer identity provisioning registers ONE login for ONE person, with IdP evidence and
+-- a tenant/environment scope (call again to add a scope). Never security administration itself.
+CREATE FUNCTION panasa.register_security_administrator(p_login name, p_person text,
+    p_idp_issuer text, p_idp_subject text, p_mfa_method text, p_mfa_verified_at timestamptz,
+    p_tenant text, p_environment text)
+    RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    r pg_catalog.pg_roles%ROWTYPE;
+    existing panasa.trust_security_admins%ROWTYPE;
+    g text;
+BEGIN
+    IF NOT panasa._is_provisioner() THEN
+        RAISE EXCEPTION 'identity provisioning only';
+    END IF;
+    IF p_login IN ('panasa_secadmin_login') THEN
+        RAISE EXCEPTION 'a shared bootstrap login can never be an individual administrator';
+    END IF;
+    SELECT * INTO r FROM pg_catalog.pg_roles WHERE rolname = p_login;
+    IF NOT FOUND OR NOT r.rolcanlogin OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole
+       OR r.rolcreatedb OR r.rolreplication THEN
+        RAISE EXCEPTION 'role is not a plain login role';
+    END IF;
+    IF NOT pg_catalog.pg_has_role(p_login, 'panasa_secadmin', 'MEMBER') THEN
+        RAISE EXCEPTION 'the login is not a member of security administration';
+    END IF;
+    FOREACH g IN ARRAY ARRAY['panasa_runtime', 'panasa_factory', 'panasa_decider',
+                             'panasa_record_relay', 'panasa_migrator', 'panasa_provisioner',
+                             'panasa_ops'] LOOP
+        IF pg_catalog.pg_has_role(p_login, g, 'MEMBER') THEN
+            RAISE EXCEPTION 'a security administrator must hold no workload or operations role';
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM panasa.trust_updaters u WHERE u.role_name = p_login)
+       OR EXISTS (SELECT 1 FROM panasa.trust_audit_exporters e WHERE e.role_name = p_login) THEN
+        RAISE EXCEPTION 'a security administrator cannot also update trust or export audit';
+    END IF;
+    IF p_mfa_verified_at IS NULL OR p_mfa_verified_at > clock_timestamp() THEN
+        RAISE EXCEPTION 'MFA verification evidence required';
+    END IF;
+    SELECT * INTO existing FROM panasa.trust_security_admins a WHERE a.login = p_login FOR UPDATE;
+    IF FOUND THEN
+        IF existing.deregistered_at IS NOT NULL THEN
+            RAISE EXCEPTION 'a deregistered login is never reused';
+        END IF;
+        IF existing.person_id <> p_person THEN
+            RAISE EXCEPTION 'shared login refused: the login belongs to another person';
+        END IF;
+    ELSE
+        IF EXISTS (SELECT 1 FROM panasa.trust_security_admins a
+                   WHERE a.person_id = p_person AND a.deregistered_at IS NULL) THEN
+            RAISE EXCEPTION 'the person already holds a security-administration login';
+        END IF;
+        INSERT INTO panasa.trust_security_admins (login, person_id, idp_issuer, idp_subject,
+            mfa_method, mfa_verified_at, registered_by)
+            VALUES (p_login, p_person, p_idp_issuer, p_idp_subject, p_mfa_method,
+                    p_mfa_verified_at, session_user);
+    END IF;
+    INSERT INTO panasa.trust_security_admin_scopes (login, tenant_id, environment)
+        VALUES (p_login, p_tenant, p_environment) ON CONFLICT DO NOTHING;
+    INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action, actor,
+        reason) VALUES (p_tenant, p_environment, 'admin_registered', session_user,
+                        p_login || ' as ' || p_person);
+END
+$$;
+
+CREATE FUNCTION panasa.deregister_security_administrator(p_login name)
+    RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    c record;
+BEGIN
+    IF NOT panasa._is_provisioner() THEN
+        RAISE EXCEPTION 'identity provisioning only';
+    END IF;
+    UPDATE panasa.trust_security_admins SET deregistered_at = clock_timestamp()
+        WHERE login = p_login AND deregistered_at IS NULL;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no active security administrator with that login';
+    END IF;
+    FOR c IN SELECT * FROM panasa.trust_security_admin_scopes WHERE login = p_login LOOP
+        INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action, actor,
+            reason) VALUES (c.tenant_id, c.environment, 'admin_deregistered', session_user,
+                            p_login);
+    END LOOP;
+END
+$$;
+
+-- Step 1 of 2: request a reset (F2: at most one active per tenant and environment).
 CREATE FUNCTION panasa.request_trust_floor_reset(p_tenant text, p_environment text,
     p_target_version bigint, p_category text, p_compromised_key_ids text[], p_reason text)
     RETURNS text
@@ -281,14 +598,32 @@ CREATE FUNCTION panasa.request_trust_floor_reset(p_tenant text, p_environment te
     AS $$
 DECLARE
     request text := 'tfr-' || md5(random()::text || clock_timestamp()::text);
+    person text := panasa._secadmin_person(p_tenant, p_environment);
+    stale record;
 BEGIN
-    IF NOT panasa._is_secadmin() THEN
-        RAISE EXCEPTION 'security administration only';
-    END IF;
-    INSERT INTO panasa.trust_floor_reset_requests (request_id, tenant_id, environment,
-        target_version, category, compromised_key_ids, reason, requested_by)
-        VALUES (request, p_tenant, p_environment, p_target_version, p_category,
-                coalesce(p_compromised_key_ids, '{}'), p_reason, session_user);
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtext('panasa.trust_reset:' || p_tenant || '/' || p_environment));
+    FOR stale IN SELECT * FROM panasa.trust_floor_reset_requests q
+                 WHERE q.tenant_id = p_tenant AND q.environment = p_environment
+                   AND q.status = 'pending'
+                   AND q.requested_at + interval '24 hours' < clock_timestamp()
+                 FOR UPDATE LOOP
+        UPDATE panasa.trust_floor_reset_requests SET status = 'expired',
+            expired_at = clock_timestamp() WHERE request_id = stale.request_id;
+        INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action,
+            request_id, actor, reason)
+            VALUES (p_tenant, p_environment, 'reset_expired', stale.request_id, session_user,
+                    'not approved within 24 hours');
+    END LOOP;
+    BEGIN
+        INSERT INTO panasa.trust_floor_reset_requests (request_id, tenant_id, environment,
+            target_version, category, compromised_key_ids, reason, requested_by,
+            requested_by_person)
+            VALUES (request, p_tenant, p_environment, p_target_version, p_category,
+                    coalesce(p_compromised_key_ids, '{}'), p_reason, session_user, person);
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION 'an active reset already exists for this tenant and environment';
+    END;
     INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action, to_version,
         request_id, actor, reason)
         VALUES (p_tenant, p_environment, 'reset_requested', p_target_version, request,
@@ -297,7 +632,47 @@ BEGIN
 END
 $$;
 
--- Step 2 of 2: a DIFFERENT security administrator approves within 24 hours.
+-- Cancel a PENDING reset (F1). Never an approved one: an executed reset is never reversed.
+CREATE FUNCTION panasa.cancel_trust_floor_reset(p_request_id text, p_reason text)
+    RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    q panasa.trust_floor_reset_requests%ROWTYPE;
+    person text;
+BEGIN
+    IF NOT panasa._is_secadmin() THEN
+        RAISE EXCEPTION 'security administration only';
+    END IF;
+    SELECT * INTO q FROM panasa.trust_floor_reset_requests
+        WHERE request_id = p_request_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no pending reset request';
+    END IF;
+    person := panasa._secadmin_person(q.tenant_id, q.environment);
+    IF q.status = 'approved' THEN
+        RAISE EXCEPTION 'an executed reset can never be cancelled or reversed';
+    END IF;
+    IF q.status <> 'pending' THEN
+        RAISE EXCEPTION 'no pending reset request';
+    END IF;
+    IF p_reason IS NULL OR length(p_reason) NOT BETWEEN 10 AND 500 THEN
+        RAISE EXCEPTION 'a cancellation reason (10 to 500 characters) is required';
+    END IF;
+    UPDATE panasa.trust_floor_reset_requests SET status = 'cancelled',
+        cancelled_by = session_user, cancelled_by_person = person,
+        cancelled_at = clock_timestamp(), cancel_reason = p_reason
+        WHERE request_id = q.request_id;
+    INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action,
+        to_version, request_id, actor, reason)
+        VALUES (q.tenant_id, q.environment, 'reset_cancelled', q.target_version, q.request_id,
+                session_user, p_reason);
+END
+$$;
+
+-- Step 2 of 2: a DIFFERENT PERSON approves within 24 hours, after the request's evidence was
+-- acknowledged by the external immutable store (F3 failure policy).
 CREATE FUNCTION panasa.approve_trust_floor_reset(p_request_id text)
     RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -305,6 +680,7 @@ CREATE FUNCTION panasa.approve_trust_floor_reset(p_request_id text)
     AS $$
 DECLARE
     q panasa.trust_floor_reset_requests%ROWTYPE;
+    person text;
     k text;
     previous bigint;
     still_trusted bigint;
@@ -314,14 +690,23 @@ BEGIN
     END IF;
     SELECT * INTO q FROM panasa.trust_floor_reset_requests
         WHERE request_id = p_request_id FOR UPDATE;
-    IF NOT FOUND OR q.approved_at IS NOT NULL THEN
+    IF NOT FOUND OR q.status <> 'pending' THEN
         RAISE EXCEPTION 'no pending reset request';
     END IF;
-    IF q.requested_by = session_user THEN
+    person := panasa._secadmin_person(q.tenant_id, q.environment);
+    IF q.requested_by = session_user OR q.requested_by_person = person THEN
         RAISE EXCEPTION 'independent approval required: the requester cannot approve';
     END IF;
     IF clock_timestamp() > q.requested_at + interval '24 hours' THEN
         RAISE EXCEPTION 'reset request expired';
+    END IF;
+    IF EXISTS (SELECT 1 FROM panasa.trust_audit_outbox o
+               WHERE o.request_id = q.request_id AND o.action = 'reset_requested'
+                 AND o.acknowledged_at IS NULL)
+       OR NOT EXISTS (SELECT 1 FROM panasa.trust_audit_outbox o
+                      WHERE o.request_id = q.request_id AND o.action = 'reset_requested') THEN
+        RAISE EXCEPTION 'evidence_not_exported: the reset request is not yet acknowledged by '
+                        'the external audit store';
     END IF;
     FOREACH k IN ARRAY q.compromised_key_ids LOOP
         INSERT INTO panasa.trust_root_revocations (tenant_id, environment, key_id, request_id)
@@ -347,12 +732,104 @@ BEGIN
         ON CONFLICT (tenant_id, environment)
         DO UPDATE SET floor_version = EXCLUDED.floor_version, document_digest = NULL,
                       state = 'awaiting_new_document', changed_at = clock_timestamp();
-    UPDATE panasa.trust_floor_reset_requests SET approved_by = session_user,
+    UPDATE panasa.trust_floor_reset_requests SET status = 'approved',
+        approved_by = session_user, approved_by_person = person,
         approved_at = clock_timestamp() WHERE request_id = q.request_id;
     INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action,
         from_version, to_version, request_id, actor, reason)
         VALUES (q.tenant_id, q.environment, 'reset_approved', previous, q.target_version,
                 q.request_id, session_user, q.reason);
+END
+$$;
+
+-- --- F3: the audit exporter -----------------------------------------------------------------
+
+-- Customer provisioning registers a plain login as an exporter: it can only read pending outbox
+-- rows and acknowledge their delivery (it owns no destination credential in the database).
+CREATE FUNCTION panasa.register_trust_audit_exporter(p_role name)
+    RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    r pg_catalog.pg_roles%ROWTYPE;
+    g text;
+BEGIN
+    IF NOT panasa._is_provisioner() THEN
+        RAISE EXCEPTION 'identity provisioning only';
+    END IF;
+    SELECT * INTO r FROM pg_catalog.pg_roles WHERE rolname = p_role;
+    IF NOT FOUND OR NOT r.rolcanlogin OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole
+       OR r.rolcreatedb OR r.rolreplication THEN
+        RAISE EXCEPTION 'role is not a plain login role';
+    END IF;
+    FOREACH g IN ARRAY ARRAY['panasa_runtime', 'panasa_factory', 'panasa_decider',
+                             'panasa_record_relay', 'panasa_secadmin', 'panasa_migrator',
+                             'panasa_provisioner', 'panasa_ops'] LOOP
+        IF pg_catalog.pg_has_role(p_role, g, 'MEMBER') THEN
+            RAISE EXCEPTION 'an exporter must hold no other role';
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM panasa.trust_updaters u WHERE u.role_name = p_role) THEN
+        RAISE EXCEPTION 'an exporter cannot also update trust';
+    END IF;
+    INSERT INTO panasa.trust_audit_exporters (role_name, registered_by)
+        VALUES (p_role, session_user);
+    EXECUTE format('GRANT USAGE ON SCHEMA panasa TO %I', p_role);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION panasa.trust_audit_pending(integer) TO %I', p_role);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION panasa.acknowledge_trust_audit(bigint, text, '
+                   'text) TO %I', p_role);
+END
+$$;
+
+CREATE FUNCTION panasa._is_exporter() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$ SELECT EXISTS (SELECT 1 FROM panasa.trust_audit_exporters e
+                         WHERE e.role_name = session_user) $$;
+REVOKE ALL ON FUNCTION panasa._is_exporter() FROM PUBLIC;
+
+-- Pending rows in delivery order (oldest first).
+CREATE FUNCTION panasa.trust_audit_pending(p_limit integer)
+    RETURNS TABLE (seq bigint, tenant_id text, environment text, action text, request_id text,
+                   body text, prev_digest text, digest text, created_at timestamptz)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+BEGIN
+    IF NOT panasa._is_exporter() THEN
+        RAISE EXCEPTION 'not a registered audit exporter';
+    END IF;
+    RETURN QUERY SELECT o.seq, o.tenant_id, o.environment, o.action, o.request_id, o.body,
+                        o.prev_digest, o.digest, o.created_at
+        FROM panasa.trust_audit_outbox o WHERE o.acknowledged_at IS NULL
+        ORDER BY o.seq LIMIT least(greatest(p_limit, 1), 1000);
+END
+$$;
+
+-- Acknowledge ONE delivered row, only with its exact digest. True: acknowledged now. False:
+-- already acknowledged (an idempotent retry). Raises on a digest mismatch.
+CREATE FUNCTION panasa.acknowledge_trust_audit(p_seq bigint, p_digest text, p_receipt text)
+    RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog
+    AS $$
+DECLARE
+    o panasa.trust_audit_outbox%ROWTYPE;
+BEGIN
+    IF NOT panasa._is_exporter() THEN
+        RAISE EXCEPTION 'not a registered audit exporter';
+    END IF;
+    SELECT * INTO o FROM panasa.trust_audit_outbox WHERE seq = p_seq FOR UPDATE;
+    IF NOT FOUND OR o.digest <> p_digest THEN
+        RAISE EXCEPTION 'outbox digest mismatch';
+    END IF;
+    IF o.acknowledged_at IS NOT NULL THEN
+        RETURN false;
+    END IF;
+    UPDATE panasa.trust_audit_outbox SET acknowledged_at = clock_timestamp(),
+        receipt = p_receipt, acknowledged_by = session_user WHERE seq = p_seq;
+    RETURN true;
 END
 $$;
 
@@ -363,8 +840,20 @@ REVOKE ALL ON FUNCTION panasa.register_trust_updater(name, text, text) FROM PUBL
 REVOKE ALL ON FUNCTION panasa.request_trust_floor_reset(text, text, bigint, text, text[], text)
     FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.approve_trust_floor_reset(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION panasa.cancel_trust_floor_reset(text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION panasa.register_security_administrator(name, text, text, text, text,
+    timestamptz, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION panasa.deregister_security_administrator(name) FROM PUBLIC;
+REVOKE ALL ON FUNCTION panasa.register_trust_audit_exporter(name) FROM PUBLIC;
+REVOKE ALL ON FUNCTION panasa.trust_audit_pending(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION panasa.acknowledge_trust_audit(bigint, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION panasa.trust_floor_state(text) TO panasa_runtime, panasa_decider;
 GRANT EXECUTE ON FUNCTION panasa.register_trust_updater(name, text, text) TO panasa_secadmin;
 GRANT EXECUTE ON FUNCTION panasa.request_trust_floor_reset(text, text, bigint, text, text[],
     text) TO panasa_secadmin;
 GRANT EXECUTE ON FUNCTION panasa.approve_trust_floor_reset(text) TO panasa_secadmin;
+GRANT EXECUTE ON FUNCTION panasa.cancel_trust_floor_reset(text, text) TO panasa_secadmin;
+GRANT EXECUTE ON FUNCTION panasa.register_security_administrator(name, text, text, text, text,
+    timestamptz, text, text) TO panasa_provisioner;
+GRANT EXECUTE ON FUNCTION panasa.deregister_security_administrator(name) TO panasa_provisioner;
+GRANT EXECUTE ON FUNCTION panasa.register_trust_audit_exporter(name) TO panasa_provisioner;

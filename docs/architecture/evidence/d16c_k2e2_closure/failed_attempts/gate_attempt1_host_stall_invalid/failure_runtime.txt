@@ -1,0 +1,70 @@
+........................................................................ [ 50%]
+.............................................FF......................... [100%]
+================================== FAILURES ===================================
+_ test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once[local] _
+
+cluster = <tests.pg_support.PgCluster object at 0x00000192397031D0>
+
+    def test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once(
+        cluster: PgCluster,
+    ) -> None:
+        cluster.deploy_standard(pay_definition())
+        start(cluster, "", PANASA_FAULT_INJECTION="exit_after_tool:1")
+        with contextlib.suppress(Exception):
+            cluster.chat(AGENT, PAY)
+        assert cluster.wait_exit(AGENT) == 86
+        start(cluster)
+>       assert wait_for(lambda: bool(_reconciliations(cluster, AGENT)), LEASE_WAIT), cluster.log(AGENT)
+E       AssertionError: pin-only definition loading outside production
+E         pin-only definition loading outside production
+E         
+E       assert False
+E        +  where False = wait_for(<function test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once.<locals>.<lambda> at 0x0000019239719D00>, 55.0)
+
+tests\test_processes_tool_idempotency.py:212: AssertionError
+_ test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once[langgraph] _
+
+cluster = <tests.pg_support.PgCluster object at 0x00000192396D8B90>
+
+    def test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once(
+        cluster: PgCluster,
+    ) -> None:
+        cluster.deploy_standard(pay_definition())
+>       start(cluster, "", PANASA_FAULT_INJECTION="exit_after_tool:1")
+
+tests\test_processes_tool_idempotency.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_processes_tool_idempotency.py:138: in start
+    cluster.start(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <tests.pg_support.PgCluster object at 0x00000192396D8B90>
+agent_id = 'agent-local'
+extra = {'PANASA_LOCAL_EXTERNAL_SYSTEM': '1', 'PANASA_LOCAL_EXTERNAL_SCRIPT': '', 'PANASA_FAULT_INJECTION': 'exit_after_tool:1'}
+
+    def start(self, agent_id: str, **extra: str) -> Proc:
+        popen = self.spawn(agent_id, **extra)
+        proc = Proc(agent_id, self.ports[agent_id], popen)
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            if popen.poll() is not None:
+                raise RuntimeError(f"{agent_id} exited {popen.returncode}: {self.log(agent_id)}")
+            with contextlib.suppress(OSError, urllib.error.URLError):
+                status, ready = self.request(proc.url, "GET", "/ready")
+                if status == 200:
+                    expected = ENGINE_FACTORIES[self.engine]
+                    if ready["engine_factory"] != expected:
+                        popen.kill()
+                        raise RuntimeError(f"{agent_id} runs {ready['engine_factory']}")
+                    self.procs[agent_id] = proc
+                    return proc
+            time.sleep(0.2)
+        popen.kill()
+>       raise RuntimeError(f"{agent_id} never became ready: {self.log(agent_id)}")
+E       RuntimeError: agent-local never became ready:
+
+tests\cluster.py:264: RuntimeError
+=========================== short test summary info ===========================
+FAILED tests/test_processes_tool_idempotency.py::test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once[local]
+FAILED tests/test_processes_tool_idempotency.py::test_s7_a_crash_after_the_effect_is_reconciled_never_resent_and_resolved_once[langgraph]
+2 failed, 142 passed in 6242.41s (1:44:02)

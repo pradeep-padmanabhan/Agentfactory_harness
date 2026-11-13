@@ -16,6 +16,8 @@ database: a persistent (unmarked) database and a database without 0024."""
 
 import asyncio
 import contextlib
+import os
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -42,8 +44,21 @@ def cluster(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[PgCluste
         yield c
     finally:
         c.stop_all()
+        _keep_logs(c, request.node.name)
         asyncio.run(world.drop())
     assert not c.egress_attempts(), c.egress_attempts()
+
+
+def _keep_logs(cluster: PgCluster, test: str) -> None:
+    """P5 (2026-11-13): with ``PANASA_TEST_EVIDENCE_DIR`` set, keep EVERY runtime process log
+    of this test in full (the first failure was diagnosed from a truncated tail only)."""
+    target = os.environ.get("PANASA_TEST_EVIDENCE_DIR", "")
+    if not target:
+        return
+    destination = Path(target) / test.replace("[", "_").replace("]", "")
+    destination.mkdir(parents=True, exist_ok=True)
+    for log in cluster.root.glob("*.log"):
+        shutil.copy(log, destination / log.name)
 
 
 def deploy(cluster: PgCluster, *, status: bool = True, keyed: bool = True) -> None:
@@ -177,6 +192,52 @@ def test_a_revoked_principal_is_refused(cluster: PgCluster) -> None:
     assert wait_for(lambda: bool(recovered(cluster, "refused")), LEASE_WAIT), cluster.log(AGENT)
     assert recovered(cluster, "completed") == []
     assert external(cluster)["received"] == []
+
+
+def test_a_revocation_after_the_recovery_check_stops_the_tool_call(cluster: PgCluster) -> None:
+    """P5 (deterministic): the principal is authorised at the recovery check and revoked
+    immediately afterwards; the recovered run's tool-time revalidation (F3T-D3) refuses, so
+    the external system receives NOTHING."""
+    deploy(cluster)
+    crash(cluster, "exit_before_begin:1")
+    start(cluster, PANASA_FAULT_INJECTION="revoke_principal_after:1")
+    assert wait_for(
+        lambda: any(
+            e.get("attributes", {}).get("reason_code") == "recovery_principal_inactive"
+            for e in cluster.audit(AGENT)
+        ),
+        LEASE_WAIT,
+    ), cluster.log(AGENT)
+    wait_for(lambda: False, 5)  # further sweeps
+    assert external(cluster)["received"] == []
+    # the recovered run failed closed: audited as ERROR with its outcome, never as a success
+    completed = recovered(cluster, "completed")
+    assert completed and all(e["result"] == "error" for e in completed), completed
+    assert all(e["attributes"]["run_status"] == "failed" for e in completed)
+
+
+def test_a_transient_start_up_check_failure_is_retried(cluster: PgCluster) -> None:
+    """P5: the start-up database check survives two transient failures (retried)."""
+    deploy(cluster)
+    start(cluster, PANASA_FAULT_INJECTION="fail_recovery_precheck:2")
+    status, body = cluster.chat(AGENT, PAY)
+    assert status == 200 and body["status"] == "completed", (body, cluster.log(AGENT))
+
+
+def test_a_persistent_start_up_check_failure_is_refused_with_its_class(cluster: PgCluster) -> None:
+    """P5: three failures refuse start-up with a DISTINCT code naming the exception class,
+    never the misleading "not disposable" of the first run."""
+    deploy(cluster)
+    popen = cluster.spawn(
+        AGENT,
+        PANASA_LOCAL_EXTERNAL_SYSTEM="1",
+        PANASA_FAULT_INJECTION="fail_recovery_precheck:3",
+        **ON,
+    )
+    assert popen.wait(timeout=90) != 0
+    log = cluster.log(AGENT)
+    assert "standard_run_recovery_store_unverifiable:ConnectionError" in log
+    assert "standard_run_recovery_store_not_disposable" not in log
 
 
 # --- a crash DURING recovery ---------------------------------------------------------------

@@ -785,6 +785,8 @@ class HarnessExecutionLoop:
             version=str(definition.definition.version),
             effective_scopes=len(effective.scopes),
             effective_max_risk=effective.max_risk,
+            run_status=outcome.status.value,
+            run_error=outcome.error.code.value if outcome.error is not None else None,
         )
         return await self._finish(capabilities, outcome, initiator_context, definition)
 
@@ -801,16 +803,26 @@ class HarnessExecutionLoop:
         version: str | None = None,
         effective_scopes: int | None = None,
         effective_max_risk: str | None = None,
+        run_status: str | None = None,
+        run_error: str | None = None,
     ) -> None:
         """``run.recovered`` (F3T-A1): ``attempted`` (PENDING, before the claim), ``completed``
-        (SUCCESS) or ``refused`` (DENIED). The event id is DETERMINISTIC per run, checkpoint
-        sequence and phase (immutable identity; a retried emission is deduplicated). Codes
-        only: no credential, prompt or tool payload."""
+        or ``refused`` (DENIED). The event id is DETERMINISTIC per run, checkpoint sequence and
+        phase (immutable identity; a retried emission is deduplicated). Codes only: no
+        credential, prompt or tool payload.
+
+        ``completed`` means the recovery procedure ran to its end; it carries how the RECOVERED
+        RUN ended (``run_status``, and ``run_error`` when it failed) and is SUCCESS only when the
+        run did not fail: a run that failed closed (e.g. its authorisation was revoked during
+        execution, F3T-D3) is recorded as ERROR, never as a successful recovery (P5,
+        2026-11-13)."""
         result = {
             "attempted": AuditResult.PENDING,
             "completed": AuditResult.SUCCESS,
             "refused": AuditResult.DENIED,
         }[phase]
+        if phase == "completed" and run_status == "failed":
+            result = AuditResult.ERROR
         attributes: dict[str, str | int] = {
             "run_id": run_id,
             "recovery_phase": phase,
@@ -825,6 +837,10 @@ class HarnessExecutionLoop:
         if effective_scopes is not None and effective_max_risk is not None:
             attributes["effective_scope_count"] = effective_scopes  # a count, never the scopes
             attributes["effective_max_risk"] = effective_max_risk
+        if run_status is not None:
+            attributes["run_status"] = run_status
+        if run_error is not None:
+            attributes["run_error"] = run_error
         event = self._event(
             sc, AuditEventType.RUN_RECOVERED, "run.recover", f"run:{run_id}", result, attributes
         ).model_copy(

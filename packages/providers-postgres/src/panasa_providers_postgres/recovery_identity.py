@@ -34,8 +34,16 @@ DEFAULT_TTL_SECONDS: Final = 6 * 3600
 wide margin, and never a day (the table's own CHECK)."""
 
 RaiseResult = Literal[
-    "raised", "unchanged", "below_floor", "conflict", "root_revoked", "not_above_reset"
+    "raised",
+    "unchanged",
+    "below_floor",
+    "conflict",
+    "root_revoked",
+    "not_above_reset",
+    "evidence_not_exported",
 ]
+"""``evidence_not_exported`` (K2E2-F3): recovery from a reset waits until the reset's evidence
+is acknowledged by the external immutable audit store."""
 
 
 def scope_digest(scopes: Iterable[str]) -> str:
@@ -229,6 +237,7 @@ class PgTrustUpdater:
                 "conflict",
                 "root_revoked",
                 "not_above_reset",
+                "evidence_not_exported",
             ):
                 raise ValueError("unexpected trust floor result")
             return result  # type: ignore[no-any-return]

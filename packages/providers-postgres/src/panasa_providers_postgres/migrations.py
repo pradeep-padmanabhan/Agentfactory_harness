@@ -142,7 +142,7 @@ GATED: Final[dict[int, tuple[str, str]]] = {
     ),
     25: (
         "trust_version_floor",
-        "c2cca414a73e36af45aa77dfdfc183bde0e378a90573491b93b749f7722fa716",
+        "8697d061e88168472c39137354b26cbc69e2bdf452d317b3895149ebbc8b3e75",
     ),
 }
 

@@ -23,7 +23,6 @@ from tests.conftest import (  # noqa: E402
     create_database,
     drop_database,
     role_settings,
-    security_admin,
 )
 
 NEW_TABLES = (
@@ -34,6 +33,10 @@ NEW_TABLES = (
     "trust_updaters",
     "trust_root_revocations",
     "trust_floor_reset_requests",
+    "trust_security_admins",
+    "trust_security_admin_scopes",
+    "trust_audit_outbox",
+    "trust_audit_exporters",
 )
 NEW_FUNCTIONS = (
     "record_recovery_identity",
@@ -53,6 +56,19 @@ NEW_FUNCTIONS = (
     "_updater_scope",
     "_is_secadmin",
     "_append_only",
+    "cancel_trust_floor_reset",
+    "register_security_administrator",
+    "deregister_security_administrator",
+    "register_trust_audit_exporter",
+    "trust_audit_pending",
+    "acknowledge_trust_audit",
+    "_secadmin_person",
+    "_is_provisioner",
+    "_is_exporter",
+    "_reset_request_guard",
+    "_history_identity",
+    "_history_outbox",
+    "_outbox_guard",
 )
 
 
@@ -93,6 +109,8 @@ async def main(out: Path) -> None:
     db = await create_database()
     updater = f"panasa_test_trustupd_{secrets.token_hex(4)}"
     secadmin2 = f"panasa_test_secadmin2_{secrets.token_hex(4)}"
+    auditexp = f"panasa_test_auditexp_{secrets.token_hex(4)}"
+    secadmin2_password = secrets.token_hex(24)
     try:
         migrator = await db.connection("panasa_migrator")
         try:
@@ -109,14 +127,35 @@ async def main(out: Path) -> None:
         try:
             await admin.execute(f"CREATE ROLE {updater} LOGIN PASSWORD '{secrets.token_hex(24)}'")
             await admin.execute(
-                f"CREATE ROLE {secadmin2} LOGIN PASSWORD '{secrets.token_hex(24)}' "
+                f"CREATE ROLE {secadmin2} LOGIN PASSWORD '{secadmin2_password}' "
                 "IN ROLE panasa_secadmin"
             )
+            await admin.execute(f"CREATE ROLE {auditexp} LOGIN PASSWORD '{secrets.token_hex(24)}'")
         finally:
             await admin.close()
-        await security_admin(
-            db, "SELECT panasa.register_trust_updater($1, 'tenant-inv', 'production')", updater
+        provisioner = await connect(
+            role_settings("panasa_provisioner", db.name), application_name="inventory"
         )
+        try:  # K2E2-F4: an individually registered administrator; F3: an exporter login
+            await provisioner.execute(
+                "SELECT panasa.register_security_administrator($1, 'person-inventory', "
+                "'https://idp.customer.test', 'sub-inventory', 'webauthn', clock_timestamp(), "
+                "'tenant-inv', 'production')",
+                secadmin2,
+            )
+            await provisioner.execute("SELECT panasa.register_trust_audit_exporter($1)", auditexp)
+        finally:
+            await provisioner.close()
+        registrar = await connect(
+            role_settings("postgres", db.name).with_user(secadmin2, secadmin2_password),
+            application_name="inventory",
+        )
+        try:
+            await registrar.execute(
+                "SELECT panasa.register_trust_updater($1, 'tenant-inv', 'production')", updater
+            )
+        finally:
+            await registrar.close()
         principals = {
             "runtime (tenant login)": runtime,
             "decider (tenant login)": decider,
@@ -125,7 +164,10 @@ async def main(out: Path) -> None:
             "runtime of another tenant (tenant login)": other_runtime,
             "trust-update principal (registered login)": updater,
             "security administration (panasa_secadmin_login)": "panasa_secadmin_login",
-            "second security administrator (member of panasa_secadmin)": secadmin2,
+            "individual security administrator (registered, member of panasa_secadmin)": (
+                secadmin2
+            ),
+            "audit exporter (registered login)": auditexp,
             "migration owner (panasa_migrator)": "panasa_migrator",
             "provisioner (panasa_provisioner)": "panasa_provisioner",
             "operations (panasa_ops)": "panasa_ops",
@@ -147,6 +189,7 @@ async def main(out: Path) -> None:
         try:
             await admin.execute(f"DROP ROLE IF EXISTS {updater}")
             await admin.execute(f"DROP ROLE IF EXISTS {secadmin2}")
+            await admin.execute(f"DROP ROLE IF EXISTS {auditexp}")
         finally:
             await admin.close()
         provisioner = await connect(

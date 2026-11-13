@@ -1,0 +1,14 @@
+runner: token 202b9e8f; started 2026-11-13T14:06:47+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1608 passed in 10.02s
+rag-engine: 65 passed in 16.64s
+agent-harness: 638 passed, 3 skipped in 13.36s
+model-gateway: 109 passed in 6.35s
+providers-local: 107 passed in 19.57s
+providers-aws: 299 passed, 5 skipped in 33.52s
+langgraph-adapter: 42 passed in 8.45s
+runtime: 2 failed, 142 passed in 6242.41s (1:44:02)
+runner: cleanup after: dropped 0 []; kept []
+host stall: 767 s from 2026-11-13T14:39:22+00:00
+host stall: 3642 s from 2026-11-13T14:52:13+00:00
+GATE INVALID (host stalled): pytest (runtime) failed during a recorded host stall; rerun

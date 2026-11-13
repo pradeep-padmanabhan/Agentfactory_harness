@@ -38,7 +38,6 @@ from tests.conftest import (
     create_database,
     drop_database,
     role_settings,
-    security_admin,
 )
 from tests.test_runtime_stores import tenant_pools
 
@@ -349,7 +348,13 @@ async def updater(
     # Provisioning (infrastructure, not a migration): CONNECT on the customer database is the
     # trust-update login's ONLY database-level privilege (E-1 removed it from PUBLIC).
     await superuser(db, f'GRANT CONNECT ON DATABASE "{db.name}" TO {role}')
-    await security_admin(db, "SELECT panasa.register_trust_updater($1, $2, $3)", role, tenant, ENV)
+    await as_settings(
+        await admin(env, tenant),
+        "SELECT panasa.register_trust_updater($1, $2, $3)",
+        role,
+        tenant,
+        ENV,
+    )
     return role, PgTrustUpdater(logins.settings(role, password))
 
 
@@ -460,14 +465,17 @@ async def test_only_plain_unprivileged_logins_can_become_trust_updaters(
 ) -> None:
     db, logins = env
     member, _ = await logins.create("trustupd_inherits", "panasa_runtime")  # an inherited grant
+    registrar = await admin(env, "tenant-rid-x")
     with pytest.raises(asyncpg.RaiseError, match="no other workload role"):
-        await security_admin(
-            db, "SELECT panasa.register_trust_updater($1, 'tenant-rid-x', 'production')", member
+        await as_settings(
+            registrar,
+            "SELECT panasa.register_trust_updater($1, 'tenant-rid-x', 'production')",
+            member,
         )
     tenant_login = (await db.tenant("tenant-rid-x", "runtime")).role
     with pytest.raises(asyncpg.RaiseError):
-        await security_admin(
-            db,
+        await as_settings(
+            registrar,
             "SELECT panasa.register_trust_updater($1, 'tenant-rid-x', 'production')",
             tenant_login,
         )
@@ -481,13 +489,61 @@ async def test_only_plain_unprivileged_logins_can_become_trust_updaters(
 # --- the emergency reset ------------------------------------------------------------------------
 
 
-async def second_secadmin(env: tuple[ProvisionedDatabase, Logins]) -> Any:
-    role, password = await env[1].create("secadmin2", "panasa_secadmin")
-    return env[1].settings(role, password)
+async def admin(
+    env: tuple[ProvisionedDatabase, Logins], tenant: str, environment: str = ENV
+) -> Any:
+    """F4: an INDIVIDUAL security administrator (one login, one person), registered by customer
+    identity provisioning for one tenant and environment. Returns its connection settings."""
+    db, logins = env
+    role, password = await logins.create("secadm", "panasa_secadmin")
+    provisioner = await db.connection("panasa_provisioner")
+    try:
+        await provisioner.execute(
+            "SELECT panasa.register_security_administrator($1, $2, 'https://idp.customer.test', "
+            "$3, 'webauthn', clock_timestamp() - interval '1 minute', $4, $5)",
+            role,
+            f"person-{secrets.token_hex(4)}",
+            f"sub-{secrets.token_hex(4)}",
+            tenant,
+            environment,
+        )
+    finally:
+        await provisioner.close()
+    return logins.settings(role, password)
+
+
+async def exporter(env: tuple[ProvisionedDatabase, Logins]) -> Any:
+    """F3: a registered audit-exporter login (reads pending outbox rows, acknowledges)."""
+    db, logins = env
+    role, password = await logins.create("auditexp")
+    await superuser(db, f'GRANT CONNECT ON DATABASE "{db.name}" TO {role}')
+    provisioner = await db.connection("panasa_provisioner")
+    try:
+        await provisioner.execute("SELECT panasa.register_trust_audit_exporter($1)", role)
+    finally:
+        await provisioner.close()
+    return logins.settings(role, password)
+
+
+async def acknowledge_all(settings: Any) -> int:
+    """What a delivered export does: acknowledge every pending row with its exact digest."""
+    connection = await connect(settings, application_name="test-exporter")
+    try:
+        rows = await connection.fetch("SELECT * FROM panasa.trust_audit_pending(1000)")
+        for row in rows:
+            await connection.fetchval(
+                "SELECT panasa.acknowledge_trust_audit($1, $2, $3)",
+                row["seq"],
+                row["digest"],
+                f"local-receipt-{row['seq']}",
+            )
+    finally:
+        await connection.close()
+    return len(rows)
 
 
 async def as_settings(settings: Any, sql: str, *args: Any) -> Any:
-    connection = await connect(settings, application_name="test-secadmin2")
+    connection = await connect(settings, application_name="test-secadmin")
     try:
         return await connection.fetchval(sql, *args)
     finally:
@@ -495,18 +551,19 @@ async def as_settings(settings: Any, sql: str, *args: Any) -> Any:
 
 
 REQUEST = "SELECT panasa.request_trust_floor_reset($1, 'production', $2, $3, $4, $5)"
+APPROVE = "SELECT panasa.approve_trust_floor_reset($1)"
 
 
 async def test_reset_needs_two_different_security_administrators(
     env: tuple[ProvisionedDatabase, Logins],
 ) -> None:
-    db = env[0]
     tenant = "tenant-rid-r1"
     _, upd = await updater(env, tenant)
+    first, second, export = await admin(env, tenant), await admin(env, tenant), await exporter(env)
     assert await upd.raise_to(tenant, ENV, 4, digest(4), "root-good") == "raised"
     assert await upd.raise_to(tenant, ENV, 10**9, digest(10**9), "root-stolen") == "raised"
-    request = await security_admin(
-        db,
+    request = await as_settings(
+        first,
         REQUEST,
         tenant,
         5,
@@ -514,11 +571,10 @@ async def test_reset_needs_two_different_security_administrators(
         ["root-stolen"],
         "trust root compromised; forged version raised the floor",
     )
+    await acknowledge_all(export)
     with pytest.raises(asyncpg.RaiseError, match="independent approval"):
-        await security_admin(db, "SELECT panasa.approve_trust_floor_reset($1)", request)
-    await as_settings(
-        await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
-    )
+        await as_settings(first, APPROVE, request)
+    await as_settings(second, APPROVE, request)
     state = await upd.state(tenant, ENV)
     assert (state.floor_version, state.state, state.revoked_roots) == (
         5,
@@ -528,34 +584,27 @@ async def test_reset_needs_two_different_security_administrators(
     # fail closed until a NEW verified document is raised above the reset value
     assert await upd.raise_to(tenant, ENV, 5, digest(5), "root-good") == "not_above_reset"
     assert await upd.raise_to(tenant, ENV, 10**9 + 1, digest(1), "root-stolen") == "root_revoked"
+    assert await upd.raise_to(tenant, ENV, 6, digest(6), "root-new") == "evidence_not_exported"
+    await acknowledge_all(export)
     assert await upd.raise_to(tenant, ENV, 6, digest(6), "root-new") == "raised"
     assert (await upd.state(tenant, ENV)).state == "normal"
     with pytest.raises(asyncpg.RaiseError):  # a request is approved at most once
-        await as_settings(
-            await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
-        )
+        await as_settings(second, APPROVE, request)
 
 
 async def test_a_reset_can_never_reactivate_older_trust(
     env: tuple[ProvisionedDatabase, Logins],
 ) -> None:
-    db = env[0]
     tenant = "tenant-rid-r2"
     _, upd = await updater(env, tenant)
+    first, second, export = await admin(env, tenant), await admin(env, tenant), await exporter(env)
     assert await upd.raise_to(tenant, ENV, 7, digest(7), "root-good") == "raised"
-    request = await security_admin(
-        db,
-        REQUEST,
-        tenant,
-        3,
-        "operational",
-        [],
-        "operator error: wants the floor back at 3",
+    request = await as_settings(
+        first, REQUEST, tenant, 3, "operational", [], "operator error: wants the floor back at 3"
     )
+    await acknowledge_all(export)
     with pytest.raises(asyncpg.RaiseError, match="would reactivate older trust"):
-        await as_settings(
-            await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
-        )
+        await as_settings(second, APPROVE, request)
     assert (await upd.state(tenant, ENV)).floor_version == 7  # unchanged
 
 
@@ -564,24 +613,25 @@ async def test_reset_requests_need_a_reason_the_right_category_and_freshness(
 ) -> None:
     db = env[0]
     tenant = "tenant-rid-r3"
+    first, second, export = await admin(env, tenant), await admin(env, tenant), await exporter(env)
     for args in (
         (tenant, 1, "root_compromise", [], "a compromise must name the compromised roots"),
         (tenant, 1, "operational", ["root-x"], "an operational reset revokes nothing at all"),
         (tenant, 1, "operational", [], "short"),
     ):
         with pytest.raises(asyncpg.CheckViolationError):
-            await security_admin(db, REQUEST, *args)
-    request = await security_admin(db, REQUEST, tenant, 0, "operational", [], "a stale request x")
+            await as_settings(first, REQUEST, *args)
+    request = await as_settings(first, REQUEST, tenant, 0, "operational", [], "a stale request x")
+    await acknowledge_all(export)
     await superuser(
         db,
+        "ALTER TABLE panasa.trust_floor_reset_requests DISABLE TRIGGER reset_requests_guard; "
         "UPDATE panasa.trust_floor_reset_requests SET requested_at = clock_timestamp() - "
-        "interval '25 hours' WHERE request_id = $1",
-        request,
+        f"interval '25 hours' WHERE request_id = '{request}'; "
+        "ALTER TABLE panasa.trust_floor_reset_requests ENABLE TRIGGER reset_requests_guard",
     )
     with pytest.raises(asyncpg.RaiseError, match="expired"):
-        await as_settings(
-            await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
-        )
+        await as_settings(second, APPROVE, request)
 
 
 async def test_history_and_revocations_are_immutable_evidence(
@@ -589,28 +639,26 @@ async def test_history_and_revocations_are_immutable_evidence(
 ) -> None:
     db = env[0]
     tenant = "tenant-rid-r4"
+    first, second, export = await admin(env, tenant), await admin(env, tenant), await exporter(env)
     _, upd = await updater(env, tenant)
     assert await upd.raise_to(tenant, ENV, 2, digest(2), "root-a") == "raised"
-    request = await security_admin(
-        db,
-        REQUEST,
-        tenant,
-        2,
-        "root_compromise",
-        ["root-a"],
-        "root a compromised: test drill",
+    request = await as_settings(
+        first, REQUEST, tenant, 2, "root_compromise", ["root-a"], "root a compromised: test drill"
     )
-    await as_settings(
-        await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
-    )
+    await acknowledge_all(export)
+    await as_settings(second, APPROVE, request)
     for sql in (
         "UPDATE panasa.trust_version_floor_history SET reason = 'rewritten'",
         "DELETE FROM panasa.trust_version_floor_history",
         "DELETE FROM panasa.trust_root_revocations",  # no silent reactivation
+        "DELETE FROM panasa.trust_audit_outbox",
+        "UPDATE panasa.trust_audit_outbox SET body = 'rewritten'",
+        "DELETE FROM panasa.trust_floor_reset_requests",
     ):
-        with pytest.raises(asyncpg.RaiseError, match="append-only"):
-            await superuser(db, sql)  # even the bootstrap superuser
-    connection = await db.connection("panasa_secadmin_login")
+        with pytest.raises(asyncpg.RaiseError, match=r"append-only|immutable"):
+            await superuser(db, sql)  # a plain statement, even by the superuser (who CAN
+            # disable triggers: not superuser-proof; hence the external audit export)
+    connection = await connect(first, application_name="t")
     try:
         actions = [
             r["action"]
@@ -623,6 +671,9 @@ async def test_history_and_revocations_are_immutable_evidence(
     finally:
         await connection.close()
     assert actions == [
+        "admin_registered",
+        "admin_registered",
+        "admin_registered",  # the updater fixture's own registrar
         "updater_registered",
         "raised",
         "reset_requested",

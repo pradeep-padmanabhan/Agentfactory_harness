@@ -497,6 +497,8 @@ async def test_attempted_then_completed_with_immutable_ids() -> None:
             "definition_version",
             "effective_scope_count",
             "effective_max_risk",
+            "run_status",
+            "run_error",
         }  # codes only: no credential, prompt or tool payload
 
 
@@ -803,6 +805,12 @@ async def test_an_authorisation_change_during_execution_stops_the_external_effec
     assert d.tools.calls == []  # never sent
     assert reason in _denied_reasons(d)
     assert len(d.journal.rows) == 0  # nothing journalled either
+    [done] = recovered_events(d, "completed")  # P5: never recorded as a successful recovery
+    assert done.result.value == "error"
+    assert (done.attributes["run_status"], done.attributes["run_error"]) == (
+        "failed",
+        "AUTHORIZATION_ERROR",
+    )
 
 
 async def test_a_wider_authorisation_during_execution_changes_nothing() -> None:
@@ -812,6 +820,8 @@ async def test_a_wider_authorisation_during_execution_changes_nothing() -> None:
     )
     assert (await d.loop.recover(run_id, recovery())).status is LoopStatus.COMPLETED
     assert [c.tool_name for c in d.tools.calls] == ["lookup"]  # exactly once
+    [done] = recovered_events(d, "completed")
+    assert (done.result.value, done.attributes["run_status"]) == ("success", "completed")
 
 
 async def test_the_source_disappearing_during_execution_fails_closed() -> None:

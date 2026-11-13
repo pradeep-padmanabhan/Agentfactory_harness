@@ -34,7 +34,7 @@ from pydantic import SecretStr
 from panasa_providers_local.auth_context import LOCAL_PRINCIPAL, local_token
 from panasa_providers_local.engine import local_engine_factory
 from panasa_providers_local.factory import LocalProviderFactory, LocalProviders
-from panasa_providers_local.faults import with_model_faults
+from panasa_providers_local.faults import precheck_failures, with_model_faults
 from panasa_providers_local.hitl import ReviewSummary
 from panasa_providers_local.model import build_model_gateway
 from panasa_providers_local.settings import load_local_settings
@@ -217,7 +217,9 @@ async def _standard_recovery_preconditions(env: Mapping[str, str]) -> None:
     if not problems:
         pools = tenant_pools(env)
         try:
-            problems = await database_refusals(pools, env["TENANT_ID"])
+            problems = await database_refusals(
+                pools, env["TENANT_ID"], inject_failures=precheck_failures(env)
+            )
         finally:
             await pools.close()
     if problems:

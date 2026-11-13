@@ -696,3 +696,16 @@ Both migrations are GATED (pinned in `migrations.GATED`): no routine run applies
 | T12 | Complete backups, with documented controls | `D16C_T12_BACKUP_SECURITY.md`; `test_t12_backup_security.py` (role inventory, read-only backup role, dump and restore with isolation, expiry, tombstone and audit checks) |
 
 Still not done: no persistent activation of 0024/0025 (DB-A); automatic recovery is not enabled anywhere persistent; trust v2 is not connected to services.
+
+### K2-E2 closure: F1–F4 in gated 0025; recovered-run audit outcome (2026-11-13)
+
+| ID | Decision | Implemented as |
+|---|---|---|
+| F3T-D3 (approved) | Revalidate authorisation before EVERY external tool call of a recovered standard run | As implemented in `e95613a`. Automatic recovery stays disabled outside disposable test environments |
+| K2E2-F1 | Cancellation of a pending reset | `cancel_trust_floor_reset(request_id, reason)`: in-scope individual administrator; pending only; actor, person, time and reason recorded; never an approved reset; cancel and approve serialise on the request row; finished requests are immutable (trigger) |
+| K2E2-F2 | At most one active reset per tenant and environment | Partial unique index on pending requests, plus an advisory lock; stale requests marked `expired` in the requesting transaction |
+| K2E2-F3 | External immutable audit | `trust_audit_outbox` (chained, append-only, single acknowledgement); a separately registered exporter login; `trust_audit_export.TrustAuditExporter` (chain check, write-once, read-back, idempotent acknowledgement, stop on first failure); `LocalObjectLockStore` locally. **Failure policy:** no approval and no exit from `awaiting_new_document` without acknowledged evidence. No S3 adapter, no upload |
+| K2E2-F4 | Individual administrator identity | `trust_security_admins` and scopes, registered only by `panasa_provisioner`. One login per person, one person per login, shared bootstrap login never registrable, person-level requester ≠ approver, scope enforced on request, approve, cancel and updater registration. History records login, person, client address and server process id |
+| P5 | `run.recovered` `completed` must not report success for a run that failed | `completed` carries `run_status`/`run_error`, and is `error` when the recovered run failed. Phases and deterministic ids (F3T-A1) unchanged |
+
+0025 was revised in place before any persistent activation and re-pinned. 0024 is unchanged.

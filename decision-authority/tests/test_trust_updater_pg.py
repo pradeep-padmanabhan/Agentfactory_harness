@@ -9,6 +9,7 @@ the floor; database and parameter-store failures fail closed; root rotation; a c
 root is revoked by an independently approved two-person reset and never accepted again."""
 
 import secrets
+import tempfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,11 @@ import pytest
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.recovery_identity import PgTrustFloorReader, PgTrustUpdater
+from panasa_providers_postgres.trust_audit_export import (
+    LocalObjectLockStore,
+    PgTrustAuditOutbox,
+    TrustAuditExporter,
+)
 
 from panasa_decision_authority.trust_distribution import publish_signed
 from panasa_decision_authority.trust_floor import FlooredTrustFetcher
@@ -44,6 +50,7 @@ class World:
     def __init__(self) -> None:
         self.db = Database((TENANT, "tenant-other"))
         self.roles: list[str] = []
+        self.exporter: TrustAuditExporter | None = None
 
     async def create(self) -> None:
         await self.db.create()
@@ -69,10 +76,56 @@ class World:
         finally:
             await connection.close()
 
+    async def secadmin(self, tenant: str = TENANT, environment: str = ENV) -> Any:
+        """K2E2-F4: an INDIVIDUAL security administrator registered by identity provisioning."""
+        role, settings = await self.login("secadm", "panasa_secadmin")
+        provisioner = await connect(admin("panasa_provisioner", self.db.name), application_name="t")
+        try:
+            await provisioner.execute(
+                "SELECT panasa.register_security_administrator($1, $2, "
+                "'https://idp.customer.test', $3, 'webauthn', clock_timestamp(), $4, $5)",
+                role,
+                f"person-{secrets.token_hex(4)}",
+                f"sub-{secrets.token_hex(4)}",
+                tenant,
+                environment,
+            )
+        finally:
+            await provisioner.close()
+        return settings
+
+    async def as_(self, settings: Any, sql: str, *args: Any) -> Any:
+        connection = await connect(settings, application_name="t")
+        try:
+            return await connection.fetchval(sql, *args)
+        finally:
+            await connection.close()
+
+    async def export_evidence(self) -> None:
+        """K2E2-F3: deliver the pending reset evidence to a local write-once store."""
+        if self.exporter is None:
+            role, settings = await self.login("auditexp")
+            provisioner = await connect(
+                admin("panasa_provisioner", self.db.name), application_name="t"
+            )
+            try:
+                await provisioner.execute("SELECT panasa.register_trust_audit_exporter($1)", role)
+            finally:
+                await provisioner.close()
+            self.exporter = TrustAuditExporter(
+                PgTrustAuditOutbox(settings), LocalObjectLockStore(Path(tempfile.mkdtemp()))
+            )
+        report = await self.exporter.run_once()
+        assert report.alert is None, report
+
     async def updater(self, tenant: str = TENANT, environment: str = ENV) -> PgTrustUpdater:
         role, settings = await self.login("trustupd")
-        await self.db.secadmin(
-            "SELECT panasa.register_trust_updater($1, $2, $3)", role, tenant, environment
+        await self.as_(
+            await self.secadmin(tenant, environment),
+            "SELECT panasa.register_trust_updater($1, $2, $3)",
+            role,
+            tenant,
+            environment,
         )
         return PgTrustUpdater(settings)
 
@@ -278,21 +331,19 @@ async def test_a_compromised_root_is_revoked_by_two_people_and_never_accepted(
     await worker(before, ssm, updater).run_once()
     ssm.put(NAME, stolen.sign(document(1_000_000)))  # the attacker, while root-a is trusted
     assert await worker(before, ssm, updater).run_once() == "raised"
-    request = await world.db.secadmin(
+    first, second = await world.secadmin(), await world.secadmin()
+    request = await world.as_(
+        first,
         "SELECT panasa.request_trust_floor_reset($1, $2, 5, 'root_compromise', $3, $4)",
         TENANT,
         ENV,
         ["root-a"],
         "root-a compromised; forged version 1,000,000",
     )
+    await world.export_evidence()  # K2E2-F3: no approval before the request left the database
     with pytest.raises(asyncpg.PostgresError):  # the requester can never approve
-        await world.db.secadmin("SELECT panasa.approve_trust_floor_reset($1)", request)
-    _role, second = await world.login("secadmin2", "panasa_secadmin")
-    connection = await connect(second, application_name="t")
-    try:
-        await connection.fetchval("SELECT panasa.approve_trust_floor_reset($1)", request)
-    finally:
-        await connection.close()
+        await world.as_(first, "SELECT panasa.approve_trust_floor_reset($1)", request)
+    await world.as_(second, "SELECT panasa.approve_trust_floor_reset($1)", request)
     state = await world.reader().state(TENANT, ENV)
     assert (state.floor_version, state.state) == (5, "awaiting_new_document")
     assert "root-a" in state.revoked_roots
@@ -311,6 +362,8 @@ async def test_a_compromised_root_is_revoked_by_two_people_and_never_accepted(
     assert await worker(before, ssm, updater).run_once() == "root_revoked"
     after = RootTrust.from_bytes(root_bytes(good, replacement))
     ssm.put(NAME, replacement.sign(document(6)))
+    assert await worker(after, ssm, updater).run_once() == "evidence_not_exported"
+    await world.export_evidence()  # the approval and revocation reached the immutable store
     assert await worker(after, ssm, updater).run_once() == "raised"
     recovered = FlooredTrustFetcher(
         ReadOnly(ssm),

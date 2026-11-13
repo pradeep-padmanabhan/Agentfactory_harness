@@ -62,7 +62,7 @@ def environment_refusals(env: Mapping[str, str]) -> list[str]:
     return problems
 
 
-async def database_refusals(pools: Any, tenant_id: str) -> list[str]:
+async def database_refusals(pools: Any, tenant_id: str, inject_failures: int = 0) -> list[str]:
     """Checks 3 and 4, on the runtime's own tenant connection (read-only catalog queries any
     role may run). Any failure to answer refuses: unverifiable is not disposable."""
     from panasa_providers_postgres.disposable import MARKER
@@ -71,6 +71,8 @@ async def database_refusals(pools: Any, tenant_id: str) -> list[str]:
     failure = ""
     for attempt in range(3):  # a transient connection error is retried, then refused
         try:
+            if attempt < inject_failures:  # development/test fault injection only
+                raise ConnectionError("injected start-up check failure")
             async with tenant_tx(pools, tenant_id) as db:
                 comment = await db.fetchval(
                     "SELECT coalesce(shobj_description(oid, 'pg_database'), '') "
@@ -106,6 +108,7 @@ class LocalPrincipalStatus:
 
     def __init__(self, data_dir: Path, tenant_id: str, agent_id: str) -> None:
         self._file = data_dir / PRINCIPAL_STATUS_FILE
+        self.status_file = self._file
         self._owner = (tenant_id, agent_id)
 
     async def current(

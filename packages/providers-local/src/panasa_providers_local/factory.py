@@ -27,7 +27,7 @@ from panasa_providers_local.auth_context import (
     LocalDeveloperAuthenticator,
 )
 from panasa_providers_local.db import LocalDatabase
-from panasa_providers_local.faults import with_tool_faults
+from panasa_providers_local.faults import with_principal_status_faults, with_tool_faults
 from panasa_providers_local.guardrails import RulesGuardrailProvider
 from panasa_providers_local.keys import LocalKeyFile
 from panasa_providers_local.rag import retrieval_service_from_env
@@ -131,8 +131,11 @@ def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
         identities = PgRecoveryIdentityStore(
             stores.pools, **({"ttl_seconds": int(ttl)} if ttl.isdigit() else {})
         )
-        status = LocalPrincipalStatus(
-            settings.data_dir, env.get("TENANT_ID", ""), env.get("AGENT_ID", "")
+        status = with_principal_status_faults(
+            LocalPrincipalStatus(
+                settings.data_dir, env.get("TENANT_ID", ""), env.get("AGENT_ID", "")
+            ),
+            env,
         )
     return LocalProviders(
         settings=settings,
