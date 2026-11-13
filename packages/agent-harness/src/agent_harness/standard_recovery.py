@@ -19,8 +19,10 @@ step. Nothing in memory, no adapter call. Ambiguity is case D.
 Only A and C are continued. For C (and ``not_executed`` prefixes) the recorded result is
 REPLAYED to the model, never re-executed: a definite rejection is not transient (S14)."""
 
-from collections.abc import Mapping, Sequence
+import hashlib
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any, Final, Protocol, runtime_checkable
 
@@ -37,17 +39,137 @@ TOOL_NOT_EXECUTED: Final = "tool_not_executed"
 RECOVERABLE_STEPS: Final = frozenset({"prepare", "model"})
 
 
-@runtime_checkable
-class InitiatorSource(Protocol):
-    """F-3T: where a crashed standard run's ORIGINAL initiator authority comes from, so the
-    recovery principal continues it as exactly that caller (the subject binding is verified
-    again before any step). OPEN DECISION F3T-D2: a standard checkpoint deliberately holds no
-    initiator identity (an enforced privacy property), so no production source exists yet.
-    Without one, every standard run stays with reconciliation (fail closed)."""
+class RecoveryIdentityView(Protocol):
+    """What a recovery identity record holds (identifiers only, never a token)."""
 
-    async def initiator(
-        self, recovery: SecurityContext, run_id: RunId
-    ) -> InitiatorAuthority | None: ...
+    @property
+    def initiator(self) -> InitiatorAuthority: ...
+
+    @property
+    def agent_version(self) -> int: ...
+
+    @property
+    def definition_hash(self) -> str: ...
+
+    @property
+    def scope_digest(self) -> str: ...
+
+
+@runtime_checkable
+class RecoveryIdentityStore(Protocol):
+    """F3T-D2 (approved 2026-11-12, local): a short-lived, tenant-scoped record of WHO started a
+    standard run, kept apart from the checkpoint (which holds no identity). PostgreSQL:
+    ``panasa_providers_postgres.recovery_identity.PgRecoveryIdentityStore`` (gated 0024)."""
+
+    async def record(
+        self,
+        security_context: SecurityContext,
+        run_id: RunId,
+        *,
+        initiator: InitiatorAuthority,
+        agent_version: int,
+        definition_hash: str,
+        scope_digest: str,
+    ) -> bool:
+        """Write once; False if a DIFFERENT record exists (never overwritten)."""
+        ...
+
+    async def read(
+        self, security_context: SecurityContext, run_id: RunId
+    ) -> RecoveryIdentityView | None:
+        """The UNEXPIRED record of this tenant and agent's run, or None."""
+        ...
+
+    async def retire(self, security_context: SecurityContext, run_id: RunId) -> None: ...
+
+
+@runtime_checkable
+class PrincipalStatusCheck(Protocol):
+    """Revalidation before recovery: is the recorded initiator STILL active and still
+    authorised for this agent version (customer IdP, credential registry, grants)? Any
+    failure, or no check configured, refuses recovery (fail closed)."""
+
+    async def is_active(
+        self, recovery: SecurityContext, initiator: InitiatorAuthority, *, agent_version: int
+    ) -> bool: ...
+
+
+@dataclass
+class _StoredIdentity:
+    initiator: InitiatorAuthority
+    agent_version: int
+    definition_hash: str
+    scope_digest: str
+    expires_at: datetime
+
+
+class InMemoryRecoveryIdentityStore:
+    """TEST ONLY: the PostgreSQL rules (write once, expiry at read, tenant/agent scoping)."""
+
+    production_ready = False
+
+    def __init__(self, clock: Callable[[], datetime], ttl: timedelta = timedelta(hours=6)) -> None:
+        self.rows: dict[tuple[str, str, str], _StoredIdentity] = {}
+        self._clock = clock
+        self._ttl = ttl
+
+    async def record(
+        self,
+        security_context: SecurityContext,
+        run_id: RunId,
+        *,
+        initiator: InitiatorAuthority,
+        agent_version: int,
+        definition_hash: str,
+        scope_digest: str,
+    ) -> bool:
+        key = (security_context.tenant_id, security_context.agent_id, run_id)
+        row = _StoredIdentity(
+            initiator, agent_version, definition_hash, scope_digest, self._clock() + self._ttl
+        )
+        existing = self.rows.get(key)
+        if existing is None:
+            self.rows[key] = row
+            return True
+        return (
+            existing.initiator,
+            existing.agent_version,
+            existing.definition_hash,
+            existing.scope_digest,
+        ) == (initiator, agent_version, definition_hash, scope_digest)
+
+    async def read(
+        self, security_context: SecurityContext, run_id: RunId
+    ) -> _StoredIdentity | None:
+        row = self.rows.get((security_context.tenant_id, security_context.agent_id, run_id))
+        return row if row is not None and row.expires_at > self._clock() else None
+
+    async def retire(self, security_context: SecurityContext, run_id: RunId) -> None:
+        self.rows.pop((security_context.tenant_id, security_context.agent_id, run_id), None)
+
+
+def scope_digest(scopes: Iterable[str]) -> str:
+    """SHA-256 of the initiator's verified scopes (sorted): binds the authorisation scope the
+    run started with, without storing the scopes themselves."""
+    return hashlib.sha256("\n".join(sorted(scopes)).encode("utf-8")).hexdigest()
+
+
+def identity_defects(identity: RecoveryIdentityView, state: RunState) -> str | None:
+    """A reason code when the record does not bind THIS run exactly (version, hash)."""
+    execution = state.execution
+    if str(identity.agent_version) != execution.agent_version:
+        return "identity_version_mismatch"
+    if identity.definition_hash != execution.definition_hash:
+        return "identity_definition_mismatch"
+    return None
+
+
+def recovery_event_id(tenant_id: str, agent_id: str, run_id: str, sequence: int, phase: str) -> str:
+    """Immutable event identity: the same recovery phase of the same checkpoint always has the
+    same id, so a retried emission (after a crash, or a repeated sweep) is deduplicated by the
+    audit store instead of adding a second event."""
+    digest = hashlib.sha256(f"{tenant_id}|{agent_id}|{run_id}|{sequence}|{phase}".encode())
+    return f"run-recovered-{phase}-{digest.hexdigest()[:32]}"
 
 
 class RecoveryCase(StrEnum):
@@ -140,9 +262,15 @@ __all__ = [
     "TOOL_NOT_EXECUTED",
     "TOOL_REJECTED",
     "Classification",
-    "InitiatorSource",
+    "InMemoryRecoveryIdentityStore",
+    "PrincipalStatusCheck",
     "RecoveryCase",
+    "RecoveryIdentityStore",
+    "RecoveryIdentityView",
     "call_ids_to_read",
     "classify",
+    "identity_defects",
     "pending_call_ids",
+    "recovery_event_id",
+    "scope_digest",
 ]

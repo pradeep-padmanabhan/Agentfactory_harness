@@ -314,7 +314,12 @@ def test_the_module_creates_one_parameter_per_deployment_and_forbids_wildcards()
 def test_trust_distribution_is_not_wired_into_the_service() -> None:
     package = Path(panasa_decision_authority.__file__).parent
     for module in package.glob("*.py"):
-        if module.name in ("trust_distribution.py", "trust_v2.py", "trust_signed.py"):
+        if module.name in (
+            "trust_distribution.py",
+            "trust_v2.py",
+            "trust_signed.py",
+            "trust_floor.py",
+        ):
             continue
         tree = ast.parse(module.read_text(encoding="utf-8"))
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}

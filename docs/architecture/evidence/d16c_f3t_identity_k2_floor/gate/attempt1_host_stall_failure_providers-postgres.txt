@@ -1,0 +1,631 @@
+........................................................................ [ 13%]
+................F.....................................................F. [ 27%]
+.....................F.................................................. [ 40%]
+........................................................................ [ 54%]
+........................................................................ [ 67%]
+........................................................................ [ 81%]
+........................................................................ [ 95%]
+..........................                                               [100%]
+================================== FAILURES ===================================
+_ test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges _
+
+contracted = (ProvisionedDatabase(name='panasa_test_1f8a551ca9dc', pools={}, bound={('tenant-c-cd3d4aa3', 'factory'): TenantCredent...12a4893a9111bf0345_decider')}, lock=<asyncio.locks.Lock object at 0x000002012AB1BDD0 [unlocked]>), 'tenant-c-cd3d4aa3')
+
+    async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges(
+        contracted: tuple[ProvisionedDatabase, str],
+    ) -> None:
+        """After the contract, the ordinary rollback is an APPLICATION rollback that restores
+        nothing. Since 0020 (ACT-1) the releases before it (b015097, f6512d6) refuse to start on
+        this schema (fail closed); a build of this release starts and its migration job is a
+        no-op. The schema, every revoked privilege and every record stay exactly as they are,
+        and the runtime still cannot decide."""
+        database, tenant = contracted
+        review_id, run = await _review(database, tenant)
+        await _apply(database)
+        privileges, records = await _runtime_privileges(database), await _fingerprint(database)
+        migrator = await database.connection("panasa_migrator")
+        try:
+            for previous in (
+                PREVIOUS,
+                [m for m in bundled() if m.version < 20],
+                [m for m in bundled() if m.version < 21],  # b2accf0: does not know 0021
+                [m for m in bundled() if m.version < 22],  # d1ba603/8dec158: no 0022
+                [m for m in bundled() if m.version < 23],  # d837522/86fe1b1: no 0023
+            ):
+                with pytest.raises(SchemaVersionError):
+                    await verify_schema(migrator, previous)
+                with pytest.raises(SchemaVersionError):
+                    await migrate(migrator, previous)
+            assert await migrate(migrator) == []
+>           assert await verify_schema(migrator) == max(m.version for m in bundled())
+E           assert 23 == 25
+E            +  where 25 = max(<generator object test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges.<locals>.<genexpr> at 0x000002012AAC3880>)
+
+tests\test_decision_authority_contract.py:601: AssertionError
+_ test_a_runtime_login_cannot_escalate_or_disable_a_guard[DROP TRIGGER reviews_decision_guard ON panasa.reviews] _
+
+database = ProvisionedDatabase(name='panasa_test_bd1b61a893ba', pools={}, bound={('tenant-ar-63bbc086', 'decider'): TenantCredent...'runtime', role='pt_a26d334700607184bda2_runtime')}, lock=<asyncio.locks.Lock object at 0x00000201294EFBF0 [unlocked]>)
+runtime = <panasa_providers_postgres.pools.ResolvedTenantPools object at 0x000002012AD16C30>
+statement = 'DROP TRIGGER reviews_decision_guard ON panasa.reviews'
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            "SET ROLE panasa_decider",
+            "SET ROLE panasa_secadmin",
+            "SET session_replication_role = replica",  # would skip every trigger
+            "ALTER TABLE panasa.reviews DISABLE TRIGGER ALL",
+            "DROP TRIGGER reviews_decision_guard ON panasa.reviews",
+            "CREATE FUNCTION panasa.x() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+            "CREATE TABLE public.shadow (id int)",
+        ],
+    )
+    async def test_a_runtime_login_cannot_escalate_or_disable_a_guard(
+        database: ProvisionedDatabase, runtime: ResolvedTenantPools, statement: str
+    ) -> None:
+        tenant = _tenant()
+>       await _review(runtime, tenant, "run-esc")
+
+tests\test_decision_enforcement.py:543: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_decision_enforcement.py:67: in _review
+    review = await hitl.request_review(
+src\panasa_providers_postgres\runtime_stores.py:312: in request_review
+    return await retry_ambiguous(request_once)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_postgres\pools.py:129: in retry_ambiguous
+    return await operation()
+           ^^^^^^^^^^^^^^^^^
+src\panasa_providers_postgres\runtime_stores.py:282: in request_once
+    async with tenant_tx(self._pools, ctx.tenant_id) as db:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\contextlib.py:210: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_postgres\pools.py:143: in tenant_tx
+    async with scoped(await pools.pool(tenant_id), scope) as connection:
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_postgres\pools.py:67: in pool
+    settings = await self._resolve(tenant_id)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_runtime_stores.py:63: in resolve
+    return await database.tenant_settings(tenant_id, workload)  # type: ignore[arg-type]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:102: in tenant_settings
+    credential = await self.tenant(tenant_id, workload)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:88: in tenant
+    credential = await provision(
+src\panasa_providers_postgres\tenancy.py:75: in provision
+    exists = await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\asyncpg\connection.py:718: in fetchval
+    data = await self._execute(query, args, 1, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\asyncpg\connection.py:1873: in _execute
+    result, _ = await self.__execute(
+.venv\Lib\site-packages\asyncpg\connection.py:1970: in __execute
+    result, stmt = await self._do_execute(
+.venv\Lib\site-packages\asyncpg\connection.py:2036: in _do_execute
+    result = await executor(stmt, timeout)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+asyncpg/protocol/protocol.pyx:183: in bind_execute
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   TimeoutError
+
+asyncpg/protocol/protocol.pyx:724: TimeoutError
+_________________ test_rotation_unbinding_and_deprovisioning __________________
+
+dsn = None, host = '127.0.0.1', port = 55432
+user = 'pt_e2c5805356e020e303fe_runtime'
+password = 'aySmPoa2ySbWZOy36hFe99HmI9O-S7wImjuoPnllXmY', passfile = None
+service = None, servicefile = None, database = 'panasa_test_bd1b61a893ba'
+loop = <ProactorEventLoop running=False closed=False debug=False>, timeout = 60
+statement_cache_size = 100, max_cached_statement_lifetime = 300
+max_cacheable_statement_size = 15360, command_timeout = 300, ssl = False
+direct_tls = None, connection_class = <class 'asyncpg.connection.Connection'>
+record_class = <class 'asyncpg.protocol.record.Record'>
+server_settings = {'search_path': 'panasa, extensions', 'application_name': 'lifecycle'}
+target_session_attrs = None, krbsrvname = None, gsslib = None
+
+    async def connect(dsn=None, *,
+                      host=None, port=None,
+                      user=None, password=None, passfile=None,
+                      service=None,
+                      servicefile=None,
+                      database=None,
+                      loop=None,
+                      timeout=60,
+                      statement_cache_size=100,
+                      max_cached_statement_lifetime=300,
+                      max_cacheable_statement_size=1024 * 15,
+                      command_timeout=None,
+                      ssl=None,
+                      direct_tls=None,
+                      connection_class=Connection,
+                      record_class=protocol.Record,
+                      server_settings=None,
+                      target_session_attrs=None,
+                      krbsrvname=None,
+                      gsslib=None):
+        r"""A coroutine to establish a connection to a PostgreSQL server.
+    
+        The connection parameters may be specified either as a connection
+        URI in *dsn*, or as specific keyword arguments, or both.
+        If both *dsn* and keyword arguments are specified, the latter
+        override the corresponding values parsed from the connection URI.
+        The default values for the majority of arguments can be specified
+        using `environment variables <postgres envvars_>`_.
+    
+        Returns a new :class:`~asyncpg.connection.Connection` object.
+    
+        :param dsn:
+            Connection arguments specified using as a single string in the
+            `libpq connection URI format`_:
+            ``postgres://user:password@host:port/database?option=value``.
+            The following options are recognized by asyncpg: ``host``,
+            ``port``, ``user``, ``database`` (or ``dbname``), ``password``,
+            ``passfile``, ``sslmode``, ``sslcert``, ``sslkey``, ``sslrootcert``,
+            and ``sslcrl``.  Unlike libpq, asyncpg will treat unrecognized
+            options as `server settings`_ to be used for the connection.
+    
+            .. note::
+    
+               The URI must be *valid*, which means that all components must
+               be properly quoted with :py:func:`urllib.parse.quote_plus`, and
+               any literal IPv6 addresses must be enclosed in square brackets.
+               For example:
+    
+               .. code-block:: text
+    
+                  postgres://dbuser@[fe80::1ff:fe23:4567:890a%25eth0]/dbname
+    
+        :param host:
+            Database host address as one of the following:
+    
+            - an IP address or a domain name;
+            - an absolute path to the directory containing the database
+              server Unix-domain socket (not supported on Windows);
+            - a sequence of any of the above, in which case the addresses
+              will be tried in order, and the first successful connection
+              will be returned.
+    
+            If not specified, asyncpg will try the following, in order:
+    
+            - host address(es) parsed from the *dsn* argument,
+            - the value of the ``PGHOST`` environment variable,
+            - on Unix, common directories used for PostgreSQL Unix-domain
+              sockets: ``"/run/postgresql"``, ``"/var/run/postgresl"``,
+              ``"/var/pgsql_socket"``, ``"/private/tmp"``, and ``"/tmp"``,
+            - ``"localhost"``.
+    
+        :param port:
+            Port number to connect to at the server host
+            (or Unix-domain socket file extension).  If multiple host
+            addresses were specified, this parameter may specify a
+            sequence of port numbers of the same length as the host sequence,
+            or it may specify a single port number to be used for all host
+            addresses.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGPORT`` environment variable, or ``5432`` if
+            neither is specified.
+    
+        :param user:
+            The name of the database role used for authentication.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGUSER`` environment variable, or the
+            operating system name of the user running the application.
+    
+        :param database:
+            The name of the database to connect to.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGDATABASE`` environment variable, or the
+            computed value of the *user* argument.
+    
+        :param password:
+            Password to be used for authentication, if the server requires
+            one.  If not specified, the value parsed from the *dsn* argument
+            is used, or the value of the ``PGPASSWORD`` environment variable.
+            Note that the use of the environment variable is discouraged as
+            other users and applications may be able to read it without needing
+            specific privileges.  It is recommended to use *passfile* instead.
+    
+            Password may be either a string, or a callable that returns a string.
+            If a callable is provided, it will be called each time a new connection
+            is established.
+    
+        :param passfile:
+            The name of the file used to store passwords
+            (defaults to ``~/.pgpass``, or ``%APPDATA%\postgresql\pgpass.conf``
+            on Windows).
+    
+        :param service:
+            The name of the postgres connection service stored in the postgres
+            connection service file.
+    
+        :param servicefile:
+            The location of the connnection service file used to store
+            connection parameters.
+    
+        :param loop:
+            An asyncio event loop instance.  If ``None``, the default
+            event loop will be used.
+    
+        :param float timeout:
+            Connection timeout in seconds.
+    
+        :param int statement_cache_size:
+            The size of prepared statement LRU cache.  Pass ``0`` to
+            disable the cache.
+    
+        :param int max_cached_statement_lifetime:
+            The maximum time in seconds a prepared statement will stay
+            in the cache.  Pass ``0`` to allow statements be cached
+            indefinitely.
+    
+        :param int max_cacheable_statement_size:
+            The maximum size of a statement that can be cached (15KiB by
+            default).  Pass ``0`` to allow all statements to be cached
+            regardless of their size.
+    
+        :param float command_timeout:
+            The default timeout for operations on this connection
+            (the default is ``None``: no timeout).
+    
+        :param ssl:
+            Pass ``True`` or an `ssl.SSLContext <SSLContext_>`_ instance to
+            require an SSL connection.  If ``True``, a default SSL context
+            returned by `ssl.create_default_context() <create_default_context_>`_
+            will be used.  The value can also be one of the following strings:
+    
+            - ``'disable'`` - SSL is disabled (equivalent to ``False``)
+            - ``'prefer'`` - try SSL first, fallback to non-SSL connection
+              if SSL connection fails
+            - ``'allow'`` - try without SSL first, then retry with SSL if the first
+              attempt fails.
+            - ``'require'`` - only try an SSL connection.  Certificate
+              verification errors are ignored
+            - ``'verify-ca'`` - only try an SSL connection, and verify
+              that the server certificate is issued by a trusted certificate
+              authority (CA)
+            - ``'verify-full'`` - only try an SSL connection, verify
+              that the server certificate is issued by a trusted CA and
+              that the requested server host name matches that in the
+              certificate.
+    
+            The default is ``'prefer'``: try an SSL connection and fallback to
+            non-SSL connection if that fails.
+    
+            .. note::
+    
+               *ssl* is ignored for Unix domain socket communication.
+    
+            Example of programmatic SSL context configuration that is equivalent
+            to ``sslmode=verify-full&sslcert=..&sslkey=..&sslrootcert=..``:
+    
+            .. code-block:: pycon
+    
+                >>> import asyncpg
+                >>> import asyncio
+                >>> import ssl
+                >>> async def main():
+                ...     # Load CA bundle for server certificate verification,
+                ...     # equivalent to sslrootcert= in DSN.
+                ...     sslctx = ssl.create_default_context(
+                ...         ssl.Purpose.SERVER_AUTH,
+                ...         cafile="path/to/ca_bundle.pem")
+                ...     # If True, equivalent to sslmode=verify-full, if False:
+                ...     # sslmode=verify-ca.
+                ...     sslctx.check_hostname = True
+                ...     # Load client certificate and private key for client
+                ...     # authentication, equivalent to sslcert= and sslkey= in
+                ...     # DSN.
+                ...     sslctx.load_cert_chain(
+                ...         "path/to/client.cert",
+                ...         keyfile="path/to/client.key",
+                ...     )
+                ...     con = await asyncpg.connect(user='postgres', ssl=sslctx)
+                ...     await con.close()
+                >>> asyncio.run(main())
+    
+            Example of programmatic SSL context configuration that is equivalent
+            to ``sslmode=require`` (no server certificate or host verification):
+    
+            .. code-block:: pycon
+    
+                >>> import asyncpg
+                >>> import asyncio
+                >>> import ssl
+                >>> async def main():
+                ...     sslctx = ssl.create_default_context(
+                ...         ssl.Purpose.SERVER_AUTH)
+                ...     sslctx.check_hostname = False
+                ...     sslctx.verify_mode = ssl.CERT_NONE
+                ...     con = await asyncpg.connect(user='postgres', ssl=sslctx)
+                ...     await con.close()
+                >>> asyncio.run(main())
+    
+        :param bool direct_tls:
+            Pass ``True`` to skip PostgreSQL STARTTLS mode and perform a direct
+            SSL connection. Must be used alongside ``ssl`` param.
+    
+        :param dict server_settings:
+            An optional dict of server runtime parameters.  Refer to
+            PostgreSQL documentation for
+            a `list of supported options <server settings_>`_.
+    
+        :param type connection_class:
+            Class of the returned connection object.  Must be a subclass of
+            :class:`~asyncpg.connection.Connection`.
+    
+        :param type record_class:
+            If specified, the class to use for records returned by queries on
+            this connection object.  Must be a subclass of
+            :class:`~asyncpg.Record`.
+    
+        :param SessionAttribute target_session_attrs:
+            If specified, check that the host has the correct attribute.
+            Can be one of:
+    
+            - ``"any"`` - the first successfully connected host
+            - ``"primary"`` - the host must NOT be in hot standby mode
+            - ``"standby"`` - the host must be in hot standby mode
+            - ``"read-write"`` - the host must allow writes
+            - ``"read-only"`` - the host most NOT allow writes
+            - ``"prefer-standby"`` - first try to find a standby host, but if
+              none of the listed hosts is a standby server,
+              return any of them.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGTARGETSESSIONATTRS`` environment variable,
+            or ``"any"`` if neither is specified.
+    
+        :param str krbsrvname:
+            Kerberos service name to use when authenticating with GSSAPI. This
+            must match the server configuration. Defaults to 'postgres'.
+    
+        :param str gsslib:
+            GSS library to use for GSSAPI/SSPI authentication. Can be 'gssapi'
+            or 'sspi'. Defaults to 'sspi' on Windows and 'gssapi' otherwise.
+    
+        :return: A :class:`~asyncpg.connection.Connection` instance.
+    
+        Example:
+    
+        .. code-block:: pycon
+    
+            >>> import asyncpg
+            >>> import asyncio
+            >>> async def run():
+            ...     con = await asyncpg.connect(user='postgres')
+            ...     types = await con.fetch('SELECT * FROM pg_type')
+            ...     print(types)
+            ...
+            >>> asyncio.run(run())
+            [<Record typname='bool' typnamespace=11 ...
+    
+        .. versionadded:: 0.10.0
+           Added ``max_cached_statement_use_count`` parameter.
+    
+        .. versionchanged:: 0.11.0
+           Removed ability to pass arbitrary keyword arguments to set
+           server settings.  Added a dedicated parameter ``server_settings``
+           for that.
+    
+        .. versionadded:: 0.11.0
+           Added ``connection_class`` parameter.
+    
+        .. versionadded:: 0.16.0
+           Added ``passfile`` parameter
+           (and support for password files in general).
+    
+        .. versionadded:: 0.18.0
+           Added ability to specify multiple hosts in the *dsn*
+           and *host* arguments.
+    
+        .. versionchanged:: 0.21.0
+           The *password* argument now accepts a callable or an async function.
+    
+        .. versionchanged:: 0.22.0
+           Added the *record_class* parameter.
+    
+        .. versionchanged:: 0.22.0
+           The *ssl* argument now defaults to ``'prefer'``.
+    
+        .. versionchanged:: 0.24.0
+           The ``sslcert``, ``sslkey``, ``sslrootcert``, and ``sslcrl`` options
+           are supported in the *dsn* argument.
+    
+        .. versionchanged:: 0.25.0
+           The ``sslpassword``, ``ssl_min_protocol_version``,
+           and ``ssl_max_protocol_version`` options are supported in the *dsn*
+           argument.
+    
+        .. versionchanged:: 0.25.0
+           Default system root CA certificates won't be loaded when specifying a
+           particular sslmode, following the same behavior in libpq.
+    
+        .. versionchanged:: 0.25.0
+           The ``sslcert``, ``sslkey``, ``sslrootcert``, and ``sslcrl`` options
+           in the *dsn* argument now have consistent default values of files under
+           ``~/.postgresql/`` as libpq.
+    
+        .. versionchanged:: 0.26.0
+           Added the *direct_tls* parameter.
+    
+        .. versionchanged:: 0.28.0
+           Added the *target_session_attrs* parameter.
+    
+        .. versionchanged:: 0.30.0
+           Added the *krbsrvname* and *gsslib* parameters.
+    
+        .. versionchanged:: 0.31.0
+           Added the *servicefile* and *service* parameters.
+    
+        .. _SSLContext: https://docs.python.org/3/library/ssl.html#ssl.SSLContext
+        .. _create_default_context:
+            https://docs.python.org/3/library/ssl.html#ssl.create_default_context
+        .. _server settings:
+            https://www.postgresql.org/docs/current/static/runtime-config.html
+        .. _postgres envvars:
+            https://www.postgresql.org/docs/current/static/libpq-envars.html
+        .. _libpq connection URI format:
+            https://www.postgresql.org/docs/current/static/
+            libpq-connect.html#LIBPQ-CONNSTRING
+        """
+        if not issubclass(connection_class, Connection):
+            raise exceptions.InterfaceError(
+                'connection_class is expected to be a subclass of '
+                'asyncpg.Connection, got {!r}'.format(connection_class))
+    
+        if record_class is not protocol.Record:
+            _check_record_class(record_class)
+    
+        if loop is None:
+            loop = asyncio.get_event_loop()
+    
+        async with compat.timeout(timeout):
+>           return await connect_utils._connect(
+                loop=loop,
+                connection_class=connection_class,
+                record_class=record_class,
+                dsn=dsn,
+                host=host,
+                port=port,
+                user=user,
+                password=password,
+                passfile=passfile,
+                service=service,
+                servicefile=servicefile,
+                ssl=ssl,
+                direct_tls=direct_tls,
+                database=database,
+                server_settings=server_settings,
+                command_timeout=command_timeout,
+                statement_cache_size=statement_cache_size,
+                max_cached_statement_lifetime=max_cached_statement_lifetime,
+                max_cacheable_statement_size=max_cacheable_statement_size,
+                target_session_attrs=target_session_attrs,
+                krbsrvname=krbsrvname,
+                gsslib=gsslib,
+            )
+
+.venv\Lib\site-packages\asyncpg\connection.py:2443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\asyncpg\connect_utils.py:1218: in _connect
+    conn = await _connect_addr(
+.venv\Lib\site-packages\asyncpg\connect_utils.py:1050: in _connect_addr
+    return await __connect_addr(params, False, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+params = ConnectionParameters(user='pt_e2c5805356e020e303fe_runtime', password='aySmPoa2ySbWZOy36hFe99HmI9O-S7wImjuoPnllXmY', d..., 'application_name': 'lifecycle'}, target_session_attrs=<SessionAttribute.any: 'any'>, krbsrvname=None, gsslib='sspi')
+retry = False, addr = ('127.0.0.1', 55432)
+loop = <ProactorEventLoop running=False closed=False debug=False>
+config = ConnectionConfiguration(command_timeout=300.0, statement_cache_size=100, max_cached_statement_lifetime=300, max_cacheable_statement_size=15360)
+connection_class = <class 'asyncpg.connection.Connection'>
+record_class = <class 'asyncpg.protocol.record.Record'>
+params_input = ConnectionParameters(user='pt_e2c5805356e020e303fe_runtime', password='aySmPoa2ySbWZOy36hFe99HmI9O-S7wImjuoPnllXmY', d..., 'application_name': 'lifecycle'}, target_session_attrs=<SessionAttribute.any: 'any'>, krbsrvname=None, gsslib='sspi')
+
+    async def __connect_addr(
+        params,
+        retry,
+        addr,
+        loop,
+        config,
+        connection_class,
+        record_class,
+        params_input,
+    ):
+        connected = _create_future(loop)
+    
+        proto_factory = lambda: protocol.Protocol(
+            addr, connected, params, record_class, loop)
+    
+        if isinstance(addr, str):
+            # UNIX socket
+            connector = loop.create_unix_connection(proto_factory, addr)
+    
+        elif params.ssl and params.ssl_negotiation is SSLNegotiation.direct:
+            # if ssl and ssl_negotiation is `direct`, skip STARTTLS and perform
+            # direct SSL connection
+            connector = loop.create_connection(
+                proto_factory, *addr, ssl=params.ssl
+            )
+    
+        elif params.ssl:
+            connector = _create_ssl_connection(
+                proto_factory, *addr, loop=loop, ssl_context=params.ssl,
+                ssl_is_advisory=params.sslmode == SSLMode.prefer)
+        else:
+            connector = loop.create_connection(proto_factory, *addr)
+    
+        tr, pr = await connector
+    
+        try:
+>           await connected
+E           asyncio.exceptions.CancelledError
+
+.venv\Lib\site-packages\asyncpg\connect_utils.py:1102: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+database = ProvisionedDatabase(name='panasa_test_bd1b61a893ba', pools={}, bound={('tenant-ar-63bbc086', 'decider'): TenantCredent...'factory', role='pt_df6b6a5f230ea55af66f_factory')}, lock=<asyncio.locks.Lock object at 0x00000201294EFBF0 [unlocked]>)
+
+    async def test_rotation_unbinding_and_deprovisioning(database: ProvisionedDatabase) -> None:
+        tenant = "tenant-lc-" + secrets.token_hex(4)  # throwaway: never shared with other suites
+        role = role_name(tenant, "runtime")
+        provisioner = await database.connection("panasa_provisioner")
+        try:
+            first = await provision(provisioner, tenant, "runtime")
+>           session = await _login(database, role, first.password)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_isolation_catalog.py:261: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_isolation_catalog.py:250: in _login
+    return await connect(
+src\panasa_providers_postgres\connection.py:104: in connect
+    return await asyncpg.connect(
+.venv\Lib\site-packages\asyncpg\connection.py:2442: in connect
+    async with compat.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x000002012C09B8C0>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\timeouts.py:115: TimeoutError
+=========================== short test summary info ===========================
+FAILED tests/test_decision_authority_contract.py::test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privileges
+FAILED tests/test_decision_enforcement.py::test_a_runtime_login_cannot_escalate_or_disable_a_guard[DROP TRIGGER reviews_decision_guard ON panasa.reviews]
+FAILED tests/test_isolation_catalog.py::test_rotation_unbinding_and_deprovisioning
+3 failed, 527 passed in 59496.20s (16:31:36)

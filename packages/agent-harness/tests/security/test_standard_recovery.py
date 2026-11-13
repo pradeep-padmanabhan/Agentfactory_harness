@@ -26,8 +26,10 @@ from agent_harness.resume_refusal import ResumeRefusedError
 from agent_harness.standard_recovery import (
     TOOL_NOT_EXECUTED,
     TOOL_REJECTED,
+    InMemoryRecoveryIdentityStore,
     RecoveryCase,
     classify,
+    recovery_event_id,
 )
 from agent_harness.tool_journal import AttemptRecord, InMemoryToolJournal
 from tests.loop_fixtures import deployment, tool_call
@@ -50,16 +52,22 @@ def recovery(*scopes: str) -> SecurityContext:
     )
 
 
-class Initiators:
-    """Test-only ``InitiatorSource`` (decision F3T-D2 chooses the production one)."""
+class Status:
+    """Test ``PrincipalStatusCheck``: the customer's view of whether a principal is still
+    active and authorised (an IdP, a credential registry, grants)."""
 
-    def __init__(self) -> None:
-        self.by_run: dict[str, InitiatorAuthority] = {}
-        self.calls = 0
+    def __init__(self, active: bool = True, fails: bool = False) -> None:
+        self.active = active
+        self.fails = fails
+        self.checked: list[tuple[str, int]] = []
 
-    async def initiator(self, recovery: SecurityContext, run_id: str) -> InitiatorAuthority | None:
-        self.calls += 1
-        return self.by_run.get(run_id)
+    async def is_active(
+        self, recovery: SecurityContext, initiator: InitiatorAuthority, *, agent_version: int
+    ) -> bool:
+        self.checked.append((initiator.principal_id, agent_version))
+        if self.fails:
+            raise ConnectionError("identity provider unavailable")
+        return self.active
 
 
 class CrashingJournal(InMemoryToolJournal):
@@ -97,19 +105,26 @@ async def crashed(*replies: Any, journal: Any = None, tools: Any = None) -> tupl
     if tools is not None:
         kw["tools"] = tools
     d = await deployment(*replies, **kw)
-    d.initiators = Initiators()
-    d.loop._initiator_source = d.initiators
+    d.identities = InMemoryRecoveryIdentityStore(d.world.clock)
+    d.status = Status()
+    d.loop._identities = d.identities
+    d.loop._principal_status = d.status
     ctx = make_ctx()
     with pytest.raises(_Crash):
         await d.loop.start(d.request(), ctx)
     [run_id] = list(d.state._checkpoints)
-    d.initiators.by_run[run_id] = derive_initiator_authority(ctx, ())
     d.world.clock.now = d.world.clock.now + timedelta(seconds=120)  # past the lease
     return d, run_id
 
 
-def recovered_events(d: Any) -> list[Any]:
-    return [e for e in d.audit.events if e.event_type.value == "run.recovered"]
+def recovered_events(d: Any, *phases: str) -> list[Any]:
+    """``run.recovered`` events; by default the outcome phases (completed, refused)."""
+    wanted = phases or ("completed", "refused")
+    return [
+        e
+        for e in d.audit.events
+        if e.event_type.value == "run.recovered" and e.attributes["recovery_phase"] in wanted
+    ]
 
 
 # --- case A ------------------------------------------------------------------------------
@@ -211,16 +226,15 @@ async def test_case_d_a_started_attempt_is_never_resent() -> None:
 # --- identity and authority --------------------------------------------------------------
 
 
-async def test_without_an_initiator_source_nothing_is_continued() -> None:
-    """F3T-D2 is open: production has no source, so recovery classifies and stops."""
+async def test_without_an_identity_store_nothing_is_continued() -> None:
     d, run_id = await crashed(_Crash(), "never")
-    d.loop._initiator_source = None
+    d.loop._identities = None
     with pytest.raises(ResumeRefusedError):
         await d.loop.recover(run_id, recovery())
     [event] = recovered_events(d)
     assert (event.result.value, event.attributes["reason_code"]) == (
         "denied",
-        "initiator_unavailable",
+        "identity_store_unavailable",
     )
     assert event.attributes["recovery_case"] == "A"  # the classification is still recorded
     assert len(d.model.requests) == 1
@@ -229,7 +243,8 @@ async def test_without_an_initiator_source_nothing_is_continued() -> None:
 async def test_another_initiator_never_passes_the_subject_binding() -> None:
     d, run_id = await crashed(_Crash(), "never")
     impostor = make_ctx(subject_id="someone-else")
-    d.initiators.by_run[run_id] = derive_initiator_authority(impostor, ())
+    row = d.identities.rows[("tenant-a", "agent-a", run_id)]
+    row.initiator = derive_initiator_authority(impostor, ())  # a record altered at rest
     with pytest.raises((AuthorizationError, ResumeRefusedError)):
         await d.loop.recover(run_id, recovery())
     assert len(d.model.requests) == 1
@@ -351,3 +366,167 @@ def test_replayed_results_are_the_recorded_definite_outcomes() -> None:
     assert result.replay["c1"].reason_code == TOOL_NOT_EXECUTED
     assert result.replay["c2"].outcome is ToolOutcome.ERROR
     assert result.replay["c2"].reason_code == TOOL_REJECTED
+
+
+# --- F3T-D2: the recovery identity record --------------------------------------------------
+
+
+async def test_the_identity_is_recorded_at_start_and_retired_at_completion() -> None:
+    d, run_id = await crashed(_Crash(), "done")
+    stored = d.identities.rows[("tenant-a", "agent-a", run_id)]
+    assert stored.initiator.principal_id == make_ctx().principal_id
+    assert stored.agent_version == 1 and stored.definition_hash.startswith("sha256:")
+    assert len(stored.scope_digest) == 64  # a digest of the scopes, not the scopes
+    await d.loop.recover(run_id, recovery())
+    assert ("tenant-a", "agent-a", run_id) not in d.identities.rows  # terminal: retired
+
+
+async def test_a_paused_run_keeps_its_identity_until_it_terminates() -> None:
+    d = await deployment(ModelReply(tool_calls=(tool_call("wire_transfer"),)), "done")
+    d.loop._identities = store = InMemoryRecoveryIdentityStore(d.world.clock)
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.PENDING_REVIEW
+    assert ("tenant-a", "agent-a", result.run_id) in store.rows
+
+
+async def test_a_missing_or_expired_identity_refuses() -> None:
+    d, run_id = await crashed(_Crash(), "never")
+    d.world.clock.now = d.world.clock.now + timedelta(hours=7)  # past the 6-hour lifetime
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    [event] = recovered_events(d)
+    assert event.attributes["reason_code"] == "identity_missing_or_expired"
+    assert len(d.model.requests) == 1
+
+
+async def test_an_identity_for_another_version_refuses() -> None:
+    d, run_id = await crashed(_Crash(), "never")
+    d.identities.rows[("tenant-a", "agent-a", run_id)].agent_version = 2
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d)[0].attributes["reason_code"] == "identity_version_mismatch"
+
+
+async def test_the_identity_is_written_once() -> None:
+    d, run_id = await crashed(_Crash(), "never")
+    row = d.identities.rows[("tenant-a", "agent-a", run_id)]
+    other = derive_initiator_authority(make_ctx(principal_id="user-mallory"), ())
+    assert not await d.identities.record(
+        make_ctx(),
+        run_id,
+        initiator=other,
+        agent_version=1,
+        definition_hash=row.definition_hash,
+        scope_digest=row.scope_digest,
+    )
+    assert d.identities.rows[("tenant-a", "agent-a", run_id)].initiator.principal_id != (
+        "user-mallory"
+    )
+
+
+async def test_an_identity_is_invisible_to_another_tenant_or_agent() -> None:
+    d, run_id = await crashed(_Crash(), "never")
+    for tenant, agent in (("tenant-b", "agent-a"), ("tenant-a", "agent-b")):
+        assert await d.identities.read(make_ctx(tenant_id=tenant, agent_id=agent), run_id) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        (None, "principal_status_unverifiable"),
+        (Status(active=False), "principal_inactive"),
+        (Status(fails=True), "principal_inactive"),
+    ],
+)
+async def test_the_principal_is_revalidated_before_recovery(status: Any, reason: str) -> None:
+    d, run_id = await crashed(_Crash(), "never")
+    d.loop._principal_status = status
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d)[0].attributes["reason_code"] == reason
+    assert len(d.model.requests) == 1
+
+
+async def test_recovery_never_widens_the_initiators_authority() -> None:
+    """The rebuilt context carries the recorded identity with NO scopes: a recovered run can
+    never do more than its initiator could, and the recovery principal's own scope is gone."""
+    d, run_id = await crashed(_Crash(), "done")
+    await d.loop.recover(run_id, recovery())
+    [completed] = recovered_events(d, "completed")
+    assert completed.principal_id == make_ctx().principal_id
+    assert d.status.checked == [(make_ctx().principal_id, 1)]
+
+
+# --- F3T-A1: the run.recovered audit contract ----------------------------------------------
+
+
+async def test_attempted_then_completed_with_immutable_ids() -> None:
+    d, run_id = await crashed(_Crash(), "done")
+    await d.loop.recover(run_id, recovery())
+    events = recovered_events(d, "attempted", "completed")
+    assert [(e.attributes["recovery_phase"], e.result.value) for e in events] == [
+        ("attempted", "pending"),
+        ("completed", "success"),
+    ]
+    sequence = events[0].attributes["checkpoint_sequence"]
+    assert [e.event_id for e in events] == [
+        recovery_event_id("tenant-a", "agent-a", run_id, sequence, phase)
+        for phase in ("attempted", "completed")
+    ]
+    for event in events:
+        assert set(event.attributes) <= {
+            "run_id",
+            "recovery_phase",
+            "recovery_case",
+            "reason_code",
+            "replayed_calls",
+            "checkpoint_sequence",
+            "recovered_by",
+            "definition_version",
+        }  # codes only: no credential, prompt or tool payload
+
+
+async def test_a_repeated_recovery_emits_no_second_completion() -> None:
+    d, run_id = await crashed(_Crash(), "done")
+    await d.loop.recover(run_id, recovery())
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert len(recovered_events(d, "completed")) == 1
+    [refused] = recovered_events(d, "refused")
+    assert refused.attributes["recovery_case"] == "D"
+
+
+class CrashOnceAudit:
+    """Persists the event, then the process dies (crash during audit emission). The store
+    deduplicates by event id, as the PostgreSQL audit chain does."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.by_id: dict[str, Any] = {}
+        self.crashed = False
+
+    async def write(self, event: Any) -> None:
+        if event.event_id not in self.by_id:
+            self.by_id[event.event_id] = event
+            await self.inner.write(event)
+        if event.attributes.get("recovery_phase") == "attempted" and not self.crashed:
+            self.crashed = True
+            raise _Crash()
+
+
+async def test_a_crash_during_audit_emission_executes_nothing_and_a_retry_is_idempotent() -> None:
+    d, run_id = await crashed(_Crash(), "done")
+    audit = CrashOnceAudit(d.audit)
+    original = d.audit.write
+    d.audit.write = audit.write  # type: ignore[method-assign]
+    audit.inner = type("Inner", (), {"write": staticmethod(original)})()
+    with pytest.raises(_Crash):
+        await d.loop.recover(run_id, recovery())
+    assert len(d.model.requests) == 1  # crashed before the claim: nothing ran
+    result = await d.loop.recover(run_id, recovery())  # the next sweep
+    assert result.status is LoopStatus.COMPLETED
+    attempted = [
+        e for e in audit.by_id.values() if e.attributes.get("recovery_phase") == "attempted"
+    ]
+    assert len(attempted) == 1  # the retried emission had the SAME id: deduplicated
+    assert len(recovered_events(d, "completed")) == 1

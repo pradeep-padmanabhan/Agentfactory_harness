@@ -131,7 +131,20 @@ FORWARD_COMPATIBLE: Final[dict[int, tuple[str, str]]] = {
 # Bundled migrations that only an explicit activation applies (see the module docstring).
 # 0019: the D16-C D-B global contract. Its checksum is pinned twice (here and in
 # FORWARD_COMPATIBLE): a bundled file that differs from the reviewed one is refused.
-GATED: Final[dict[int, tuple[str, str]]] = {19: FORWARD_COMPATIBLE[19]}
+GATED: Final[dict[int, tuple[str, str]]] = {
+    19: FORWARD_COMPATIBLE[19],
+    # 0024 / 0025 (D16-C, 2026-11-12): F3T-D2 recovery identities and the K2-F1 trust version
+    # floor. Approved for LOCAL implementation on disposable databases only; never applied by
+    # a routine run, so persistent environments keep their schema (and services accept it).
+    24: (
+        "run_recovery_identities",
+        "c3d8357f0159278af9beb81b3d1cb3d2acb101368a2e7db0db16b2575d7b9a45",
+    ),
+    25: (
+        "trust_version_floor",
+        "d6a8827c5d372f1c41dc0eedf6b718576ab43a83b86451a5bf97cc016edde2c1",
+    ),
+}
 
 
 class ActivationError(MigrationError):

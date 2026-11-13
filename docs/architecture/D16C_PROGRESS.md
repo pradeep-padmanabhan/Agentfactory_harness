@@ -294,6 +294,17 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.34 F3T-D2 recovery identity, F3T-A1 audit contract, K2-F1 durable trust floor (2026-11-12/13)
+
+`D16C_F3T_IDENTITY_K2_FLOOR_GATE.md`:
+
+- **F3T-D2:** gated migration 0024 `run_recovery_identities` (no table privilege for any application role; write once; expiry at read; retired at termination); Harness `RecoveryIdentityStore` and `PrincipalStatusCheck` revalidation. Automatic recovery still refused at start-up everywhere.
+- **F3T-A1:** `run.recovered` with phases attempted/completed/refused and deterministic event ids; repeated-recovery and crash-during-emission tests.
+- **K2-F1:** gated migration 0025 `trust_version_floor` (raise-only for workloads; security-administration reset with reason and history); `trust_floor.FlooredTrustFetcher` (unwired).
+- Gate attempt 1 invalid (16-hour host stall, preserved); it also caught one real test assumption (schema version = highest bundled), fixed. Attempt 2 passed.
+
+Nothing pushed, merged or deployed; 0024/0025 applied only to disposable databases.
+
 ### 0.33 PV-K1 acceptance package, emergency trust drills, operational checkpoint failures, F-3T (2026-11-12)
 
 `D16C_PV_K1_RECOVERY_MILESTONE.md`:

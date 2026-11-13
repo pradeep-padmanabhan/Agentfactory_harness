@@ -40,6 +40,7 @@ from panasa_providers_postgres.migrations import (
     SchemaVersionError,
     bundled,
     migrate,
+    routine,
     verify_schema,
 )
 from panasa_providers_postgres.operator_identity import TenantNotEnabledError
@@ -598,7 +599,8 @@ async def test_the_ordinary_rollback_is_an_application_rollback_that_keeps_privi
             with pytest.raises(SchemaVersionError):
                 await migrate(migrator, previous)
         assert await migrate(migrator) == []
-        assert await verify_schema(migrator) == max(m.version for m in bundled())
+        # the highest ROUTINE version: 0024/0025 are gated (local only) and not activated
+        assert await verify_schema(migrator) == max(m.version for m in routine())
     finally:
         await migrator.close()
     assert await _contract_applied(database)

@@ -1,0 +1,17 @@
+runner: token bc7b87bf; started 2026-11-12T13:54:37+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1606 passed in 6.51s
+rag-engine: 65 passed in 15.03s
+agent-harness: 617 passed, 3 skipped in 10.99s
+model-gateway: 109 passed in 4.16s
+providers-local: 107 passed in 13.37s
+providers-aws: 299 passed, 5 skipped in 33.85s
+langgraph-adapter: 42 passed in 5.83s
+runtime: 105 passed in 793.57s (0:13:13)
+decision-authority: 296 passed in 57.23s
+control-plane: 200 passed, 1 skipped in 511.01s (0:08:31)
+providers-postgres: 3 failed, 527 passed in 59496.20s (16:31:36)
+runner: cleanup after: dropped 0 []; kept []
+host stall: 1014 s from 2026-11-12T14:21:51+00:00
+host stall: 58120 s from 2026-11-12T14:38:51+00:00
+GATE INVALID (host stalled): pytest (packages/providers-postgres) failed during a recorded host stall; rerun

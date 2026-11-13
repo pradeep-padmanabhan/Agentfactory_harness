@@ -24,7 +24,9 @@ from tests.conftest import ProvisionedDatabase
 # Derived from the release (gated 0019 is skipped by a routine run), so a new routine
 # migration does not need every literal updated.
 ROUTINE_VERSIONS: Final = [m.version for m in routine()]
-ALL_VERSIONS: Final = [m.version for m in bundled()]
+# 0024/0025 are gated too (2026-11-12, local only): activating 0019 applies every routine
+# migration plus 0019, and the latest applied version is the highest routine one.
+ALL_VERSIONS: Final = sorted({*[m.version for m in routine()], 19})
 LATEST: Final = max(ALL_VERSIONS)
 
 
@@ -175,6 +177,7 @@ def test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum() -> None:
         )
     )
     assert [v for v in ALL_VERSIONS if v != 19] == ROUTINE_VERSIONS  # 0019 skipped
+    assert sorted(GATED) == [19, 24, 25]
 
 
 async def test_a_routine_run_never_activates_and_activation_is_explicit(

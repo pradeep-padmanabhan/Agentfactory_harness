@@ -62,10 +62,11 @@ ENV_TRUST_FILES: Final = "PANASA_DELEGATION_TRUST_FILES"
 ENV_APPROVED_ORCHESTRATORS: Final = "PANASA_APPROVED_ORCHESTRATORS"
 ENV_SPECIALIST_ENDPOINTS: Final = "PANASA_SPECIALIST_ENDPOINTS"
 ENV_RECOVER_STANDARD_RUNS: Final = "PANASA_RECOVER_STANDARD_RUNS"
-"""F-3T: automatic recovery of crashed STANDARD runs (cases A and C). Default OFF. It needs a
-production ``InitiatorSource`` (open decision F3T-D2: a standard checkpoint holds no initiator
-identity), so enabling it is REFUSED at start-up until that source is approved and composed;
-it never silently does nothing."""
+"""F-3T: automatic recovery of crashed STANDARD runs (cases A and C). Default OFF. The pieces
+exist locally (the Harness ``recover``, the recovery identity record of gated migration 0024,
+the principal revalidation seam), but automatic recovery is NOT approved for persistent
+environments (2026-11-12), so enabling it is REFUSED at start-up; it never silently does
+nothing. Composing it is a separate, approved change."""
 OPERATOR_TOKEN_FILE: Final = "operator_token"
 KEYED_KIND: Final = "tool_outcome_unknown_keyed"
 DELEGATION_KEY_FILE: Final = "delegation_key.pem"
@@ -253,7 +254,7 @@ async def compose_runtime(env: Mapping[str, str]) -> RuntimeComposition:
     if standard_recovery not in ("", "false", "0"):
         if standard_recovery not in ("true", "1"):
             raise HarnessStartupError(["standard_run_recovery_setting_invalid"])
-        raise HarnessStartupError(["standard_run_recovery_needs_initiator_source"])
+        raise HarnessStartupError(["standard_run_recovery_not_approved"])
     merged = runner_environment(env)
     try:
         faults(merged)  # development/test-only fault injection, refused anywhere else

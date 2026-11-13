@@ -65,6 +65,7 @@ from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
 from panasa_runtime_core.contracts.delegation import (
     DELEGATION_SCOPE,
     EnvelopeSlice,
+    derive_initiator_authority,
     effective_deadline,
     is_recovery_principal,
     recovered_initiator_context,
@@ -174,9 +175,13 @@ from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
 from agent_harness.standard_recovery import (
     Classification,
-    InitiatorSource,
+    PrincipalStatusCheck,
+    RecoveryIdentityStore,
     call_ids_to_read,
     classify,
+    identity_defects,
+    recovery_event_id,
+    scope_digest,
 )
 from agent_harness.tool_execution import ToolCallExecutor, ToolCallPlan
 from agent_harness.tool_journal import ToolAttemptReader, ToolJournal
@@ -363,7 +368,8 @@ class HarnessExecutionLoop:
         reconciliation_recovery: ReconciliationRecovery | None = None,
         alerts: RecoveryAlerts | None = None,
         tool_journal: ToolJournal | None = None,
-        initiator_source: "InitiatorSource | None" = None,
+        recovery_identities: "RecoveryIdentityStore | None" = None,
+        principal_status: "PrincipalStatusCheck | None" = None,
         business_guard: BusinessOperationGuard | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
@@ -386,7 +392,8 @@ class HarnessExecutionLoop:
         self._recovery = reconciliation_recovery
         self._alerts = alerts
         self._journal = tool_journal
-        self._initiator_source: InitiatorSource | None = initiator_source
+        self._identities: RecoveryIdentityStore | None = recovery_identities
+        self._principal_status: PrincipalStatusCheck | None = principal_status
         self._replay: dict[tuple[str, str], ToolResult] = {}
         """F-3T: recorded results replayed (never executed) while recovering a run."""
         self._business = business_guard
@@ -491,11 +498,33 @@ class HarnessExecutionLoop:
                 definition,
             ),
         )
+        if self._identities is not None and grant is None:
+            await self._record_identity(security_context, run_id, definition)
         engine = self._engine(capabilities)
         steps = self._steps(capabilities)
         with self._span(capabilities, "agent.run", run_id, definition):
             outcome = await engine.run(self._graph, steps, initial, ctx, self._settings)
         return await self._finish(capabilities, outcome, security_context, definition)
+
+    async def _record_identity(
+        self, sc: SecurityContext, run_id: RunId, definition: VerifiedDefinition
+    ) -> None:
+        """F3T-D2: who started this run, apart from the checkpoint. Never blocks the run: if
+        it cannot be recorded, the run simply can never be recovered automatically."""
+        store = self._identities
+        if store is None:
+            return
+        with contextlib.suppress(Exception):
+            await store.record(
+                sc,
+                run_id,
+                initiator=derive_initiator_authority(
+                    sc, definition.definition.identity.high_risk_initiator_scopes
+                ),
+                agent_version=int(definition.definition.version),
+                definition_hash=definition.definition_hash,
+                scope_digest=scope_digest(sc.scopes),
+            )
 
     async def resume(
         self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
@@ -596,27 +625,55 @@ class HarnessExecutionLoop:
         classification = classify(state, attempts)
         if not classification.continuable:
             await self._recovery_audit(
-                audit, security_context, run_id, classification, recovered_by, AuditResult.DENIED
+                audit,
+                security_context,
+                run_id,
+                state.sequence,
+                classification,
+                recovered_by,
+                "refused",
             )
             raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
-        # 2. The ORIGINAL initiator (open decision F3T-D2: standard checkpoints hold no
-        #    identity, so only an injected source can supply it). None: never continued.
-        initiator = None
-        if self._initiator_source is not None:
+        # 2. The ORIGINAL initiator, from its short-lived identity record (F3T-D2), then
+        #    revalidated: bound to this run exactly, and still active and authorised now.
+        refusal: str | None = None
+        identity = None
+        if self._identities is None:
+            refusal = "identity_store_unavailable"
+        else:
             try:
-                initiator = await self._initiator_source.initiator(security_context, run_id)
+                identity = await self._identities.read(security_context, run_id)
             except Exception:
-                initiator = None
-        if initiator is None:
+                identity = None
+            if identity is None:
+                refusal = "identity_missing_or_expired"
+            else:
+                refusal = identity_defects(identity, state)
+        if refusal is None and identity is not None:
+            status = self._principal_status
+            if status is None:
+                refusal = "principal_status_unverifiable"
+            else:
+                try:
+                    active_now = await status.is_active(
+                        security_context, identity.initiator, agent_version=identity.agent_version
+                    )
+                except Exception:
+                    active_now = False
+                if not active_now:
+                    refusal = "principal_inactive"
+        if refusal is not None or identity is None:
             await self._recovery_audit(
                 audit,
                 security_context,
                 run_id,
-                Classification(classification.case, "initiator_unavailable", {}),
+                state.sequence,
+                Classification(classification.case, refusal or "identity_unavailable", {}),
                 recovered_by,
-                AuditResult.DENIED,
+                "refused",
             )
             raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
+        initiator = identity.initiator
         initiator_context = recovered_initiator_context(
             security_context,
             initiator,
@@ -635,6 +692,17 @@ class HarnessExecutionLoop:
             await self._entry_checks(capabilities, initiator_context, definition, run_id)
             stale_before = runtime.now() - (
                 timedelta(seconds=self._settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
+            )
+            # "attempted" BEFORE the claim: a crash from here on leaves this event (same id
+            # on every retry), and a completed recovery always has its "attempted" first.
+            await self._recovery_audit(
+                capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None,
+                initiator_context,
+                run_id,
+                state.sequence,
+                classification,
+                recovered_by,
+                "attempted",
             )
             for call_id, result in classification.replay.items():
                 self._replay[(run_id, call_id)] = result
@@ -660,9 +728,10 @@ class HarnessExecutionLoop:
             capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None,
             initiator_context,
             run_id,
+            state.sequence,
             classification,
             recovered_by,
-            AuditResult.SUCCESS,
+            "completed",
             version=str(definition.definition.version),
         )
         return await self._finish(capabilities, outcome, initiator_context, definition)
@@ -672,32 +741,41 @@ class HarnessExecutionLoop:
         audit: AuditSink | None,
         sc: SecurityContext,
         run_id: RunId,
+        sequence: int,
         classification: Classification,
         recovered_by: str,
-        result: AuditResult,
+        phase: str,
         *,
         version: str | None = None,
     ) -> None:
+        """``run.recovered`` (F3T-A1): ``attempted`` (PENDING, before the claim), ``completed``
+        (SUCCESS) or ``refused`` (DENIED). The event id is DETERMINISTIC per run, checkpoint
+        sequence and phase (immutable identity; a retried emission is deduplicated). Codes
+        only: no credential, prompt or tool payload."""
+        result = {
+            "attempted": AuditResult.PENDING,
+            "completed": AuditResult.SUCCESS,
+            "refused": AuditResult.DENIED,
+        }[phase]
         attributes: dict[str, str | int] = {
             "run_id": run_id,
+            "recovery_phase": phase,
             "recovery_case": classification.case.value,
             "reason_code": classification.reason,
             "replayed_calls": len(classification.replay),
+            "checkpoint_sequence": sequence,
             "recovered_by": recovered_by,
         }
         if version is not None:
             attributes["definition_version"] = version
-        await self._write(
-            audit,
-            self._event(
-                sc,
-                AuditEventType.RUN_RECOVERED,
-                "run.recover",
-                f"run:{run_id}",
-                result,
-                attributes,
-            ),
+        event = self._event(
+            sc, AuditEventType.RUN_RECOVERED, "run.recover", f"run:{run_id}", result, attributes
+        ).model_copy(
+            update={
+                "event_id": recovery_event_id(sc.tenant_id, sc.agent_id, run_id, sequence, phase)
+            }
         )
+        await self._write(audit, event)
 
     @staticmethod
     def _check_delegation_on_resume(
@@ -1710,6 +1788,9 @@ class HarnessExecutionLoop:
     ) -> LoopResult:
         state = outcome.state
         run_id = state.execution.run_id
+        if self._identities is not None and outcome.status is not EngineStatus.INTERRUPTED:
+            with contextlib.suppress(Exception):  # terminal: never recoverable again
+                await self._identities.retire(sc, run_id)
         audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
         usage = _usage_of(state.data.get("usage")).model_copy(
             update={"steps": state.execution.iteration}

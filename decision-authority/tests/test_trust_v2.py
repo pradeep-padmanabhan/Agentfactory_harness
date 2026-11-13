@@ -198,7 +198,12 @@ def test_trust_v2_is_not_wired_into_the_service() -> None:
     """D4: local validation only. No service module imports it."""
     package = Path(panasa_decision_authority.__file__).parent
     for module in package.glob("*.py"):
-        if module.name in ("trust_v2.py", "trust_distribution.py", "trust_signed.py"):  # unwired
+        if module.name in (  # unwired
+            "trust_v2.py",
+            "trust_distribution.py",
+            "trust_signed.py",
+            "trust_floor.py",
+        ):
             continue
         tree = ast.parse(module.read_text(encoding="utf-8"))
         imported = {

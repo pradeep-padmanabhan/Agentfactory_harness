@@ -1,6 +1,7 @@
 """F-3T runtime setting ``PANASA_RECOVER_STANDARD_RUNS``: default OFF (standard runs are never
-continued automatically, exactly as before). Enabling it is refused at start-up until a
-production initiator source is approved (decision F3T-D2): it never silently does nothing."""
+continued automatically, exactly as before). Enabling it is refused at start-up: automatic
+recovery is not approved for persistent environments (2026-11-12); it never silently does
+nothing."""
 
 import asyncio
 
@@ -13,16 +14,14 @@ from panasa_runtime_api.composition import ENV_RECOVER_STANDARD_RUNS, compose_ru
 @pytest.mark.parametrize(
     ("value", "reason"),
     [
-        ("true", "standard_run_recovery_needs_initiator_source"),
-        ("1", "standard_run_recovery_needs_initiator_source"),
-        ("TRUE", "standard_run_recovery_needs_initiator_source"),
+        ("true", "standard_run_recovery_not_approved"),
+        ("1", "standard_run_recovery_not_approved"),
+        ("TRUE", "standard_run_recovery_not_approved"),
         ("yes", "standard_run_recovery_setting_invalid"),
         ("on", "standard_run_recovery_setting_invalid"),
     ],
 )
-def test_enabling_standard_run_recovery_is_refused_until_an_initiator_source_exists(
-    value: str, reason: str
-) -> None:
+def test_enabling_standard_run_recovery_is_refused_until_approved(value: str, reason: str) -> None:
     with pytest.raises(HarnessStartupError) as refused:
         asyncio.run(compose_runtime({ENV_RECOVER_STANDARD_RUNS: value}))
     assert refused.value.reasons == (reason,)

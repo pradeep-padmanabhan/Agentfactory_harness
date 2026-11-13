@@ -68,7 +68,9 @@ CONTRACT_NAME: Final = "decision_authority_contract"
 # Derived from the release (gated 0019 is skipped by a routine run), so a new routine
 # migration does not need every literal updated.
 ROUTINE_VERSIONS: Final = [m.version for m in routine()]
-ALL_VERSIONS: Final = [m.version for m in bundled()]
+# 0024/0025 are gated too (2026-11-12, local only): activating 0019 applies every routine
+# migration plus 0019, and the latest applied version is the highest routine one.
+ALL_VERSIONS: Final = sorted({*[m.version for m in routine()], 19})
 LATEST: Final = max(ALL_VERSIONS)
 REASON: Final = "controlled activation validation (disposable database)"
 TENANTS: Final = ("tenant-act-1", "tenant-act-2")

@@ -673,4 +673,14 @@ request: `P0_PHASE6_UI_CHANGE_REQUEST.md`.
 
 | ID | Change | Status |
 |---|---|---|
-| F3T-A1 | Core `AuditEventType.RUN_RECOVERED = "run.recovered"`, additive, for automatic recovery of crashed standard runs (`D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md` §6). Added to the approved-additions list in `runtime-core/tests/legacy_parity/test_audit_event_types.py`. No legacy event, result value or public API changes. | Implemented; **to be confirmed at architecture review** |
+| F3T-A1 | Core `AuditEventType.RUN_RECOVERED = "run.recovered"`, additive, for automatic recovery of crashed standard runs (`D16C_F3T_STANDARD_RUN_RECOVERY_POLICY.md` §6). Added to the approved-additions list in `runtime-core/tests/legacy_parity/test_audit_event_types.py`. No legacy event, result value or public API changes. | **APPROVED** 2026-11-12, with phases `attempted`/`completed`/`refused` and deterministic event ids |
+
+
+### F3T-D2 and K2-F1 local implementation (2026-11-12)
+
+| ID | Decision | Implemented as |
+|---|---|---|
+| F3T-D2 | Short-lived, tenant-scoped recovery identity record (local, disposable databases only) | Gated migration **0024** `run_recovery_identities`; `PgRecoveryIdentityStore`; Harness `RecoveryIdentityStore` and `PrincipalStatusCheck`. Automatic recovery stays refused at start-up in every environment |
+| K2-F1 | Keep the deployment-pinned floor; add a customer-controlled durable monotonic floor | Gated migration **0025** `trust_version_floor` (raise-only for workloads, security-administration reset with reason and history); `PgTrustFloorStore`; `trust_floor.FlooredTrustFetcher` (unwired) |
+
+Both migrations are GATED (pinned in `migrations.GATED`): no routine run applies them, so persistent environments keep schema 23 and services still accept it.

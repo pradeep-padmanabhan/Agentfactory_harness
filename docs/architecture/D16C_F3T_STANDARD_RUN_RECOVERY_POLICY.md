@@ -106,3 +106,20 @@ Continuing a run "as its original initiator" needs that initiator's `principal_i
 - nothing is recovered before the lease, and nothing twice;
 - standard checkpoints still carry no identity;
 - 17 classifier cases.
+
+## 7. F3T-D2 decided and implemented locally (2026-11-12)
+
+**Decision:** the short-lived, tenant-scoped recovery identity record (option (c) of §6.2), for LOCAL implementation on disposable databases. Automatic recovery stays disabled in persistent environments: the runtime setting is still refused at start-up (`standard_run_recovery_not_approved`).
+
+| Requirement | Implementation |
+|---|---|
+| Bind principal, tenant, run, agent version and authorisation scope | `panasa.run_recovery_identities` (gated migration **0024**): tenant, agent, run, agent version, definition hash, principal type/id, subject id/source, delegable risk, SHA-256 of the verified scopes |
+| Never persist reusable access tokens | Identifiers only; every column is pattern- or length-checked, so a token cannot fit; a test asserts no column is named for a credential |
+| Protected against modification by ordinary runtime roles | The runtime has **no table privilege** (SELECT, INSERT, UPDATE and DELETE all refused: tested). It acts only through SECURITY DEFINER functions bound to its login's tenant. A record is written once: a different second write returns false and nothing changes |
+| Expiry at read time | `panasa.recovery_identity()` returns only rows with `expires_at > clock_timestamp()`; lifetime 1 minute to 1 day (default 6 h); expired rows are pruned |
+| Revalidate principal status and current authorisation | `PrincipalStatusCheck` (customer IdP, credential registry, grants). No check configured, a failing check or an inactive principal refuses (fail closed). The agent version and definition hash must equal the checkpoint's, and the subject binding is verified again |
+| No escalation across tenants, agents or versions | RLS plus tenant binding in every function; agent and run are key parts; version and hash are bound; the rebuilt context carries **no scopes**; only the exact recovery principal recovers |
+| Fail closed on missing, expired, revoked or inconsistent identity | `identity_store_unavailable`, `identity_missing_or_expired`, `identity_version_mismatch`, `identity_definition_mismatch`, `principal_status_unverifiable`, `principal_inactive`: each is a `refused` audit event, and nothing runs |
+| Delete or expire when runs terminate | `_finish` retires the record on every terminal status; a paused (HITL) run keeps it until it terminates or expires |
+
+The `InitiatorSource` seam of §6 is replaced by `RecoveryIdentityStore` (Harness protocol): `PgRecoveryIdentityStore` on PostgreSQL, `InMemoryRecoveryIdentityStore` for tests.
