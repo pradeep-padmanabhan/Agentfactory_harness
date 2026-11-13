@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from agent_harness.composition import ComposedHarness, compose_harness
+from agent_harness.errors import HarnessStartupError
 from agent_harness.loop import LoopRequest, LoopResult
 from panasa_model_gateway.ledger import SpendLedger
 from panasa_model_gateway.service import ModelGatewayService
@@ -37,6 +38,12 @@ from panasa_providers_local.faults import with_model_faults
 from panasa_providers_local.hitl import ReviewSummary
 from panasa_providers_local.model import build_model_gateway
 from panasa_providers_local.settings import load_local_settings
+from panasa_providers_local.standard_recovery import (
+    database_refusals,
+    environment_refusals,
+    requested,
+)
+from panasa_providers_local.stores import tenant_pools
 
 SETTINGS: Final = ExecutionSettings(max_iterations=8, timeout_seconds=120.0)
 ENV_RUN_TIMEOUT: Final = "PANASA_RUN_TIMEOUT_SECONDS"
@@ -198,6 +205,25 @@ def runner_environment(env: Mapping[str, str]) -> dict[str, str]:
     return merged
 
 
+async def _standard_recovery_preconditions(env: Mapping[str, str]) -> None:
+    """F3T-E1: refuse BEFORE composing anything unless automatic standard-run recovery is off,
+    or every local-only condition holds (``standard_recovery``)."""
+    try:
+        if not requested(env):
+            return
+    except ValueError as invalid:
+        raise HarnessStartupError([str(invalid)]) from None
+    problems = environment_refusals(env)
+    if not problems:
+        pools = tenant_pools(env)
+        try:
+            problems = await database_refusals(pools, env["TENANT_ID"])
+        finally:
+            await pools.close()
+    if problems:
+        raise HarnessStartupError(sorted(set(problems)))
+
+
 @dataclass
 class LocalRunner:
     composed: ComposedHarness
@@ -212,6 +238,7 @@ class LocalRunner:
         cls, env: Mapping[str, str], *, clock: Callable[[], datetime] | None = None
     ) -> "LocalRunner":
         merged = runner_environment(env)
+        await _standard_recovery_preconditions(merged)
         settings = load_local_settings(merged)
         gateway, ledger = build_model_gateway(settings, merged)
         factory = LocalProviderFactory()

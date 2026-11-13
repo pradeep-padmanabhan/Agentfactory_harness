@@ -1,0 +1,90 @@
+F.....................F                                                  [100%]
+================================== FAILURES ===================================
+_______ test_only_the_backup_role_can_read_recovery_identities_directly _______
+
+    async def test_only_the_backup_role_can_read_recovery_identities_directly() -> None:
+        db = await _activated()
+        try:
+            await db.tenant(CTX.tenant_id, "runtime")  # a provisioned tenant login exists
+            readers = await _readers(db, IDENTITIES)
+            backup = await _members_of(db, "panasa_ops") | await _members_of(db, "pg_read_all_data")
+>           assert readers <= backup, readers - backup  # nobody but the backup role (T12)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: {'panasa_migrator'}
+E           assert {'panasa_migr... 'panasa_ops'} <= {'panasa_ops'...', 'postgres'}
+E             
+E             Extra items in the left set:
+E             'panasa_migrator'
+
+tests\test_t12_backup_security.py:78: AssertionError
+_________ test_a_restored_backup_keeps_isolation_expiry_and_evidence __________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/Temp/pytest-of-panasa156user/pytest-141/test_a_restored_backup_keeps_i0')
+
+    @pytest.mark.docker
+    async def test_a_restored_backup_keeps_isolation_expiry_and_evidence(tmp_path: Path) -> None:
+        source = await _activated()
+        restored = ProvisionedDatabase(source.name + "_r")
+        pools: list[Any] = []
+        try:
+            src = tenant_pools(source)
+            pools.append(src)
+            store = PgRecoveryIdentityStore(src)
+            assert await record(store, CTX, run_id="run-" + "1" * 32)
+            assert await record(store, OTHER, run_id="run-" + "2" * 32)
+            assert await record(store, CTX, run_id="run-" + "3" * 32)
+            await store.retire(CTX, "run-" + "3" * 32)  # a retired run before the backup
+            await source.close()
+            await _dump_and_restore(source, restored)
+    
+            factory = await restored.tenant_connection(CTX.tenant_id, "factory")
+            try:
+                assert await verify_schema(factory) == 25  # the gates came back with the data
+            finally:
+                await factory.close()
+            assert await _audit_count(restored) == await _audit_count(source)
+    
+            dst = tenant_pools(restored)
+            pools.append(dst)
+            after = PgRecoveryIdentityStore(dst)
+            # tenant isolation after the restore: each tenant sees only its own record
+            assert await after.read(CTX, "run-" + "1" * 32) is not None
+            assert await after.read(OTHER, "run-" + "1" * 32) is None
+            assert await after.read(CTX, "run-" + "2" * 32) is None
+            assert await after.read(OTHER, "run-" + "2" * 32) is not None
+            # a retired run stays retired: never re-recorded from a restored copy
+            assert await after.read(CTX, "run-" + "3" * 32) is None
+            assert not await record(after, CTX, run_id="run-" + "3" * 32)
+            # direct table access is still refused to the tenant login
+            runtime = await restored.tenant_connection(CTX.tenant_id, "runtime")
+            try:
+                with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                    await runtime.fetchval(f"SELECT count(*) FROM {IDENTITIES}")
+            finally:
+                await runtime.close()
+            # expiry is enforced at read and pruning still audits, after the restore
+            admin = await restored.connection("postgres")
+            try:  # time passes: the restored record is now past its lifetime
+>               await admin.execute(
+                    f"ALTER TABLE {IDENTITIES} DISABLE TRIGGER USER; "
+                    f"UPDATE {IDENTITIES} SET expires_at = clock_timestamp() - interval '1 minute' "
+                    f"WHERE tenant_id = '{CTX.tenant_id}'; "
+                    f"ALTER TABLE {IDENTITIES} ENABLE TRIGGER USER"
+                )
+
+tests\test_t12_backup_security.py:201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\asyncpg\connection.py:354: in execute
+    result = await self._protocol.query(query, timeout)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   asyncpg.exceptions.CheckViolationError: new row for relation "run_recovery_identities" violates check constraint "run_recovery_identities_check1"
+E   DETAIL:  Failing row contains (tenant-rid, agent-a, run-11111111111111111111111111111111, 3, sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..., jwt, user-alice, alice, authenticated, MEDIUM, {agent:invoke,kyc:approve}, 0ac167ec643b1ce75fd238930dcf8177445e0a1216bc6ab30792a56e9896985b, 2026-11-13 11:46:52.057848+00, 2026-11-13 11:45:54.299028+00).
+
+asyncpg/protocol/protocol.pyx:369: CheckViolationError
+=========================== short test summary info ===========================
+FAILED tests/test_t12_backup_security.py::test_only_the_backup_role_can_read_recovery_identities_directly
+FAILED tests/test_t12_backup_security.py::test_a_restored_backup_keeps_isolation_expiry_and_evidence
+2 failed, 21 passed in 13.14s

@@ -54,6 +54,7 @@ from agent_harness.key_ring import SubjectKeySecretStore
 from agent_harness.loop import ModelGateway
 from agent_harness.runtime import HarnessDependencies, HarnessRuntime, start_harness
 from agent_harness.signing import AsymmetricSignatureVerifier
+from agent_harness.standard_recovery import CurrentAuthorizationSource, RecoveryIdentityStore
 from agent_harness.tool_journal import ToolJournal
 
 
@@ -90,6 +91,14 @@ class ProviderBundle:
     verified policy declares ``business_dedupe``."""
     drift_alerts: DriftAlerts | None = None
     time_reference: TimeReference | None = None
+    recovery_identities: RecoveryIdentityStore | None = None
+    """F3T-E1: the short-lived ORIGINAL-initiator record of standard runs (gated migration
+    0024). Supplied ONLY when automatic standard-run recovery is enabled, which the local
+    providers allow only in development/test on a positively disposable database. PRODUCTION
+    refuses it: automatic recovery is not approved for any persistent environment."""
+    current_authorization: CurrentAuthorizationSource | None = None
+    """F3T-E1/F3T-D3: the customer's CURRENT view of an initiator, read before recovery and
+    before every external operation of a recovered run. Required with the identity store."""
     capabilities: Mapping[CapabilityName, ProviderRegistration] = field(default_factory=dict)
     not_production_ready: frozenset[str] = frozenset()
     """Names of bundle dependencies (fields above) the factory declares not production-ready
@@ -148,6 +157,12 @@ def bundle_problems(bundle: ProviderBundle, environment: RuntimeEnvironment) -> 
             problems.append(f"provider:mismatch:{capability.value}")
         elif production and not registration.descriptor.production_ready:
             problems.append(f"provider:not_production_ready:{capability.value}")
+    if (bundle.recovery_identities is None) != (bundle.current_authorization is None):
+        problems.append("provider:standard_recovery:incomplete")
+    if production and (
+        bundle.recovery_identities is not None or bundle.current_authorization is not None
+    ):
+        problems.append("provider:standard_recovery:not_approved")
     if production:
         problems += [f"provider:not_production_ready:{n}" for n in bundle.not_production_ready]
         problems += [
@@ -283,6 +298,8 @@ async def compose_harness(
         reconciliation_recovery=bundle.reconciliation_recovery,
         alerts=bundle.alerts,
         tool_journal=bundle.tool_journal,
+        recovery_identities=bundle.recovery_identities,
+        current_authorization=bundle.current_authorization,
         business_guard=bundle.business_guard,
     )
     monitor = None

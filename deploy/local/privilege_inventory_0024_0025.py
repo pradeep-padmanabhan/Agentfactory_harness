@@ -1,5 +1,5 @@
 """Privilege inventory of the GATED migrations 0024/0025 on a DISPOSABLE database (D16-C,
-2026-11-13). Evidence only: creates a disposable database (marked for gate cleanup), activates
+2026-11-13; every database role from K2-E1). Evidence only: creates a disposable database (marked for gate cleanup), activates
 both gates, provisions one runtime, one decider and one registered trust-update login, records
 every principal's EFFECTIVE privileges (has_function_privilege / has_table_privilege, so
 inherited grants count) on the new objects, then drops the database and every role it created.
@@ -92,6 +92,7 @@ async def inventory(db, role: str) -> dict:  # type: ignore[no-untyped-def]
 async def main(out: Path) -> None:
     db = await create_database()
     updater = f"panasa_test_trustupd_{secrets.token_hex(4)}"
+    secadmin2 = f"panasa_test_secadmin2_{secrets.token_hex(4)}"
     try:
         migrator = await db.connection("panasa_migrator")
         try:
@@ -102,9 +103,15 @@ async def main(out: Path) -> None:
         runtime = (await db.tenant("tenant-inv", "runtime")).role
         decider = (await db.tenant("tenant-inv", "decider")).role
         factory = (await db.tenant("tenant-inv", "factory")).role
+        relay = (await db.tenant("tenant-inv", "relay")).role
+        other_runtime = (await db.tenant("tenant-inv-b", "runtime")).role
         admin = await connect(role_settings("postgres", "panasa"), application_name="inventory")
         try:
             await admin.execute(f"CREATE ROLE {updater} LOGIN PASSWORD '{secrets.token_hex(24)}'")
+            await admin.execute(
+                f"CREATE ROLE {secadmin2} LOGIN PASSWORD '{secrets.token_hex(24)}' "
+                "IN ROLE panasa_secadmin"
+            )
         finally:
             await admin.close()
         await security_admin(
@@ -114,8 +121,13 @@ async def main(out: Path) -> None:
             "runtime (tenant login)": runtime,
             "decider (tenant login)": decider,
             "factory (tenant login)": factory,
+            "relay (tenant login)": relay,
+            "runtime of another tenant (tenant login)": other_runtime,
             "trust-update principal (registered login)": updater,
             "security administration (panasa_secadmin_login)": "panasa_secadmin_login",
+            "second security administrator (member of panasa_secadmin)": secadmin2,
+            "migration owner (panasa_migrator)": "panasa_migrator",
+            "provisioner (panasa_provisioner)": "panasa_provisioner",
             "operations (panasa_ops)": "panasa_ops",
         }
         report = {
@@ -134,6 +146,7 @@ async def main(out: Path) -> None:
         admin = await connect(role_settings("postgres", "panasa"), application_name="inventory")
         try:
             await admin.execute(f"DROP ROLE IF EXISTS {updater}")
+            await admin.execute(f"DROP ROLE IF EXISTS {secadmin2}")
         finally:
             await admin.close()
         provisioner = await connect(

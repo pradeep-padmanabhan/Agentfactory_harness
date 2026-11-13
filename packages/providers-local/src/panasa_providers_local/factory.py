@@ -10,7 +10,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
-from agent_harness.composition import ProviderBundle, ProviderRegistration
+from agent_harness.composition import (
+    ProviderBundle,
+    ProviderConfigurationError,
+    ProviderRegistration,
+)
 from panasa_rag_engine.retrieval import RetrievalService
 from panasa_runtime_core import CONTRACT_VERSION
 from panasa_runtime_core.config import FileDefinitionSource
@@ -28,6 +32,12 @@ from panasa_providers_local.guardrails import RulesGuardrailProvider
 from panasa_providers_local.keys import LocalKeyFile
 from panasa_providers_local.rag import retrieval_service_from_env
 from panasa_providers_local.settings import LocalSettings, load_local_settings
+from panasa_providers_local.standard_recovery import (
+    ENV_RECOVERY_IDENTITY_TTL,
+    LocalPrincipalStatus,
+    environment_refusals,
+    requested,
+)
 from panasa_providers_local.stores import Stores, build_stores
 from panasa_providers_local.telemetry import LocalTelemetry
 from panasa_providers_local.tools import LocalToolProvider, local_tools
@@ -61,6 +71,10 @@ class LocalProviders:
     context: LocalContextProvider
     rag: RetrievalService | None = None
     """Step 6: bound only when a KB store is configured (``PANASA_KB_BACKEND``)."""
+    recovery_identities: Any = None
+    """F3T-E1: only with ``PANASA_RECOVER_STANDARD_RUNS`` in development/test on PostgreSQL
+    (the runner also proves the database disposable and 0024 activated before composing)."""
+    current_authorization: LocalPrincipalStatus | None = None
 
     @property
     def db(self) -> LocalDatabase | None:
@@ -101,9 +115,30 @@ class LocalProviders:
 
 def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
     settings = load_local_settings(env)  # raises ProviderConfigurationError (codes only)
+    try:
+        recover = requested(env)
+    except ValueError as invalid:
+        raise ProviderConfigurationError([str(invalid)]) from None
+    if recover and (problems := environment_refusals(env)):
+        raise ProviderConfigurationError(problems)
+    stores = build_stores(settings, env)
+    identities = None
+    status = None
+    if recover:
+        from panasa_providers_postgres.recovery_identity import PgRecoveryIdentityStore
+
+        ttl = env.get(ENV_RECOVERY_IDENTITY_TTL, "")
+        identities = PgRecoveryIdentityStore(
+            stores.pools, **({"ttl_seconds": int(ttl)} if ttl.isdigit() else {})
+        )
+        status = LocalPrincipalStatus(
+            settings.data_dir, env.get("TENANT_ID", ""), env.get("AGENT_ID", "")
+        )
     return LocalProviders(
         settings=settings,
-        stores=build_stores(settings, env),
+        stores=stores,
+        recovery_identities=identities,
+        current_authorization=status,
         guardrails=RulesGuardrailProvider(),
         telemetry=LocalTelemetry(),
         tools=with_tool_faults(local_tools(settings, env), env),
@@ -143,6 +178,8 @@ def bundle_of(providers: LocalProviders) -> ProviderBundle:
         alerts=providers.alerts,
         tool_journal=providers.stores.tool_journal,
         business_guard=providers.stores.business_guard,
+        recovery_identities=providers.recovery_identities,
+        current_authorization=providers.current_authorization,
         drift_alerts=providers.alerts,
         capabilities={c: ProviderRegistration(_descriptor(c), p) for c, p in capabilities.items()},
         not_production_ready=frozenset(

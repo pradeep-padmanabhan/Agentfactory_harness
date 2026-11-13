@@ -294,6 +294,19 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.36 F3T-D3, F3T-E1, K2-E1 local integration; K2-E2 runbook; T12 backups; acceptance matrix (2026-11-13)
+
+`D16C_FINAL_LOCAL_INTEGRATION_ACCEPTANCE_PREP.md`:
+
+- **F3T-D3:** the Core rebuilds a recovered context with original ∩ current scopes (delegation and operator scopes always stripped). Every external operation of a recovered run is revalidated and fails closed on any change.
+- **F3T-E1:** standard-run recovery wired into the LOCAL runtime only: default off; development/test, PostgreSQL, a disposable database and 0024 required; production and persistent environments refused. Real-process tests cover all eight cases on both engines. No external effect executes twice.
+- **K2-E1:** local trust-update job (no AWS client); real-database proof of verify-before-raise, scope, role separation, fail-closed, rotation and compromise.
+- **K2-E2:** customer emergency-reset runbook, findings F1–F4. The superuser immutability claim is corrected.
+- **T12:** complete-backup controls documented; dump and restore tested for isolation, expiry, tombstones and audit.
+- Acceptance matrix separating local implementation, customer acceptance and production readiness.
+
+Nothing pushed, merged or deployed; no persistent activation.
+
 ### 0.35 F-3T authorisation and cleanup, K-2 floor privilege separation and emergency reset (2026-11-13)
 
 `D16C_F3T_K2_FINAL_LOCAL_HARDENING.md`:

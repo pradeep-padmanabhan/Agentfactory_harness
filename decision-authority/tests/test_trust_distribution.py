@@ -319,6 +319,7 @@ def test_trust_distribution_is_not_wired_into_the_service() -> None:
             "trust_v2.py",
             "trust_signed.py",
             "trust_floor.py",
+            "trust_updater_local.py",  # K2-E1 local job; nothing imports it (test_trust_floor)
         ):
             continue
         tree = ast.parse(module.read_text(encoding="utf-8"))

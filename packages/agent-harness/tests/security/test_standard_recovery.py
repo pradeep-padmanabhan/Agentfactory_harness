@@ -717,3 +717,133 @@ async def test_conflicting_recovery_attempts_have_exactly_one_winner() -> None:
     assert completed[0].status is LoopStatus.COMPLETED
     assert len(d.model.requests) == 2  # the crashed call and ONE continuation
     assert len(recovered_events(d, "completed")) == 1
+
+
+# --- F3T-D3: effective authorisation during the recovered execution --------------------------
+
+
+class ChangingStatus(Status):
+    """The customer's authorisation changes BETWEEN the recovery check and a later tool call:
+    ``later`` applies from the second ``current()`` call on."""
+
+    def __init__(self, initial: frozenset[str], **later: Any) -> None:
+        super().__init__(scopes=initial)
+        self.later = later
+
+    async def current(
+        self, recovery: SecurityContext, initiator: InitiatorAuthority, *, agent_version: int
+    ) -> CurrentAuthorization | None:
+        if self.checked:
+            for name, value in self.later.items():
+                setattr(self, name, value)
+        return await super().current(recovery, initiator, agent_version=agent_version)
+
+
+async def _crashed_before_a_tool(*scopes: str) -> tuple[Any, str]:
+    """Crashed before the tool's write-ahead record (case A): recovery executes the tool."""
+    d = await deployment(
+        ModelReply(tool_calls=(tool_call("lookup"),)),
+        "done",
+        journal=CrashingJournal("before_begin"),
+    )
+    d.identities = InMemoryRecoveryIdentityStore(d.world.clock)
+    d.status = Status(scopes=frozenset(scopes))
+    d.loop._identities = d.identities
+    d.loop._current_authorization = d.status
+    with pytest.raises(_Crash):
+        await d.loop.start(d.request(), scoped_ctx(*scopes))
+    [run_id] = list(d.state._checkpoints)
+    d.world.clock.now = d.world.clock.now + timedelta(seconds=120)
+    return d, run_id
+
+
+def _denied_reasons(d: Any) -> list[str]:
+    return [
+        e.attributes.get("reason_code", "")
+        for e in d.audit.events
+        if e.event_type.value == "tool.denied"
+    ]
+
+
+async def test_the_recovered_run_executes_with_exactly_the_effective_scopes() -> None:
+    seen: list[frozenset[str]] = []
+    d, run_id = await _crashed_before_a_tool("agent:invoke", "reports:read", "files:write")
+    d.status.scopes = frozenset({"agent:invoke", "reports:read", "admin:everything"})
+    original_execute = d.tools.execute
+
+    async def recording(call: ToolCall, sc: SecurityContext) -> Any:
+        seen.append(sc.scopes)
+        return await original_execute(call, sc)
+
+    d.tools.execute = recording
+    assert (await d.loop.recover(run_id, recovery())).status is LoopStatus.COMPLETED
+    # original ∩ current: files:write was revoked, admin:everything was never original
+    assert seen == [frozenset({"agent:invoke", "reports:read"})]
+    assert OperatorScope.RUN_RECOVER.value not in seen[0]
+
+
+@pytest.mark.parametrize(
+    ("later", "reason"),
+    [
+        ({"active": False}, "recovery_principal_inactive"),
+        ({"may_invoke": False}, "recovery_permission_removed"),
+        ({"fails": True}, "recovery_principal_inactive"),
+        ({"scopes": frozenset({"agent:invoke"})}, "recovery_authorization_changed"),
+    ],
+)
+async def test_an_authorisation_change_during_execution_stops_the_external_effect(
+    later: dict[str, Any], reason: str
+) -> None:
+    d, run_id = await _crashed_before_a_tool("agent:invoke", "reports:read")
+    d.loop._current_authorization = ChangingStatus(
+        frozenset({"agent:invoke", "reports:read"}), **later
+    )
+    failed = await d.loop.recover(run_id, recovery())
+    assert (failed.status, failed.error_code) == (LoopStatus.FAILED, "authorization_error")
+    assert d.tools.calls == []  # never sent
+    assert reason in _denied_reasons(d)
+    assert len(d.journal.rows) == 0  # nothing journalled either
+
+
+async def test_a_wider_authorisation_during_execution_changes_nothing() -> None:
+    d, run_id = await _crashed_before_a_tool("agent:invoke")
+    d.loop._current_authorization = ChangingStatus(
+        frozenset({"agent:invoke"}), scopes=frozenset({"agent:invoke", "admin:everything"})
+    )
+    assert (await d.loop.recover(run_id, recovery())).status is LoopStatus.COMPLETED
+    assert [c.tool_name for c in d.tools.calls] == ["lookup"]  # exactly once
+
+
+async def test_the_source_disappearing_during_execution_fails_closed() -> None:
+    d, run_id = await _crashed_before_a_tool("agent:invoke")
+    status = d.status
+
+    async def vanish(*args: Any, **kwargs: Any) -> Any:
+        d.loop._current_authorization = None  # the source is gone after the recovery check
+        return await Status.current(status, *args, **kwargs)
+
+    status.current = vanish  # type: ignore[method-assign]
+    failed = await d.loop.recover(run_id, recovery())
+    assert (failed.status, failed.error_code) == (LoopStatus.FAILED, "authorization_error")
+    assert d.tools.calls == []
+    assert "recovery_current_authorization_unverifiable" in _denied_reasons(d)
+
+
+async def test_ordinary_runs_are_never_revalidated() -> None:
+    d = await deployment(ModelReply(tool_calls=(tool_call("lookup"),)), "done")
+    d.loop._identities = InMemoryRecoveryIdentityStore(d.world.clock)
+    d.loop._current_authorization = status = Status(active=False)
+    assert (await d.loop.start(d.request(), make_ctx())).status is LoopStatus.COMPLETED
+    assert status.checked == []  # only a RECOVERED run is revalidated
+    assert [c.tool_name for c in d.tools.calls] == ["lookup"]
+
+
+async def test_a_refused_revalidation_leaves_no_grant_behind() -> None:
+    d, run_id = await _crashed_before_a_tool("agent:invoke")
+    d.loop._current_authorization = ChangingStatus(frozenset({"agent:invoke"}), active=False)
+    failed = await d.loop.recover(run_id, recovery())
+    assert (failed.status, failed.error_code) == (LoopStatus.FAILED, "authorization_error")
+    assert d.loop._recovering == {}
+    with pytest.raises(ResumeRefusedError):  # failed closed: terminal, never retried
+        await d.loop.recover(run_id, recovery())
+    assert d.tools.calls == []

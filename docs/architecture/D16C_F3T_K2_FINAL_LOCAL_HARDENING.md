@@ -123,7 +123,7 @@ Workload and updater behaviour: `decision-authority/tests/test_trust_floor.py`, 
    panasa.approve_trust_floor_reset(request_id)
    ```
    - **Refused** when the approver is the requester, when the request has expired, or when it was already approved.
-   - **Revokes** the named roots, irreversibly (`trust_root_revocations`; no update or delete is possible, even for the superuser).
+   - **Revokes** the named roots, irreversibly for every application and administrative role (`trust_root_revocations`; append-only triggers refuse update and delete). **Correction (2026-11-13):** this originally said "even for the superuser". That is wrong: a PostgreSQL superuser can disable or drop the triggers. The test proves that the trigger refuses a superuser's plain `UPDATE`/`DELETE`, not that a superuser cannot remove it. Tamper evidence against a superuser needs the external immutable copy designed in `D16C_K2_E2_EMERGENCY_RESET_RUNBOOK.md` §5.
    - **Refuses a target below** the highest version raised by any root that stays trusted. That guarantees no silent reactivation of older trust.
    - **Sets the floor** to the target, with state `awaiting_new_document`, and appends `root_revoked` and `reset_approved`.
 4. **Recovery is incomplete until a new document arrives: fail closed.**
@@ -145,7 +145,7 @@ Workload and updater behaviour: `decision-authority/tests/test_trust_floor.py`, 
   - the reactivation refusal;
   - the awaiting state;
   - root revocation;
-  - immutable history and revocations, even for the superuser;
+  - append-only history and revocations: plain `UPDATE`/`DELETE` refused for every role, including a superuser's plain statement (**corrected 2026-11-13:** not superuser-proof; a superuser can disable the triggers; see the K2-E2 runbook §5);
   - the exact history sequence: `updater_registered, raised, reset_requested, root_revoked, reset_approved`.
 - **Workloads and updater** (`test_trust_floor.py`): the end-to-end root-compromise drill, including an old bootstrap redeploy that is refused.
 

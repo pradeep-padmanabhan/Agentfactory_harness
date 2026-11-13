@@ -232,10 +232,15 @@ async def test_reset_requests_need_reason_category_and_freshness() -> None:
 
 
 def test_the_floor_is_not_wired_into_any_service() -> None:
+    """Only the local trust-update job (K2-E1) composes the floor, and nothing imports it."""
     package = Path(panasa_decision_authority.__file__).parent
+    allowed = {"trust_floor.py": (), "trust_updater_local.py": ("trust_floor",)}
     for module in package.glob("*.py"):
-        if module.name == "trust_floor.py":
-            continue
         tree = ast.parse(module.read_text(encoding="utf-8"))
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        assert not any(m.endswith("trust_floor") for m in imported), module.name
+        imported |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        permitted = allowed.get(module.name, ())
+        for name in ("trust_floor", "trust_updater_local"):
+            if name in permitted:
+                continue
+            assert not any(m.endswith(name) for m in imported), (module.name, name)

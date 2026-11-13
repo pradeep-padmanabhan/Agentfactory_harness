@@ -1,0 +1,13 @@
+runner: token ab1fd55d; started 2026-11-13T11:52:22+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1608 passed in 7.46s
+rag-engine: 65 passed in 15.21s
+agent-harness: 638 passed, 3 skipped in 12.68s
+model-gateway: 109 passed in 4.57s
+providers-local: 107 passed in 13.40s
+providers-aws: 299 passed, 5 skipped in 32.46s
+langgraph-adapter: 42 passed in 6.26s
+runtime: 138 passed in 1743.29s (0:29:03)
+decision-authority: 1 failed, 310 passed in 143.54s (0:02:23)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (decision-authority)

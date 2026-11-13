@@ -23,7 +23,7 @@ from typing import Any, Final, Literal
 from agent_harness.boundaries import GuardedToolProvider
 from agent_harness.delegation_receiver import DelegationReceiver
 from agent_harness.errors import HarnessStartupError
-from agent_harness.execution import HarnessExecutionLoop
+from agent_harness.execution import STANDARD_RECOVERY_MARGIN, HarnessExecutionLoop
 from agent_harness.orchestration import RECOVERY_MARGIN, OrchestratorExecutionLoop
 from agent_harness.resume_refusal import ResumeRefusedError
 from agent_harness.runtime import HarnessRuntime
@@ -41,6 +41,10 @@ from panasa_providers_local.operator_assertion import FileOperatorAssertionVerif
 from panasa_providers_local.orchestrator import LocalOrchestrator
 from panasa_providers_local.runner import LocalRunner, runner_environment
 from panasa_providers_local.settings import load_local_settings
+from panasa_providers_local.standard_recovery import (
+    ENV_RECOVER_STANDARD_RUNS as ENV_RECOVER_STANDARD_RUNS,
+)
+from panasa_providers_local.standard_recovery import NOT_APPLICABLE, requested
 from panasa_providers_local.stores import build_stores
 from panasa_runtime_core.config import (
     DefinitionArtifact,
@@ -61,12 +65,12 @@ from pydantic import SecretStr
 ENV_TRUST_FILES: Final = "PANASA_DELEGATION_TRUST_FILES"
 ENV_APPROVED_ORCHESTRATORS: Final = "PANASA_APPROVED_ORCHESTRATORS"
 ENV_SPECIALIST_ENDPOINTS: Final = "PANASA_SPECIALIST_ENDPOINTS"
-ENV_RECOVER_STANDARD_RUNS: Final = "PANASA_RECOVER_STANDARD_RUNS"
-"""F-3T: automatic recovery of crashed STANDARD runs (cases A and C). Default OFF. The pieces
-exist locally (the Harness ``recover``, the recovery identity record of gated migration 0024,
-the principal revalidation seam), but automatic recovery is NOT approved for persistent
-environments (2026-11-12), so enabling it is REFUSED at start-up; it never silently does
-nothing. Composing it is a separate, approved change."""
+# ENV_RECOVER_STANDARD_RUNS (``PANASA_RECOVER_STANDARD_RUNS``, imported above). F3T-E1
+# (2026-11-13): automatic recovery of crashed STANDARD runs (cases A and C), LOCAL ONLY and
+# default OFF. Enabled, it is composed only in development/test on a positively disposable
+# PostgreSQL database with gated migration 0024 activated; anything else (production, SQLite,
+# a persistent database, an orchestrator role, an unrecognised value) is REFUSED at start-up:
+# it never silently does nothing (``panasa_providers_local.standard_recovery``).
 OPERATOR_TOKEN_FILE: Final = "operator_token"
 KEYED_KIND: Final = "tool_outcome_unknown_keyed"
 DELEGATION_KEY_FILE: Final = "delegation_key.pem"
@@ -118,7 +122,7 @@ class RuntimeComposition:
         initiator, whoever that was (local developer or a verified Factory user)."""
         loop = self.orchestrator
         if loop is None:
-            return []
+            return await self._standard_recovery_sweep()
         lease = timedelta(seconds=loop.settings.timeout_seconds) + RECOVERY_MARGIN
         candidates = await self.providers.state.run_ids(
             self.tenant_id, self.agent_id, self.runtime.now() - lease
@@ -131,6 +135,40 @@ class RuntimeComposition:
             except (ResumeRefusedError, PanasaRuntimeError, LookupError):
                 continue  # not recoverable (fresh, paused, terminal) or refused
             done.append(run_id)
+        self.recovered.extend(done)
+        return done
+
+    async def _standard_recovery_sweep(self) -> list[str]:
+        """F3T-E1: crashed STANDARD runs, only when composed (local, disposable, opt-in).
+        The Harness continues cases A and C exactly once (compare-and-set after the lease)
+        and leaves B and D to reconciliation; every refusal is audited by the Harness. The
+        cleanup worker then prunes EXPIRED recovery identities in bounded, audited batches."""
+        identities = self.providers.recovery_identities
+        if identities is None:
+            return []
+        lease = timedelta(seconds=self.loop.settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
+        candidates = await self.providers.state.run_ids(
+            self.tenant_id, self.agent_id, self.runtime.now() - lease
+        )
+        context = local_recovery_context(self.tenant_id, self.agent_id)
+        done: list[str] = []
+        for run_id in candidates:
+            # Only runs that still hold a recovery identity: a terminated run's identity was
+            # retired (and a run that never had one can never be recovered automatically; it
+            # stays with reconciliation, as before F-3T). This keeps the sweep from loading
+            # and refusing every finished run ever made, on every pass.
+            try:
+                if await identities.read(context, run_id) is None:
+                    continue
+            except Exception:
+                continue  # unreadable now: the next sweep tries again
+            try:
+                await self.loop.recover(run_id, context)
+            except (ResumeRefusedError, PanasaRuntimeError, LookupError):
+                continue  # not recoverable (paused, B/D, refused): audited by the Harness
+            done.append(run_id)
+        with contextlib.suppress(Exception):  # cleanup never blocks recovery
+            await identities.prune_all(context)
         self.recovered.extend(done)
         return done
 
@@ -250,11 +288,10 @@ def _read_endpoints(path: str) -> dict[str, str]:
 
 async def compose_runtime(env: Mapping[str, str]) -> RuntimeComposition:
     """Raises ``HarnessStartupError`` (reason codes only) when the Harness refuses."""
-    standard_recovery = env.get(ENV_RECOVER_STANDARD_RUNS, "").strip().lower()
-    if standard_recovery not in ("", "false", "0"):
-        if standard_recovery not in ("true", "1"):
-            raise HarnessStartupError(["standard_run_recovery_setting_invalid"])
-        raise HarnessStartupError(["standard_run_recovery_not_approved"])
+    try:
+        recover_standard = requested(env)
+    except ValueError as invalid:
+        raise HarnessStartupError([str(invalid)]) from None
     merged = runner_environment(env)
     try:
         faults(merged)  # development/test-only fault injection, refused anywhere else
@@ -262,6 +299,8 @@ async def compose_runtime(env: Mapping[str, str]) -> RuntimeComposition:
         raise HarnessStartupError(["fault_injection_refused"]) from None
     artifact = await _artifact(merged)
     if artifact is not None and artifact.definition.role == "orchestrator":
+        if recover_standard:
+            raise HarnessStartupError([NOT_APPLICABLE])
         return await _orchestrator(merged, artifact)
     return await _standard(merged)
 

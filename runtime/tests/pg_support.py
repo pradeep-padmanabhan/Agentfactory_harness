@@ -63,9 +63,13 @@ def role_password(role: str) -> str:
 
 
 class PgWorld:
-    def __init__(self, root: Path, tenant: str = TENANT) -> None:
+    def __init__(
+        self, root: Path, tenant: str = TENANT, activate: frozenset[str] = frozenset()
+    ) -> None:
         self.root = root
         self.tenant = tenant
+        self.activate = activate
+        """GATED migrations to activate on this DISPOSABLE database (e.g. F3T-E1's 0024)."""
         self.name = "panasa_rt_" + secrets.token_hex(6)
         self.credentials: dict[str, TenantCredential] = {}
         self.runtime_secret = root / "runtime_db_password"
@@ -87,7 +91,7 @@ class PgWorld:
             await bootstrap.close()
         migrator = await connect(admin_settings("panasa_migrator", self.name), application_name="t")
         try:
-            await migrate(migrator)
+            await migrate(migrator, activate=set(self.activate))
         finally:
             await migrator.close()
         # K-2a: the cluster's signing key is registered ACTIVE before any decision

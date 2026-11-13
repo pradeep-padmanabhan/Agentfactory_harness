@@ -12,7 +12,10 @@
 - ``exit_before_begin:N`` / ``exit_after_begin:N``: the process hard-exits right before /
   right after its N-th write-ahead journal ``begin`` (draft.16 tool idempotency);
 - ``exit_after_attempt_record:N``: the process hard-exits right after the N-th retry
-  attempt was recorded as sent and before it is sent (draft.16).
+  attempt was recorded as sent and before it is sent (draft.16);
+- ``exit_after_finish:N``: the process hard-exits right after the N-th journal ``finish``
+  durably recorded a DEFINITE outcome, before the step is checkpointed (F3T-E1: confirmed
+  success / confirmed failure).
 
 Refused unless ``RUNTIME_ENVIRONMENT`` is ``development`` or ``test`` and the deployment
 target is ``local``; local providers are refused in production regardless.
@@ -54,6 +57,7 @@ def faults(env: Mapping[str, str]) -> dict[str, int]:
             "exit_before_begin",
             "exit_after_begin",
             "exit_after_attempt_record",
+            "exit_after_finish",
         ):
             raise ValueError(f"unknown fault: {name}")
         parsed[name] = max(1, int(count or "1"))
@@ -152,9 +156,15 @@ def with_journal_faults(journal: Any, env: Mapping[str, str]) -> Any:
     before = chosen.get("exit_before_begin")
     after = chosen.get("exit_after_begin")
     recorded = chosen.get("exit_after_attempt_record")
-    if before is None and after is None and recorded is None:
+    finished = chosen.get("exit_after_finish")
+    if before is None and after is None and recorded is None and finished is None:
         return journal
-    counts = {"before": before or 0, "after": after or 0, "recorded": recorded or 0}
+    counts = {
+        "before": before or 0,
+        "after": after or 0,
+        "recorded": recorded or 0,
+        "finished": finished or 0,
+    }
 
     def tick(name: str) -> None:
         if counts[name] <= 0:
@@ -187,6 +197,18 @@ def with_journal_faults(journal: Any, env: Mapping[str, str]) -> Any:
         return result
 
     journal.record_attempt = record_attempt
+    for method in ("finish", "finish_operation"):
+        inner_finish = getattr(journal, method)
+
+        def wrap_finish(inner: Any = inner_finish) -> Any:
+            async def finish(*args: Any, **kwargs: Any) -> Any:
+                result = await inner(*args, **kwargs)
+                tick("finished")
+                return result
+
+            return finish
+
+        setattr(journal, method, wrap_finish())
     return journal
 
 

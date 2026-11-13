@@ -1,0 +1,11 @@
+runner: token a1295a77; started 2026-11-13T11:48:35+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1608 passed in 7.20s
+rag-engine: 65 passed in 15.00s
+agent-harness: 638 passed, 3 skipped in 12.84s
+model-gateway: 109 passed in 5.14s
+providers-local: 107 passed in 13.28s
+providers-aws: 299 passed, 5 skipped in 33.28s
+langgraph-adapter: 42 passed in 7.64s
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: ruff (runtime)

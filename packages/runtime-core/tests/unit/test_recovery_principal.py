@@ -99,3 +99,35 @@ def test_a_non_recovery_principal_cannot_rebuild_a_context() -> None:
             recovered_initiator_context(
                 principal, initiator, tenant_id="tenant-a", agent_id="agent-a", now=NOW
             )
+
+
+# --- F3T-D3: the effective scopes of a standard-run recovery ---------------------------------
+
+
+def test_the_rebuilt_context_carries_only_the_effective_scopes_passed() -> None:
+    initiator = InitiatorAuthority(principal_type=PrincipalType.JWT, principal_id="usr-alice")
+    ctx = recovered_initiator_context(
+        operator(RECOVER),
+        initiator,
+        tenant_id="tenant-a",
+        agent_id="agent-a",
+        now=NOW,
+        scopes=("reports:read", "agent:invoke"),
+    )
+    assert ctx.scopes == frozenset({"agent:invoke", "reports:read"})
+
+
+def test_delegation_and_operator_scopes_are_never_carried_into_a_recovery() -> None:
+    from panasa_runtime_core.contracts.delegation import DELEGATION_SCOPE
+
+    initiator = InitiatorAuthority(principal_type=PrincipalType.JWT, principal_id="usr-alice")
+    smuggled = (DELEGATION_SCOPE, *(s.value for s in OperatorScope), "agent:invoke")
+    ctx = recovered_initiator_context(
+        operator(RECOVER),
+        initiator,
+        tenant_id="tenant-a",
+        agent_id="agent-a",
+        now=NOW,
+        scopes=smuggled,
+    )
+    assert ctx.scopes == frozenset({"agent:invoke"})

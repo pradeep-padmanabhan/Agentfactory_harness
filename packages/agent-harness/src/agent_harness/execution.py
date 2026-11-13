@@ -178,12 +178,14 @@ from agent_harness.standard_recovery import (
     Classification,
     CurrentAuthorizationSource,
     RecoveryCase,
+    RecoveryGrant,
     RecoveryIdentityStore,
     call_ids_to_read,
     classify,
     effective_authority,
     identity_defects,
     recovery_event_id,
+    revalidation_refusal,
     scope_digest,
     verify_original,
 )
@@ -400,6 +402,8 @@ class HarnessExecutionLoop:
         self._current_authorization: CurrentAuthorizationSource | None = current_authorization
         self._replay: dict[tuple[str, str], ToolResult] = {}
         """F-3T: recorded results replayed (never executed) while recovering a run."""
+        self._recovering: dict[str, RecoveryGrant] = {}
+        """F3T-D3: the effective authority of each run while it is being recovered."""
         self._business = business_guard
         self._quota_safety = QuotaSafety()
         self._reservation_usd = runtime.model_call_reservation_usd
@@ -707,9 +711,10 @@ class HarnessExecutionLoop:
             )
             raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
         assert effective is not None
-        # Effective recovery permissions = original ∩ current. The Core rebuilds the context
-        # with NO scopes (draft.14), a subset of that intersection: a recovered run can never
-        # exceed either authorisation. The delegable risk is lowered to the intersection's.
+        # Effective recovery permissions = original ∩ current (F3T-D3): the Core rebuilds the
+        # context with exactly that intersection (never a delegation or operator scope), so a
+        # recovered run can never exceed either authorisation. The delegable risk is lowered
+        # to the intersection's.
         initiator = identity.initiator.model_copy(update={"max_risk": effective.max_risk})
         initiator_context = recovered_initiator_context(
             security_context,
@@ -717,6 +722,7 @@ class HarnessExecutionLoop:
             tenant_id=d.tenant_id,
             agent_id=d.agent_id,
             now=runtime.now(),
+            scopes=sorted(effective.scopes),
         )
         try:
             checkpoint = await active.state.load(run_id, initiator_context)
@@ -743,6 +749,12 @@ class HarnessExecutionLoop:
             )
             for call_id, result in classification.replay.items():
                 self._replay[(run_id, call_id)] = result
+            self._recovering[run_id] = RecoveryGrant(
+                recovery=security_context,
+                initiator=identity.initiator,
+                agent_version=identity.agent_version,
+                effective_scopes=frozenset(initiator_context.scopes),
+            )
             try:
                 with self._span(capabilities, "agent.run", run_id, definition):
                     outcome = await self._engine(capabilities).recover(
@@ -756,6 +768,7 @@ class HarnessExecutionLoop:
             except CheckpointError:
                 raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE) from None
             finally:
+                self._recovering.pop(run_id, None)
                 for call_id in classification.replay:
                     self._replay.pop((run_id, call_id), None)
         except (CheckpointError, AuthorizationError) as error:
@@ -1479,7 +1492,7 @@ class HarnessExecutionLoop:
         draft.16: a business duplicate (plan §6) is claimed before the write-ahead journal;
         a duplicate is denied or paused for its own approval. The call then runs through
         ``ToolCallExecutor`` (classification, journal ownership, retries)."""
-        await self._verify_before_tool(ctx, audit, call)
+        await self._verify_before_tool(ctx, audit, call, op, state.execution.run_id)
         sc = ctx.security_context
         policy = op.business_dedupe
         reference: str | None = None
@@ -1587,7 +1600,7 @@ class HarnessExecutionLoop:
         await self._audit_tool(
             audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
         )
-        await self._verify_before_tool(ctx, audit, call)
+        await self._verify_before_tool(ctx, audit, call, op, state.execution.run_id)
         policy, guard = op.business_dedupe, self._business
         reference = (
             None
@@ -1629,7 +1642,12 @@ class HarnessExecutionLoop:
         return await self._run_tool(ctx, state, tools, audit, call, op, reference)
 
     async def _verify_before_tool(
-        self, ctx: StepContext, audit: AuditSink | None, call: ToolCall
+        self,
+        ctx: StepContext,
+        audit: AuditSink | None,
+        call: ToolCall,
+        op: ExposedOperation,
+        run_id: str,
     ) -> None:
         try:
             await self._runtime.verify_activation_now(ctx.definition)
@@ -1638,6 +1656,52 @@ class HarnessExecutionLoop:
                 audit, ctx.security_context, AuditEventType.TOOL_DENIED, call, AuditResult.DENIED
             )
             raise
+        await self._revalidate_recovered(ctx, audit, call, op, run_id)
+
+    async def _revalidate_recovered(
+        self,
+        ctx: StepContext,
+        audit: AuditSink | None,
+        call: ToolCall,
+        op: ExposedOperation,
+        run_id: str,
+    ) -> None:
+        """F3T-D3: in a RECOVERED run, the initiator's current authorisation is read again
+        immediately before EVERY external operation (a strict superset of the privileged
+        ones: HIGH and DESTRUCTIVE operations reach this point only after their approval, and
+        every lower-risk operation is an external effect too). An unavailable source, a
+        revoked principal or permission, or a narrowed authorisation denies the call
+        (audited, before it is journalled or sent) and fails the run closed: nothing executes
+        on authority the initiator no longer holds. Runs that are not being recovered are
+        unaffected."""
+        grant = self._recovering.get(run_id)
+        if grant is None:
+            return
+        current = None
+        source = self._current_authorization
+        if source is not None:
+            try:
+                current = await source.current(
+                    grant.recovery, grant.initiator, agent_version=grant.agent_version
+                )
+            except Exception:
+                current = None
+        refusal = (
+            "current_authorization_unverifiable"
+            if source is None
+            else revalidation_refusal(grant, current)
+        )
+        if refusal is None:
+            return
+        await self._audit_tool(
+            audit,
+            ctx.security_context,
+            AuditEventType.TOOL_DENIED,
+            call,
+            AuditResult.DENIED,
+            {"reason_code": f"recovery_{refusal}"},
+        )
+        raise AuthorizationError()
 
     async def _run_tool(
         self,
@@ -1658,7 +1722,7 @@ class HarnessExecutionLoop:
             ),
             alert=self._raise_alert,
             now=self._runtime.now,
-            verify=lambda: self._verify_before_tool(ctx, audit, call),
+            verify=lambda: self._verify_before_tool(ctx, audit, call, op, state.execution.run_id),
         )
         plan = ToolCallPlan(
             security_context=sc,

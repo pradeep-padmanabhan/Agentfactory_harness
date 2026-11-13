@@ -1,0 +1,61 @@
+...F......F.............                                                 [100%]
+================================== FAILURES ===================================
+______ test_no_workload_or_operations_login_can_raise_or_reset_the_floor ______
+
+world = <tests.test_trust_updater_pg.World object at 0x00000216983741A0>
+
+    async def test_no_workload_or_operations_login_can_raise_or_reset_the_floor(world: World) -> None:
+        for workload in WORKLOADS:
+            settings = world.db.settings(TENANT, workload)
+            connection = await connect(settings, application_name="t")
+            try:
+                for sql in (
+                    "SELECT panasa.raise_trust_floor($1, $2, 9, repeat('a', 64), 'root-1')",
+                    "SELECT panasa.register_trust_updater(current_user, $1, $2)",
+                ):
+                    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                        await connection.fetchval(sql, TENANT, ENV)
+            finally:
+                await connection.close()
+        effective = await world.db.superuser(
+            "SELECT r.rolname, has_function_privilege(r.rolname, "
+            "'panasa.raise_trust_floor(text, text, bigint, text, text)', 'EXECUTE') AS can_raise "
+            "FROM pg_roles r WHERE r.rolname LIKE 'panasa%' AND r.rolname NOT LIKE 'panasa_test_%'"
+        )
+        raisers = {r["rolname"] for r in effective if r["can_raise"]}
+>       assert raisers == set(), raisers  # only registered trust-update logins can (none here)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: {'panasa_migrator'}
+E       assert {'panasa_migrator'} == set()
+E         
+E         Extra items in the left set:
+E         'panasa_migrator'
+E         Use -v to get more diff
+
+tests\test_trust_updater_pg.py:186: AssertionError
+________________ test_root_rotation_keeps_the_floor_monotonic _________________
+
+world = <tests.test_trust_updater_pg.World object at 0x0000021698B306B0>
+
+    async def test_root_rotation_keeps_the_floor_monotonic(world: World) -> None:
+        old, new = RootKey("root-a"), RootKey("root-b")
+        before = RootTrust.from_bytes(root_bytes(old))
+        after = RootTrust.from_bytes(root_bytes(old, new))  # rotation: both trusted, then new only
+        ssm, updater = FakeSSM(), await world.updater()
+        publish(ssm, before, old.sign(document(4)))
+        assert await worker(before, ssm, updater).run_once() == "raised"
+        ssm.put(NAME, new.sign(document(5)))
+        assert await worker(after, ssm, updater).run_once() == "raised"
+        only_new = RootTrust.from_bytes(root_bytes(new))
+        ssm.put(NAME, old.sign(document(6)))  # the retired root, after rotation
+>       assert await worker(only_new, ssm, updater).run_once() == "signature_invalid"
+E       AssertionError: assert 'unknown_root_key' == 'signature_invalid'
+E         
+E         - signature_invalid
+E         + unknown_root_key
+
+tests\test_trust_updater_pg.py:263: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_trust_updater_pg.py::test_no_workload_or_operations_login_can_raise_or_reset_the_floor
+FAILED tests/test_trust_updater_pg.py::test_root_rotation_keeps_the_floor_monotonic
+2 failed, 22 passed in 12.69s

@@ -139,6 +139,32 @@ def effective_authority(
 
 
 @dataclass
+class RecoveryGrant:
+    """F3T-D3: the authority a RECOVERED run executes under, held only while it executes.
+    ``effective_scopes`` (original ∩ current at recovery) never grows; every revalidation
+    can only keep or refuse it."""
+
+    recovery: SecurityContext
+    initiator: InitiatorAuthority
+    agent_version: int
+    effective_scopes: frozenset[str]
+
+
+def revalidation_refusal(grant: RecoveryGrant, current: CurrentAuthorization | None) -> str | None:
+    """F3T-D3: the customer's CURRENT authorisation, read again immediately before a
+    privileged external operation of a recovered run. Missing, inactive, no longer allowed
+    to invoke the agent, or no longer holding every effective scope (an authorisation changed
+    during execution: conflicting) refuses. A WIDER current authorisation changes nothing."""
+    if current is None or not current.active:
+        return "principal_inactive"
+    if not current.may_invoke:
+        return "permission_removed"
+    if not grant.effective_scopes <= frozenset(current.scopes):
+        return "authorization_changed"
+    return None
+
+
+@dataclass
 class _StoredIdentity:
     initiator: InitiatorAuthority
     agent_version: int

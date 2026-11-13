@@ -1,0 +1,60 @@
+                raise RuntimeError(f"{agent_id} exited {popen.returncode}: {self.log(agent_id)}")
+            with contextlib.suppress(OSError, urllib.error.URLError):
+                status, ready = self.request(proc.url, "GET", "/ready")
+                if status == 200:
+                    expected = ENGINE_FACTORIES[self.engine]
+                    if ready["engine_factory"] != expected:
+                        popen.kill()
+                        raise RuntimeError(f"{agent_id} runs {ready['engine_factory']}")
+                    self.procs[agent_id] = proc
+                    return proc
+            time.sleep(0.2)
+        popen.kill()
+>       raise RuntimeError(f"{agent_id} never became ready: {self.log(agent_id)}")
+E       RuntimeError: agent-local never became ready: refused: standard_run_recovery_store_not_disposable
+
+tests\cluster.py:264: RuntimeError
+________________ test_a_terminal_run_is_never_recovered[local] ________________
+
+cluster = <tests.pg_support.PgCluster object at 0x000001B75C7AB920>
+
+    def test_a_terminal_run_is_never_recovered(cluster: PgCluster) -> None:
+        deploy(cluster)
+        start(cluster)
+        status, body = cluster.chat(AGENT, PAY)
+        assert status == 200 and body["status"] == "completed", (body, cluster.log(AGENT))
+        cluster.kill(AGENT)
+        start(cluster)
+        wait_for(lambda: False, LEASE_WAIT)  # well past the lease, many sweeps
+>       assert recovered(cluster) == []
+E       AssertionError: assert [{'action': '...6879d6', ...}] == []
+E         
+E         Left contains one more item: {'action': 'run.recover', 'agent_id': 'agent-local', 'attributes': {'checkpoint_sequence': 5, 'reason_code': 'run_not_...ry:agent-local', 'recovery_case': 'D', ...}, 'event_id': 'run-recovered-refused-ec5a0adbb03bd738c8f25079f56879d6', ...}
+E         Use -v to get more diff
+
+tests\test_processes_standard_recovery.py:242: AssertionError
+______________ test_a_terminal_run_is_never_recovered[langgraph] ______________
+
+cluster = <tests.pg_support.PgCluster object at 0x000001B75C6C1C10>
+
+    def test_a_terminal_run_is_never_recovered(cluster: PgCluster) -> None:
+        deploy(cluster)
+        start(cluster)
+        status, body = cluster.chat(AGENT, PAY)
+        assert status == 200 and body["status"] == "completed", (body, cluster.log(AGENT))
+        cluster.kill(AGENT)
+        start(cluster)
+        wait_for(lambda: False, LEASE_WAIT)  # well past the lease, many sweeps
+>       assert recovered(cluster) == []
+E       AssertionError: assert [{'action': '...e00fe1', ...}] == []
+E         
+E         Left contains one more item: {'action': 'run.recover', 'agent_id': 'agent-local', 'attributes': {'checkpoint_sequence': 5, 'reason_code': 'run_not_...ry:agent-local', 'recovery_case': 'D', ...}, 'event_id': 'run-recovered-refused-b8035d52cb0f5eb37510dd03ece00fe1', ...}
+E         Use -v to get more diff
+
+tests\test_processes_standard_recovery.py:242: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+FAILED tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+FAILED tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+FAILED tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+4 failed, 17 passed in 1974.17s (0:32:54)

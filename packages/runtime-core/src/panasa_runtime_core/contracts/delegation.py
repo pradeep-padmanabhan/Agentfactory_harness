@@ -119,11 +119,19 @@ def recovered_initiator_context(
     tenant_id: str,
     agent_id: str,
     now: datetime,
+    scopes: Sequence[str] = (),
 ) -> SecurityContext:
     """draft.14: the context a crashed run continues under. It is rebuilt from the run's
-    CHECKPOINTED initiator (never from request input) for a verified recovery principal,
-    with NO scopes: the run keeps the authority recorded at start and gains nothing. The
-    caller MUST still verify it against the run's stored subject binding."""
+    CHECKPOINTED initiator (never from request input) for a verified recovery principal.
+    By default with NO scopes: the run keeps the authority recorded at start and gains
+    nothing. The caller MUST still verify it against the run's stored subject binding.
+
+    F3T-D3 (2026-11-13): a standard-run recovery passes the EFFECTIVE scopes, the
+    intersection of the initiator's original and current scopes, which the caller has
+    already computed and verified. The delegation scope and every operator scope (including
+    the recovery principal's own ``run:recover``) are never carried into the rebuilt
+    context, whatever the caller passes: recovery can narrow authority, never widen it or
+    turn an initiator into a delegate or an operator."""
     from panasa_runtime_core.errors import AuthorizationError
 
     if not is_recovery_principal(recovery, tenant_id, agent_id):
@@ -145,9 +153,12 @@ def recovered_initiator_context(
         principal_id=initiator.principal_id,
         principal_type=initiator.principal_type,
         authenticated_at=now,
-        scopes=(),
+        scopes=tuple(sorted(set(scopes) - _NEVER_RECOVERED_SCOPES)),
         subject=subject,
     )
+
+
+_NEVER_RECOVERED_SCOPES: Final = frozenset({DELEGATION_SCOPE, *(s.value for s in OperatorScope)})
 
 
 def derive_initiator_authority(
