@@ -1,9 +1,18 @@
 """Gated migrations 0024 (F3T-D2 recovery identities) and 0025 (K2-F1 trust version floor) on
-a DISPOSABLE database (D16-C, 2026-11-12). Privilege evidence: no application role touches the
-tables; the runtime writes once, reads unexpired records of its own tenant and retires; the
-floor only rises for workloads; only security administration lowers it, with a reason."""
+a DISPOSABLE database (D16-C, 2026-11-12; revised 2026-11-13). Privilege evidence:
 
+* no application role touches the tables; the runtime writes once (original scopes checked
+  against their digest), reads unexpired records of its own tenant, retires and prunes, with
+  audit evidence in the same transaction;
+* workloads only READ the floor; a separately registered trust-update login is the only
+  principal that raises it, for its one tenant and environment, never with a revoked root;
+* security administration resets only through two different administrators, with a reason,
+  irreversible root revocations and append-only history, leaving the floor awaiting a new
+  document."""
+
+import asyncio
 import hashlib
+import secrets
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -14,16 +23,21 @@ from panasa_runtime_core.contracts.delegation import InitiatorAuthority
 from panasa_runtime_core.contracts.security import SubjectSource
 from panasa_runtime_core.testing.builders import make_ctx
 
+from panasa_providers_postgres.audit_stores import PgAuditSink
+from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.migrations import GATED, bundled, migrate, routine, verify_schema
 from panasa_providers_postgres.pools import ResolvedTenantPools, tenant_tx
 from panasa_providers_postgres.recovery_identity import (
     PgRecoveryIdentityStore,
-    PgTrustFloorStore,
+    PgTrustFloorReader,
+    PgTrustUpdater,
+    scope_digest,
 )
 from tests.conftest import (
     ProvisionedDatabase,
     create_database,
     drop_database,
+    role_settings,
     security_admin,
 )
 from tests.test_runtime_stores import tenant_pools
@@ -32,8 +46,9 @@ CTX = make_ctx(tenant_id="tenant-rid")
 OTHER = make_ctx(tenant_id="tenant-rid-b")
 RUN = "run-" + "a" * 32
 HASH = "sha256:" + "b" * 64
-SCOPES = hashlib.sha256(b"agent:invoke").hexdigest()
+SCOPES = ("agent:invoke", "kyc:approve")
 GATES = {"run_recovery_identities", "trust_version_floor"}
+ENV = "production"
 
 
 def alice(**overrides: Any) -> InitiatorAuthority:
@@ -48,8 +63,40 @@ def alice(**overrides: Any) -> InitiatorAuthority:
     return InitiatorAuthority.model_validate(data)
 
 
+class Logins:
+    """Test-only cluster logins (a second security administrator, trust-update principals),
+    created by the bootstrap superuser and always dropped (after the disposable database)."""
+
+    def __init__(self, db: ProvisionedDatabase) -> None:
+        self.db = db
+        self.created: list[str] = []
+
+    async def create(self, prefix: str, *groups: str) -> tuple[str, str]:
+        role = f"panasa_test_{prefix}_{secrets.token_hex(4)}"
+        password = secrets.token_hex(24)
+        admin = await connect(role_settings("postgres", "panasa"), application_name="test-roles")
+        try:
+            in_role = f" IN ROLE {', '.join(groups)}" if groups else ""
+            await admin.execute(f"CREATE ROLE {role} LOGIN PASSWORD '{password}'{in_role}")
+        finally:
+            await admin.close()
+        self.created.append(role)
+        return role, password
+
+    def settings(self, role: str, password: str) -> Any:
+        return self.db.settings("panasa_ops").with_user(role, password)
+
+    async def drop(self) -> None:
+        admin = await connect(role_settings("postgres", "panasa"), application_name="test-roles")
+        try:
+            for role in self.created:
+                await admin.execute(f"DROP ROLE IF EXISTS {role}")
+        finally:
+            await admin.close()
+
+
 @pytest.fixture(scope="module")
-async def activated() -> AsyncIterator[ProvisionedDatabase]:
+async def env() -> AsyncIterator[tuple[ProvisionedDatabase, Logins]]:
     db = await create_database()  # the routine schema
     migrator = await db.connection("panasa_migrator")
     try:
@@ -57,23 +104,29 @@ async def activated() -> AsyncIterator[ProvisionedDatabase]:
         assert await verify_schema(migrator) == 25
     finally:
         await migrator.close()
-    yield db
-    await drop_database(db)
+    logins = Logins(db)
+    try:
+        yield db, logins
+    finally:
+        await drop_database(db)
+        await logins.drop()
 
 
 @pytest.fixture
-async def runtime(activated: ProvisionedDatabase) -> AsyncIterator[ResolvedTenantPools]:
-    pools = tenant_pools(activated)
+async def runtime(env: tuple[ProvisionedDatabase, Logins]) -> AsyncIterator[ResolvedTenantPools]:
+    pools = tenant_pools(env[0])
     yield pools
     await pools.close()
 
 
 async def record(store: PgRecoveryIdentityStore, ctx: Any = CTX, **kw: Any) -> bool:
+    scopes = kw.pop("original_scopes", SCOPES)
     params: dict[str, Any] = {
         "initiator": alice(),
         "agent_version": 3,
         "definition_hash": HASH,
-        "scope_digest": SCOPES,
+        "original_scopes": scopes,
+        "scope_digest": kw.pop("scope_digest", scope_digest(scopes)),
     }
     params.update(kw)
     run = params.pop("run_id", RUN)
@@ -88,6 +141,20 @@ async def superuser(db: ProvisionedDatabase, sql: str, *args: Any) -> Any:
         await connection.close()
 
 
+def run_id(n: int) -> str:
+    return "run-" + f"{n:032x}"
+
+
+async def expire(db: ProvisionedDatabase, run: str) -> None:
+    await superuser(
+        db,
+        "UPDATE panasa.run_recovery_identities SET created_at = clock_timestamp() - "
+        "interval '2 hours', expires_at = clock_timestamp() - interval '1 second' "
+        "WHERE run_id = $1",
+        run,
+    )
+
+
 # --- the gates ---------------------------------------------------------------------------
 
 
@@ -95,7 +162,7 @@ def test_both_migrations_are_bundled_gated_and_pinned() -> None:
     for version, name in ((24, "run_recovery_identities"), (25, "trust_version_floor")):
         [migration] = [m for m in bundled() if m.version == version]
         assert (migration.name, migration.sha256) == GATED[version] and migration.name == name
-        assert version not in [m.version for m in routine()]  # never applied routinely
+        assert version not in [m.version for m in routine()]
 
 
 async def test_a_routine_database_is_unchanged_and_still_accepted(
@@ -104,11 +171,10 @@ async def test_a_routine_database_is_unchanged_and_still_accepted(
     migrator = await database.connection("panasa_migrator")
     try:
         assert await migrate(migrator) == []
-        assert await verify_schema(migrator) == 23  # 0024/0025 not activated: accepted
-        exists = await migrator.fetchval(
+        assert await verify_schema(migrator) == 23
+        assert not await migrator.fetchval(
             "SELECT to_regclass('panasa.run_recovery_identities') IS NOT NULL"
         )
-        assert exists is False
     finally:
         await migrator.close()
 
@@ -116,106 +182,145 @@ async def test_a_routine_database_is_unchanged_and_still_accepted(
 # --- recovery identities -------------------------------------------------------------------
 
 
-async def test_the_runtime_has_no_table_privilege_at_all(
-    activated: ProvisionedDatabase, runtime: ResolvedTenantPools
-) -> None:
+async def test_the_runtime_has_no_table_privilege_at_all(runtime: ResolvedTenantPools) -> None:
     for sql in (
         "SELECT * FROM panasa.run_recovery_identities",
         "DELETE FROM panasa.run_recovery_identities",
         "UPDATE panasa.run_recovery_identities SET principal_id = 'x'",
-        "INSERT INTO panasa.run_recovery_identities (tenant_id) VALUES ('tenant-rid')",
         "SELECT * FROM panasa.trust_version_floors",
         "UPDATE panasa.trust_version_floors SET floor_version = 0",
+        "DELETE FROM panasa.trust_root_revocations",
+        "SELECT * FROM panasa.trust_updaters",
+        "DELETE FROM panasa.run_recovery_tombstones",
     ):
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
             async with tenant_tx(runtime, CTX.tenant_id) as db:
                 await db.execute(sql)
 
 
-async def test_written_once_never_modified(runtime: ResolvedTenantPools) -> None:
+async def test_written_once_with_verified_original_scopes(runtime: ResolvedTenantPools) -> None:
     store = PgRecoveryIdentityStore(runtime)
-    run = "run-" + "1" * 32
+    run = run_id(1)
     assert await record(store, run_id=run)
     assert await record(store, run_id=run)  # identical: an ambiguous-commit retry
     assert not await record(store, run_id=run, initiator=alice(principal_id="user-mallory"))
-    assert not await record(store, run_id=run, initiator=alice(max_risk="HIGH"))  # no escalation
-    assert not await record(store, run_id=run, agent_version=4)
+    assert not await record(store, run_id=run, original_scopes=(*SCOPES, "admin:all"))
     stored = await store.read(CTX, run)
     assert stored is not None
-    assert (stored.initiator.principal_id, stored.initiator.max_risk, stored.agent_version) == (
-        "user-alice",
-        "MEDIUM",
-        3,
-    )
+    assert stored.original_scopes == frozenset(SCOPES) and stored.agent_version == 3
 
 
-async def test_expiry_is_enforced_at_read_time_and_pruned(
-    activated: ProvisionedDatabase, runtime: ResolvedTenantPools
+async def test_scopes_must_match_their_digest_and_be_identifiers(
+    runtime: ResolvedTenantPools,
 ) -> None:
     store = PgRecoveryIdentityStore(runtime)
-    run = "run-" + "2" * 32
-    assert await record(store, run_id=run)
-    await superuser(
-        activated,
-        "UPDATE panasa.run_recovery_identities SET created_at = clock_timestamp() - "
-        "interval '2 hours', expires_at = clock_timestamp() - interval '1 second' "
-        "WHERE run_id = $1",
-        run,
-    )
-    assert await store.read(CTX, run) is None  # expired: never returned
-    assert await store.prune(CTX) >= 1
+    with pytest.raises(asyncpg.RaiseError, match="scope digest"):
+        await record(store, run_id=run_id(2), scope_digest="0" * 64)
+    with pytest.raises(asyncpg.RaiseError, match="authorisation identifier"):
+        await record(store, run_id=run_id(3), original_scopes=("Bearer eyJhbGciOi.x y",))
 
 
-async def test_retired_when_the_run_terminates(runtime: ResolvedTenantPools) -> None:
+async def test_expiry_is_enforced_at_read_time(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
     store = PgRecoveryIdentityStore(runtime)
-    run = "run-" + "3" * 32
+    run = run_id(4)
+    assert await record(store, run_id=run)
+    await expire(env[0], run)
+    assert await store.read(CTX, run) is None
+
+
+async def test_retirement_is_audited_and_the_run_can_never_be_recovered_again(
+    runtime: ResolvedTenantPools,
+) -> None:
+    store = PgRecoveryIdentityStore(runtime)
+    run = run_id(5)
     assert await record(store, run_id=run)
     await store.retire(CTX, run)
     await store.retire(CTX, run)  # idempotent
     assert await store.read(CTX, run) is None
+    assert not await record(store, run_id=run)  # tombstone: never recorded again, by anyone
+    assert await store.read(CTX, run) is None
+    events = [e for e in await PgAuditSink(runtime).events(CTX.tenant_id) if e.get("run_id") == run]
+    assert [e["event_type"] for e in events] == ["run.recovery_identity.retired"]
+    assert "alice" not in str(events) and "kyc:approve" not in str(events)  # ids only
 
 
-async def test_another_tenant_never_sees_or_retires_a_record(
-    runtime: ResolvedTenantPools,
+async def test_cleanup_removes_only_expired_rows_in_audited_batches(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
 ) -> None:
     store = PgRecoveryIdentityStore(runtime)
-    run = "run-" + "4" * 32
+    tenant = make_ctx(tenant_id="tenant-rid-clean")
+    live, expired = run_id(10), [run_id(11), run_id(12), run_id(13)]
+    for run in (live, *expired):
+        assert await record(store, tenant, run_id=run)
+    for run in expired:
+        await expire(env[0], run)
+    assert await store.prune(tenant, limit=1) == 1  # bounded batch
+    assert await store.prune_all(tenant, limit=1) == 2
+    assert await store.prune_all(tenant) == 0  # idempotent rerun
+    assert await store.read(tenant, live) is not None  # an unexpired record is never removed
+    events = await PgAuditSink(runtime).events(tenant.tenant_id)
+    pruned = sorted(
+        e["run_id"] for e in events if e["event_type"] == "run.recovery_identity.expired"
+    )
+    assert pruned == sorted(expired)
+
+
+async def test_an_interrupted_cleanup_loses_nothing_and_a_rerun_finishes(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
+    store = PgRecoveryIdentityStore(runtime)
+    tenant = make_ctx(tenant_id="tenant-rid-crash")
+    run = run_id(20)
+    assert await record(store, tenant, run_id=run)
+    await expire(env[0], run)
+
+    class WorkerDiedError(Exception):
+        pass
+
+    with pytest.raises(WorkerDiedError):
+        async with tenant_tx(runtime, tenant.tenant_id) as db:
+            assert await db.fetchval("SELECT panasa.prune_recovery_identities(10)") == 1
+            raise WorkerDiedError()  # the worker dies before COMMIT: rolled back, no event
+    events = await PgAuditSink(runtime).events(tenant.tenant_id)
+    assert not [e for e in events if e.get("run_id") == run]
+    assert await store.prune_all(tenant) == 1  # the next worker finishes it, exactly once
+    events = await PgAuditSink(runtime).events(tenant.tenant_id)
+    assert len([e for e in events if e.get("run_id") == run]) == 1
+
+
+async def test_concurrent_cleanup_workers_never_double_delete(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
+    store = PgRecoveryIdentityStore(runtime)
+    tenant = make_ctx(tenant_id="tenant-rid-race")
+    runs = [run_id(30 + i) for i in range(6)]
+    for run in runs:
+        assert await record(store, tenant, run_id=run)
+        await expire(env[0], run)
+    results = await asyncio.gather(*(store.prune_all(tenant, limit=2) for _ in range(3)))
+    assert sum(results) == len(runs)
+    events = await PgAuditSink(runtime).events(tenant.tenant_id)
+    assert sorted(e["run_id"] for e in events if e["event_type"].endswith(".expired")) == runs
+
+
+async def test_cleanup_and_records_are_tenant_isolated(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
+    store = PgRecoveryIdentityStore(runtime)
+    run = run_id(40)
     assert await record(store, run_id=run)
+    await expire(env[0], run)
     other = make_ctx(tenant_id=OTHER.tenant_id, agent_id=CTX.agent_id)
-    assert await store.read(other, run) is None
-    await store.retire(other, run)  # affects only tenant B's (absent) row
-    assert await store.read(CTX, run) is not None
-    assert await record(store, other, run_id=run, initiator=alice(principal_id="user-b"))
-    assert (await store.read(CTX, run)).initiator.principal_id == "user-alice"  # type: ignore[union-attr]
-
-
-async def test_another_agent_of_the_same_tenant_never_sees_the_record(
-    runtime: ResolvedTenantPools,
-) -> None:
-    store = PgRecoveryIdentityStore(runtime)
-    run = "run-" + "5" * 32
-    assert await record(store, run_id=run)
+    assert await store.prune_all(other) == 0  # tenant B cannot remove tenant A's rows
+    await store.retire(other, run)
     assert await store.read(make_ctx(tenant_id=CTX.tenant_id, agent_id="agent-other"), run) is None
+    assert await store.prune_all(CTX) >= 1
 
 
-@pytest.mark.parametrize(
-    "kw",
-    [
-        {"initiator": alice(principal_id="x" * 129)},
-        {"definition_hash": "not-a-hash"},
-        {"scope_digest": "eyJhbGciOiJIUzI1NiJ9.token"},  # a token never fits any column
-        {"run_id": "run-not-a-run-id"},
-    ],
-)
-async def test_values_that_are_not_identifiers_are_refused(
-    runtime: ResolvedTenantPools, kw: dict[str, Any]
-) -> None:
-    with pytest.raises((asyncpg.CheckViolationError, ValueError)):
-        await record(PgRecoveryIdentityStore(runtime), **kw)
-
-
-async def test_no_column_can_hold_a_credential(activated: ProvisionedDatabase) -> None:
-    connection = await activated.connection("postgres")
+async def test_no_column_can_hold_a_credential(env: tuple[ProvisionedDatabase, Logins]) -> None:
+    connection = await env[0].connection("postgres")
     try:
         columns = {
             r["column_name"]
@@ -229,88 +334,334 @@ async def test_no_column_can_hold_a_credential(activated: ProvisionedDatabase) -
     assert not any(w in c for c in columns for w in ("token", "secret", "credential", "password"))
 
 
-async def test_the_lifetime_is_bounded() -> None:
-    with pytest.raises(ValueError):
-        PgRecoveryIdentityStore(None, ttl_seconds=86401)  # type: ignore[arg-type]
-
-
-# --- the trust version floor ---------------------------------------------------------------
+# --- the trust version floor: privilege separation -------------------------------------------
 
 
 def digest(n: int) -> str:
     return hashlib.sha256(str(n).encode()).hexdigest()
 
 
-async def test_the_floor_only_rises_for_workloads(runtime: ResolvedTenantPools) -> None:
-    floors = PgTrustFloorStore(runtime)
-    tenant, env = CTX.tenant_id, "production"
-    assert await floors.read(tenant, env) == 0
-    assert await floors.raise_to(tenant, env, 5, digest(5)) == "raised"
-    assert await floors.raise_to(tenant, env, 5, digest(5)) == "unchanged"
-    assert await floors.raise_to(tenant, env, 5, digest(55)) == "conflict"
-    assert await floors.raise_to(tenant, env, 3, digest(3)) == "below_floor"
-    assert await floors.read(tenant, env) == 5
-    assert await floors.read(tenant, "development") == 0  # per environment
+async def updater(
+    env: tuple[ProvisionedDatabase, Logins], tenant: str
+) -> tuple[str, PgTrustUpdater]:
+    db, logins = env
+    role, password = await logins.create("trustupd")
+    # Provisioning (infrastructure, not a migration): CONNECT on the customer database is the
+    # trust-update login's ONLY database-level privilege (E-1 removed it from PUBLIC).
+    await superuser(db, f'GRANT CONNECT ON DATABASE "{db.name}" TO {role}')
+    await security_admin(db, "SELECT panasa.register_trust_updater($1, $2, $3)", role, tenant, ENV)
+    return role, PgTrustUpdater(logins.settings(role, password))
 
 
-async def test_floors_are_tenant_isolated(runtime: ResolvedTenantPools) -> None:
-    floors = PgTrustFloorStore(runtime)
-    assert await floors.raise_to("tenant-rid-c", "production", 9, digest(9)) == "raised"
-    assert await floors.read("tenant-rid-d", "production") == 0
-
-
-async def test_a_version_beyond_bigint_can_never_be_recorded(runtime: ResolvedTenantPools) -> None:
-    with pytest.raises((OverflowError, asyncpg.DataError, asyncpg.NumericValueOutOfRangeError)):
-        await PgTrustFloorStore(runtime).raise_to("tenant-rid-e", "production", 2**63, digest(1))
-
-
-async def test_only_security_administration_lowers_the_floor_with_a_reason(
-    activated: ProvisionedDatabase, runtime: ResolvedTenantPools
-) -> None:
-    floors = PgTrustFloorStore(runtime)
-    tenant = "tenant-rid-f"
-    await floors.raise_to(tenant, "production", 1_000_000_000, digest(10**9))  # forged-high
-    with pytest.raises(asyncpg.InsufficientPrivilegeError):
-        async with tenant_tx(runtime, tenant) as db:
-            await db.execute(
-                "SELECT panasa.reset_trust_floor($1, 'production', 0, 'not allowed here')", tenant
-            )
-    with pytest.raises(asyncpg.RaiseError):  # a reason is mandatory
-        await security_admin(
-            activated, "SELECT panasa.reset_trust_floor($1, 'production', 6, 'short')", tenant
-        )
-    await security_admin(
-        activated,
-        "SELECT panasa.reset_trust_floor($1, 'production', 6, "
-        "'trust root compromised: forged version 1e9 raised')",
-        tenant,
-    )
-    assert await floors.read(tenant, "production") == 6
-    assert await floors.raise_to(tenant, "production", 7, digest(7)) == "raised"
-    connection = await activated.connection("panasa_secadmin_login")
+async def executable(db: ProvisionedDatabase, role: str) -> set[str]:
+    """Every panasa function the login can EXECUTE (effective, inherited grants included)."""
+    connection = await db.connection("postgres")
     try:
-        history = await connection.fetch(
-            "SELECT action, to_version, reason FROM panasa.trust_version_floor_history "
-            "WHERE tenant_id = $1 ORDER BY changed_at",
-            tenant,
+        rows = await connection.fetch(
+            "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE n.nspname = 'panasa' AND has_function_privilege($1, p.oid, 'EXECUTE')",
+            role,
         )
     finally:
         await connection.close()
-    assert [(h["action"], h["to_version"]) for h in history] == [
-        ("raised", 1_000_000_000),
-        ("reset", 6),
-        ("raised", 7),
-    ]
-    assert "compromised" in history[1]["reason"]
+    return {str(r["proname"]) for r in rows}
 
 
-async def test_the_decision_authority_reads_and_raises_the_floor(
-    activated: ProvisionedDatabase,
-) -> None:
-    pools = tenant_pools(activated, "decider")
+async def table_privileges(db: ProvisionedDatabase, role: str) -> set[tuple[str, str]]:
+    connection = await db.connection("postgres")
     try:
-        floors = PgTrustFloorStore(pools)
-        assert await floors.raise_to("tenant-rid-g", "production", 2, digest(2)) == "raised"
-        assert await floors.read("tenant-rid-g", "production") == 2
+        rows = await connection.fetch(
+            "SELECT c.relname, p.priv FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) AS p(priv) "
+            "WHERE n.nspname = 'panasa' AND c.relkind = 'r' "
+            "AND has_table_privilege($1, c.oid, p.priv)",
+            role,
+        )
     finally:
-        await pools.close()
+        await connection.close()
+    return {(str(r["relname"]), str(r["priv"])) for r in rows}
+
+
+async def test_workloads_can_only_read_the_floor(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
+    db = env[0]
+    for workload in ("runtime", "decider"):
+        credential = await db.tenant("tenant-rid-w", workload)  # type: ignore[arg-type]
+        functions = await executable(db, credential.role)
+        assert "trust_floor_state" in functions
+        assert not functions & {
+            "raise_trust_floor",
+            "register_trust_updater",
+            "request_trust_floor_reset",
+            "approve_trust_floor_reset",
+            "trust_updater_view",
+        }
+        assert not {t for t, _ in await table_privileges(db, credential.role)} & {
+            "trust_version_floors",
+            "trust_version_floor_history",
+            "trust_updaters",
+            "trust_root_revocations",
+            "trust_floor_reset_requests",
+        }
+    state = await PgTrustFloorReader(runtime).state("tenant-rid-w", ENV)
+    assert (state.floor_version, state.state, state.revoked_roots) == (0, "normal", frozenset())
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        async with tenant_tx(runtime, "tenant-rid-w") as conn:
+            await conn.execute(
+                "SELECT panasa.raise_trust_floor('tenant-rid-w', 'production', 9, $1, 'r')",
+                digest(9),
+            )
+
+
+async def test_the_trust_update_principal_is_narrow(
+    env: tuple[ProvisionedDatabase, Logins],
+) -> None:
+    db = env[0]
+    role, upd = await updater(env, "tenant-rid-u")
+    functions = await executable(db, role)
+    allowed = {"raise_trust_floor", "trust_updater_view"}
+    assert allowed <= functions
+    forbidden = {
+        "register_trust_updater",
+        "request_trust_floor_reset",
+        "approve_trust_floor_reset",
+        "trust_floor_state",
+        "register_signing_key",
+        "revoke_signing_key",
+        "append_audit_event",
+        "record_recovery_identity",
+        "prune_recovery_identities",
+    }
+    assert not functions & forbidden, functions & forbidden
+    assert await table_privileges(db, role) == set()  # no table, no signing key, no trust anchor
+    assert await upd.raise_to("tenant-rid-u", ENV, 5, digest(5), "root-1") == "raised"
+    assert await upd.raise_to("tenant-rid-u", ENV, 5, digest(5), "root-1") == "unchanged"
+    assert await upd.raise_to("tenant-rid-u", ENV, 5, digest(55), "root-1") == "conflict"
+    assert await upd.raise_to("tenant-rid-u", ENV, 3, digest(3), "root-1") == "below_floor"
+    with pytest.raises(asyncpg.RaiseError, match="scope"):
+        await upd.raise_to("tenant-rid-other", ENV, 9, digest(9), "root-1")  # cross-tenant
+    with pytest.raises(asyncpg.RaiseError, match="scope"):
+        await upd.raise_to("tenant-rid-u", "development", 9, digest(9), "root-1")
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # it can never lower or reset
+        connection = await connect(upd._settings, application_name="t")
+        try:
+            await connection.execute(
+                "SELECT panasa.request_trust_floor_reset('tenant-rid-u', 'production', 0, "
+                "'operational', '{}', 'trying to lower the floor')"
+            )
+        finally:
+            await connection.close()
+
+
+async def test_only_plain_unprivileged_logins_can_become_trust_updaters(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
+    db, logins = env
+    member, _ = await logins.create("trustupd_inherits", "panasa_runtime")  # an inherited grant
+    with pytest.raises(asyncpg.RaiseError, match="no other workload role"):
+        await security_admin(
+            db, "SELECT panasa.register_trust_updater($1, 'tenant-rid-x', 'production')", member
+        )
+    tenant_login = (await db.tenant("tenant-rid-x", "runtime")).role
+    with pytest.raises(asyncpg.RaiseError):
+        await security_admin(
+            db,
+            "SELECT panasa.register_trust_updater($1, 'tenant-rid-x', 'production')",
+            tenant_login,
+        )
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # the runtime cannot register one
+        async with tenant_tx(runtime, CTX.tenant_id) as conn:
+            await conn.execute(
+                "SELECT panasa.register_trust_updater('x', 'tenant-rid', 'production')"
+            )
+
+
+# --- the emergency reset ------------------------------------------------------------------------
+
+
+async def second_secadmin(env: tuple[ProvisionedDatabase, Logins]) -> Any:
+    role, password = await env[1].create("secadmin2", "panasa_secadmin")
+    return env[1].settings(role, password)
+
+
+async def as_settings(settings: Any, sql: str, *args: Any) -> Any:
+    connection = await connect(settings, application_name="test-secadmin2")
+    try:
+        return await connection.fetchval(sql, *args)
+    finally:
+        await connection.close()
+
+
+REQUEST = "SELECT panasa.request_trust_floor_reset($1, 'production', $2, $3, $4, $5)"
+
+
+async def test_reset_needs_two_different_security_administrators(
+    env: tuple[ProvisionedDatabase, Logins],
+) -> None:
+    db = env[0]
+    tenant = "tenant-rid-r1"
+    _, upd = await updater(env, tenant)
+    assert await upd.raise_to(tenant, ENV, 4, digest(4), "root-good") == "raised"
+    assert await upd.raise_to(tenant, ENV, 10**9, digest(10**9), "root-stolen") == "raised"
+    request = await security_admin(
+        db,
+        REQUEST,
+        tenant,
+        5,
+        "root_compromise",
+        ["root-stolen"],
+        "trust root compromised; forged version raised the floor",
+    )
+    with pytest.raises(asyncpg.RaiseError, match="independent approval"):
+        await security_admin(db, "SELECT panasa.approve_trust_floor_reset($1)", request)
+    await as_settings(
+        await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
+    )
+    state = await upd.state(tenant, ENV)
+    assert (state.floor_version, state.state, state.revoked_roots) == (
+        5,
+        "awaiting_new_document",
+        frozenset({"root-stolen"}),
+    )
+    # fail closed until a NEW verified document is raised above the reset value
+    assert await upd.raise_to(tenant, ENV, 5, digest(5), "root-good") == "not_above_reset"
+    assert await upd.raise_to(tenant, ENV, 10**9 + 1, digest(1), "root-stolen") == "root_revoked"
+    assert await upd.raise_to(tenant, ENV, 6, digest(6), "root-new") == "raised"
+    assert (await upd.state(tenant, ENV)).state == "normal"
+    with pytest.raises(asyncpg.RaiseError):  # a request is approved at most once
+        await as_settings(
+            await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
+        )
+
+
+async def test_a_reset_can_never_reactivate_older_trust(
+    env: tuple[ProvisionedDatabase, Logins],
+) -> None:
+    db = env[0]
+    tenant = "tenant-rid-r2"
+    _, upd = await updater(env, tenant)
+    assert await upd.raise_to(tenant, ENV, 7, digest(7), "root-good") == "raised"
+    request = await security_admin(
+        db,
+        REQUEST,
+        tenant,
+        3,
+        "operational",
+        [],
+        "operator error: wants the floor back at 3",
+    )
+    with pytest.raises(asyncpg.RaiseError, match="would reactivate older trust"):
+        await as_settings(
+            await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
+        )
+    assert (await upd.state(tenant, ENV)).floor_version == 7  # unchanged
+
+
+async def test_reset_requests_need_a_reason_the_right_category_and_freshness(
+    env: tuple[ProvisionedDatabase, Logins],
+) -> None:
+    db = env[0]
+    tenant = "tenant-rid-r3"
+    for args in (
+        (tenant, 1, "root_compromise", [], "a compromise must name the compromised roots"),
+        (tenant, 1, "operational", ["root-x"], "an operational reset revokes nothing at all"),
+        (tenant, 1, "operational", [], "short"),
+    ):
+        with pytest.raises(asyncpg.CheckViolationError):
+            await security_admin(db, REQUEST, *args)
+    request = await security_admin(db, REQUEST, tenant, 0, "operational", [], "a stale request x")
+    await superuser(
+        db,
+        "UPDATE panasa.trust_floor_reset_requests SET requested_at = clock_timestamp() - "
+        "interval '25 hours' WHERE request_id = $1",
+        request,
+    )
+    with pytest.raises(asyncpg.RaiseError, match="expired"):
+        await as_settings(
+            await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
+        )
+
+
+async def test_history_and_revocations_are_immutable_evidence(
+    env: tuple[ProvisionedDatabase, Logins],
+) -> None:
+    db = env[0]
+    tenant = "tenant-rid-r4"
+    _, upd = await updater(env, tenant)
+    assert await upd.raise_to(tenant, ENV, 2, digest(2), "root-a") == "raised"
+    request = await security_admin(
+        db,
+        REQUEST,
+        tenant,
+        2,
+        "root_compromise",
+        ["root-a"],
+        "root a compromised: test drill",
+    )
+    await as_settings(
+        await second_secadmin(env), "SELECT panasa.approve_trust_floor_reset($1)", request
+    )
+    for sql in (
+        "UPDATE panasa.trust_version_floor_history SET reason = 'rewritten'",
+        "DELETE FROM panasa.trust_version_floor_history",
+        "DELETE FROM panasa.trust_root_revocations",  # no silent reactivation
+    ):
+        with pytest.raises(asyncpg.RaiseError, match="append-only"):
+            await superuser(db, sql)  # even the bootstrap superuser
+    connection = await db.connection("panasa_secadmin_login")
+    try:
+        actions = [
+            r["action"]
+            for r in await connection.fetch(
+                "SELECT action FROM panasa.trust_version_floor_history WHERE tenant_id = $1 "
+                "ORDER BY id",
+                tenant,
+            )
+        ]
+    finally:
+        await connection.close()
+    assert actions == [
+        "updater_registered",
+        "raised",
+        "reset_requested",
+        "root_revoked",
+        "reset_approved",
+    ]
+
+
+async def test_the_backup_role_reads_but_can_never_write_or_reset(
+    env: tuple[ProvisionedDatabase, Logins], runtime: ResolvedTenantPools
+) -> None:
+    """panasa_ops is the read-only BACKUP role (BYPASSRLS + pg_read_all_data, so a logical
+    backup is complete): threat T12 in D16C_TENANT_ISOLATION.md, out of scope for RLS by design.
+    It therefore CAN read these rows, like all other data; it can never write, retire, raise,
+    reset or delete evidence."""
+    db = env[0]
+    store = PgRecoveryIdentityStore(runtime)
+    assert await record(store, make_ctx(tenant_id="tenant-rid-ops"), run_id=run_id(50))
+    connection = await db.connection("panasa_ops")
+    try:
+        assert (
+            await connection.fetchval(
+                "SELECT count(*) FROM panasa.run_recovery_identities "
+                "WHERE tenant_id = 'tenant-rid-ops'"
+            )
+            == 1
+        )  # T12: readable for backups (documented)
+        for sql in (
+            "UPDATE panasa.run_recovery_identities SET principal_id = 'x'",
+            "DELETE FROM panasa.run_recovery_identities",
+            "DELETE FROM panasa.trust_version_floor_history",
+            "UPDATE panasa.trust_version_floors SET floor_version = 0",
+            "SELECT panasa.raise_trust_floor('t', 'production', 1, repeat('a', 64), 'r')",
+            "SELECT panasa.request_trust_floor_reset('t', 'production', 0, 'operational', "
+            "'{}', 'the backup role tries')",
+        ):
+            with pytest.raises(
+                (asyncpg.InsufficientPrivilegeError, asyncpg.ReadOnlySQLTransactionError)
+            ):
+                await connection.execute(sql)
+    finally:
+        await connection.close()

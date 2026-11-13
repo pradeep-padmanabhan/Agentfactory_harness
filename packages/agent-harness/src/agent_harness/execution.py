@@ -70,6 +70,7 @@ from panasa_runtime_core.contracts.delegation import (
     is_recovery_principal,
     recovered_initiator_context,
 )
+from panasa_runtime_core.contracts.execution import ExecutionStatus
 from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.contracts.tool_idempotency import (
@@ -175,13 +176,16 @@ from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
 from agent_harness.standard_recovery import (
     Classification,
-    PrincipalStatusCheck,
+    CurrentAuthorizationSource,
+    RecoveryCase,
     RecoveryIdentityStore,
     call_ids_to_read,
     classify,
+    effective_authority,
     identity_defects,
     recovery_event_id,
     scope_digest,
+    verify_original,
 )
 from agent_harness.tool_execution import ToolCallExecutor, ToolCallPlan
 from agent_harness.tool_journal import ToolAttemptReader, ToolJournal
@@ -369,7 +373,7 @@ class HarnessExecutionLoop:
         alerts: RecoveryAlerts | None = None,
         tool_journal: ToolJournal | None = None,
         recovery_identities: "RecoveryIdentityStore | None" = None,
-        principal_status: "PrincipalStatusCheck | None" = None,
+        current_authorization: "CurrentAuthorizationSource | None" = None,
         business_guard: BusinessOperationGuard | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
@@ -393,7 +397,7 @@ class HarnessExecutionLoop:
         self._alerts = alerts
         self._journal = tool_journal
         self._identities: RecoveryIdentityStore | None = recovery_identities
-        self._principal_status: PrincipalStatusCheck | None = principal_status
+        self._current_authorization: CurrentAuthorizationSource | None = current_authorization
         self._replay: dict[tuple[str, str], ToolResult] = {}
         """F-3T: recorded results replayed (never executed) while recovering a run."""
         self._business = business_guard
@@ -523,6 +527,7 @@ class HarnessExecutionLoop:
                 ),
                 agent_version=int(definition.definition.version),
                 definition_hash=definition.definition_hash,
+                original_scopes=sc.scopes,
                 scope_digest=scope_digest(sc.scopes),
             )
 
@@ -612,6 +617,24 @@ class HarnessExecutionLoop:
         if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):
             raise AuthorizationError()
         audit = active.audit if active.is_bound(CapabilityName.AUDIT) else None
+        # 0. Never a terminal run, and never across a version change (the agent's active
+        #    definition is no longer the one the run started under).
+        early: str | None = None
+        if state.execution.status is not ExecutionStatus.RUNNING:
+            early = "run_not_running"
+        elif state.execution.agent_version != str(d.version):
+            early = "agent_version_changed"
+        if early is not None:
+            await self._recovery_audit(
+                audit,
+                security_context,
+                run_id,
+                state.sequence,
+                Classification(RecoveryCase.UNKNOWN, early, {}),
+                recovered_by,
+                "refused",
+            )
+            raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
         # 1. Classify from durable evidence only, read with the recovery principal's tenant
         #    scope (journal rows are keyed by tenant and agent, never by subject).
         attempts = None
@@ -649,19 +672,29 @@ class HarnessExecutionLoop:
                 refusal = "identity_missing_or_expired"
             else:
                 refusal = identity_defects(identity, state)
+        high_risk = d.identity.high_risk_initiator_scopes
+        effective = None
         if refusal is None and identity is not None:
-            status = self._principal_status
-            if status is None:
-                refusal = "principal_status_unverifiable"
-            else:
+            # the ORIGINAL authorisation must be independently reconstructed and verified
+            refusal = verify_original(identity, high_risk)
+        if refusal is None and identity is not None:
+            source = self._current_authorization
+            current = None
+            if source is not None:
                 try:
-                    active_now = await status.is_active(
+                    current = await source.current(
                         security_context, identity.initiator, agent_version=identity.agent_version
                     )
                 except Exception:
-                    active_now = False
-                if not active_now:
-                    refusal = "principal_inactive"
+                    current = None
+            if source is None:
+                refusal = "current_authorization_unverifiable"
+            elif current is None or not current.active:
+                refusal = "principal_inactive"
+            elif not current.may_invoke:
+                refusal = "permission_removed"
+            else:
+                effective = effective_authority(identity.original_scopes, current, high_risk)
         if refusal is not None or identity is None:
             await self._recovery_audit(
                 audit,
@@ -673,7 +706,11 @@ class HarnessExecutionLoop:
                 "refused",
             )
             raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
-        initiator = identity.initiator
+        assert effective is not None
+        # Effective recovery permissions = original ∩ current. The Core rebuilds the context
+        # with NO scopes (draft.14), a subset of that intersection: a recovered run can never
+        # exceed either authorisation. The delegable risk is lowered to the intersection's.
+        initiator = identity.initiator.model_copy(update={"max_risk": effective.max_risk})
         initiator_context = recovered_initiator_context(
             security_context,
             initiator,
@@ -733,6 +770,8 @@ class HarnessExecutionLoop:
             recovered_by,
             "completed",
             version=str(definition.definition.version),
+            effective_scopes=len(effective.scopes),
+            effective_max_risk=effective.max_risk,
         )
         return await self._finish(capabilities, outcome, initiator_context, definition)
 
@@ -747,6 +786,8 @@ class HarnessExecutionLoop:
         phase: str,
         *,
         version: str | None = None,
+        effective_scopes: int | None = None,
+        effective_max_risk: str | None = None,
     ) -> None:
         """``run.recovered`` (F3T-A1): ``attempted`` (PENDING, before the claim), ``completed``
         (SUCCESS) or ``refused`` (DENIED). The event id is DETERMINISTIC per run, checkpoint
@@ -768,6 +809,9 @@ class HarnessExecutionLoop:
         }
         if version is not None:
             attributes["definition_version"] = version
+        if effective_scopes is not None and effective_max_risk is not None:
+            attributes["effective_scope_count"] = effective_scopes  # a count, never the scopes
+            attributes["effective_max_risk"] = effective_max_risk
         event = self._event(
             sc, AuditEventType.RUN_RECOVERED, "run.recover", f"run:{run_id}", result, attributes
         ).model_copy(

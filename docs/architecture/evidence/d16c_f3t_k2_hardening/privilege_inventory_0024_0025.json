@@ -1,0 +1,78 @@
+{
+  "database": "disposable (dropped after this inventory)",
+  "applied": [
+    24,
+    25
+  ],
+  "schema_version": 25,
+  "principals": {
+    "runtime (tenant login)": {
+      "member_of": [
+        "panasa_runtime"
+      ],
+      "execute": [
+        "prune_recovery_identities",
+        "record_recovery_identity",
+        "recovery_identity",
+        "retire_recovery_identity",
+        "trust_floor_state"
+      ],
+      "tables": []
+    },
+    "decider (tenant login)": {
+      "member_of": [
+        "panasa_decider"
+      ],
+      "execute": [
+        "trust_floor_state"
+      ],
+      "tables": []
+    },
+    "factory (tenant login)": {
+      "member_of": [
+        "panasa_factory"
+      ],
+      "execute": [],
+      "tables": []
+    },
+    "trust-update principal (registered login)": {
+      "member_of": [],
+      "execute": [
+        "raise_trust_floor",
+        "trust_updater_view"
+      ],
+      "tables": []
+    },
+    "security administration (panasa_secadmin_login)": {
+      "member_of": [
+        "panasa_secadmin"
+      ],
+      "execute": [
+        "approve_trust_floor_reset",
+        "register_trust_updater",
+        "request_trust_floor_reset"
+      ],
+      "tables": [
+        "trust_floor_reset_requests:SELECT",
+        "trust_root_revocations:SELECT",
+        "trust_updaters:SELECT",
+        "trust_version_floor_history:SELECT",
+        "trust_version_floors:SELECT"
+      ]
+    },
+    "operations (panasa_ops)": {
+      "member_of": [],
+      "execute": [],
+      "tables": [
+        "run_recovery_identities:SELECT",
+        "run_recovery_tombstones:SELECT",
+        "trust_floor_reset_requests:SELECT",
+        "trust_root_revocations:SELECT",
+        "trust_updaters:SELECT",
+        "trust_version_floor_history:SELECT",
+        "trust_version_floors:SELECT"
+      ]
+    }
+  },
+  "role_names_redacted": true
+}

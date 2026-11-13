@@ -26,10 +26,12 @@ from agent_harness.resume_refusal import ResumeRefusedError
 from agent_harness.standard_recovery import (
     TOOL_NOT_EXECUTED,
     TOOL_REJECTED,
+    CurrentAuthorization,
     InMemoryRecoveryIdentityStore,
     RecoveryCase,
     classify,
     recovery_event_id,
+    scope_digest,
 )
 from agent_harness.tool_journal import AttemptRecord, InMemoryToolJournal
 from tests.loop_fixtures import deployment, tool_call
@@ -53,21 +55,30 @@ def recovery(*scopes: str) -> SecurityContext:
 
 
 class Status:
-    """Test ``PrincipalStatusCheck``: the customer's view of whether a principal is still
-    active and authorised (an IdP, a credential registry, grants)."""
+    """Test ``CurrentAuthorizationSource``: the customer's CURRENT view of the initiator (an
+    IdP, a credential registry, grants), obtained at recovery time."""
 
-    def __init__(self, active: bool = True, fails: bool = False) -> None:
+    def __init__(
+        self,
+        active: bool = True,
+        fails: bool = False,
+        may_invoke: bool = True,
+        scopes: frozenset[str] | None = None,
+    ) -> None:
         self.active = active
         self.fails = fails
+        self.may_invoke = may_invoke
+        self.scopes = scopes
         self.checked: list[tuple[str, int]] = []
 
-    async def is_active(
+    async def current(
         self, recovery: SecurityContext, initiator: InitiatorAuthority, *, agent_version: int
-    ) -> bool:
+    ) -> CurrentAuthorization | None:
         self.checked.append((initiator.principal_id, agent_version))
         if self.fails:
             raise ConnectionError("identity provider unavailable")
-        return self.active
+        scopes = self.scopes if self.scopes is not None else frozenset(make_ctx().scopes)
+        return CurrentAuthorization(self.active, self.may_invoke, scopes)
 
 
 class CrashingJournal(InMemoryToolJournal):
@@ -108,7 +119,7 @@ async def crashed(*replies: Any, journal: Any = None, tools: Any = None) -> tupl
     d.identities = InMemoryRecoveryIdentityStore(d.world.clock)
     d.status = Status()
     d.loop._identities = d.identities
-    d.loop._principal_status = d.status
+    d.loop._current_authorization = d.status
     ctx = make_ctx()
     with pytest.raises(_Crash):
         await d.loop.start(d.request(), ctx)
@@ -417,6 +428,7 @@ async def test_the_identity_is_written_once() -> None:
         initiator=other,
         agent_version=1,
         definition_hash=row.definition_hash,
+        original_scopes=row.original_scopes,
         scope_digest=row.scope_digest,
     )
     assert d.identities.rows[("tenant-a", "agent-a", run_id)].initiator.principal_id != (
@@ -433,14 +445,14 @@ async def test_an_identity_is_invisible_to_another_tenant_or_agent() -> None:
 @pytest.mark.parametrize(
     ("status", "reason"),
     [
-        (None, "principal_status_unverifiable"),
+        (None, "current_authorization_unverifiable"),
         (Status(active=False), "principal_inactive"),
         (Status(fails=True), "principal_inactive"),
     ],
 )
 async def test_the_principal_is_revalidated_before_recovery(status: Any, reason: str) -> None:
     d, run_id = await crashed(_Crash(), "never")
-    d.loop._principal_status = status
+    d.loop._current_authorization = status
     with pytest.raises(ResumeRefusedError):
         await d.loop.recover(run_id, recovery())
     assert recovered_events(d)[0].attributes["reason_code"] == reason
@@ -483,6 +495,8 @@ async def test_attempted_then_completed_with_immutable_ids() -> None:
             "checkpoint_sequence",
             "recovered_by",
             "definition_version",
+            "effective_scope_count",
+            "effective_max_risk",
         }  # codes only: no credential, prompt or tool payload
 
 
@@ -529,4 +543,177 @@ async def test_a_crash_during_audit_emission_executes_nothing_and_a_retry_is_ide
         e for e in audit.by_id.values() if e.attributes.get("recovery_phase") == "attempted"
     ]
     assert len(attempted) == 1  # the retried emission had the SAME id: deduplicated
+    assert len(recovered_events(d, "completed")) == 1
+
+
+# --- authorisation correctness: effective = original ∩ current -----------------------------
+
+
+def scoped_ctx(*scopes: str) -> SecurityContext:
+    """``make_ctx()`` with verified scopes (as an authentication step would issue them)."""
+    base = make_ctx()
+    return SecurityContext.issue(
+        tenant_id=base.tenant_id,
+        agent_id=base.agent_id,
+        principal_id=base.principal_id,
+        principal_type=base.principal_type,
+        authenticated_at=base.authenticated_at,
+        scopes=scopes,
+        subject=base.subject,
+    )
+
+
+async def _crashed_with_scopes(*scopes: str) -> tuple[Any, str]:
+    """A run started by an initiator holding ``scopes`` (the record keeps them, verified)."""
+    d = await deployment(_Crash(), "done")
+    d.identities = InMemoryRecoveryIdentityStore(d.world.clock)
+    d.status = Status(scopes=frozenset(scopes))
+    d.loop._identities = d.identities
+    d.loop._current_authorization = d.status
+    with pytest.raises(_Crash):
+        await d.loop.start(d.request(), scoped_ctx(*scopes))
+    [run_id] = list(d.state._checkpoints)
+    d.world.clock.now = d.world.clock.now + timedelta(seconds=120)
+    return d, run_id
+
+
+async def test_a_permission_removed_after_the_crash_is_not_regained() -> None:
+    d, run_id = await _crashed_with_scopes("agent:invoke", "reports:read")
+    d.status.scopes = frozenset({"agent:invoke"})  # reports:read revoked meanwhile
+    assert (await d.loop.recover(run_id, recovery())).status is LoopStatus.COMPLETED
+    [completed] = recovered_events(d, "completed")
+    assert completed.attributes["effective_scope_count"] == 1  # original ∩ current
+
+
+async def test_a_wider_current_authorisation_never_widens_the_run() -> None:
+    d, run_id = await _crashed_with_scopes("agent:invoke")
+    d.status.scopes = frozenset({"agent:invoke", "admin:everything"})
+    await d.loop.recover(run_id, recovery())
+    [completed] = recovered_events(d, "completed")
+    assert completed.attributes["effective_scope_count"] == 1  # never more than the original
+    assert completed.attributes["effective_max_risk"] == "MEDIUM"
+
+
+async def test_losing_the_right_to_invoke_this_agent_refuses() -> None:
+    d, run_id = await _crashed_with_scopes("agent:invoke")
+    d.status.may_invoke = False
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d)[0].attributes["reason_code"] == "permission_removed"
+    assert len(d.model.requests) == 1
+
+
+async def test_a_deactivated_principal_refuses() -> None:
+    d, run_id = await _crashed_with_scopes("agent:invoke")
+    d.status.active = False
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d)[0].attributes["reason_code"] == "principal_inactive"
+
+
+@pytest.mark.parametrize("tamper", ["scopes", "risk"])
+async def test_an_original_authorisation_that_cannot_be_verified_refuses(tamper: str) -> None:
+    d, run_id = await _crashed_with_scopes("agent:invoke")
+    row = d.identities.rows[("tenant-a", "agent-a", run_id)]
+    if tamper == "scopes":
+        row.original_scopes = frozenset({"agent:invoke", "admin:everything"})  # digest differs
+    else:
+        row.initiator = row.initiator.model_copy(update={"max_risk": "HIGH"})  # not derivable
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d)[0].attributes["reason_code"] == "original_authorization_unverifiable"
+    assert len(d.model.requests) == 1
+
+
+async def test_the_recorded_digest_is_the_scopes_digest() -> None:
+    d, run_id = await _crashed_with_scopes("b:scope", "a:scope")
+    row = d.identities.rows[("tenant-a", "agent-a", run_id)]
+    assert row.scope_digest == scope_digest({"a:scope", "b:scope"})
+
+
+async def test_a_changed_agent_version_refuses() -> None:
+    from types import SimpleNamespace
+
+    d, run_id = await crashed(_Crash(), "never")
+    real = d.loop._runtime.definition
+    newer = SimpleNamespace(
+        definition=real.definition.model_copy(update={"version": real.definition.version + 1}),
+        definition_hash=real.definition_hash,
+    )
+
+    class Runtime:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(d.runtime, name)
+
+        definition = newer
+
+    d.loop._runtime = Runtime()
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d)[0].attributes["reason_code"] == "agent_version_changed"
+    assert len(d.model.requests) == 1
+
+
+async def test_a_recovery_principal_of_another_tenant_is_refused() -> None:
+    d, run_id = await crashed(_Crash(), "never")
+    other = SecurityContext.issue(
+        tenant_id="tenant-b",
+        agent_id="agent-a",
+        principal_id="recovery:agent-a",
+        principal_type=PrincipalType.OPERATOR,
+        authenticated_at=NOW,
+        scopes=(OperatorScope.RUN_RECOVER.value,),
+    )
+    with pytest.raises((AuthorizationError, ResumeRefusedError)):
+        await d.loop.recover(run_id, other)
+    assert len(d.model.requests) == 1
+
+
+async def test_a_paused_run_is_never_recovered() -> None:
+    d = await deployment(ModelReply(tool_calls=(tool_call("wire_transfer"),)), "done")
+    d.loop._identities = InMemoryRecoveryIdentityStore(d.world.clock)
+    d.loop._current_authorization = Status()
+    result = await d.loop.start(d.request(), make_ctx())
+    assert result.status is LoopStatus.PENDING_REVIEW
+    d.world.clock.now = d.world.clock.now + timedelta(seconds=120)
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(result.run_id, recovery())
+    [refused] = recovered_events(d)
+    assert refused.attributes["reason_code"] == "run_not_running"
+
+
+async def test_a_completed_run_is_never_recovered_and_cannot_be_rerecorded() -> None:
+    d, run_id = await crashed(_Crash(), "done")
+    await d.loop.recover(run_id, recovery())
+    key = ("tenant-a", "agent-a", run_id)
+    assert key in d.identities.tombstones and key not in d.identities.rows
+    row_scopes = frozenset(make_ctx().scopes)
+    assert not await d.identities.record(
+        make_ctx(),
+        run_id,
+        initiator=derive_initiator_authority(make_ctx(), ()),
+        agent_version=1,
+        definition_hash="sha256:" + "0" * 64,
+        original_scopes=row_scopes,
+        scope_digest=scope_digest(row_scopes),
+    )
+    with pytest.raises(ResumeRefusedError):
+        await d.loop.recover(run_id, recovery())
+    assert recovered_events(d, "refused")[-1].attributes["reason_code"] == "run_not_running"
+
+
+async def test_conflicting_recovery_attempts_have_exactly_one_winner() -> None:
+    import asyncio
+
+    d, run_id = await crashed(_Crash(), "done")
+    outcomes = await asyncio.gather(
+        d.loop.recover(run_id, recovery()),
+        d.loop.recover(run_id, recovery()),
+        return_exceptions=True,
+    )
+    completed = [o for o in outcomes if not isinstance(o, BaseException)]
+    refused = [o for o in outcomes if isinstance(o, ResumeRefusedError)]
+    assert len(completed) == 1 and len(refused) == 1
+    assert completed[0].status is LoopStatus.COMPLETED
+    assert len(d.model.requests) == 2  # the crashed call and ONE continuation
     assert len(recovered_events(d, "completed")) == 1

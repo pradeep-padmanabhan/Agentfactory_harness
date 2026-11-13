@@ -294,6 +294,18 @@ Nothing was activated anywhere shared; nothing pushed, merged or deployed.
 
 0021 has not been applied to the persistent development database, because doing so moves its rollback target off `b2accf0`. Nothing pushed, merged or deployed.
 
+### 0.35 F-3T authorisation and cleanup, K-2 floor privilege separation and emergency reset (2026-11-13)
+
+`D16C_F3T_K2_FINAL_LOCAL_HARDENING.md`:
+
+- **F-3T authorisation:** effective = original ∩ current. The original is reconstructed and verified (scopes against digest, derived risk); the current comes from a customer `CurrentAuthorizationSource`. Terminal runs and version changes are refused; conflicting attempts have exactly one winner.
+- **F-3T cleanup:** expired-only, bounded, crash-safe and concurrent-safe pruning with audit events in the same transaction; tombstones prevent re-recording a terminated run.
+- **K-2 privilege separation:** workloads read only; a registered trust-update login (one tenant and environment) is the only raiser; privilege inventory recorded.
+- **K-2 emergency reset:** two-person approval, reason, irreversible root revocation, no reactivation of older trust, fail closed until a new document.
+- 0024/0025 revised in place before any persistent activation (gated, re-pinned).
+
+Gate passed. Nothing pushed, merged or deployed.
+
 ### 0.34 F3T-D2 recovery identity, F3T-A1 audit contract, K2-F1 durable trust floor (2026-11-12/13)
 
 `D16C_F3T_IDENTITY_K2_FLOOR_GATE.md`:

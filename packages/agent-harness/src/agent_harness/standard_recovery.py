@@ -52,6 +52,9 @@ class RecoveryIdentityView(Protocol):
     def definition_hash(self) -> str: ...
 
     @property
+    def original_scopes(self) -> frozenset[str]: ...
+
+    @property
     def scope_digest(self) -> str: ...
 
 
@@ -69,9 +72,10 @@ class RecoveryIdentityStore(Protocol):
         initiator: InitiatorAuthority,
         agent_version: int,
         definition_hash: str,
+        original_scopes: Iterable[str],
         scope_digest: str,
     ) -> bool:
-        """Write once; False if a DIFFERENT record exists (never overwritten)."""
+        """Write once; False if a DIFFERENT record exists, or the run was retired."""
         ...
 
     async def read(
@@ -83,15 +87,55 @@ class RecoveryIdentityStore(Protocol):
     async def retire(self, security_context: SecurityContext, run_id: RunId) -> None: ...
 
 
-@runtime_checkable
-class PrincipalStatusCheck(Protocol):
-    """Revalidation before recovery: is the recorded initiator STILL active and still
-    authorised for this agent version (customer IdP, credential registry, grants)? Any
-    failure, or no check configured, refuses recovery (fail closed)."""
+@dataclass(frozen=True, slots=True)
+class CurrentAuthorization:
+    """The customer's CURRENT view of the recorded initiator (IdP, credential registry,
+    grants), obtained at recovery time, never from the run."""
 
-    async def is_active(
+    active: bool
+    """The principal still exists and is enabled."""
+    may_invoke: bool
+    """It may still invoke THIS agent version."""
+    scopes: frozenset[str]
+    """Its verified scopes now."""
+
+
+@runtime_checkable
+class CurrentAuthorizationSource(Protocol):
+    """Revalidation before recovery. None, an error or an inactive principal refuses."""
+
+    async def current(
         self, recovery: SecurityContext, initiator: InitiatorAuthority, *, agent_version: int
-    ) -> bool: ...
+    ) -> CurrentAuthorization | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class EffectiveAuthority:
+    scopes: frozenset[str]
+    max_risk: str
+
+
+def verify_original(
+    identity: "RecoveryIdentityView", high_risk_scopes: Iterable[str]
+) -> str | None:
+    """Independent reconstruction of the ORIGINAL authorisation from the record: the scopes
+    must hash to the recorded digest, and the delegable risk derived from them (D11-2) must be
+    the recorded one. Otherwise the record cannot be trusted: a reason code."""
+    if scope_digest(identity.original_scopes) != identity.scope_digest:
+        return "original_authorization_unverifiable"
+    derived = "HIGH" if set(identity.original_scopes) & set(high_risk_scopes) else "MEDIUM"
+    if derived != identity.initiator.max_risk:
+        return "original_authorization_unverifiable"
+    return None
+
+
+def effective_authority(
+    original: frozenset[str], current: CurrentAuthorization, high_risk_scopes: Iterable[str]
+) -> EffectiveAuthority:
+    """Effective recovery permissions = original ∩ current (never more than either)."""
+    scopes = frozenset(original) & frozenset(current.scopes)
+    risk = "HIGH" if scopes & set(high_risk_scopes) else "MEDIUM"
+    return EffectiveAuthority(scopes, risk)
 
 
 @dataclass
@@ -99,6 +143,7 @@ class _StoredIdentity:
     initiator: InitiatorAuthority
     agent_version: int
     definition_hash: str
+    original_scopes: frozenset[str]
     scope_digest: str
     expires_at: datetime
 
@@ -110,6 +155,7 @@ class InMemoryRecoveryIdentityStore:
 
     def __init__(self, clock: Callable[[], datetime], ttl: timedelta = timedelta(hours=6)) -> None:
         self.rows: dict[tuple[str, str, str], _StoredIdentity] = {}
+        self.tombstones: set[tuple[str, str, str]] = set()
         self._clock = clock
         self._ttl = ttl
 
@@ -121,11 +167,19 @@ class InMemoryRecoveryIdentityStore:
         initiator: InitiatorAuthority,
         agent_version: int,
         definition_hash: str,
+        original_scopes: Iterable[str],
         scope_digest: str,
     ) -> bool:
         key = (security_context.tenant_id, security_context.agent_id, run_id)
+        if key in self.tombstones:
+            return False  # a terminated run is never recoverable again
         row = _StoredIdentity(
-            initiator, agent_version, definition_hash, scope_digest, self._clock() + self._ttl
+            initiator,
+            agent_version,
+            definition_hash,
+            frozenset(original_scopes),
+            scope_digest,
+            self._clock() + self._ttl,
         )
         existing = self.rows.get(key)
         if existing is None:
@@ -145,7 +199,9 @@ class InMemoryRecoveryIdentityStore:
         return row if row is not None and row.expires_at > self._clock() else None
 
     async def retire(self, security_context: SecurityContext, run_id: RunId) -> None:
-        self.rows.pop((security_context.tenant_id, security_context.agent_id, run_id), None)
+        key = (security_context.tenant_id, security_context.agent_id, run_id)
+        self.tombstones.add(key)
+        self.rows.pop(key, None)
 
 
 def scope_digest(scopes: Iterable[str]) -> str:
@@ -262,15 +318,19 @@ __all__ = [
     "TOOL_NOT_EXECUTED",
     "TOOL_REJECTED",
     "Classification",
+    "CurrentAuthorization",
+    "CurrentAuthorizationSource",
+    "EffectiveAuthority",
     "InMemoryRecoveryIdentityStore",
-    "PrincipalStatusCheck",
     "RecoveryCase",
     "RecoveryIdentityStore",
     "RecoveryIdentityView",
     "call_ids_to_read",
     "classify",
+    "effective_authority",
     "identity_defects",
     "pending_call_ids",
     "recovery_event_id",
     "scope_digest",
+    "verify_original",
 ]

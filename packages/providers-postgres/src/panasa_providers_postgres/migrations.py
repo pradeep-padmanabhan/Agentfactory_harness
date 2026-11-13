@@ -138,11 +138,11 @@ GATED: Final[dict[int, tuple[str, str]]] = {
     # a routine run, so persistent environments keep their schema (and services accept it).
     24: (
         "run_recovery_identities",
-        "c3d8357f0159278af9beb81b3d1cb3d2acb101368a2e7db0db16b2575d7b9a45",
+        "37b7370bc3403367edb6e7e2316ddc5e71dfbd0931d3996396bf1e0d195f15d9",
     ),
     25: (
         "trust_version_floor",
-        "d6a8827c5d372f1c41dc0eedf6b718576ab43a83b86451a5bf97cc016edde2c1",
+        "c2cca414a73e36af45aa77dfdfc183bde0e378a90573491b93b749f7722fa716",
     ),
 }
 
