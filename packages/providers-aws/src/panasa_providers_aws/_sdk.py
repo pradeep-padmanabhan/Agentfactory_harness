@@ -87,6 +87,30 @@ def kms_client_for_profile(profile: str | None, region: str) -> Any:
     )
 
 
+F3A_ACCEPTANCE_SERVICES: Final = frozenset({"s3", "kms", "sns", "sqs", "sts"})
+
+
+def acceptance_client_for_profile(service: str, profile: str | None, region: str) -> Any:
+    """K2E2-F3a acceptance only (``tests/test_trust_audit_s3_live.py``, run by or with the
+    customer against its non-production logging and workload accounts after approval): a client
+    for a named credential profile, so the exporter, verifier, migration and an unauthorised
+    principal are exercised separately. Never used by a runtime or the Factory."""
+    if service not in F3A_ACCEPTANCE_SERVICES:
+        raise ValueError(f"service not allowed for F3a acceptance: {service}")
+    import boto3  # the single AWS SDK import
+    from botocore.config import Config
+
+    session = boto3.session.Session(profile_name=profile, region_name=region)
+    return session.client(
+        service,
+        config=Config(
+            connect_timeout=CONNECT_TIMEOUT_SECONDS,
+            read_timeout=READ_TIMEOUT_SECONDS,
+            retries={"max_attempts": MAX_ATTEMPTS, "mode": "standard"},
+        ),
+    )
+
+
 # --- Amazon Bedrock (Phase 5, MG-B4) ---------------------------------------------------
 
 BEDROCK_SERVICES: Final = frozenset({"bedrock-runtime", "bedrock", "sts"})

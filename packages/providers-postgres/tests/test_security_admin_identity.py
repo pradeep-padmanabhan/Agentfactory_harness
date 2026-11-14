@@ -21,12 +21,14 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa, utils
 
+from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.security_admin_identity import (
     IdentityAssertionError,
     IdentityContract,
     PgSecurityAdminProvisioner,
     VerifiedAdminIdentity,
+    keys_from_jwks,
     verify_admin_assertion,
 )
 from tests.conftest import ProvisionedDatabase, create_database, drop_database
@@ -337,3 +339,145 @@ def test_the_provisioner_accepts_only_a_verified_identity() -> None:
     provisioner = PgSecurityAdminProvisioner(None)  # type: ignore[arg-type]
     with pytest.raises(IdentityAssertionError, match="unverified_identity"):
         asyncio.run(provisioner.register("login", Forged(), "t", "production"))  # type: ignore[arg-type]
+
+
+# --- IdP acceptance checklist (local fixtures): rotation, JWKS, algorithms, expiry, duties ------
+
+
+def jwk(key: Any, kid: str, **extra: Any) -> dict[str, Any]:
+    numbers = key.public_key().public_numbers()
+    if isinstance(key, ec.EllipticCurvePrivateKey):
+        size = 32
+        out = {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": b64(numbers.x.to_bytes(size, "big")),
+            "y": b64(numbers.y.to_bytes(size, "big")),
+        }
+    else:
+        n = numbers.n
+        out = {
+            "kty": "RSA",
+            "n": b64(n.to_bytes((n.bit_length() + 7) // 8, "big")),
+            "e": b64(numbers.e.to_bytes(3, "big")),
+        }
+    return {**out, "kid": kid, "use": "sig", **extra}
+
+
+def contract_with(keys: dict[str, str]) -> IdentityContract:
+    return IdentityContract(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        keys=keys,
+        amr_to_mfa_method={"hwk": "webauthn"},
+        required_acr=frozenset({"urn:customer:aal3"}),
+    )
+
+
+def test_signing_key_rotation_through_the_published_key_set() -> None:
+    new_key = ec.generate_private_key(ec.SECP256R1())
+    overlap = contract_with(
+        keys_from_jwks({"keys": [jwk(EC_KEY, "2026-q3"), jwk(new_key, "2026-q4")]})
+    )
+    old_token = sign(claims(), kid="2026-q3")
+    new_token = sign(claims(), kid="2026-q4", key=new_key)
+    for token in (old_token, new_token):  # during the overlap both verify
+        assert verify_admin_assertion(token, overlap, now=lambda: NOW).person_id
+    after = contract_with(keys_from_jwks({"keys": [jwk(new_key, "2026-q4")]}))
+    assert verify_admin_assertion(new_token, after, now=lambda: NOW).person_id
+    with pytest.raises(IdentityAssertionError, match="unknown_key"):  # the retired key
+        verify_admin_assertion(old_token, after, now=lambda: NOW)
+    rsa_set = keys_from_jwks({"keys": [jwk(RSA_KEY, "rsa-2026", alg="RS256")]})
+    rsa_token = sign(claims(), kid="rsa-2026", alg="RS256")
+    assert verify_admin_assertion(rsa_token, contract_with(rsa_set), now=lambda: NOW).subject
+
+
+@pytest.mark.parametrize(
+    ("jwks", "reason"),
+    [
+        ({"keys": []}, "jwks_empty"),
+        ({"keys": [jwk(EC_KEY, "a"), jwk(EC_KEY, "a")]}, "jwks_duplicate_kid"),
+        ({"keys": [{**jwk(EC_KEY, "a"), "d": "secret"}]}, "jwks_private_key_material"),
+        ({"keys": [jwk(EC_KEY, "a", use="enc")]}, "jwks_key_not_for_signing"),
+        ({"keys": [{"kty": "oct", "kid": "h", "k": "c2VjcmV0"}]}, "jwks_private_key_material"),
+        ({"keys": [{"kty": "OKP", "kid": "o", "crv": "Ed25519", "x": "AA"}]}, "jwks_key_type"),
+        ({"keys": [jwk(EC_KEY, "a", alg="RS256")]}, "jwks_key_algorithm_mismatch"),
+        ({"keys": [{**jwk(EC_KEY, "a"), "crv": "P-384"}]}, "jwks_key_algorithm_mismatch"),
+        (
+            {"keys": [jwk(rsa.generate_private_key(public_exponent=65537, key_size=1024), "w")]},
+            "jwks_rsa_key_too_small",
+        ),
+        (
+            {"keys": [{"kty": "EC", "kid": "a", "crv": "P-256", "x": "AA", "y": "AA"}]},
+            "jwks_malformed",
+        ),
+        ({"keys": [{**jwk(EC_KEY, "a"), "kid": ""}]}, "jwks_kid_missing"),
+    ],
+)
+def test_unacceptable_published_keys_are_refused(jwks: dict[str, Any], reason: str) -> None:
+    with pytest.raises(IdentityAssertionError, match=reason):
+        keys_from_jwks(jwks)
+
+
+def test_a_weak_rsa_key_in_the_contract_is_refused() -> None:
+    weak = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    contract = contract_with({"weak": pem(weak)})
+    with pytest.raises(IdentityAssertionError, match="key_algorithm_mismatch"):
+        verify_admin_assertion(
+            sign(claims(), kid="weak", alg="RS256", key=weak), contract, now=lambda: NOW
+        )
+
+
+def test_expiry_and_not_before_respect_the_clock_skew_exactly() -> None:
+    now = int(NOW.timestamp())
+    assert verify(sign(claims(exp=now - 30)))  # within the 60 s skew
+    with pytest.raises(IdentityAssertionError, match="expired"):
+        verify(sign(claims(exp=now - 61)))
+    with pytest.raises(IdentityAssertionError, match="not_yet_valid"):
+        verify(sign(claims(nbf=now + 120)))
+    assert verify(sign(claims(nbf=now + 30)))
+
+
+def test_mfa_assurance_mapping_is_explicit() -> None:
+    with pytest.raises(IdentityAssertionError, match="mfa_not_asserted"):
+        verify(sign(claims(amr=["mfa"])))  # a generic "mfa" is not in the customer's mapping
+    assert verify(sign(claims(amr=["otp", "hwk"]))).mfa_method == "totp"  # first mapped value
+    with pytest.raises(IdentityAssertionError, match="acr_insufficient"):
+        verify(sign(claims(acr=None)))
+
+
+async def test_provisioning_and_administration_are_separate_duties(world: World) -> None:
+    db, logins = world
+    connection = await db.connection("postgres")
+    try:
+        assert not await connection.fetchval(
+            "SELECT pg_has_role('panasa_provisioner', 'panasa_secadmin', 'MEMBER')"
+        )
+    finally:
+        await connection.close()
+    provisioner = await db.connection("panasa_provisioner")
+    try:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):  # provisioning cannot reset
+            await provisioner.fetchval(
+                "SELECT panasa.request_trust_floor_reset('t', 'production', 0, 'operational', "
+                "'{}', 'provisioner tries')"
+            )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await provisioner.fetchval("SELECT panasa.approve_trust_floor_reset('tfr-x')")
+    finally:
+        await provisioner.close()
+    role, password = await logins.create("secadm", "panasa_secadmin")
+    other, _ = await logins.create("secadm", "panasa_secadmin")
+    scope = ["tenant-id6/production"]
+    provisioning = PgSecurityAdminProvisioner(db.settings("panasa_provisioner"))
+    await provisioning.register(role, live(panasa_secadmin_scopes=scope), "tenant-id6", ENV)
+    administrator = await connect(logins.settings(role, password), application_name="t")
+    try:  # an administrator can neither register nor deregister administrators
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await administrator.fetchval(
+                "SELECT panasa.deregister_security_administrator($1)", other
+            )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await administrator.fetchval("SELECT panasa.register_trust_audit_exporter($1)", other)
+    finally:
+        await administrator.close()

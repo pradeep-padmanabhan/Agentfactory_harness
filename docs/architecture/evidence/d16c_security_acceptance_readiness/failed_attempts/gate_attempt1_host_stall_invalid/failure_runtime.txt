@@ -1,0 +1,68 @@
+..............................................................F......... [ 50%]
+........................................................................ [100%]
+================================== FAILURES ===================================
+___ test_parent_crash_is_recovered_without_re_execution_on_postgres[local] ____
+
+cluster = <tests.pg_support.PgCluster object at 0x000002C3E3AFAD50>
+
+    def test_parent_crash_is_recovered_without_re_execution_on_postgres(cluster: PgCluster) -> None:
+        _orchestra(cluster)
+        cluster.start("orders-local")
+        cluster.start("billing-local")
+        cluster.start(ORCHESTRATOR, PANASA_FAULT_INJECTION="exit_after_delegations:1")
+        with contextlib.suppress(Exception):
+            cluster.chat(ORCHESTRATOR, "What is the status of order 42?")
+        assert cluster.wait_exit(ORCHESTRATOR) == 86
+        assert [cluster.invoked("orders-local"), cluster.invoked("billing-local")] == [1, 0]
+        cluster.start(ORCHESTRATOR)
+        assert wait_for(
+            lambda: bool(cluster.types(ORCHESTRATOR, "agent.orchestration.recovered")), LEASE_WAIT
+        ), cluster.log(ORCHESTRATOR)
+>       assert wait_for(lambda: cluster.invoked("billing-local") == 1, 30)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_processes_pg_stores.py:248: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_processes_recovery.py:21: in wait_for
+    if condition():
+       ^^^^^^^^^^^
+tests\test_processes_pg_stores.py:248: in <lambda>
+    assert wait_for(lambda: cluster.invoked("billing-local") == 1, 30)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\cluster.py:479: in invoked
+    return sum(1 for e in self.audit(agent_id) if e["event_type"] == "agent.invoked")
+                          ^^^^^^^^^^^^^^^^^^^^
+tests\pg_support.py:219: in audit
+    rows = asyncio.run(
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\pg_support.py:159: in query
+    return [dict(r) for r in await ops.fetch(sql, *args)]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\asyncpg\connection.py:694: in fetch
+    return await self._execute(
+.venv\Lib\site-packages\asyncpg\connection.py:1873: in _execute
+    result, _ = await self.__execute(
+.venv\Lib\site-packages\asyncpg\connection.py:1970: in __execute
+    result, stmt = await self._do_execute(
+.venv\Lib\site-packages\asyncpg\connection.py:2036: in _do_execute
+    result = await executor(stmt, timeout)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+asyncpg/protocol/protocol.pyx:183: in bind_execute
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   TimeoutError
+
+asyncpg/protocol/protocol.pyx:724: TimeoutError
+=========================== short test summary info ===========================
+FAILED tests/test_processes_pg_stores.py::test_parent_crash_is_recovered_without_re_execution_on_postgres[local]
+1 failed, 143 passed in 2157.73s (0:35:57)

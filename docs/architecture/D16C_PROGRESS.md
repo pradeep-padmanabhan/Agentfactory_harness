@@ -586,3 +586,14 @@ Full report in `D16C2_DEPENDENCY_REVIEW.md`.
 - **Handoff:** `D16C_CUSTOMER_ACCEPTANCE_PACKAGES.md`, nine packages, each with owner, prerequisites, execution, rollback, evidence and acceptance criteria (adds DB-A and H-6/O1).
 
 0025 revised in place again (gated, disposable databases only) and re-pinned. Nothing pushed, merged, applied or activated persistently.
+
+### 0.39 Security acceptance readiness: N2 detection, S3 and IdP acceptance preparation, consolidated plan (2026-11-14)
+
+`D16C_SECURITY_ACCEPTANCE_READINESS.md`:
+
+- **N2:** read-only evidence-integrity monitor; disabled or dropped triggers, replaced functions, schema and grant changes, hidden updates, truncation and identity resets detected on disposable databases; migration-role capability boundary tested; custody separation on the AWS side.
+- **S3:** real-AWS acceptance tests prepared (not run); scheduled verification with alert delivery and recovery; write-once bucket policy.
+- **IdP:** JWKS key rotation and the checklist validated with local fixtures.
+- **Plan:** `D16C_CUSTOMER_ACCEPTANCE_PLAN.md`, execution order across nine items.
+
+No migration change. Nothing pushed, merged, applied or activated persistently.

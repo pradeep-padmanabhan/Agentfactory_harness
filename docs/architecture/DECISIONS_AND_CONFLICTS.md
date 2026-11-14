@@ -719,3 +719,14 @@ Still not done: no persistent activation of 0024/0025 (DB-A); automatic recovery
 | K2E2-F4a | Customer identity-provider contract | `panasa_providers_postgres.security_admin_identity`: ES256/RS256 assertion verification (issuer, audience, expiry, fresh `auth_time`, `jti`, MFA `amr` mapping, `acr`, individual account, person claim, shared deny list, scope claim) and `PgSecurityAdminProvisioner`, which accepts only a verified identity (no manual MFA input). Gated 0025: registration needs an assertion id and sha256 and an authentication at most 15 minutes old; assertions are single-use (`trust_identity_assertions`, append-only); one active login per IdP subject. Optional extra `identity` (cryptography 50.0.0, the version already pinned by the Harness and providers-aws) |
 
 0025 was revised in place again before any persistent activation and re-pinned. 0024 is unchanged. Still open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.
+
+### Security acceptance readiness: K2E2-N2, F3a and F4a acceptance preparation (2026-11-14)
+
+| ID | Decision | Implemented as |
+|---|---|---|
+| K2E2-N2 | Migration-role boundary: DETECT what cannot be prevented; ownership unchanged | `panasa_providers_postgres.evidence_integrity`: a read-only monitor (operations login) comparing a structural fingerprint of the 0025 evidence objects (columns, constraints, indexes, triggers with enabled state, RLS and policies, rules, ownership, function definitions, grants normalised into principal classes) with a baseline captured after activation and stored outside the database; live trigger checks; history/outbox/floor/request/revocation consistency; continuity against the external immutable copy (missing or replaced records, identity reset). AWS side: `custody_findings()` and a `MigrationRoleNoAccess` bucket-policy statement. Ownership of the evidence objects is not changed |
+| K2E2-F3a (acceptance) | Real-AWS acceptance tests prepared, not run | `tests/test_trust_audit_s3_live.py` (skipped without `PANASA_F3A_LIVE_CONFIG`); `_sdk.acceptance_client_for_profile` (s3, kms, sns, sqs, sts only); `ScheduledVerification` with sanitised SNS alerts and recovery notices; bucket-policy `RequireWriteOnce` (assumes the `s3:if-none-match` condition key; verified by the acceptance test) |
+| K2E2-F4a (acceptance) | IdP checklist, local fixtures only | `keys_from_jwks` (rotation through the published key set; private material, encryption keys, other key types or curves, weak RSA, algorithm mismatch and duplicate `kid` refused) plus checklist tests for skew boundaries, MFA mapping and provisioning separation of duties |
+| Plan | One consolidated customer acceptance plan | `D16C_CUSTOMER_ACCEPTANCE_PLAN.md` (supersedes the packages document) |
+
+No migration change this round (0024 and 0025 unchanged since `5c2429c`). Still open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.

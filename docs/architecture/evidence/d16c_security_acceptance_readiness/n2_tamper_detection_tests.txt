@@ -1,0 +1,29 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.6.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\.venv\Scripts\python.exe
+rootdir: E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres
+configfile: pyproject.toml
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collecting ... collected 19 items
+
+tests/test_evidence_integrity.py::test_an_untouched_trail_is_clean_and_registrations_do_not_alarm PASSED [  5%]
+tests/test_evidence_integrity.py::test_the_fingerprint_is_deterministic_across_databases PASSED [ 10%]
+tests/test_evidence_integrity.py::test_a_disabled_trigger_is_detected PASSED [ 15%]
+tests/test_evidence_integrity.py::test_an_update_hidden_by_re_enabling_the_trigger_is_detected PASSED [ 21%]
+tests/test_evidence_integrity.py::test_outbox_truncation_is_detected_against_the_external_copy PASSED [ 26%]
+tests/test_evidence_integrity.py::test_an_identity_reset_is_detected PASSED [ 31%]
+tests/test_evidence_integrity.py::test_history_truncation_is_detected PASSED [ 36%]
+tests/test_evidence_integrity.py::test_complete_wipe_is_still_detected_by_the_external_copy PASSED [ 42%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[ALTER FUNCTION panasa.approve_trust_floor_reset(text) SET search_path = public-expected0] PASSED [ 47%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[CREATE OR REPLACE FUNCTION panasa._outbox_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$-expected1] PASSED [ 52%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[DROP TRIGGER outbox_guard ON panasa.trust_audit_outbox-expected2] PASSED [ 57%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[ALTER TABLE panasa.trust_version_floor_history ADD COLUMN note text-expected3] PASSED [ 63%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[ALTER TABLE panasa.trust_audit_outbox NO FORCE ROW LEVEL SECURITY-expected4] PASSED [ 68%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[CREATE RULE hide AS ON DELETE TO panasa.trust_root_revocations DO INSTEAD NOTHING-expected5] PASSED [ 73%]
+tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[CREATE TRIGGER extra BEFORE INSERT ON panasa.trust_audit_outbox FOR EACH ROW EXECUTE FUNCTION panasa._append_only()-expected6] PASSED [ 78%]
+tests/test_evidence_integrity.py::test_a_grant_to_an_unregistered_principal_is_detected PASSED [ 84%]
+tests/test_evidence_integrity.py::test_the_migration_role_holds_no_runtime_admin_or_exporter_capability PASSED [ 89%]
+tests/test_evidence_integrity.py::test_the_monitor_runs_read_only PASSED [ 94%]
+tests/test_evidence_integrity.py::test_a_baseline_round_trips_through_its_external_form PASSED [100%]
+
+============================= 19 passed in 57.63s =============================

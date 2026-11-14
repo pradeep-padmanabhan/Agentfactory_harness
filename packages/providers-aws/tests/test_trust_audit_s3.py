@@ -26,8 +26,10 @@ from panasa_providers_aws.trust_audit_s3 import (
     AuditDestination,
     AuditDestinationError,
     S3ObjectLockAuditStore,
+    ScheduledVerification,
     TrustAuditVerifier,
     chain_digest,
+    custody_findings,
     iam_policies,
 )
 
@@ -509,3 +511,117 @@ async def test_end_to_end_destination_outage_is_retried_then_recovers(env: Env) 
         export.TrustAuditExporter(outbox, Outage()), sleep=sleep, initial_backoff=1
     )
     assert sleeps == [1, 2] and report.alert is None and outbox.approvable()
+
+
+# --- K2E2-N2: the migration role has no part in the external evidence ----------------------------
+
+
+def test_custody_separates_the_migration_role_from_audit_custody(env: Env) -> None:
+    exporter = f"arn:aws:iam::{WORKLOAD}:role/panasa-trust-audit-exporter"
+    verifier = f"arn:aws:iam::{LOGGING}:role/panasa-trust-audit-verifier"
+    migration = f"arn:aws:iam::{WORKLOAD}:role/panasa-db-migration"
+    ok = custody_findings(
+        env.destination,
+        exporter_role_arn=exporter,
+        verifier_role_arn=verifier,
+        migration_role_arn=migration,
+    )
+    assert ok == []
+    bad = custody_findings(
+        env.destination,
+        exporter_role_arn=migration,
+        verifier_role_arn=f"arn:aws:iam::{WORKLOAD}:role/verifier",
+        migration_role_arn=migration,
+    )
+    assert {"migration_role_is_audit_principal", "verifier_not_in_logging_account"} <= set(bad)
+    assert "migration_role_in_logging_account" in custody_findings(
+        env.destination,
+        exporter_role_arn=exporter,
+        verifier_role_arn=verifier,
+        migration_role_arn=f"arn:aws:iam::{LOGGING}:role/panasa-db-migration",
+    )
+
+
+def test_the_bucket_policy_denies_the_migration_role_everything(env: Env) -> None:
+    migration = f"arn:aws:iam::{WORKLOAD}:role/panasa-db-migration"
+    exporter = f"arn:aws:iam::{WORKLOAD}:role/panasa-trust-audit-exporter"
+    [deny] = [
+        st
+        for st in iam_policies(env.destination, exporter, migration_role_arn=migration)["bucket"][
+            "Statement"
+        ]
+        if st["Sid"] == "MigrationRoleNoAccess"
+    ]
+    assert deny["Effect"] == "Deny" and deny["Action"] == "s3:*"
+    assert deny["Condition"]["ArnEquals"]["aws:PrincipalArn"] == migration
+    assert not any(
+        st["Sid"] == "MigrationRoleNoAccess"
+        for st in iam_policies(env.destination, exporter)["bucket"]["Statement"]
+    )
+
+
+# --- scheduled verification: alert delivery and recovery -----------------------------------------
+
+
+def alert_channel(settings: Any) -> tuple[Any, str, Any, str]:
+    sns, sqs = _sdk.client("sns", settings), _sdk.client("sqs", settings)
+    topic = sns.create_topic(Name="panasa-trust-audit-alerts")["TopicArn"]
+    queue = sqs.create_queue(QueueName="security-operations")["QueueUrl"]
+    arn = sqs.get_queue_attributes(QueueUrl=queue, AttributeNames=["QueueArn"])["Attributes"][
+        "QueueArn"
+    ]
+    sns.subscribe(TopicArn=topic, Protocol="sqs", Endpoint=arn)
+    return sns, topic, sqs, queue
+
+
+def received(sqs: Any, queue: str) -> list[dict[str, Any]]:
+    import json as _json
+
+    messages = sqs.receive_message(QueueUrl=queue, MaxNumberOfMessages=10).get("Messages", [])
+    for m in messages:
+        sqs.delete_message(QueueUrl=queue, ReceiptHandle=m["ReceiptHandle"])
+    return [_json.loads(_json.loads(m["Body"])["Message"]) for m in messages]
+
+
+def test_a_failing_chain_alerts_and_its_recovery_is_announced(env: Env, settings: Any) -> None:
+    sns, topic, sqs, queue = alert_channel(settings)
+    store = S3ObjectLockAuditStore(env.s3, env.destination)
+    chain = rows(3)
+    put_all(store, chain[:2])  # seq 3 acknowledged by the database but not delivered
+    acked = {(TENANT, ENV): [(s, d) for s, _, _, d in chain]}
+    schedule = ScheduledVerification(TrustAuditVerifier(env.s3, env.destination), sns, topic)
+
+    [alert] = schedule.run(acked)
+    assert alert["status"] == "failed" and {"code": "missing", "seq": 3} in [
+        {"code": f["code"], "seq": f["seq"]} for f in alert["findings"]
+    ]
+    [delivered] = received(sqs, queue)
+    assert delivered == alert
+    assert "body" not in json_text(delivered) and "reset_requested" not in json_text(delivered)
+
+    assert schedule.run(acked)[0]["status"] == "failed"  # still failing: alerted again
+    received(sqs, queue)
+    put_all(store, chain[2:])  # the record is restored by a re-export
+    [notice] = schedule.run(acked)
+    assert notice["status"] == "recovered" and received(sqs, queue) == [notice]
+    assert schedule.run(acked) == [] and schedule.failing == set()  # quiet when healthy
+
+
+def test_an_undeliverable_alert_is_an_error_not_silence(env: Env) -> None:
+    class Down:
+        def publish(self, **_: Any) -> None:
+            raise RuntimeError("sns unavailable")
+
+    store = S3ObjectLockAuditStore(env.s3, env.destination)
+    chain = rows(2)
+    put_all(store, chain[:1])
+    schedule = ScheduledVerification(TrustAuditVerifier(env.s3, env.destination), Down(), "arn")
+    with pytest.raises(AuditDestinationError, match="alert_delivery_failed"):
+        schedule.run({(TENANT, ENV): [(s, d) for s, _, _, d in chain]})
+    assert schedule.failing == set()  # not recorded as alerted: the next run alerts again
+
+
+def json_text(value: Any) -> str:
+    import json as _json
+
+    return _json.dumps(value)

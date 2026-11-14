@@ -131,7 +131,7 @@ After approval, the state is `awaiting_new_document`. Every workload refuses eve
    - It alerts on any divergence. A history row missing from the database but present in the export is the signature of superuser tampering.
 4. **Incidents.** The §3.1 and §3.4 exports go to the same store, so every reset has a before and an after snapshot that nobody in the workload account can change.
 
-**Status (2026-11-13):** the outbox, the exporter (`panasa_providers_postgres.trust_audit_export`) and the failure policy are implemented and tested LOCALLY against `LocalObjectLockStore`, a filesystem stand-in with write-once and compliance-retention semantics. As built, the exporter writes one object per outbox row (key `panasa-trust-audit/<tenant>/<environment>/<seq>-<digest>.json`), re-verifies the chain before writing, reads each object back, and acknowledges with the exact digest. The S3 Object Lock adapter and the read-only scheduled verifier are implemented (`panasa_providers_aws.trust_audit_s3`, K2E2-F3a) and tested against in-process emulation only. The bucket, the separate logging account, the IAM policies (templates from `iam_policies()`) and the schedule are customer-account infrastructure: not provisioned, and no upload has happened (acceptance package 3).
+**Status (2026-11-13):** the outbox, the exporter (`panasa_providers_postgres.trust_audit_export`) and the failure policy are implemented and tested LOCALLY against `LocalObjectLockStore`, a filesystem stand-in with write-once and compliance-retention semantics. As built, the exporter writes one object per outbox row (key `panasa-trust-audit/<tenant>/<environment>/<seq>-<digest>.json`), re-verifies the chain before writing, reads each object back, and acknowledges with the exact digest. The S3 Object Lock adapter and the read-only scheduled verifier are implemented (`panasa_providers_aws.trust_audit_s3`, K2E2-F3a) and tested against in-process emulation only. The bucket, the separate logging account, the IAM policies (templates from `iam_policies()`) and the schedule are customer-account infrastructure: not provisioned, and no upload has happened (acceptance plan item 3, `D16C_CUSTOMER_ACCEPTANCE_PLAN.md`).
 
 ## 6. Recovering from partial or failed operations
 
@@ -168,9 +168,10 @@ Workloads stay fail-closed throughout, which is the correct posture when no trus
 | K2E2-F3 | Evidence is not superuser-proof | **Closed locally as design + local proof:** outbox, exporter with chain check, failure policy. **Adapter and verifier implemented (F3a, emulation only). Open for acceptance:** the customer-owned Object Lock bucket, IAM and schedule |
 | K2E2-F4 | Two-person approval depended on the login-to-person mapping | **Closed locally:** individual registry, one login per person, person-level separation, shared login refused. **Assertion contract implemented (F4a). Open for acceptance:** the customer IdP integration and MFA enforcement |
 | K2E2-N1 | The shared bootstrap login inherited EXECUTE on the reset functions | **Closed locally:** per-login grants only |
+| K2E2-N2 | The migration role owns the evidence objects (can disable triggers, TRUNCATE, replace functions) | **Detected, not prevented:** `evidence_integrity` monitor against an external baseline and the immutable copy; ownership unchanged (needs a separate decision) |
 
 Production readiness for K2-E2 needs:
 - DB-A (0025 on a persistent database);
 - F3's customer infrastructure provisioned;
 - F4's IdP integration and MFA evidence;
-- one rehearsal of §3 in a non-production customer environment (acceptance package 3).
+- one rehearsal of §3 in a non-production customer environment (acceptance plan item 3, `D16C_CUSTOMER_ACCEPTANCE_PLAN.md`).

@@ -242,6 +242,65 @@ def verify_admin_assertion(
     )
 
 
+def keys_from_jwks(jwks: Mapping[str, Any]) -> dict[str, str]:
+    """The customer IdP's published JSON Web Key Set -> ``IdentityContract.keys`` (kid -> PEM).
+    Signing-key ROTATION is a contract update with the new set: during the overlap both keys
+    verify; once the old key leaves the set, assertions signed with it are refused
+    (``unknown_key``). Fetching the set is the customer adapter's job (no network here).
+
+    Refused: private key material, a key for encryption, an unknown key type or curve, an RSA
+    key below 2048 bits, a key whose ``alg`` does not match its type, a duplicate ``kid``."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+
+    keys = jwks.get("keys") if isinstance(jwks, Mapping) else None
+    if not isinstance(keys, list) or not keys:
+        raise IdentityAssertionError("jwks_empty")
+    out: dict[str, str] = {}
+    for jwk in keys:
+        if not isinstance(jwk, Mapping):
+            raise IdentityAssertionError("jwks_malformed")
+        kid = jwk.get("kid")
+        if not isinstance(kid, str) or not kid:
+            raise IdentityAssertionError("jwks_kid_missing")
+        if kid in out:
+            raise IdentityAssertionError("jwks_duplicate_kid")
+        if any(part in jwk for part in ("d", "p", "q", "dp", "dq", "qi", "k")):
+            raise IdentityAssertionError("jwks_private_key_material")
+        if jwk.get("use", "sig") != "sig":
+            raise IdentityAssertionError("jwks_key_not_for_signing")
+        kty, alg = jwk.get("kty"), jwk.get("alg")
+        public: Any
+        try:
+            if kty == "EC":
+                if jwk.get("crv") != "P-256" or alg not in (None, "ES256"):
+                    raise IdentityAssertionError("jwks_key_algorithm_mismatch")
+                public = ec.EllipticCurvePublicNumbers(
+                    int.from_bytes(_b64url(str(jwk["x"])), "big"),
+                    int.from_bytes(_b64url(str(jwk["y"])), "big"),
+                    ec.SECP256R1(),
+                ).public_key()
+            elif kty == "RSA":
+                if alg not in (None, "RS256"):
+                    raise IdentityAssertionError("jwks_key_algorithm_mismatch")
+                public = rsa.RSAPublicNumbers(
+                    int.from_bytes(_b64url(str(jwk["e"])), "big"),
+                    int.from_bytes(_b64url(str(jwk["n"])), "big"),
+                ).public_key()
+                if public.key_size < 2048:
+                    raise IdentityAssertionError("jwks_rsa_key_too_small")
+            else:
+                raise IdentityAssertionError("jwks_key_type_not_allowed")
+        except IdentityAssertionError:
+            raise
+        except Exception:
+            raise IdentityAssertionError("jwks_malformed") from None
+        out[kid] = public.public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        ).decode("ascii")
+    return out
+
+
 class PgSecurityAdminProvisioner:
     """Customer identity provisioning's login (``panasa_provisioner``). Registers a login for a
     VERIFIED identity, for a scope the assertion grants. No manual MFA or person input."""
@@ -281,5 +340,6 @@ __all__ = [
     "IdentityContract",
     "PgSecurityAdminProvisioner",
     "VerifiedAdminIdentity",
+    "keys_from_jwks",
     "verify_admin_assertion",
 ]

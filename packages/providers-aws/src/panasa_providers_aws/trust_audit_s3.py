@@ -26,6 +26,7 @@ Errors are reason codes; object bodies and keys' tenant data are never logged he
 
 import base64
 import hashlib
+import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -427,10 +428,55 @@ class TrustAuditVerifier(_Bucket):
         return report
 
 
-def iam_policies(destination: AuditDestination, exporter_role_arn: str) -> dict[str, Any]:
+ROLE_ARN: Final = re.compile(r"^arn:aws:iam::(?P<account>[0-9]{12}):role/[A-Za-z0-9+=,.@_/-]+$")
+
+
+def custody_findings(
+    destination: AuditDestination,
+    *,
+    exporter_role_arn: str,
+    verifier_role_arn: str,
+    migration_role_arn: str,
+) -> list[str]:
+    """K2E2-N2: the database MIGRATION role (which owns the evidence tables and can tamper
+    with them) must have no part in the external evidence: it is neither the exporter nor the
+    verifier, does not live in the logging account, and the verifier does (custody
+    independent of both workload and migration). Empty list = separated."""
+    reasons: list[str] = []
+    roles = {
+        "exporter": exporter_role_arn,
+        "verifier": verifier_role_arn,
+        "migration": migration_role_arn,
+    }
+    accounts: dict[str, str] = {}
+    for name, arn in roles.items():
+        match = ROLE_ARN.fullmatch(arn)
+        if match is None:
+            reasons.append(f"{name}_role_arn_invalid")
+        else:
+            accounts[name] = match["account"]
+    if migration_role_arn in (exporter_role_arn, verifier_role_arn):
+        reasons.append("migration_role_is_audit_principal")
+    if exporter_role_arn == verifier_role_arn:
+        reasons.append("exporter_is_verifier")
+    if accounts.get("migration") == destination.logging_account_id:
+        reasons.append("migration_role_in_logging_account")
+    if "verifier" in accounts and accounts["verifier"] != destination.logging_account_id:
+        reasons.append("verifier_not_in_logging_account")
+    return reasons
+
+
+def iam_policies(
+    destination: AuditDestination,
+    exporter_role_arn: str,
+    *,
+    migration_role_arn: str | None = None,
+) -> dict[str, Any]:
     """Least-privilege policy documents for the customer to review and apply (Terraform). The
     exporter writes and reads back under the prefix; the verifier reads; NOBODY may delete,
-    bypass governance, shorten retention or change lock/encryption/policy configuration."""
+    bypass governance, shorten retention or change lock/encryption/policy configuration. With
+    ``migration_role_arn`` the bucket policy also denies the database migration role every S3
+    action on the bucket (K2E2-N2)."""
     bucket = f"arn:aws:s3:::{destination.bucket}"
     objects = f"{bucket}/{KEY_PREFIX}*"
     never = [
@@ -515,6 +561,20 @@ def iam_policies(destination: AuditDestination, exporter_role_arn: str) -> dict[
                 "Resource": [objects],
                 "Condition": {"ArnNotEquals": {"aws:PrincipalArn": exporter_role_arn}},
             },
+            *(
+                [
+                    {
+                        "Sid": "MigrationRoleNoAccess",
+                        "Effect": "Deny",
+                        "Principal": "*",
+                        "Action": "s3:*",
+                        "Resource": [bucket, f"{bucket}/*"],
+                        "Condition": {"ArnEquals": {"aws:PrincipalArn": migration_role_arn}},
+                    }
+                ]
+                if migration_role_arn
+                else []
+            ),
             {
                 "Sid": "TlsOnly",
                 "Effect": "Deny",
@@ -522,6 +582,17 @@ def iam_policies(destination: AuditDestination, exporter_role_arn: str) -> dict[
                 "Action": "s3:*",
                 "Resource": [bucket, f"{bucket}/*"],
                 "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+            },
+            {
+                # write-once at the bucket: a PutObject without If-None-Match (which could add a
+                # shadowing version) is refused. The s3:if-none-match condition key is ASSUMED
+                # from AWS's conditional-write enforcement; acceptance package 3 verifies it.
+                "Sid": "RequireWriteOnce",
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": "s3:PutObject",
+                "Resource": [objects],
+                "Condition": {"Null": {"s3:if-none-match": "true"}},
             },
             {
                 "Sid": "CustomerKeyOnly",
@@ -540,6 +611,54 @@ def iam_policies(destination: AuditDestination, exporter_role_arn: str) -> dict[
     return {"exporter": exporter, "verifier": verifier, "bucket": bucket_policy}
 
 
+@dataclass
+class ScheduledVerification:
+    """One scheduled run (EventBridge Scheduler -> the customer's verifier function in the
+    logging account) over every tenant/environment chain. Publishes a SANITISED alert (codes,
+    sequence numbers and counts; never object bodies) to the customer's SNS topic when a chain
+    fails, and a ``recovered`` notice when a chain that failed is clean again. ``failing`` is
+    the durable state the customer persists between runs."""
+
+    verifier: TrustAuditVerifier
+    sns_client: Any
+    topic_arn: str
+    failing: set[tuple[str, str]] = field(default_factory=set)
+
+    def run(
+        self, acknowledged: dict[tuple[str, str], list[tuple[int, str]]]
+    ) -> list[dict[str, Any]]:
+        published: list[dict[str, Any]] = []
+        for scope in sorted(acknowledged):
+            report = self.verifier.verify(scope[0], scope[1], acknowledged[scope])
+            if report.ok and scope not in self.failing:
+                continue
+            message = {
+                "kind": "panasa.trust_audit.verification",
+                "tenant_id": scope[0],
+                "environment": scope[1],
+                "status": "recovered" if report.ok else "failed",
+                "alert": report.alert,
+                "objects": report.objects,
+                "findings": [
+                    {"code": f.code, "seq": f.seq, "detail": f.detail} for f in report.findings
+                ][:100],
+            }
+            try:
+                self.sns_client.publish(
+                    TopicArn=self.topic_arn,
+                    Subject="Panasa trust audit verification",
+                    Message=json.dumps(message, sort_keys=True),
+                )
+            except Exception as exc:
+                raise AuditDestinationError(_code(exc) or "alert_delivery_failed") from None
+            if report.ok:
+                self.failing.discard(scope)
+            else:
+                self.failing.add(scope)
+            published.append(message)
+        return published
+
+
 __all__ = [
     "KEY_PREFIX",
     "AuditDestination",
@@ -547,8 +666,10 @@ __all__ = [
     "AuditObject",
     "Finding",
     "S3ObjectLockAuditStore",
+    "ScheduledVerification",
     "TrustAuditVerifier",
     "VerificationReport",
     "chain_digest",
+    "custody_findings",
     "iam_policies",
 ]
