@@ -19,10 +19,13 @@ import pytest
 
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.trust_audit_export import (
+    ExportReport,
     LocalObjectLockStore,
     PgTrustAuditOutbox,
     StoredObject,
     TrustAuditExporter,
+    chain_digest,
+    drain,
     object_key,
 )
 from tests.conftest import ProvisionedDatabase, create_database, drop_database
@@ -68,7 +71,7 @@ async def pending_count(world: World) -> int:
         await connection.close()
 
 
-async def drain(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
     """Acknowledge everything already pending (earlier tests) into a scratch store."""
     outbox = PgTrustAuditOutbox(await exporter(world))
     store = LocalObjectLockStore(tmp_path / "drain")
@@ -93,7 +96,7 @@ def objects(store: LocalObjectLockStore) -> list[Path]:
 async def test_delivery_is_verified_acknowledged_and_unblocks_the_reset(
     world: World, tmp_path: Path
 ) -> None:
-    outbox, _ = await drain(world, tmp_path)
+    outbox, _ = await drain_all(world, tmp_path)
     store = LocalObjectLockStore(tmp_path / "s3")
     request, approver = await reset_request(world, "tenant-exp-1")
     with pytest.raises(asyncpg.RaiseError, match="evidence_not_exported"):
@@ -113,7 +116,7 @@ async def test_delivery_is_verified_acknowledged_and_unblocks_the_reset(
 async def test_an_interrupted_export_resumes_without_duplicates(
     world: World, tmp_path: Path
 ) -> None:
-    outbox, _ = await drain(world, tmp_path)
+    outbox, _ = await drain_all(world, tmp_path)
     store = LocalObjectLockStore(tmp_path / "s3")
     await reset_request(world, "tenant-exp-2")
 
@@ -140,7 +143,7 @@ async def test_an_interrupted_export_resumes_without_duplicates(
 async def test_an_unavailable_destination_blocks_the_security_reset(
     world: World, tmp_path: Path
 ) -> None:
-    outbox, _ = await drain(world, tmp_path)
+    outbox, _ = await drain_all(world, tmp_path)
     store = LocalObjectLockStore(tmp_path / "s3")
     store.down = True
     request, approver = await reset_request(world, "tenant-exp-3")
@@ -156,7 +159,7 @@ async def test_an_unavailable_destination_blocks_the_security_reset(
 async def test_a_conflicting_object_is_never_overwritten_or_acknowledged(
     world: World, tmp_path: Path
 ) -> None:
-    outbox, _ = await drain(world, tmp_path)
+    outbox, _ = await drain_all(world, tmp_path)
     store = LocalObjectLockStore(tmp_path / "s3")
     await reset_request(world, "tenant-exp-4")
     [row, *_] = await outbox.pending()
@@ -171,7 +174,7 @@ async def test_a_conflicting_object_is_never_overwritten_or_acknowledged(
 async def test_a_row_tampered_with_in_the_database_breaks_the_chain(
     world: World, tmp_path: Path
 ) -> None:
-    outbox, _ = await drain(world, tmp_path)
+    outbox, _ = await drain_all(world, tmp_path)
     store = LocalObjectLockStore(tmp_path / "s3")
     await reset_request(world, "tenant-exp-5")
     row = next(r for r in await outbox.pending() if r.action == "reset_requested")
@@ -200,14 +203,14 @@ async def test_a_row_tampered_with_in_the_database_breaks_the_chain(
 
 
 async def test_insufficient_retention_is_refused(world: World, tmp_path: Path) -> None:
-    outbox, _ = await drain(world, tmp_path)
+    outbox, _ = await drain_all(world, tmp_path)
     inner = LocalObjectLockStore(tmp_path / "s3")
 
     class Governance:
         """A destination that silently applies GOVERNANCE mode with a short retention."""
 
-        def put(self, key: str, body: bytes, digest: str, retain_until: datetime) -> Any:
-            return inner.put(key, body, digest, datetime.now(UTC) + timedelta(hours=1))
+        def put(self, key: str, body: bytes, digest: str, retain_until: datetime, **kw: Any) -> Any:
+            return inner.put(key, body, digest, datetime.now(UTC) + timedelta(hours=1), **kw)
 
         def head(self, key: str) -> StoredObject | None:
             found = inner.head(key)
@@ -231,3 +234,89 @@ async def test_an_unavailable_outbox_is_reported_not_skipped(tmp_path: Path) -> 
 
     report = await TrustAuditExporter(Down(), LocalObjectLockStore(tmp_path)).run_once()
     assert report.alert == "outbox_unavailable" and report.delivered == []
+
+
+# --- K2E2-F3a: shared chain vector, durable retry ---------------------------------------------
+
+# The SAME vector is pinned in panasa_providers_aws (tests/test_trust_audit_s3.py): the packages
+# share no code (F8), so the S3 verifier's copy of the chain rule must agree with this one.
+CHAIN_BODY = '{"action":"reset_requested"}'
+CHAIN_FIRST = "0a0fe7311c368d8999610143f5d21930c7b461d1b074087370f14a8616f4c607"
+CHAIN_SECOND = "98a2d2da82ad326ce6858737d63ff739427ee8a3a8bbddecc1d4b2da4554953c"
+
+
+def test_the_chain_rule_matches_the_pinned_cross_package_vector() -> None:
+    assert chain_digest(None, CHAIN_BODY) == CHAIN_FIRST
+    assert chain_digest(CHAIN_FIRST, CHAIN_BODY) == CHAIN_SECOND
+
+
+async def test_the_prev_digest_is_stored_with_every_object(world: World, tmp_path: Path) -> None:
+    outbox, _ = await drain_all(world, tmp_path)
+    store = LocalObjectLockStore(tmp_path / "s3")
+    await reset_request(world, "tenant-exp-7")
+    rows = await outbox.pending()
+    assert (await TrustAuditExporter(outbox, store).run_once()).alert is None
+    for row in rows:
+        lock = store.root / (object_key(row).replace("/", "__") + ".lock.json")
+        assert json.loads(lock.read_text(encoding="utf-8"))["prev_digest"] == row.prev_digest
+
+
+async def test_drain_retries_transient_failures_and_stops_on_integrity(tmp_path: Path) -> None:
+    class Flaky:
+        def __init__(self, alerts: list[str | None]) -> None:
+            self.alerts = alerts
+            self.calls = 0
+
+        async def run_once(self) -> ExportReport:
+            self.calls += 1
+            if self.calls > len(self.alerts):
+                return ExportReport()  # nothing pending any more
+            alert = self.alerts[self.calls - 1]
+            return ExportReport(delivered=[] if alert else [self.calls], alert=alert)
+
+    sleeps: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    transient = Flaky(["destination_unavailable", "destination_unavailable", None])
+    report = await drain(transient, sleep=sleep, initial_backoff=1)  # type: ignore[arg-type]
+    assert sleeps == [1, 2] and report.alert is None and report.delivered == [3]
+
+    sleeps.clear()
+    integrity = Flaky(["chain_broken", None])
+    report = await drain(integrity, sleep=sleep)  # type: ignore[arg-type]
+    assert report.alert == "chain_broken" and integrity.calls == 1 and sleeps == []
+
+    capped = Flaky(["outbox_unavailable"] * 5)
+    report = await drain(capped, max_passes=5, sleep=sleep)  # type: ignore[arg-type]
+    assert report.alert == "outbox_unavailable" and capped.calls == 5
+
+
+async def test_a_misconfigured_destination_is_named_not_hidden(tmp_path: Path) -> None:
+    class MisconfiguredError(Exception):
+        alert = "destination_misconfigured"
+
+    class Store:
+        def head(self, key: str) -> None:
+            raise MisconfiguredError()
+
+        def put(self, *a: Any, **k: Any) -> None:
+            raise AssertionError("never reached")
+
+    class Outbox:
+        async def pending(self, limit: int = 500) -> Any:
+            body = '{"action":"reset_requested"}'
+            from panasa_providers_postgres.trust_audit_export import OutboxRow
+
+            return [
+                OutboxRow(
+                    1, "t", "e", "reset_requested", None, body, None, chain_digest(None, body)
+                )
+            ]
+
+        async def acknowledge(self, *a: Any) -> bool:
+            raise AssertionError("never reached")
+
+    report = await TrustAuditExporter(Outbox(), Store()).run_once()  # type: ignore[arg-type]
+    assert report.alert == "destination_misconfigured"

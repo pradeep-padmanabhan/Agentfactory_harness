@@ -1,0 +1,9 @@
+runner: token fe9364ce; started 2026-11-13T18:27:44+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1608 passed in 16.79s
+rag-engine: 65 passed in 18.03s
+agent-harness: 638 passed, 3 skipped in 24.23s
+model-gateway: 109 passed in 9.15s
+providers-local: 1 failed, 106 passed in 22.31s
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (packages/providers-local)

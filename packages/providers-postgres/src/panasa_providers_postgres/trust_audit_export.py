@@ -24,11 +24,18 @@ and revocations are acknowledged. An exporter outage therefore stops a security 
 lets an unverified one proceed.
 
 ``ImmutableAuditStore`` is the destination contract. In production it is S3 Object Lock in
-COMPLIANCE mode in a separate, customer-owned logging account (``PutObject`` with
-``ObjectLockMode=COMPLIANCE`` and ``ObjectLockRetainUntilDate``; ``HeadObject`` for the
-read-back). No such adapter exists in this repository; ``LocalObjectLockStore`` is the local,
-filesystem stand-in with the same write-once and retention semantics."""
+COMPLIANCE mode in a separate, customer-owned logging account:
+``panasa_providers_aws.trust_audit_s3.S3ObjectLockAuditStore`` (K2E2-F3a, 2026-11-13; tested
+against in-process emulation only, never against AWS). ``LocalObjectLockStore`` is the local,
+filesystem stand-in with the same write-once and retention semantics.
 
+Store calls are blocking (boto3) and run off the event loop. A store exception may carry an
+``alert`` attribute (one of ``STORE_ALERTS``) naming a misconfiguration; anything else is
+``destination_unavailable``. ``drain`` repeats passes with backoff for TRANSIENT alerts only;
+integrity alerts stop at once and need a person (the durable state is the outbox itself, so a
+restarted exporter resumes from the first unacknowledged row)."""
+
+import asyncio
 import hashlib
 import json
 from collections.abc import Callable
@@ -41,6 +48,12 @@ from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.settings import DatabaseSettings
 
 DEFAULT_RETENTION: Final = timedelta(days=7 * 365)
+# Alerts a store may raise to name a destination misconfiguration (never an integrity verdict).
+STORE_ALERTS: Final = frozenset({"destination_misconfigured", "destination_unavailable"})
+# Alerts that a later pass can clear by itself; every other alert needs a person.
+TRANSIENT_ALERTS: Final = frozenset(
+    {"outbox_unavailable", "destination_unavailable", "acknowledgement_failed"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,8 +77,18 @@ class StoredObject:
 
 
 class ImmutableAuditStore(Protocol):
-    def put(self, key: str, body: bytes, digest: str, retain_until: datetime) -> StoredObject:
-        """Write once. Raises ``FileExistsError`` if the key exists (never overwrites)."""
+    def put(
+        self,
+        key: str,
+        body: bytes,
+        digest: str,
+        retain_until: datetime,
+        *,
+        prev_digest: str | None = None,
+    ) -> StoredObject:
+        """Write once. Raises ``FileExistsError`` if the key exists (never overwrites).
+        ``prev_digest`` is stored with the object so an independent verifier can re-check the
+        chain from the destination alone."""
         ...
 
     def head(self, key: str) -> StoredObject | None: ...
@@ -88,7 +111,15 @@ class LocalObjectLockStore:
         safe = key.replace("/", "__")
         return self.root / f"{safe}.json", self.root / f"{safe}.lock.json"
 
-    def put(self, key: str, body: bytes, digest: str, retain_until: datetime) -> StoredObject:
+    def put(
+        self,
+        key: str,
+        body: bytes,
+        digest: str,
+        retain_until: datetime,
+        *,
+        prev_digest: str | None = None,
+    ) -> StoredObject:
         if self.down:
             raise ConnectionError("audit store unavailable")
         data, lock = self._paths(key)
@@ -100,6 +131,7 @@ class LocalObjectLockStore:
             json.dumps(
                 {
                     "digest": digest,
+                    "prev_digest": prev_digest,
                     "body_sha256": hashlib.sha256(body).hexdigest(),
                     "retain_until": retain_until.isoformat(),
                     "mode": "COMPLIANCE",
@@ -230,10 +262,17 @@ class TrustAuditExporter:
             key = object_key(row)
             required = self._clock() + self._retention
             try:
-                existing = self._store.head(key)
+                existing = await asyncio.to_thread(self._store.head, key)
                 if existing is None:
-                    stored = self._store.put(key, row.body.encode("utf-8"), row.digest, required)
-                    verified = self._store.head(key)
+                    stored = await asyncio.to_thread(
+                        self._store.put,
+                        key,
+                        row.body.encode("utf-8"),
+                        row.digest,
+                        required,
+                        prev_digest=row.prev_digest,
+                    )
+                    verified = await asyncio.to_thread(self._store.head, key)
                     if verified is None or verified.digest != row.digest:
                         return self._stop(report, row, "readback_failed")
                     stored = verified
@@ -242,8 +281,11 @@ class TrustAuditExporter:
                     stored, fresh = existing, False
             except FileExistsError:
                 return self._stop(report, row, "destination_conflict")
-            except Exception:
-                return self._stop(report, row, "destination_unavailable")
+            except Exception as exc:
+                alert = getattr(exc, "alert", None)
+                return self._stop(
+                    report, row, alert if alert in STORE_ALERTS else "destination_unavailable"
+                )
             if stored.digest != row.digest:
                 return self._stop(report, row, "destination_conflict")
             if stored.mode != "COMPLIANCE" or stored.retain_until < self._clock() + timedelta(
@@ -265,8 +307,39 @@ class TrustAuditExporter:
         return report
 
 
+async def drain(
+    exporter: TrustAuditExporter,
+    *,
+    max_passes: int = 10,
+    initial_backoff: float = 1.0,
+    max_backoff: float = 60.0,
+    sleep: Callable[[float], Any] = asyncio.sleep,
+) -> ExportReport:
+    """Run passes until nothing is pending, an integrity alert stops delivery, or ``max_passes``
+    is reached. Transient alerts back off exponentially; progress resets the backoff. Returns a
+    report of everything delivered across passes and the last alert (``None`` when drained)."""
+    total = ExportReport()
+    backoff = initial_backoff
+    for _ in range(max_passes):
+        report = await exporter.run_once()
+        total.delivered += report.delivered
+        total.acknowledged_existing += report.acknowledged_existing
+        total.alert, total.stopped_at = report.alert, report.stopped_at
+        progressed = bool(report.delivered or report.acknowledged_existing)
+        if report.alert is None and not progressed:
+            return total  # drained
+        if report.alert is not None and report.alert not in TRANSIENT_ALERTS:
+            return total  # integrity or misconfiguration: a person decides
+        if report.alert is not None:
+            await sleep(backoff)
+            backoff = initial_backoff if progressed else min(backoff * 2, max_backoff)
+    return total
+
+
 __all__ = [
     "DEFAULT_RETENTION",
+    "STORE_ALERTS",
+    "TRANSIENT_ALERTS",
     "ExportReport",
     "ImmutableAuditStore",
     "LocalObjectLockStore",
@@ -275,5 +348,6 @@ __all__ = [
     "StoredObject",
     "TrustAuditExporter",
     "chain_digest",
+    "drain",
     "object_key",
 ]

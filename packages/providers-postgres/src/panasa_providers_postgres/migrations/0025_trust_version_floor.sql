@@ -40,6 +40,14 @@
 --   exactly one person, with IdP subject, MFA method and tenant/environment scope. Shared
 --   bootstrap logins are never registrable; requester and approver must be different PEOPLE.
 --   Every history row records the person, client address and server process id.
+-- * N1 (2026-11-13) the reset functions are granted to each registered INDIVIDUAL login, never
+--   to the panasa_secadmin group (whose shared bootstrap login inherits nothing).
+-- * F4a (2026-11-13) registration needs a reference to a SIGNED customer IdP assertion verified
+--   by provisioning (security_admin_identity): its id and sha256, a fresh authentication time
+--   (at most 15 minutes old) and an MFA method mapped from the assertion. Each assertion is
+--   used once (replay refused); one IdP subject is one person with at most one active login.
+--   The database still cannot verify the signature itself: the evidence is the retained
+--   assertion and the IdP's sign-in log, correlated by assertion id.
 
 CREATE TABLE panasa.trust_version_floors (
     tenant_id text NOT NULL CHECK (tenant_id <> ''),
@@ -130,6 +138,23 @@ CREATE TABLE panasa.trust_security_admins (
 -- one ACTIVE login per person: one person can never hold two approving identities
 CREATE UNIQUE INDEX trust_security_admin_one_login ON panasa.trust_security_admins (person_id)
     WHERE deregistered_at IS NULL;
+-- F4a: one ACTIVE login per IdP identity (a subject is never two "people")
+CREATE UNIQUE INDEX trust_security_admin_one_subject
+    ON panasa.trust_security_admins (idp_issuer, idp_subject) WHERE deregistered_at IS NULL;
+-- F4a: every registration call cites one signed IdP assertion, used once (append-only).
+CREATE TABLE panasa.trust_identity_assertions (
+    idp_issuer text NOT NULL,
+    assertion_id text NOT NULL CHECK (length(assertion_id) BETWEEN 8 AND 256),
+    assertion_sha256 text NOT NULL CHECK (assertion_sha256 ~ '^[0-9a-f]{64}$'),
+    idp_subject text NOT NULL,
+    login name NOT NULL,
+    tenant_id text NOT NULL,
+    environment text NOT NULL,
+    auth_time timestamptz NOT NULL,
+    used_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    used_by text NOT NULL,
+    PRIMARY KEY (idp_issuer, assertion_id)
+);
 CREATE TABLE panasa.trust_security_admin_scopes (
     login name NOT NULL REFERENCES panasa.trust_security_admins (login),
     tenant_id text NOT NULL CHECK (tenant_id <> ''),
@@ -170,7 +195,7 @@ BEGIN
                              'trust_updaters', 'trust_root_revocations',
                              'trust_floor_reset_requests', 'trust_security_admins',
                              'trust_security_admin_scopes', 'trust_audit_outbox',
-                             'trust_audit_exporters'] LOOP
+                             'trust_audit_exporters', 'trust_identity_assertions'] LOOP
         EXECUTE format('ALTER TABLE panasa.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE panasa.%I FORCE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY owner_all ON panasa.%I FOR ALL TO panasa_migrator '
@@ -195,6 +220,8 @@ REVOKE ALL ON FUNCTION panasa._append_only() FROM PUBLIC;
 CREATE TRIGGER history_append_only BEFORE UPDATE OR DELETE ON panasa.trust_version_floor_history
     FOR EACH ROW EXECUTE FUNCTION panasa._append_only();
 CREATE TRIGGER revocations_append_only BEFORE UPDATE OR DELETE ON panasa.trust_root_revocations
+    FOR EACH ROW EXECUTE FUNCTION panasa._append_only();
+CREATE TRIGGER assertions_append_only BEFORE UPDATE OR DELETE ON panasa.trust_identity_assertions
     FOR EACH ROW EXECUTE FUNCTION panasa._append_only();
 
 -- A finished reset request is immutable; a pending one changes only by one transition.
@@ -501,7 +528,7 @@ $$;
 -- a tenant/environment scope (call again to add a scope). Never security administration itself.
 CREATE FUNCTION panasa.register_security_administrator(p_login name, p_person text,
     p_idp_issuer text, p_idp_subject text, p_mfa_method text, p_mfa_verified_at timestamptz,
-    p_tenant text, p_environment text)
+    p_tenant text, p_environment text, p_assertion_id text, p_assertion_sha256 text)
     RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog
@@ -539,6 +566,19 @@ BEGIN
     IF p_mfa_verified_at IS NULL OR p_mfa_verified_at > clock_timestamp() THEN
         RAISE EXCEPTION 'MFA verification evidence required';
     END IF;
+    IF p_mfa_verified_at < clock_timestamp() - interval '15 minutes' THEN
+        RAISE EXCEPTION 'the IdP authentication is not fresh (at most 15 minutes)';
+    END IF;
+    IF p_assertion_id IS NULL OR p_assertion_sha256 IS NULL
+       OR p_assertion_sha256 !~ '^[0-9a-f]{64}$' THEN
+        RAISE EXCEPTION 'a verified IdP assertion reference is required';
+    END IF;
+    IF EXISTS (SELECT 1 FROM panasa.trust_security_admins a
+               WHERE a.idp_issuer = p_idp_issuer AND a.idp_subject = p_idp_subject
+                 AND a.deregistered_at IS NULL
+                 AND (a.login <> p_login OR a.person_id <> p_person)) THEN
+        RAISE EXCEPTION 'ambiguous identity: the IdP subject belongs to another login or person';
+    END IF;
     SELECT * INTO existing FROM panasa.trust_security_admins a WHERE a.login = p_login FOR UPDATE;
     IF FOUND THEN
         IF existing.deregistered_at IS NOT NULL THEN
@@ -546,6 +586,9 @@ BEGIN
         END IF;
         IF existing.person_id <> p_person THEN
             RAISE EXCEPTION 'shared login refused: the login belongs to another person';
+        END IF;
+        IF existing.idp_issuer <> p_idp_issuer OR existing.idp_subject <> p_idp_subject THEN
+            RAISE EXCEPTION 'ambiguous identity: the login is bound to another IdP subject';
         END IF;
     ELSE
         IF EXISTS (SELECT 1 FROM panasa.trust_security_admins a
@@ -557,11 +600,25 @@ BEGIN
             VALUES (p_login, p_person, p_idp_issuer, p_idp_subject, p_mfa_method,
                     p_mfa_verified_at, session_user);
     END IF;
+    BEGIN
+        INSERT INTO panasa.trust_identity_assertions (idp_issuer, assertion_id,
+            assertion_sha256, idp_subject, login, tenant_id, environment, auth_time, used_by)
+            VALUES (p_idp_issuer, p_assertion_id, p_assertion_sha256, p_idp_subject, p_login,
+                    p_tenant, p_environment, p_mfa_verified_at, session_user);
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION 'the IdP assertion was already used (replay refused)';
+    END;
     INSERT INTO panasa.trust_security_admin_scopes (login, tenant_id, environment)
         VALUES (p_login, p_tenant, p_environment) ON CONFLICT DO NOTHING;
+    -- K2E2-N1: the reset capability is granted to the INDIVIDUAL login only, never to the
+    -- panasa_secadmin group, so the shared bootstrap login (a group member) inherits nothing.
+    EXECUTE format('GRANT EXECUTE ON FUNCTION panasa.request_trust_floor_reset(text, text, bigint, text, text[], text) TO %I', p_login);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION panasa.approve_trust_floor_reset(text) TO %I', p_login);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION panasa.cancel_trust_floor_reset(text, text) TO %I', p_login);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION panasa.register_trust_updater(name, text, text) TO %I', p_login);
     INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action, actor,
         reason) VALUES (p_tenant, p_environment, 'admin_registered', session_user,
-                        p_login || ' as ' || p_person);
+                        p_login || ' as ' || p_person || ' assertion ' || p_assertion_id);
 END
 $$;
 
@@ -581,6 +638,11 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'no active security administrator with that login';
     END IF;
+    -- K2E2-N1: the capability ends with the registration (the row check refuses it anyway).
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION panasa.request_trust_floor_reset(text, text, bigint, text, text[], text) FROM %I', p_login);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION panasa.approve_trust_floor_reset(text) FROM %I', p_login);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION panasa.cancel_trust_floor_reset(text, text) FROM %I', p_login);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION panasa.register_trust_updater(name, text, text) FROM %I', p_login);
     FOR c IN SELECT * FROM panasa.trust_security_admin_scopes WHERE login = p_login LOOP
         INSERT INTO panasa.trust_version_floor_history (tenant_id, environment, action, actor,
             reason) VALUES (c.tenant_id, c.environment, 'admin_deregistered', session_user,
@@ -842,18 +904,16 @@ REVOKE ALL ON FUNCTION panasa.request_trust_floor_reset(text, text, bigint, text
 REVOKE ALL ON FUNCTION panasa.approve_trust_floor_reset(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.cancel_trust_floor_reset(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.register_security_administrator(name, text, text, text, text,
-    timestamptz, text, text) FROM PUBLIC;
+    timestamptz, text, text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.deregister_security_administrator(name) FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.register_trust_audit_exporter(name) FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.trust_audit_pending(integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION panasa.acknowledge_trust_audit(bigint, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION panasa.trust_floor_state(text) TO panasa_runtime, panasa_decider;
-GRANT EXECUTE ON FUNCTION panasa.register_trust_updater(name, text, text) TO panasa_secadmin;
-GRANT EXECUTE ON FUNCTION panasa.request_trust_floor_reset(text, text, bigint, text, text[],
-    text) TO panasa_secadmin;
-GRANT EXECUTE ON FUNCTION panasa.approve_trust_floor_reset(text) TO panasa_secadmin;
-GRANT EXECUTE ON FUNCTION panasa.cancel_trust_floor_reset(text, text) TO panasa_secadmin;
+-- K2E2-N1 (2026-11-13): request, approve, cancel and register_trust_updater are NOT granted to
+-- panasa_secadmin (whose shared bootstrap login is a member). register_security_administrator
+-- grants them to each registered individual login; deregistration revokes them.
 GRANT EXECUTE ON FUNCTION panasa.register_security_administrator(name, text, text, text, text,
-    timestamptz, text, text) TO panasa_provisioner;
+    timestamptz, text, text, text, text) TO panasa_provisioner;
 GRANT EXECUTE ON FUNCTION panasa.deregister_security_administrator(name) TO panasa_provisioner;
 GRANT EXECUTE ON FUNCTION panasa.register_trust_audit_exporter(name) TO panasa_provisioner;

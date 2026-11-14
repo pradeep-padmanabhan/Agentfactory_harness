@@ -28,6 +28,7 @@ from tests.conftest import (
 )
 from tests.test_recovery_identity_and_floor import (
     APPROVE,
+    ASSERTION,
     ENV,
     GATES,
     REQUEST,
@@ -321,7 +322,7 @@ async def test_acknowledgement_is_exact_idempotent_and_exporter_only(world: Worl
 
 async def test_the_shared_bootstrap_login_can_no_longer_reset(world: World) -> None:
     db = world[0]
-    with pytest.raises(asyncpg.RaiseError, match="individually registered"):
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # K2E2-N1: no EXECUTE at all
         await security_admin(db, REQUEST, "tenant-gov-f1", 0, "operational", [], "shared login x")
     provisioner = await db.connection("panasa_provisioner")
     try:
@@ -329,7 +330,7 @@ async def test_the_shared_bootstrap_login_can_no_longer_reset(world: World) -> N
             await provisioner.execute(
                 "SELECT panasa.register_security_administrator('panasa_secadmin_login', "
                 "'person-shared', 'https://idp', 'sub', 'webauthn', now(), 'tenant-gov-f1', "
-                "'production')"
+                f"'production', {ASSERTION})"
             )
     finally:
         await provisioner.close()
@@ -341,7 +342,7 @@ async def test_one_login_per_person_and_one_person_per_login(world: World) -> No
     other, _ = await logins.create("secadm", "panasa_secadmin")
     register = (
         "SELECT panasa.register_security_administrator($1, $2, 'https://idp.customer.test', "
-        "$3, 'totp', clock_timestamp(), 'tenant-gov-f2', 'production')"
+        f"$3, 'totp', clock_timestamp(), 'tenant-gov-f2', 'production', {ASSERTION})"
     )
     provisioner = await db.connection("panasa_provisioner")
     try:
@@ -365,7 +366,7 @@ async def test_only_identity_provisioning_registers_administrators(world: World)
             await as_settings(
                 settings,
                 "SELECT panasa.register_security_administrator($1, 'p-x1', 'https://idp', "
-                "'s', 'webauthn', now(), $2, 'production')",
+                f"'s', 'webauthn', now(), $2, 'production', {ASSERTION})",
                 role,
                 tenant,
             )
@@ -374,14 +375,14 @@ async def test_only_identity_provisioning_registers_administrators(world: World)
         with pytest.raises(asyncpg.RaiseError, match="not a member of security"):
             await provisioner.execute(
                 "SELECT panasa.register_security_administrator($1, 'p-plain', 'https://idp', "
-                "'s', 'webauthn', now(), $2, 'production')",
+                f"'s', 'webauthn', now(), $2, 'production', {ASSERTION})",
                 plain,
                 tenant,
             )
         with pytest.raises(asyncpg.RaiseError, match="MFA"):
             await provisioner.execute(
                 "SELECT panasa.register_security_administrator($1, 'p-nomfa', 'https://idp', "
-                "'s', 'webauthn', now() + interval '1 hour', $2, 'production')",
+                f"'s', 'webauthn', now() + interval '1 hour', $2, 'production', {ASSERTION})",
                 role,
                 tenant,
             )
@@ -397,7 +398,7 @@ async def test_a_workload_member_can_never_be_an_administrator(world: World) -> 
         with pytest.raises(asyncpg.RaiseError, match="no workload or operations role"):
             await provisioner.execute(
                 "SELECT panasa.register_security_administrator($1, 'p-both', 'https://idp', "
-                "'s', 'webauthn', now(), 'tenant-gov-f4', 'production')",
+                f"'s', 'webauthn', now(), 'tenant-gov-f4', 'production', {ASSERTION})",
                 both,
             )
     finally:
@@ -413,7 +414,8 @@ async def test_a_new_login_never_lets_a_person_approve_their_own_request(world: 
     new, new_password = await logins.create("secadm", "panasa_secadmin")
     register = (
         "SELECT panasa.register_security_administrator($1, 'person-cara', "
-        "'https://idp.customer.test', $2, 'webauthn', clock_timestamp(), $3, 'production')"
+        "'https://idp.customer.test', $2, 'webauthn', clock_timestamp(), $3, 'production', "
+        f"{ASSERTION})"
     )
     provisioner = await db.connection("panasa_provisioner")
     try:
@@ -430,7 +432,7 @@ async def test_a_new_login_never_lets_a_person_approve_their_own_request(world: 
         await provisioner.close()
     with pytest.raises(asyncpg.RaiseError, match="independent approval"):
         await as_settings(logins.settings(new, new_password), APPROVE, request)
-    with pytest.raises(asyncpg.RaiseError, match="individually registered"):  # deregistered
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # deregistered: EXECUTE revoked
         await as_settings(logins.settings(old, old_password), CANCEL, request, "old login x123")
 
 
@@ -448,7 +450,7 @@ async def test_every_history_row_carries_authentication_evidence(world: World) -
 async def test_trust_updater_registration_needs_an_individual_in_scope(world: World) -> None:
     db, logins = world
     role, _ = await logins.create("trustupd")
-    with pytest.raises(asyncpg.RaiseError, match="individually registered"):
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # K2E2-N1
         await security_admin(
             db, "SELECT panasa.register_trust_updater($1, 'tenant-gov-f7', 'production')", role
         )
@@ -461,3 +463,140 @@ async def test_trust_updater_registration_needs_an_individual_in_scope(world: Wo
         )
     _, upd = await updater(world, "tenant-gov-f7")  # an in-scope individual registers it
     assert await upd.raise_to("tenant-gov-f7", ENV, 1, digest(1), "root-1") == "raised"
+
+
+# --- K2E2-N1 effective privileges of the reset functions -----------------------------------------
+
+RESET_FUNCTIONS = (
+    "panasa.request_trust_floor_reset(text, text, bigint, text, text[], text)",
+    "panasa.approve_trust_floor_reset(text)",
+    "panasa.cancel_trust_floor_reset(text, text)",
+    "panasa.register_trust_updater(name, text, text)",
+)
+
+
+async def can_execute(db: ProvisionedDatabase, role: str) -> dict[str, bool]:
+    connection = await db.connection("postgres")
+    try:
+        return {
+            f: bool(
+                await connection.fetchval(
+                    "SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')", role, f
+                )
+            )
+            for f in RESET_FUNCTIONS
+        }
+    finally:
+        await connection.close()
+
+
+async def acl_grantees(db: ProvisionedDatabase) -> set[str]:
+    """Every direct grantee of the reset functions ('PUBLIC' for grantee 0)."""
+    connection = await db.connection("postgres")
+    try:
+        rows = await connection.fetch(
+            "SELECT DISTINCT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text "
+            "END AS grantee FROM pg_proc p, LATERAL aclexplode(p.proacl) a "
+            "WHERE p.oid = ANY($1::regprocedure[]) AND a.privilege_type = 'EXECUTE'",
+            list(RESET_FUNCTIONS),
+        )
+    finally:
+        await connection.close()
+    return {r["grantee"] for r in rows}
+
+
+async def test_n1_the_shared_login_and_the_group_hold_no_reset_privilege(world: World) -> None:
+    db = world[0]
+    for role in ("panasa_secadmin_login", "panasa_secadmin", "public"):
+        assert not any((await can_execute(db, role)).values()), role
+    grantees = await acl_grantees(db)
+    assert {"PUBLIC", "panasa_secadmin", "panasa_secadmin_login"}.isdisjoint(grantees)
+    # every direct grantee other than the owner is a REGISTERED, active individual login
+    connection = await db.connection("postgres")
+    try:
+        owner = await connection.fetchval(
+            "SELECT proowner::regrole::text FROM pg_proc WHERE oid = $1::regprocedure",
+            RESET_FUNCTIONS[0],
+        )
+        active = {
+            r["login"]
+            for r in await connection.fetch(
+                "SELECT login FROM panasa.trust_security_admins WHERE deregistered_at IS NULL"
+            )
+        }
+    finally:
+        await connection.close()
+    assert grantees - {owner} <= active
+
+
+async def test_n1_registration_grants_and_deregistration_revokes(world: World) -> None:
+    db, logins = world
+    role, password = await logins.create("secadm", "panasa_secadmin")
+    assert not any((await can_execute(db, role)).values())  # membership alone: nothing
+    provisioner = await db.connection("panasa_provisioner")
+    try:
+        await provisioner.execute(
+            "SELECT panasa.register_security_administrator($1, 'person-n1', "
+            "'https://idp.customer.test', 'sub-n1', 'webauthn', clock_timestamp(), "
+            f"'tenant-gov-n1', 'production', {ASSERTION})",
+            role,
+        )
+        assert all((await can_execute(db, role)).values())
+        await provisioner.execute("SELECT panasa.deregister_security_administrator($1)", role)
+    finally:
+        await provisioner.close()
+    assert not any((await can_execute(db, role)).values())
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await as_settings(
+            logins.settings(role, password),
+            REQUEST,
+            "tenant-gov-n1",
+            0,
+            "operational",
+            [],
+            "after deregistration",
+        )
+
+
+async def test_n1_a_direct_grant_alone_is_still_refused_by_the_identity_check(
+    world: World,
+) -> None:
+    """Defence in depth: EXECUTE granted outside registration (e.g. by a superuser) does not make
+    an unregistered login an administrator; the SECURITY DEFINER body still refuses."""
+    db, logins = world
+    role, password = await logins.create("secadm", "panasa_secadmin")
+    await superuser(db, f"GRANT EXECUTE ON FUNCTION {RESET_FUNCTIONS[0]} TO {role}")
+    with pytest.raises(asyncpg.RaiseError, match="individually registered"):
+        await as_settings(
+            logins.settings(role, password),
+            REQUEST,
+            "tenant-gov-n1b",
+            0,
+            "operational",
+            [],
+            "direct grant only",
+        )
+    await superuser(db, f"REVOKE EXECUTE ON FUNCTION {RESET_FUNCTIONS[0]} FROM {role}")
+
+
+async def test_n1_legitimate_shared_login_operations_are_unchanged(world: World) -> None:
+    """The bootstrap login keeps its K-2a functions (decision enforcement, readiness) and read
+    access to the evidence; only the emergency reset capability moved to individuals."""
+    db = world[0]
+    connection = await db.connection("postgres")
+    try:
+        for f in (
+            "panasa.set_decision_enforcement(text, text, text)",
+            "panasa.decision_authority_readiness(interval)",
+        ):
+            assert await connection.fetchval(
+                "SELECT has_function_privilege('panasa_secadmin_login', $1::regprocedure, "
+                "'EXECUTE')",
+                f,
+            ), f
+    finally:
+        await connection.close()
+    assert (
+        await security_admin(db, "SELECT count(*) FROM panasa.trust_version_floor_history")
+        is not None
+    )

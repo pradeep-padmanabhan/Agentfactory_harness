@@ -83,7 +83,8 @@ class World:
         try:
             await provisioner.execute(
                 "SELECT panasa.register_security_administrator($1, $2, "
-                "'https://idp.customer.test', $3, 'webauthn', clock_timestamp(), $4, $5)",
+                "'https://idp.customer.test', $3, 'webauthn', clock_timestamp(), $4, $5, "
+                "'a-' || md5(random()::text), encode(sha256(random()::text::bytea), 'hex'))",
                 role,
                 f"person-{secrets.token_hex(4)}",
                 f"sub-{secrets.token_hex(4)}",

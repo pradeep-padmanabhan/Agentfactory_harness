@@ -14,13 +14,13 @@ Facts below are from `0025_trust_version_floor.sql` (revised 2026-11-13) and are
 
 | Control | Enforced by | Notes |
 |---|---|---|
-| Only INDIVIDUAL security administrators, in scope, can request, approve or cancel | `panasa._secadmin_person(tenant, environment)`: a `panasa_secadmin` member login registered by identity provisioning to exactly one person, for that tenant and environment, not deregistered | The shared bootstrap login is refused (and never registrable). Workload, Factory, operations, trust-update and exporter logins cannot call the functions |
+| Only INDIVIDUAL security administrators, in scope, can request, approve or cancel | `panasa._secadmin_person(tenant, environment)`: a `panasa_secadmin` member login registered by identity provisioning to exactly one person, for that tenant and environment, not deregistered | The shared bootstrap login holds no EXECUTE on the reset functions (K2E2-N1: granted per registered login, revoked on deregistration) and is never registrable. Workload, Factory, operations, trust-update and exporter logins cannot call the functions |
 | Two different **people** | Approval refuses the requester's login **and** the requester's person (a new login for the same person is still the requester) | One person can hold only one active login; a login belongs to one person (F4) |
 | At most one active reset per tenant and environment | Partial unique index on pending requests; stale requests marked `expired` in the requesting transaction | F2 |
 | Cancellation of a pending reset | `cancel_trust_floor_reset(request_id, reason)`: in-scope individual, reason 10–500 characters; actor, person, time recorded; approve and cancel lock the same row | F1. An approved reset can never be cancelled or reversed |
 | No approval before the evidence left the database | Approval refused (`evidence_not_exported`) until the request's outbox row is acknowledged by the exporter | F3 failure policy |
 | No recovery before the reset evidence left the database | `raise_trust_floor` returns `evidence_not_exported` in `awaiting_new_document` while request, approval or revocation rows are unacknowledged | F3 failure policy |
-| Authentication evidence | Every history row records login, person, client address and server process id (links to the server's connection log) | MFA itself is enforced by the customer IdP (registration records method and verification time) |
+| Authentication evidence | Every history row records login, person, client address and server process id (links to the server's connection log) | MFA is enforced by the customer IdP. Registration needs a verified, signed IdP assertion (K2E2-F4a): its id and digest are recorded once (`trust_identity_assertions`) for correlation with the IdP sign-in log |
 | Freshness | Approval refused more than 24 hours after the request | |
 | Reason and category | Table constraints: category `root_compromise` or `operational`; reason 10 to 500 characters; `root_compromise` names at least one key id and `operational` names none | |
 | Root revocation | Approval inserts each named key into `trust_root_revocations`; append-only trigger | Irreversible for every application and administrative role |
@@ -63,7 +63,7 @@ Containment changes no database state. If the reset is abandoned, re-enabling th
 ### 3.2 Two-person authorisation
 
 - **Two different named people.** Each uses their **own** security-administration login, provisioned for that one person through the customer's identity provider.
-- **Enforced by the database (F4):** each acting login must be registered by identity provisioning (`panasa_provisioner`) to one person, with IdP issuer and subject, MFA method and verification time, and a tenant/environment scope. A login can never be re-bound to another person; a person can hold only one active login; approval refuses the requester's person. Security administration cannot register administrators.
+- **Enforced by the database (F4):** each acting login must be registered by identity provisioning (`panasa_provisioner`) to one person, from a verified IdP assertion (`security_admin_identity.PgSecurityAdminProvisioner`; the assertion id and digest, a fresh authentication at most 15 minutes old, an MFA method mapped from `amr`), and a tenant/environment scope that the assertion grants. Each assertion is single-use; one IdP subject has at most one active login. A login can never be re-bound to another person; a person can hold only one active login; approval refuses the requester's person. Security administration cannot register administrators.
 - **The customer still must:**
   - federate those logins with the IdP and enforce MFA there;
   - keep the registry accurate (deregister on leave or role change);
@@ -131,7 +131,7 @@ After approval, the state is `awaiting_new_document`. Every workload refuses eve
    - It alerts on any divergence. A history row missing from the database but present in the export is the signature of superuser tampering.
 4. **Incidents.** The §3.1 and §3.4 exports go to the same store, so every reset has a before and an after snapshot that nobody in the workload account can change.
 
-**Status (2026-11-13):** the outbox, the exporter (`panasa_providers_postgres.trust_audit_export`) and the failure policy are implemented and tested LOCALLY against `LocalObjectLockStore`, a filesystem stand-in with write-once and compliance-retention semantics. As built, the exporter writes one object per outbox row (key `panasa-trust-audit/<tenant>/<environment>/<seq>-<digest>.json`), re-verifies the chain before writing, reads each object back, and acknowledges with the exact digest. The real S3 Object Lock adapter, the bucket, the separate account and the scheduled verifier are customer-account infrastructure: not provisioned, and no upload has happened (acceptance package 3).
+**Status (2026-11-13):** the outbox, the exporter (`panasa_providers_postgres.trust_audit_export`) and the failure policy are implemented and tested LOCALLY against `LocalObjectLockStore`, a filesystem stand-in with write-once and compliance-retention semantics. As built, the exporter writes one object per outbox row (key `panasa-trust-audit/<tenant>/<environment>/<seq>-<digest>.json`), re-verifies the chain before writing, reads each object back, and acknowledges with the exact digest. The S3 Object Lock adapter and the read-only scheduled verifier are implemented (`panasa_providers_aws.trust_audit_s3`, K2E2-F3a) and tested against in-process emulation only. The bucket, the separate logging account, the IAM policies (templates from `iam_policies()`) and the schedule are customer-account infrastructure: not provisioned, and no upload has happened (acceptance package 3).
 
 ## 6. Recovering from partial or failed operations
 
@@ -165,8 +165,9 @@ Workloads stay fail-closed throughout, which is the correct posture when no trus
 |---|---|---|
 | K2E2-F1 | A pending reset request could not be withdrawn | **Closed locally:** `cancel_trust_floor_reset` |
 | K2E2-F2 | Concurrent pending requests were possible | **Closed locally:** database-enforced single active reset |
-| K2E2-F3 | Evidence is not superuser-proof | **Closed locally as design + local proof:** outbox, exporter with chain check, failure policy. **Open for acceptance:** the customer-owned Object Lock bucket, the S3 adapter and the verifier |
-| K2E2-F4 | Two-person approval depended on the login-to-person mapping | **Closed locally:** individual registry, one login per person, person-level separation, shared login refused. **Open for acceptance:** IdP federation and MFA enforcement (customer) |
+| K2E2-F3 | Evidence is not superuser-proof | **Closed locally as design + local proof:** outbox, exporter with chain check, failure policy. **Adapter and verifier implemented (F3a, emulation only). Open for acceptance:** the customer-owned Object Lock bucket, IAM and schedule |
+| K2E2-F4 | Two-person approval depended on the login-to-person mapping | **Closed locally:** individual registry, one login per person, person-level separation, shared login refused. **Assertion contract implemented (F4a). Open for acceptance:** the customer IdP integration and MFA enforcement |
+| K2E2-N1 | The shared bootstrap login inherited EXECUTE on the reset functions | **Closed locally:** per-login grants only |
 
 Production readiness for K2-E2 needs:
 - DB-A (0025 on a persistent database);

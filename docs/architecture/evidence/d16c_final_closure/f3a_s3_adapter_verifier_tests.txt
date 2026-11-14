@@ -1,0 +1,27 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.6.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\.venv\Scripts\python.exe
+rootdir: E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws
+configfile: pyproject.toml
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 17 items
+
+tests/test_trust_audit_s3.py::test_the_chain_rule_matches_the_pinned_cross_package_vector PASSED [  5%]
+tests/test_trust_audit_s3.py::test_custody_must_be_independent_and_customer_keyed PASSED [ 11%]
+tests/test_trust_audit_s3.py::test_preflight_accepts_only_a_compliance_locked_versioned_customer_kms_bucket PASSED [ 17%]
+tests/test_trust_audit_s3.py::test_preflight_refuses_a_bucket_without_object_lock PASSED [ 23%]
+tests/test_trust_audit_s3.py::test_put_is_write_once_compliance_locked_checksummed_and_customer_encrypted PASSED [ 29%]
+tests/test_trust_audit_s3.py::test_put_refuses_inconsistent_evidence_before_writing PASSED [ 35%]
+tests/test_trust_audit_s3.py::test_head_reports_a_shadowing_version_as_altered PASSED [ 41%]
+tests/test_trust_audit_s3.py::test_head_refuses_an_object_not_under_the_customer_key PASSED [ 47%]
+tests/test_trust_audit_s3.py::test_an_intact_chain_verifies PASSED       [ 52%]
+tests/test_trust_audit_s3.py::test_the_verifier_finds_missing_conflicting_altered_and_gaps PASSED [ 58%]
+tests/test_trust_audit_s3.py::test_the_verifier_finds_a_missing_genesis_and_insufficient_retention PASSED [ 64%]
+tests/test_trust_audit_s3.py::test_the_verifier_reports_an_unusable_destination_instead_of_passing PASSED [ 70%]
+tests/test_trust_audit_s3.py::test_tenants_are_verified_separately PASSED [ 76%]
+tests/test_trust_audit_s3.py::test_iam_policies_are_least_privilege_and_never_alter_evidence PASSED [ 82%]
+tests/test_trust_audit_s3.py::test_end_to_end_export_retry_recovery_and_verification PASSED [ 88%]
+tests/test_trust_audit_s3.py::test_end_to_end_conflict_and_misconfiguration_stop_without_acknowledging PASSED [ 94%]
+tests/test_trust_audit_s3.py::test_end_to_end_destination_outage_is_retried_then_recovers PASSED [100%]
+
+============================= 17 passed in 16.57s =============================

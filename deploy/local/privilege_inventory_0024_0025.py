@@ -37,6 +37,7 @@ NEW_TABLES = (
     "trust_security_admin_scopes",
     "trust_audit_outbox",
     "trust_audit_exporters",
+    "trust_identity_assertions",
 )
 NEW_FUNCTIONS = (
     "record_recovery_identity",
@@ -140,7 +141,8 @@ async def main(out: Path) -> None:
             await provisioner.execute(
                 "SELECT panasa.register_security_administrator($1, 'person-inventory', "
                 "'https://idp.customer.test', 'sub-inventory', 'webauthn', clock_timestamp(), "
-                "'tenant-inv', 'production')",
+                "'tenant-inv', 'production', 'a-inventory-assertion', "
+                "encode(sha256('inventory'::bytea), 'hex'))",
                 secadmin2,
             )
             await provisioner.execute("SELECT panasa.register_trust_audit_exporter($1)", auditexp)

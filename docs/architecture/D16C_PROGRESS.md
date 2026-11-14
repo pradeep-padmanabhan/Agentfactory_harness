@@ -575,3 +575,14 @@ Full report in `D16C2_DEPENDENCY_REVIEW.md`.
 | 3 | Approval-authority model (§2.3) | Accept |
 | 4 | ClamAV for local integration; open items F-C2-1 and F-C2-3, and the licence review | Approve local integration only |
 | 5 | SeaweedFS path: wait for an upstream release built with Go ≥ 1.26.9, or a reviewed source build | Wait for upstream and re-scan; AWS stays on S3 + KMS |
+
+### 0.38 Final local security closure: K2E2-N1, F3a, F4a; acceptance handoff (2026-11-13)
+
+`D16C_FINAL_LOCAL_SECURITY_CLOSURE.md`:
+
+- **N1:** the reset functions are granted per registered individual login and revoked on deregistration; the shared bootstrap login has no effective EXECUTE (before/after inventory).
+- **F3a:** `panasa_providers_aws.trust_audit_s3`: Object Lock COMPLIANCE adapter with preflight, write-once, customer-KMS encryption, bucket-owner pinning and verified read-back; a read-only scheduled verifier; IAM templates. Emulation only. Exporter `drain` with backoff.
+- **F4a:** `security_admin_identity`: signed IdP assertion contract and a provisioner without manual MFA input; single-use assertions and one login per IdP subject in 0025.
+- **Handoff:** `D16C_CUSTOMER_ACCEPTANCE_PACKAGES.md`, nine packages, each with owner, prerequisites, execution, rollback, evidence and acceptance criteria (adds DB-A and H-6/O1).
+
+0025 revised in place again (gated, disposable databases only) and re-pinned. Nothing pushed, merged, applied or activated persistently.

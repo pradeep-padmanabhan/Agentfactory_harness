@@ -774,14 +774,16 @@ knowledge = [
 [package.metadata]
 requires-dist = [
     { name = "asyncpg", specifier = "==0.31.0" },
+    { name = "cryptography", marker = "extra == 'identity'", specifier = "==50.0.0" },
     { name = "panasa-agent-runtime-core", editable = "../packages/runtime-core" },
     { name = "panasa-model-gateway", marker = "extra == 'gateway'", editable = "../packages/model-gateway" },
     { name = "panasa-rag-engine", marker = "extra == 'knowledge'", editable = "../packages/rag-engine" },
 ]
-provides-extras = ["gateway", "knowledge"]
+provides-extras = ["gateway", "knowledge", "identity"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "cryptography", specifier = "==50.0.0" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "panasa-model-gateway", editable = "../packages/model-gateway" },
     { name = "panasa-rag-engine", editable = "../packages/rag-engine" },

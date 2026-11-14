@@ -22,12 +22,17 @@ gateway = ["panasa-model-gateway==0.4.1"]
 # (D16-C PS-1) so that the Decision Authority, which uses only the decision stores, never
 # installs the RAG engine. Every user of the knowledge index already depends on it directly.
 knowledge = ["panasa-rag-engine==0.4.1"]
+# K2E2-F4a: verification of the customer identity provider's signed assertion when registering
+# an individual security administrator (security_admin_identity). Only identity provisioning
+# installs it; the same pinned version as the Agent Harness and providers-aws.
+identity = ["cryptography==50.0.0"]
 
 [project.scripts]
 panasa-db = "panasa_providers_postgres.cli:main"
 
 [dependency-groups]
 dev = [
+    "cryptography==50.0.0",  # tests of security_admin_identity (the ``identity`` extra)
     "panasa-model-gateway==0.4.1",
     "panasa-rag-engine==0.4.1",
     "pytest>=8.3",

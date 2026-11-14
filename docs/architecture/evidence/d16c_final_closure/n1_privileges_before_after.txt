@@ -1,0 +1,45 @@
+K2E2-N1 / F4a: EFFECTIVE privileges (has_function_privilege / has_table_privilege; inherited
+grants count) on the gated 0024/0025 objects, disposable database, per principal.
+before = commit 35d6a28; after = this change (N1 + F4a table trust_identity_assertions).
+
+runtime (tenant login)
+  execute before: prune_recovery_identities, record_recovery_identity, recovery_identity, retire_recovery_identity, trust_floor_state
+  execute after:  prune_recovery_identities, record_recovery_identity, recovery_identity, retire_recovery_identity, trust_floor_state
+decider (tenant login)
+  execute before: trust_floor_state
+  execute after:  trust_floor_state
+factory (tenant login)
+  execute before: (none)
+  execute after:  (none)
+relay (tenant login)
+  execute before: (none)
+  execute after:  (none)
+runtime of another tenant (tenant login)
+  execute before: prune_recovery_identities, record_recovery_identity, recovery_identity, retire_recovery_identity, trust_floor_state
+  execute after:  prune_recovery_identities, record_recovery_identity, recovery_identity, retire_recovery_identity, trust_floor_state
+trust-update principal (registered login)
+  execute before: raise_trust_floor, trust_updater_view
+  execute after:  raise_trust_floor, trust_updater_view
+security administration (panasa_secadmin_login) [execute] CHANGED: removed ['approve_trust_floor_reset', 'cancel_trust_floor_reset', 'register_trust_updater', 'request_trust_floor_reset'] added []
+security administration (panasa_secadmin_login) [tables] CHANGED: removed [] added ['trust_identity_assertions:SELECT']
+security administration (panasa_secadmin_login)
+  execute before: approve_trust_floor_reset, cancel_trust_floor_reset, register_trust_updater, request_trust_floor_reset
+  execute after:  (none)
+individual security administrator (registered, member of panasa_secadmin) [tables] CHANGED: removed [] added ['trust_identity_assertions:SELECT']
+individual security administrator (registered, member of panasa_secadmin)
+  execute before: approve_trust_floor_reset, cancel_trust_floor_reset, register_trust_updater, request_trust_floor_reset
+  execute after:  approve_trust_floor_reset, cancel_trust_floor_reset, register_trust_updater, request_trust_floor_reset
+audit exporter (registered login)
+  execute before: acknowledge_trust_audit, trust_audit_pending
+  execute after:  acknowledge_trust_audit, trust_audit_pending
+migration owner (panasa_migrator) [tables] CHANGED: removed [] added ['trust_identity_assertions:DELETE', 'trust_identity_assertions:INSERT', 'trust_identity_assertions:SELECT', 'trust_identity_assertions:TRUNCATE', 'trust_identity_assertions:UPDATE']
+migration owner (panasa_migrator)
+  execute before: _append_only, _history_identity, _history_outbox, _is_exporter, _is_provisioner, _is_secadmin, _outbox_guard, _recovery_identity_event, _recovery_tenant, _reset_request_guard, _scope_digest, _secadmin_person, _updater_scope, acknowledge_trust_audit, approve_trust_floor_reset, cancel_trust_floor_reset, deregister_security_administrator, prune_recovery_identities, raise_trust_floor, record_recovery_identity, recovery_identity, register_security_administrator, register_trust_audit_exporter, register_trust_updater, request_trust_floor_reset, retire_recovery_identity, trust_audit_pending, trust_floor_state, trust_updater_view
+  execute after:  _append_only, _history_identity, _history_outbox, _is_exporter, _is_provisioner, _is_secadmin, _outbox_guard, _recovery_identity_event, _recovery_tenant, _reset_request_guard, _scope_digest, _secadmin_person, _updater_scope, acknowledge_trust_audit, approve_trust_floor_reset, cancel_trust_floor_reset, deregister_security_administrator, prune_recovery_identities, raise_trust_floor, record_recovery_identity, recovery_identity, register_security_administrator, register_trust_audit_exporter, register_trust_updater, request_trust_floor_reset, retire_recovery_identity, trust_audit_pending, trust_floor_state, trust_updater_view
+provisioner (panasa_provisioner)
+  execute before: deregister_security_administrator, register_security_administrator, register_trust_audit_exporter
+  execute after:  deregister_security_administrator, register_security_administrator, register_trust_audit_exporter
+operations (panasa_ops) [tables] CHANGED: removed [] added ['trust_identity_assertions:SELECT']
+operations (panasa_ops)
+  execute before: (none)
+  execute after:  (none)

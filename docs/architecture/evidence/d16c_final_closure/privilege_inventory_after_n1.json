@@ -1,0 +1,245 @@
+{
+  "database": "disposable (dropped after this inventory)",
+  "applied": [
+    24,
+    25
+  ],
+  "schema_version": 25,
+  "principals": {
+    "runtime (tenant login)": {
+      "member_of": [
+        "panasa_runtime"
+      ],
+      "execute": [
+        "prune_recovery_identities",
+        "record_recovery_identity",
+        "recovery_identity",
+        "retire_recovery_identity",
+        "trust_floor_state"
+      ],
+      "tables": []
+    },
+    "decider (tenant login)": {
+      "member_of": [
+        "panasa_decider"
+      ],
+      "execute": [
+        "trust_floor_state"
+      ],
+      "tables": []
+    },
+    "factory (tenant login)": {
+      "member_of": [
+        "panasa_factory"
+      ],
+      "execute": [],
+      "tables": []
+    },
+    "relay (tenant login)": {
+      "member_of": [
+        "panasa_record_relay"
+      ],
+      "execute": [],
+      "tables": []
+    },
+    "runtime of another tenant (tenant login)": {
+      "member_of": [
+        "panasa_runtime"
+      ],
+      "execute": [
+        "prune_recovery_identities",
+        "record_recovery_identity",
+        "recovery_identity",
+        "retire_recovery_identity",
+        "trust_floor_state"
+      ],
+      "tables": []
+    },
+    "trust-update principal (registered login)": {
+      "member_of": [],
+      "execute": [
+        "raise_trust_floor",
+        "trust_updater_view"
+      ],
+      "tables": []
+    },
+    "security administration (panasa_secadmin_login)": {
+      "member_of": [
+        "panasa_secadmin"
+      ],
+      "execute": [],
+      "tables": [
+        "trust_audit_exporters:SELECT",
+        "trust_audit_outbox:SELECT",
+        "trust_floor_reset_requests:SELECT",
+        "trust_identity_assertions:SELECT",
+        "trust_root_revocations:SELECT",
+        "trust_security_admin_scopes:SELECT",
+        "trust_security_admins:SELECT",
+        "trust_updaters:SELECT",
+        "trust_version_floor_history:SELECT",
+        "trust_version_floors:SELECT"
+      ]
+    },
+    "individual security administrator (registered, member of panasa_secadmin)": {
+      "member_of": [
+        "panasa_secadmin"
+      ],
+      "execute": [
+        "approve_trust_floor_reset",
+        "cancel_trust_floor_reset",
+        "register_trust_updater",
+        "request_trust_floor_reset"
+      ],
+      "tables": [
+        "trust_audit_exporters:SELECT",
+        "trust_audit_outbox:SELECT",
+        "trust_floor_reset_requests:SELECT",
+        "trust_identity_assertions:SELECT",
+        "trust_root_revocations:SELECT",
+        "trust_security_admin_scopes:SELECT",
+        "trust_security_admins:SELECT",
+        "trust_updaters:SELECT",
+        "trust_version_floor_history:SELECT",
+        "trust_version_floors:SELECT"
+      ]
+    },
+    "audit exporter (registered login)": {
+      "member_of": [],
+      "execute": [
+        "acknowledge_trust_audit",
+        "trust_audit_pending"
+      ],
+      "tables": []
+    },
+    "migration owner (panasa_migrator)": {
+      "member_of": [],
+      "execute": [
+        "_append_only",
+        "_history_identity",
+        "_history_outbox",
+        "_is_exporter",
+        "_is_provisioner",
+        "_is_secadmin",
+        "_outbox_guard",
+        "_recovery_identity_event",
+        "_recovery_tenant",
+        "_reset_request_guard",
+        "_scope_digest",
+        "_secadmin_person",
+        "_updater_scope",
+        "acknowledge_trust_audit",
+        "approve_trust_floor_reset",
+        "cancel_trust_floor_reset",
+        "deregister_security_administrator",
+        "prune_recovery_identities",
+        "raise_trust_floor",
+        "record_recovery_identity",
+        "recovery_identity",
+        "register_security_administrator",
+        "register_trust_audit_exporter",
+        "register_trust_updater",
+        "request_trust_floor_reset",
+        "retire_recovery_identity",
+        "trust_audit_pending",
+        "trust_floor_state",
+        "trust_updater_view"
+      ],
+      "tables": [
+        "run_recovery_identities:DELETE",
+        "run_recovery_identities:INSERT",
+        "run_recovery_identities:SELECT",
+        "run_recovery_identities:TRUNCATE",
+        "run_recovery_identities:UPDATE",
+        "run_recovery_tombstones:DELETE",
+        "run_recovery_tombstones:INSERT",
+        "run_recovery_tombstones:SELECT",
+        "run_recovery_tombstones:TRUNCATE",
+        "run_recovery_tombstones:UPDATE",
+        "trust_audit_exporters:DELETE",
+        "trust_audit_exporters:INSERT",
+        "trust_audit_exporters:SELECT",
+        "trust_audit_exporters:TRUNCATE",
+        "trust_audit_exporters:UPDATE",
+        "trust_audit_outbox:DELETE",
+        "trust_audit_outbox:INSERT",
+        "trust_audit_outbox:SELECT",
+        "trust_audit_outbox:TRUNCATE",
+        "trust_audit_outbox:UPDATE",
+        "trust_floor_reset_requests:DELETE",
+        "trust_floor_reset_requests:INSERT",
+        "trust_floor_reset_requests:SELECT",
+        "trust_floor_reset_requests:TRUNCATE",
+        "trust_floor_reset_requests:UPDATE",
+        "trust_identity_assertions:DELETE",
+        "trust_identity_assertions:INSERT",
+        "trust_identity_assertions:SELECT",
+        "trust_identity_assertions:TRUNCATE",
+        "trust_identity_assertions:UPDATE",
+        "trust_root_revocations:DELETE",
+        "trust_root_revocations:INSERT",
+        "trust_root_revocations:SELECT",
+        "trust_root_revocations:TRUNCATE",
+        "trust_root_revocations:UPDATE",
+        "trust_security_admin_scopes:DELETE",
+        "trust_security_admin_scopes:INSERT",
+        "trust_security_admin_scopes:SELECT",
+        "trust_security_admin_scopes:TRUNCATE",
+        "trust_security_admin_scopes:UPDATE",
+        "trust_security_admins:DELETE",
+        "trust_security_admins:INSERT",
+        "trust_security_admins:SELECT",
+        "trust_security_admins:TRUNCATE",
+        "trust_security_admins:UPDATE",
+        "trust_updaters:DELETE",
+        "trust_updaters:INSERT",
+        "trust_updaters:SELECT",
+        "trust_updaters:TRUNCATE",
+        "trust_updaters:UPDATE",
+        "trust_version_floor_history:DELETE",
+        "trust_version_floor_history:INSERT",
+        "trust_version_floor_history:SELECT",
+        "trust_version_floor_history:TRUNCATE",
+        "trust_version_floor_history:UPDATE",
+        "trust_version_floors:DELETE",
+        "trust_version_floors:INSERT",
+        "trust_version_floors:SELECT",
+        "trust_version_floors:TRUNCATE",
+        "trust_version_floors:UPDATE"
+      ]
+    },
+    "provisioner (panasa_provisioner)": {
+      "member_of": [
+        "panasa_decider",
+        "panasa_factory",
+        "panasa_record_relay",
+        "panasa_runtime"
+      ],
+      "execute": [
+        "deregister_security_administrator",
+        "register_security_administrator",
+        "register_trust_audit_exporter"
+      ],
+      "tables": []
+    },
+    "operations (panasa_ops)": {
+      "member_of": [],
+      "execute": [],
+      "tables": [
+        "run_recovery_identities:SELECT",
+        "run_recovery_tombstones:SELECT",
+        "trust_audit_exporters:SELECT",
+        "trust_audit_outbox:SELECT",
+        "trust_floor_reset_requests:SELECT",
+        "trust_identity_assertions:SELECT",
+        "trust_root_revocations:SELECT",
+        "trust_security_admin_scopes:SELECT",
+        "trust_security_admins:SELECT",
+        "trust_updaters:SELECT",
+        "trust_version_floor_history:SELECT",
+        "trust_version_floors:SELECT"
+      ]
+    }
+  },
+  "role_names_redacted": true
+}

@@ -1,0 +1,20 @@
+........................................................................ [ 67%]
+..................................F                                      [100%]
+================================== FAILURES ===================================
+___________ test_the_postgres_backend_is_never_imported_by_default ____________
+
+    def test_the_postgres_backend_is_never_imported_by_default() -> None:
+        code = (
+            "import sys, panasa_providers_local.factory; "
+            "print('panasa_providers_postgres' in sys.modules, 'asyncpg' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+>       assert result.returncode == 0, result.stderr
+E       AssertionError: 
+E       assert 3221226091 == 0
+E        +  where 3221226091 = CompletedProcess(args=['E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\packages\\provider...t('panasa_providers_postgres' in sys.modules, 'asyncpg' in sys.modules)"], returncode=3221226091, stdout='', stderr='').returncode
+
+tests\test_rag_backend.py:36: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_rag_backend.py::test_the_postgres_backend_is_never_imported_by_default
+1 failed, 106 passed in 22.31s

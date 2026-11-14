@@ -500,7 +500,7 @@ async def admin(
     try:
         await provisioner.execute(
             "SELECT panasa.register_security_administrator($1, $2, 'https://idp.customer.test', "
-            "$3, 'webauthn', clock_timestamp() - interval '1 minute', $4, $5)",
+            f"$3, 'webauthn', clock_timestamp() - interval '1 minute', $4, $5, {ASSERTION})",
             role,
             f"person-{secrets.token_hex(4)}",
             f"sub-{secrets.token_hex(4)}",
@@ -552,6 +552,10 @@ async def as_settings(settings: Any, sql: str, *args: Any) -> Any:
 
 REQUEST = "SELECT panasa.request_trust_floor_reset($1, 'production', $2, $3, $4, $5)"
 APPROVE = "SELECT panasa.approve_trust_floor_reset($1)"
+
+# K2E2-F4a: a single-use reference to a (test) IdP assertion; production registrations go
+# through security_admin_identity.PgSecurityAdminProvisioner with a VERIFIED assertion.
+ASSERTION = "'a-' || md5(random()::text), encode(sha256(random()::text::bytea), 'hex')"
 
 
 async def test_reset_needs_two_different_security_administrators(
