@@ -1,0 +1,16 @@
+AWS Emulator 1.0.382 (2026-11-15): DynamoDB new-table visibility, measured by hand on 127.0.0.1:9297.
+
+Run A (create, DescribeTable, immediate PutItem on the SAME client), 5 tables:
+  [('ACTIVE','ok',0.0), ('ACTIVE','ok',0.0), ('ACTIVE','ok',0.0), ('ACTIVE','ok',0.0), ('ACTIVE','ok',0.02)]
+  then a SECOND client (new connection), immediate PutItem: ResourceNotFoundException
+
+Run B (create on client 1; client 2 retries PutItem every 0.2 s), 3 tables:
+  0 ok after 15 tries, 2.95 s; DescribeTable via client 2: ACTIVE; ListTables via client 2: True
+  1 ok after 15 tries, 2.91 s
+  2 ok after 15 tries, 2.91 s
+
+Conclusion: the creating connection sees the table at once; a new connection only after ~2.9 s,
+although DescribeTable reports ACTIVE immediately. Real DynamoDB makes a table usable by all
+clients once ACTIVE. This is an emulator fidelity difference; the test helper
+create_activation_table(..., fresh_client=...) waits until a fresh client can see the table.
+Run 1 of the emulator suite (41 activation-store failures, ResourceNotFoundException) was this.

@@ -5,7 +5,8 @@ signer / writer / reader wired exactly as in production (never contacts AWS)."""
 import json
 import os
 import stat
-from collections.abc import AsyncIterator, Iterator
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from panasa_providers_aws.activation_store import (
 )
 from panasa_providers_aws.kms_signing import KmsActivationSigner, export_trust_anchor
 from panasa_providers_aws.settings import AwsProviderSettings, load_aws_settings
+from tests.aws_emulator import emulator_backend, selected_backend
 
 REGION = "eu-west-2"
 TABLE = "customer-activations"
@@ -73,7 +75,9 @@ def record_for(
     return ActivationRecord.model_validate(data)
 
 
-def create_activation_table(client: Any, name: str = TABLE) -> None:
+def create_activation_table(
+    client: Any, name: str = TABLE, *, fresh_client: Callable[[], Any] | None = None
+) -> None:
     client.create_table(
         TableName=name,
         KeySchema=[
@@ -86,6 +90,22 @@ def create_activation_table(client: Any, name: str = TABLE) -> None:
         ],
         BillingMode="PAY_PER_REQUEST",
     )
+    # Real DynamoDB (and the AWS Emulator) create tables asynchronously: wait until ACTIVE.
+    client.get_waiter("table_exists").wait(
+        TableName=name, WaiterConfig={"Delay": 1, "MaxAttempts": 60}
+    )
+    if fresh_client is not None:
+        # AWS Emulator 1.0.382 fidelity quirk: a NEW connection sees a new table only ~3 s after
+        # creation (the creating connection sees it at once). Every replica in these tests uses
+        # its own client, so wait until a fresh client can see it (instant on moto).
+        other = fresh_client()
+        for _ in range(100):
+            try:
+                other.describe_table(TableName=name)
+                return
+            except Exception:
+                time.sleep(0.1)
+        raise AssertionError(f"table {name} never became visible to a new client")
 
 
 def write_read_only(path: Path, document: dict[str, Any]) -> str:
@@ -95,13 +115,20 @@ def write_read_only(path: Path, document: dict[str, Any]) -> str:
 
 
 @pytest.fixture
-def aws(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def aws(monkeypatch: pytest.MonkeyPatch) -> Iterator[str | None]:
+    """The emulated customer account for one test. Default: in-process moto (no network).
+    ``AWS_TEST_BACKEND=emulator``: a fresh, guarded local AWS Emulator (tests/aws_emulator.py);
+    yields its loopback endpoint. Optional: nothing else depends on the emulator."""
+    if selected_backend() == "emulator":
+        with emulator_backend(monkeypatch) as run:
+            yield run.endpoint
+        return
     from moto import mock_aws
 
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         monkeypatch.setenv(name, "testing")
     with mock_aws():
-        yield
+        yield None
 
 
 class ActivationWorld:
@@ -112,7 +139,9 @@ class ActivationWorld:
         self.tmp_path = tmp_path
         self.dynamodb = _sdk.client("dynamodb", settings)
         self.kms = _sdk.client("kms", settings)
-        create_activation_table(self.dynamodb)
+        create_activation_table(
+            self.dynamodb, fresh_client=lambda: _sdk.client("dynamodb", settings)
+        )
         self.kms_keys: dict[str, str] = {}
         self.anchors: list[dict[str, str]] = []
         self.revoked_key_ids: list[str] = []
@@ -160,10 +189,15 @@ class ActivationWorld:
 
 
 @pytest.fixture
-def settings(aws: None) -> AwsProviderSettings:
-    return load_aws_settings(
-        {"RUNTIME_ENVIRONMENT": "test", "AWS_REGION": REGION, "PANASA_AWS_ACTIVATIONS_TABLE": TABLE}
-    )
+def settings(aws: str | None) -> AwsProviderSettings:
+    env = {
+        "RUNTIME_ENVIRONMENT": "test",
+        "AWS_REGION": REGION,
+        "PANASA_AWS_ACTIVATIONS_TABLE": TABLE,
+    }
+    if aws is not None:  # the emulator: the SAME provider settings, only the endpoint differs
+        env["PANASA_AWS_ENDPOINT_URL"] = aws
+    return load_aws_settings(env)
 
 
 @pytest.fixture

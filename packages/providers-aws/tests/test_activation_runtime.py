@@ -133,14 +133,15 @@ class EmulatedDeployment:
 
     family = "aws-emulated"
 
-    def __init__(self, tools: Tools) -> None:
+    def __init__(self, tools: Tools, artifact: Any = None) -> None:
         self.tools = tools
+        self.artifact = artifact or ARTIFACT
         self.audit = RecordingAudit()
 
     def build(self, env: Mapping[str, str]) -> Any:
         bundle = AwsProviderFactory().build(env)
         source = InMemoryDefinitionSource()
-        source.put(ARTIFACT)
+        source.put(self.artifact)
         doubles: dict[CapabilityName, object] = {
             CapabilityName.STATE: InMemoryStateProvider(),
             CapabilityName.QUOTA: InMemoryQuotaProvider(),
@@ -324,3 +325,35 @@ async def test_status_reads_are_strongly_consistent_base_table_get_items(
     await composed.loop.start(_request(), _ctx())
     assert calls and all(c["ConsistentRead"] is True and c["TableName"] == TABLE for c in calls)
     assert all("IndexName" not in c for c in calls)
+
+
+async def test_an_orchestrator_is_refused_by_the_aws_composed_harness(
+    world: ActivationWorld,
+) -> None:
+    """H-6 stays enabled on the AWS composition: an orchestrator definition, customer-signed
+    and active in the (emulated) DynamoDB store, is refused at start-up; no single-agent
+    fallback, and the model is never called."""
+    from panasa_runtime_core.testing.builders import orchestration
+
+    from tests.conftest import make_artifact
+
+    orchestrator = make_artifact(
+        role="orchestrator",
+        capabilities={"orchestration": orchestration("specialist-1", "specialist-2")},
+    )
+    await world.activate(record_for(orchestrator))
+    model = Model("would have answered as a single agent")
+    with pytest.raises(HarnessStartupError) as info:
+        await compose_harness(
+            _env(
+                world,
+                AGENT_DEFINITION_VERSION=str(orchestrator.version),
+                AGENT_DEFINITION_HASH=orchestrator.definition_hash,
+            ),
+            EmulatedDeployment(Tools(), orchestrator),
+            model=model,
+            engine_factory=_StandInEngineFactory(),
+            settings=ExecutionSettings(max_iterations=6, timeout_seconds=10.0),
+        )
+    assert any("orchestration_not_available" in r for r in info.value.reasons), info.value.reasons
+    assert model.calls == 0

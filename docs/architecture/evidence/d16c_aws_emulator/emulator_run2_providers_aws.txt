@@ -1,0 +1,166 @@
+.....................................................................F.. [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 59%]
+.........sss..............ss............................................ [ 79%]
+.................................................F.sssssss.............. [ 99%]
+..                                                                       [100%]
+================================== FAILURES ===================================
+_______________ test_dynamodb_conditional_transactional_and_ttl _______________
+
+settings = AwsProviderSettings(environment=<RuntimeEnvironment.TEST: 'test'>, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    def test_dynamodb_conditional_transactional_and_ttl(settings: Any) -> None:
+        ddb = _sdk.client("dynamodb", settings)
+        ddb.create_table(
+            TableName="probe-t",
+            BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}],
+        )
+        item = {
+            "TableName": "probe-t",
+            "Item": {"pk": {"S": "a"}},
+            "ConditionExpression": "attribute_not_exists(pk)",
+        }
+>       ddb.put_item(**item)
+
+tests\test_aws_emulator_compat.py:417: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\botocore\client.py:606: in _api_call
+    return self._make_api_call(operation_name, kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\botocore\context.py:123: in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <botocore.client.DynamoDB object at 0x000001E76BDD8D10>
+operation_name = 'PutItem'
+api_params = {'TableName': 'probe-t', 'Item': {'pk': {'S': 'a'}}, 'ConditionExpression': 'attribute_not_exists(pk)'}
+
+    @with_current_context()
+    def _make_api_call(self, operation_name, api_params):
+        operation_model = self._service_model.operation_model(operation_name)
+        service_name = self._service_model.service_name
+        history_recorder.record(
+            'API_CALL',
+            {
+                'service': service_name,
+                'operation': operation_name,
+                'params': api_params,
+            },
+        )
+        if operation_model.deprecated:
+            logger.debug(
+                'Warning: %s.%s() is deprecated', service_name, operation_name
+            )
+        # If the operation has the `auth` property and the client has a
+        # configured auth scheme preference, use both to compute the
+        # auth type. Otherwise, fallback to auth/auth_type resolution.
+        if operation_model.auth and self.meta.config.auth_scheme_preference:
+            preferred_schemes = self.meta.config.auth_scheme_preference.split(
+                ','
+            )
+            auth_type = resolve_auth_scheme_preference(
+                preferred_schemes, operation_model.auth
+            )
+        else:
+            auth_type = operation_model.resolved_auth_type
+        request_context = {
+            'client_region': self.meta.region_name,
+            'client_config': self.meta.config,
+            'has_streaming_input': operation_model.has_streaming_input,
+            'auth_type': auth_type,
+            'unsigned_payload': operation_model.unsigned_payload,
+            'auth_options': self._service_model.metadata.get('auth'),
+        }
+    
+        api_params = self._emit_api_params(
+            api_params=api_params,
+            operation_model=operation_model,
+            context=request_context,
+        )
+        (
+            endpoint_url,
+            additional_headers,
+            properties,
+        ) = self._resolve_endpoint_ruleset(
+            operation_model, api_params, request_context
+        )
+        if properties:
+            # Pass arbitrary endpoint info with the Request
+            # for use during construction.
+            request_context['endpoint_properties'] = properties
+        request_dict = self._convert_to_request_dict(
+            api_params=api_params,
+            operation_model=operation_model,
+            endpoint_url=endpoint_url,
+            context=request_context,
+            headers=additional_headers,
+        )
+        resolve_checksum_context(request_dict, operation_model, api_params)
+    
+        service_id = self._service_model.service_id.hyphenize()
+        handler, event_response = self.meta.events.emit_until_response(
+            f'before-call.{service_id}.{operation_name}',
+            model=operation_model,
+            params=request_dict,
+            request_signer=self._request_signer,
+            context=request_context,
+        )
+    
+        if event_response is not None:
+            http, parsed_response = event_response
+        else:
+            maybe_compress_request(
+                self.meta.config, request_dict, operation_model
+            )
+            apply_request_checksum(request_dict)
+            http, parsed_response = self._make_request(
+                operation_model, request_dict, request_context
+            )
+    
+        self.meta.events.emit(
+            f'after-call.{service_id}.{operation_name}',
+            http_response=http,
+            parsed=parsed_response,
+            model=operation_model,
+            context=request_context,
+        )
+    
+        if http.status_code >= 300:
+            error_info = parsed_response.get("Error", {})
+            error_code = request_context.get(
+                'error_code_override'
+            ) or error_info.get("Code")
+            error_class = self.exceptions.from_code(error_code)
+>           raise error_class(parsed_response, operation_name)
+E           botocore.errorfactory.ResourceNotFoundException: An error occurred (ResourceNotFoundException) when calling the PutItem operation: Requested resource not found
+
+.venv\Lib\site-packages\botocore\client.py:1094: ResourceNotFoundException
+__________ test_a_failing_chain_alerts_and_its_recovery_is_announced __________
+
+env = Env(s3=<botocore.client.S3 object at 0x000001E76F082E10>, kms_key='arn:aws:kms:eu-west-2:000000000000:key/d814a34f-842...c8c2855f7.json', 'ChecksumMode': 'ENABLED', 'Bucket': 'customer-trust-audit', 'ExpectedBucketOwner': '000000000000'})])
+settings = AwsProviderSettings(environment=<RuntimeEnvironment.TEST: 'test'>, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    def test_a_failing_chain_alerts_and_its_recovery_is_announced(env: Env, settings: Any) -> None:
+        sns, topic, sqs, queue = alert_channel(settings)
+        store = S3ObjectLockAuditStore(env.s3, env.destination)
+        chain = rows(3)
+        put_all(store, chain[:2])  # seq 3 acknowledged by the database but not delivered
+        acked = {(TENANT, ENV): [(s, d) for s, _, _, d in chain]}
+        schedule = ScheduledVerification(TrustAuditVerifier(env.s3, env.destination), sns, topic)
+    
+        [alert] = schedule.run(acked)
+        assert alert["status"] == "failed" and {"code": "missing", "seq": 3} in [
+            {"code": f["code"], "seq": f["seq"]} for f in alert["findings"]
+        ]
+>       [delivered] = received(sqs, queue)
+        ^^^^^^^^^^^
+E       ValueError: not enough values to unpack (expected 1, got 0)
+
+tests\test_trust_audit_s3.py:601: ValueError
+=========================== short test summary info ===========================
+FAILED tests/test_aws_emulator_compat.py::test_dynamodb_conditional_transactional_and_ttl
+FAILED tests/test_trust_audit_s3.py::test_a_failing_chain_alerts_and_its_recovery_is_announced
+2 failed, 348 passed, 12 skipped in 334.25s (0:05:34)

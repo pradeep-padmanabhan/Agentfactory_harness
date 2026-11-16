@@ -32,10 +32,13 @@ from panasa_providers_aws.trust_audit_s3 import (
     custody_findings,
     iam_policies,
 )
+from tests.aws_emulator import selected_backend
 
 pytestmark = pytest.mark.emulation
 
-LOGGING = "123456789012"  # moto's account: the customer's LOGGING account here
+# The backend's single account plays the customer's LOGGING account: moto's 123456789012, or the
+# AWS Emulator's 000000000000 (AWS_TEST_BACKEND=emulator).
+LOGGING = "000000000000" if selected_backend() == "emulator" else "123456789012"
 WORKLOAD = "210987654321"
 BUCKET = "customer-trust-audit"
 TENANT, ENV = "tenant-a", "production"
@@ -570,6 +573,22 @@ def alert_channel(settings: Any) -> tuple[Any, str, Any, str]:
     arn = sqs.get_queue_attributes(QueueUrl=queue, AttributeNames=["QueueArn"])["Attributes"][
         "QueueArn"
     ]
+    # As on real AWS, the queue must allow the topic to deliver (moto does not require it).
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Principal": {"Service": "sns.amazonaws.com"},
+                "Action": "sqs:SendMessage",
+                "Resource": arn,
+                "Condition": {"ArnEquals": {"aws:SourceArn": topic}},
+            }
+        ],
+    }
+    import json as _json
+
+    sqs.set_queue_attributes(QueueUrl=queue, Attributes={"Policy": _json.dumps(policy)})
     sns.subscribe(TopicArn=topic, Protocol="sqs", Endpoint=arn)
     return sns, topic, sqs, queue
 
@@ -577,7 +596,13 @@ def alert_channel(settings: Any) -> tuple[Any, str, Any, str]:
 def received(sqs: Any, queue: str) -> list[dict[str, Any]]:
     import json as _json
 
-    messages = sqs.receive_message(QueueUrl=queue, MaxNumberOfMessages=10).get("Messages", [])
+    messages: list[dict[str, Any]] = []
+    for _ in range(5):  # delivery is asynchronous on real AWS and on the emulator
+        messages = sqs.receive_message(
+            QueueUrl=queue, MaxNumberOfMessages=10, WaitTimeSeconds=2
+        ).get("Messages", [])
+        if messages:
+            break
     for m in messages:
         sqs.delete_message(QueueUrl=queue, ReceiptHandle=m["ReceiptHandle"])
     return [_json.loads(_json.loads(m["Body"])["Message"]) for m in messages]

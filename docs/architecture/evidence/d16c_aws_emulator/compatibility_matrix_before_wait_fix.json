@@ -1,0 +1,182 @@
+[
+  {
+    "api": "CreateKey/Sign/GetPublicKey/Verify (ECC_NIST_P256, DIGEST)",
+    "behaviour_matches": true,
+    "limitation": "emulated keys; no HSM, key policy or CloudTrail semantics",
+    "real_aws_required": true,
+    "result": "signature verifies locally (single-hash); Verify rejects tampering",
+    "service": "KMS",
+    "supported": true
+  },
+  {
+    "api": "Sign ED25519_SHA_512 (RAW)",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "raw 64-byte Ed25519 signature verifies locally",
+    "service": "KMS",
+    "supported": true
+  },
+  {
+    "api": "DisableKey then Sign",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "DisabledException",
+    "service": "KMS",
+    "supported": true
+  },
+  {
+    "api": "Key policy evaluation (deny-all policy then Sign)",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "Sign refused: AccessDeniedException",
+    "service": "KMS",
+    "supported": true
+  },
+  {
+    "api": "PutParameter/GetParameter/GetParameterHistory",
+    "behaviour_matches": true,
+    "limitation": "IAM deny of PutParameter for workloads not evaluated",
+    "real_aws_required": true,
+    "result": "overwrite needed; versions and full history; ParameterNotFound",
+    "service": "SSM",
+    "supported": true
+  },
+  {
+    "api": "PutObject If-None-Match",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "second write: PreconditionFailed",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "PutObject ChecksumSHA256 validation",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "wrong checksum: BadDigest",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "GetObject ChecksumMode / SSE-KMS metadata",
+    "behaviour_matches": true,
+    "limitation": "encryption is metadata only; no KMS key-policy enforcement",
+    "real_aws_required": true,
+    "result": "read_ok=True sse_kms=True",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "Object Lock COMPLIANCE: retention, version delete, retention shortening",
+    "behaviour_matches": true,
+    "limitation": "not proof of real compliance-mode guarantees",
+    "real_aws_required": true,
+    "result": "versioning=Enabled mode=COMPLIANCE delete=AccessDenied shorten=AccessDenied",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "Delete without version id (delete marker) / ListObjectVersions",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "marker=ok versions=1",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "ExpectedBucketOwner (wrong owner)",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "403",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "Bucket policy deny evaluation",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "GetObject AccessDenied",
+    "service": "S3",
+    "supported": true
+  },
+  {
+    "api": "CreateTable status lifecycle",
+    "behaviour_matches": true,
+    "limitation": "asynchronous like real DynamoDB (moto is immediate): callers must wait",
+    "real_aws_required": false,
+    "result": "initial status=ACTIVE; ACTIVE after waiter",
+    "service": "DynamoDB",
+    "supported": true
+  },
+  {
+    "api": "Conditional PutItem / TransactWriteItems atomicity / consistent GetItem",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": true,
+    "result": "cond=ConditionalCheckFailedException txn=TransactionCanceledException rolled_back=True",
+    "service": "DynamoDB",
+    "supported": true
+  },
+  {
+    "api": "UpdateTimeToLive",
+    "behaviour_matches": null,
+    "limitation": "TTL expiry timing not reproducible locally; application expiry-at-read is what Panasa relies on",
+    "real_aws_required": true,
+    "result": "accepted",
+    "service": "DynamoDB",
+    "supported": true
+  },
+  {
+    "api": "CreateFunction/Invoke",
+    "behaviour_matches": null,
+    "limitation": "not used by the new runtime (legacy FastAPI only)",
+    "real_aws_required": true,
+    "result": "invoke refused: ResourceConflictException",
+    "service": "Lambda",
+    "supported": true
+  },
+  {
+    "api": "CreateStateMachine/StartExecution/DescribeExecution",
+    "behaviour_matches": false,
+    "limitation": "not used by the new runtime (legacy FastAPI only)",
+    "real_aws_required": true,
+    "result": "execution status=RUNNING",
+    "service": "Step Functions",
+    "supported": true
+  },
+  {
+    "api": "CreateSecret/GetSecretValue",
+    "behaviour_matches": true,
+    "limitation": "not used by the new runtime (legacy FastAPI only); resource policies not evaluated",
+    "real_aws_required": true,
+    "result": "round trip ok",
+    "service": "Secrets Manager",
+    "supported": true
+  },
+  {
+    "api": "Publish -> SQS subscription delivery (verifier alerts)",
+    "behaviour_matches": true,
+    "limitation": "delivery policy semantics not evaluated",
+    "real_aws_required": true,
+    "result": "delivered=True",
+    "service": "SNS/SQS",
+    "supported": true
+  },
+  {
+    "api": "GetCallerIdentity",
+    "behaviour_matches": true,
+    "limitation": "",
+    "real_aws_required": false,
+    "result": "account=000000000000",
+    "service": "STS",
+    "supported": true
+  }
+]

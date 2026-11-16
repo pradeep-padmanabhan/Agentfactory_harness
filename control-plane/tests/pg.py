@@ -8,6 +8,7 @@ starts receives only its own tenant's ``runtime`` file."""
 
 import asyncio
 import json
+import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -23,7 +24,7 @@ from panasa_providers_postgres.tenancy import provision, role_name
 
 LOCAL: Final = Path(__file__).resolve().parents[2] / "deploy" / "local"
 SECRETS: Final = LOCAL / "secrets"
-PORT: Final = 55432
+PORT: Final = int(os.environ.get("PANASA_PG_PORT", "55432"))  # as in providers-postgres
 TENANTS: Final = ("tenant-a", "tenant-b")
 _ADMIN: Final = {
     "postgres": "pg_bootstrap",

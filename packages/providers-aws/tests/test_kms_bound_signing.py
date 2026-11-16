@@ -44,6 +44,7 @@ from panasa_providers_aws.kms_bound_signing import (
     canonical_document_payload,
     verify_chain,
 )
+from tests.aws_emulator import selected_backend
 from tests.conftest import ARTIFACT, record_for
 
 ACCOUNT = "123456789012"
@@ -818,7 +819,8 @@ def test_kms_operator_assertion_signer_implements_the_factory_signer(world: Worl
 def test_an_emulator_that_hashes_a_digest_again_is_caught_by_local_verification(
     settings: Any, tmp_path: Path
 ) -> None:
-    """moto 5.2.2 hashes a ``MessageType=DIGEST`` message a second time (real KMS does not).
+    """moto 5.2.2 hashes a ``MessageType=DIGEST`` message a second time (real KMS and the AWS
+    Emulator do not).
     Its signature is therefore over other bytes, and the signer's local verification refuses
     to release it. PV-K1 confirms the real single-hash behaviour in the target account."""
     kms = _sdk.client("kms", settings)
@@ -841,6 +843,12 @@ def test_an_emulator_that_hashes_a_digest_again_is_caught_by_local_verification(
         ledger=FileSequenceLedger(tmp_path / "ledger.json"),
         principal_id="customer-approval-system",
     )  # the real SDK response shapes are accepted at start-up
+    if selected_backend() == "emulator":
+        # The AWS Emulator signs DIGEST single-hash, like real KMS: the signature verifies
+        # locally and is released and audited. (Still not PV-K1 evidence.)
+        assert signer.sign_activation(record_for(key_id="appr-m"))
+        assert (tmp_path / "audit.jsonl").exists()
+        return
     with pytest.raises(SigningRefusedError, match="kms_signature_invalid"):
         signer.sign_activation(record_for(key_id="appr-m"))
     assert not (tmp_path / "audit.jsonl").exists()

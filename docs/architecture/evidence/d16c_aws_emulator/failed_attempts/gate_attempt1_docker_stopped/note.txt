@@ -1,0 +1,1 @@
+Gate attempt 1 (started 2026-11-14T19:31:51Z): exit 4 (cluster lock lost) during the runtime package, after 7 packages passed. On 2026-11-15 Docker Desktop was not running (host restart/sleep overnight): the local PostgreSQL disappeared under the gate. Environmental; no test failure recorded.

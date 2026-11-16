@@ -10,6 +10,7 @@ approvals)."""
 
 import asyncio
 import json
+import os
 import secrets
 from pathlib import Path
 from typing import Any, Final
@@ -28,7 +29,7 @@ from tests.cluster import TENANT, Cluster
 
 LOCAL: Final = Path(__file__).resolve().parents[2] / "deploy" / "local"
 SECRETS: Final = LOCAL / "secrets"
-PORT: Final = 55432
+PORT: Final = int(os.environ.get("PANASA_PG_PORT", "55432"))  # as in providers-postgres
 _ADMIN_SECRETS: Final = {
     "postgres": "pg_bootstrap",
     "panasa_migrator": "pg_migrator",

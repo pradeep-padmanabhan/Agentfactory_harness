@@ -1,0 +1,13 @@
+﻿aws-emulator ready on https://127.0.0.1:9297 (C:\Users\panasa156user\.aws\emulator\9297)
+Set these in the shell that runs emulator tests (see README.md):
+  $env:AWS_TEST_BACKEND = 'emulator'
+  $env:PANASA_AWS_EMULATOR_PORT = '9297'
+Emulator files: C:\Users\panasa156user\.aws\emulator\9297
+{"timestamp":"2026-11-14T19:31:27.595350Z","level":"INFO","fields":{"message":"request authentication enabled","credentials_file":"/home/emulator/.aws/emulator/9297/emulator_credentials"},"target":"aws_emulator_server"}
+This emulator collects usage and error telemetry: disabled (via EMULATOR_TELEMETRY=off) — to turn it back on, remove every opt-out setting and restart
+{"timestamp":"2026-11-14T19:31:27.612676Z","level":"INFO","fields":{"message":"emulator server information","endpoint_url":"https://127.0.0.1:9297","health_check_url":"https://127.0.0.1:9297/__admin/health","config_file":"/home/emulator/.aws/emulator/9297/config","ca_file":"/home/emulator/.aws/emulator/9297/ca.pem","java_truststore_file":"/home/emulator/.aws/emulator/9297/truststore.p12"},"target":"aws_emulator_server"}
+{"timestamp":"2026-11-14T19:31:27.612734Z","level":"WARN","fields":{"message":"the emulator listens on 0.0.0.0, not loopback: other machines that can reach port 9297 can call it; bind 127.0.0.1 (-b 127.0.0.1) unless that is intended","bind_address":"0.0.0.0"},"target":"aws_emulator_server"}
+ports={"9297/tcp":[{"HostIp":"127.0.0.1","HostPort":"9297"}]} memory=2147483648
+aws-emulator ready on https://127.0.0.1:9297 (C:\Users\panasa156user\.aws\emulator\9297)
+stopped panasa-aws-emulator-9297
+files after stop: False

@@ -269,6 +269,10 @@ The floor is never lowered (recovery is forward, runbook). DB-A rollback is item
 
 ---
 
+## Local pre-check (optional)
+
+Before items 1, 2 and 3, the AWS-dependent adapters can be exercised locally against the official AWS Emulator (`D16C_AWS_EMULATOR_LOCAL_TESTING.md`). Emulator results are never acceptance evidence for any item in this plan.
+
 ## Remaining after this plan
 
 - K-1 and K-2 wiring into services behind flags (separate approvals); trust v2 stays disconnected until then.

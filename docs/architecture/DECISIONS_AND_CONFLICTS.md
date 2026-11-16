@@ -730,3 +730,13 @@ Still not done: no persistent activation of 0024/0025 (DB-A); automatic recovery
 | Plan | One consolidated customer acceptance plan | `D16C_CUSTOMER_ACCEPTANCE_PLAN.md` (supersedes the packages document) |
 
 No migration change this round (0024 and 0025 unchanged since `5c2429c`). Still open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.
+
+### AWS Emulator local integration (2026-11-15)
+
+| ID | Decision | Implemented as |
+|---|---|---|
+| EMU-1 | The official AWS Emulator is an OPTIONAL local test backend, outside Factory Core and the Harness | `deploy/local/aws-emulator/` (pinned base digest, emulator 1.0.382-1, AWS signature and SHA-256 verified, 127.0.0.1 only, telemetry off) and `packages/providers-aws/tests/aws_emulator.py`. No `src/` change; default backend stays moto, so the gate and all workflows run without it |
+| EMU-2 | `AWS_TEST_BACKEND` = `moto` (default) or `emulator`; `real` is not a fixture backend | Emulator mode: fresh container per test, loopback TLS endpoint only, real credentials removed, empty AWS config, SDK-wide endpoint, non-loopback sockets refused, STS account check aborts; never a fallback |
+| EMU-3 | Emulator results are never evidence of AWS security | IAM/KMS boundaries, Object Lock compliance, cross-account custody and VPC isolation remain in `D16C_CUSTOMER_ACCEPTANCE_PLAN.md` |
+
+Documentation: `D16C_AWS_EMULATOR_LOCAL_TESTING.md`.

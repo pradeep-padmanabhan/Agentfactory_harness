@@ -1,0 +1,58 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 3.16kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1.7
+#2 DONE 0.4s
+
+#3 docker-image://docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+#3 resolve docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e 0.0s done
+#3 CACHED
+
+#4 [internal] load metadata for public.ecr.aws/amazonlinux/amazonlinux@sha256:158a9044f9dc0777f098b76c8b54346f6ed4560b9a6a416dec7a5ba3bc483af4
+#4 DONE 0.0s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [verify 4/7] ADD --checksum=sha256:2654b2fa743ebfc97745ed9d62ca6b705e2915862f50477549321b3125099eb6     https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.382-1-x86_64.rpm aws-emulator.rpm
+#6 DONE 0.0s
+
+#7 [verify 1/7] FROM public.ecr.aws/amazonlinux/amazonlinux@sha256:158a9044f9dc0777f098b76c8b54346f6ed4560b9a6a416dec7a5ba3bc483af4
+#7 resolve public.ecr.aws/amazonlinux/amazonlinux@sha256:158a9044f9dc0777f098b76c8b54346f6ed4560b9a6a416dec7a5ba3bc483af4 0.0s done
+#7 CACHED
+
+#8 [verify 5/7] ADD https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.382-1-x86_64.rpm.sig aws-emulator.rpm.sig
+#8 DONE 0.0s
+
+#9 [verify 6/7] ADD https://downloads.aws.com/keys/gpg/current.asc aws-publishing.asc
+#9 DONE 0.0s
+
+#10 [verify 2/7] RUN dnf install -y gnupg2-minimal && dnf clean all
+#10 CACHED
+
+#11 [verify 4/7] ADD --checksum=sha256:2654b2fa743ebfc97745ed9d62ca6b705e2915862f50477549321b3125099eb6     https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.382-1-x86_64.rpm aws-emulator.rpm
+#11 CACHED
+
+#12 [verify 3/7] WORKDIR /verify
+#12 CACHED
+
+#13 [verify 5/7] ADD https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.382-1-x86_64.rpm.sig aws-emulator.rpm.sig
+#13 CACHED
+
+#14 [verify 6/7] ADD https://downloads.aws.com/keys/gpg/current.asc aws-publishing.asc
+#14 CACHED
+
+#15 [verify 7/7] RUN set -eu;     export GNUPGHOME=/verify/gnupg; mkdir -m 700 "$GNUPGHOME";     gpg --batch --no-autostart --with-colons --show-keys aws-publishing.asc       | grep -q "^fpr:::::::::98BCF336A3BE53B734E967C52E5BF49BD940F624:"       || { echo "AWS publishing key fingerprint mismatch" >&2; exit 1; };     gpg --batch --no-autostart --dearmor < aws-publishing.asc > /verify/aws-publishing.gpg;     gpg --batch --no-autostart --no-default-keyring --keyring /verify/aws-publishing.gpg       --trust-model always --verify aws-emulator.rpm.sig aws-emulator.rpm;     echo "2654b2fa743ebfc97745ed9d62ca6b705e2915862f50477549321b3125099eb6  aws-emulator.rpm" | sha256sum -c -
+#15 0.201 gpg: keybox '/verify/gnupg/pubring.kbx' created
+#15 0.206 gpg: invalid option "--trust-model"
+#15 ERROR: process "/bin/sh -c set -eu;     export GNUPGHOME=/verify/gnupg; mkdir -m 700 \"$GNUPGHOME\";     gpg --batch --no-autostart --with-colons --show-keys aws-publishing.asc       | grep -q \"^fpr:::::::::${AWS_PUBLISHING_FPR}:\"       || { echo \"AWS publishing key fingerprint mismatch\" >&2; exit 1; };     gpg --batch --no-autostart --dearmor < aws-publishing.asc > /verify/aws-publishing.gpg;     gpg --batch --no-autostart --no-default-keyring --keyring /verify/aws-publishing.gpg       --trust-model always --verify aws-emulator.rpm.sig aws-emulator.rpm;     echo \"${EMULATOR_SHA256}  aws-emulator.rpm\" | sha256sum -c -" did not complete successfully: exit code: 2
+------
+ > [verify 7/7] RUN set -eu;     export GNUPGHOME=/verify/gnupg; mkdir -m 700 "$GNUPGHOME";     gpg --batch --no-autostart --with-colons --show-keys aws-publishing.asc       | grep -q "^fpr:::::::::98BCF336A3BE53B734E967C52E5BF49BD940F624:"       || { echo "AWS publishing key fingerprint mismatch" >&2; exit 1; };     gpg --batch --no-autostart --dearmor < aws-publishing.asc > /verify/aws-publishing.gpg;     gpg --batch --no-autostart --no-default-keyring --keyring /verify/aws-publishing.gpg       --trust-model always --verify aws-emulator.rpm.sig aws-emulator.rpm;     echo "2654b2fa743ebfc97745ed9d62ca6b705e2915862f50477549321b3125099eb6  aws-emulator.rpm" | sha256sum -c -:
+0.201 gpg: keybox '/verify/gnupg/pubring.kbx' created
+0.206 gpg: invalid option "--trust-model"
+------
+ERROR: failed to build: failed to solve: process "/bin/sh -c set -eu;     export GNUPGHOME=/verify/gnupg; mkdir -m 700 \"$GNUPGHOME\";     gpg --batch --no-autostart --with-colons --show-keys aws-publishing.asc       | grep -q \"^fpr:::::::::${AWS_PUBLISHING_FPR}:\"       || { echo \"AWS publishing key fingerprint mismatch\" >&2; exit 1; };     gpg --batch --no-autostart --dearmor < aws-publishing.asc > /verify/aws-publishing.gpg;     gpg --batch --no-autostart --no-default-keyring --keyring /verify/aws-publishing.gpg       --trust-model always --verify aws-emulator.rpm.sig aws-emulator.rpm;     echo \"${EMULATOR_SHA256}  aws-emulator.rpm\" | sha256sum -c -" did not complete successfully: exit code: 2

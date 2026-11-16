@@ -597,3 +597,7 @@ Full report in `D16C2_DEPENDENCY_REVIEW.md`.
 - **Plan:** `D16C_CUSTOMER_ACCEPTANCE_PLAN.md`, execution order across nine items.
 
 No migration change. Nothing pushed, merged, applied or activated persistently.
+
+### 0.40 AWS Emulator local integration (2026-11-15)
+
+`D16C_AWS_EMULATOR_LOCAL_TESTING.md`: the official AWS Emulator (1.0.382, verified build) as an optional local backend for the providers-aws suite. Final emulator run 351 passed, 12 skipped; 20-row compatibility matrix (KMS, SSM, S3/Object Lock, DynamoDB, Lambda, Step Functions, Secrets Manager, SNS/SQS, STS). Test fixes made tests match real AWS (table visibility, SQS queue policy, asynchronous delivery, single-hash KMS digest). H-6 refusal confirmed on the AWS composition. No production change; nothing deployed; no AWS endpoint contacted.

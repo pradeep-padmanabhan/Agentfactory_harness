@@ -1,0 +1,11 @@
+recorded_at: 2026-11-16T13:07:22Z
+HEAD: ca8c190c0a9eb8fd15826e4f7b888a42ae5dc0d4 (D16-C2: re-pin local ClamAV image (fresh bundled signatures, same 1.5.4))
+uncommitted emulator milestone on top of HEAD (code tree digest, docs/ excluded): 346d00a4fb6508e7ba1d9c0e7e04b75abc6872a1f78c24280f4a59344276ebde files=1186
+gate attempt 4: started 2026-11-16T12:09:14Z, ALL GATES PASSED (same tree; only docs/ edited during the gate)
+clamav pin: clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+clamav running: clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+emulator image: panasa-aws-emulator:1.0.382 sha256:4844c760a934f7677201506443308d31887c442789b52515210b09cd9c283e9a
+emulator version:
+  Version: 1.0.382
+  Release date: 2026.11.14
+  Commit: a978cc2cde36a474352a49bb53f79b30030a6585

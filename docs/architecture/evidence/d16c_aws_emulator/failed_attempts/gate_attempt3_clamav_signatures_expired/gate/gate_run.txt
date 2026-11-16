@@ -1,0 +1,14 @@
+runner: token ad28bfb8; started 2026-11-15T17:20:37+00:00
+runner: cleanup before: dropped 1 ['panasa_rt_8c372bde1889']; kept []
+runtime-core: 1608 passed in 13.50s
+rag-engine: 65 passed in 18.39s
+agent-harness: 638 passed, 3 skipped in 20.14s
+model-gateway: 109 passed in 6.46s
+providers-local: 107 passed in 22.05s
+providers-aws: 332 passed, 31 skipped in 111.60s (0:01:51)
+langgraph-adapter: 42 passed in 9.77s
+runtime: 144 passed in 1901.34s (0:31:41)
+decision-authority: 311 passed in 83.46s (0:01:23)
+control-plane: 2 failed, 198 passed, 1 skipped in 565.85s (0:09:25)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (control-plane)

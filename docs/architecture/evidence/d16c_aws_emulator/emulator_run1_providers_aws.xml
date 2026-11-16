@@ -1,0 +1,2461 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="19" failures="43" skipped="12" tests="332" time="159.262" timestamp="2026-11-15T00:32:15.743196+05:30" hostname="P-156"><testcase classname="tests.test_activation_runtime" name="test_production_composes_and_runs_with_the_real_activation_adapter" time="1.850"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAC31E630&gt;
+
+    async def test_production_composes_and_runs_with_the_real_activation_adapter(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       await world.activate(record_for(key_id=KEY_1))
+
+tests\test_activation_runtime.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAC397650&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_revocation_during_execution_blocks_the_next_tool_call" time="1.653"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAECD5DF0&gt;
+
+    async def test_revocation_during_execution_blocks_the_next_tool_call(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_runtime.py:237: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAF829A60&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_a_new_approval_during_execution_supersedes_the_running_activation" time="2.074"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAD429FA0&gt;
+
+    async def test_a_new_approval_during_execution_supersedes_the_running_activation(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       await world.activate()
+
+tests\test_activation_runtime.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAFF379E0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_startup_refused_without_an_activation" time="1.981" /><testcase classname="tests.test_activation_runtime" name="test_startup_refused_when_the_status_store_is_unavailable" time="2.000"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB2AE9130&gt;
+
+    async def test_startup_refused_when_the_status_store_is_unavailable(world: ActivationWorld) -&gt; None:
+&gt;       await world.activate()
+
+tests\test_activation_runtime.py:276: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB3C57170&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_startup_refused_for_a_revoked_activation" time="2.034"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB2D41EB0&gt;
+
+    async def test_startup_refused_for_a_revoked_activation(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_runtime.py:285: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB2D42300&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_startup_refused_when_signing_trust_is_unavailable" time="1.834"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB5D38D40&gt;
+
+    async def test_startup_refused_when_signing_trust_is_unavailable(world: ActivationWorld) -&gt; None:
+&gt;       await world.activate()
+
+tests\test_activation_runtime.py:292: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB66E78F0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_startup_refused_for_an_activation_signed_by_a_compromised_key" time="2.680"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB76A0110&gt;
+
+    async def test_startup_refused_for_an_activation_signed_by_a_compromised_key(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       await world.activate(record_for(key_id=KEY_1))
+
+tests\test_activation_runtime.py:303: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB7EA3D10&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_runtime" name="test_status_reads_are_strongly_consistent_base_table_get_items" time="1.740"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB54FEBD0&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x0000019AB760B3E0&gt;
+
+    async def test_status_reads_are_strongly_consistent_base_table_get_items(
+        world: ActivationWorld, monkeypatch: pytest.MonkeyPatch
+    ) -&gt; None:
+&gt;       await world.activate()
+
+tests\test_activation_runtime.py:312: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAD980470&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_signed_activation_reads_active_for_the_exact_activation" time="2.307"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAFF179B0&gt;
+
+    async def test_signed_activation_reads_active_for_the_exact_activation(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       signed, write = await world.activate()
+                        ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB764D370&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_item_layout_uses_the_approved_composite_key" time="2.136"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB2AE8F50&gt;
+
+    async def test_item_layout_uses_the_approved_composite_key(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB2AE8170&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_revocation_is_irreversible_and_refused_everywhere" time="1.629"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB1F54290&gt;
+
+    async def test_revocation_is_irreversible_and_refused_everywhere(world: ActivationWorld) -&gt; None:
+&gt;       signed, write = await world.activate()
+                        ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAD64FE60&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_new_approval_supersedes_and_the_old_activation_is_refused" time="1.944"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB1E29070&gt;
+
+    async def test_new_approval_supersedes_and_the_old_activation_is_refused(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       old_signed, old = await world.activate()
+                          ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:118: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAF0EEFF0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_unknown_version_is_typed_unknown" time="2.382"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAFA11DC0&gt;
+
+    async def test_unknown_version_is_typed_unknown(world: ActivationWorld) -&gt; None:
+&gt;       status = await world.reader().status(IDENTITY, 42)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\panasa_providers_aws\activation_store.py:289: in status
+    stored = await self._current(identity, version)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:264: in _current
+    pointer = await self._store.get(pk, version_sort_key(version))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB18BB920&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'VERSION#0000000042'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_core_revocation_kit_passes_on_the_real_adapter" time="2.267"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAF9BB230&gt;
+
+    async def test_core_revocation_kit_passes_on_the_real_adapter(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB4607D10&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_expired_activation_refuses_even_while_active" time="1.748"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB39AA5D0&gt;
+
+    async def test_expired_activation_refuses_even_while_active(world: ActivationWorld) -&gt; None:
+&gt;       signed, _ = await world.activate(record_for(not_after=utc_now() + timedelta(minutes=1)))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:147: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB39AAE70&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_cross_tenant_and_cross_agent_reads_see_nothing" time="1.811"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB2A93BF0&gt;
+
+    async def test_cross_tenant_and_cross_agent_reads_see_nothing(world: ActivationWorld) -&gt; None:
+&gt;       await world.activate()
+
+tests\test_activation_store.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB2A93A70&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_an_item_copied_into_another_partition_is_rejected" time="1.984"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB5CF2D20&gt;
+
+    async def test_an_item_copied_into_another_partition_is_rejected(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:168: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB4607080&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_identifiers_cannot_forge_partition_keys" time="0.001" /><testcase classname="tests.test_activation_store" name="test_concurrent_activations_of_a_version_have_exactly_one_winner" time="1.891"><failure message="assert 0 == 1&#10; +  where 0 = len([])">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB23D8230&gt;
+
+    async def test_concurrent_activations_of_a_version_have_exactly_one_winner(
+        world: ActivationWorld,
+    ) -&gt; None:
+        gate = GatedWriter(world, 3)
+        signer = world.signer()
+        signed = [await signer.sign(record_for(approved_by_ref=f"approval-{i}")) for i in range(3)]
+        results = await asyncio.gather(
+            *(gate.make().activate(s) for s in signed), return_exceptions=True
+        )
+        winners = [r for r in results if not isinstance(r, BaseException)]
+&gt;       assert len(winners) == 1
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests\test_activation_store.py:230: AssertionError</failure></testcase><testcase classname="tests.test_activation_store" name="test_concurrent_revocations_have_exactly_one_winner" time="2.159"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB4A22DE0&gt;
+
+    async def test_concurrent_revocations_have_exactly_one_winner(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:239: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAC90E600&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_concurrent_activation_and_revocation_never_leave_a_revoked_record_active" time="1.900"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB16C7050&gt;
+
+    async def test_concurrent_activation_and_revocation_never_leave_a_revoked_record_active(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       _, first = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:252: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB307CBC0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_revocation_is_visible_on_every_replica_immediately" time="1.788"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAE0AA8D0&gt;
+
+    async def test_revocation_is_visible_on_every_replica_immediately(world: ActivationWorld) -&gt; None:
+&gt;       signed, write = await world.activate()
+                        ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:268: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAEEFBB90&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_dangling_pointer_fails_closed" time="1.822"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB7425340&gt;
+
+    async def test_dangling_pointer_fails_closed(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:283: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAFF883E0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[definition_hash-value0-definition_hash_mismatch]" time="1.816"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAEB4A660&gt;
+attribute = 'definition_hash'
+value = {'S': 'sha256:0000000000000000000000000000000000000000000000000000000000000000'}
+reason = 'definition_hash_mismatch'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAEB4B1A0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[environment-value1-environment_mismatch]" time="2.336"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB4D8AA80&gt;
+attribute = 'environment', value = {'S': 'development'}
+reason = 'environment_mismatch'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAEB01F40&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[activation_hash-value2-activation_hash_mismatch]" time="1.494"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB13E94F0&gt;
+attribute = 'activation_hash'
+value = {'S': '0000000000000000000000000000000000000000000000000000000000000000'}
+reason = 'activation_hash_mismatch'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAEC8CCB0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[version-value3-version_mismatch]" time="1.897"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAE9A6720&gt;
+attribute = 'version', value = {'N': '7'}, reason = 'version_mismatch'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB1E46D50&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[tenant_id-value4-identity_mismatch]" time="1.804"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB760AAB0&gt;
+attribute = 'tenant_id', value = {'S': 'tenant-b'}, reason = 'identity_mismatch'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB5CF43B0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[generation_activated-value5-pointer_generation_mismatch]" time="1.912"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAE78AFF0&gt;
+attribute = 'generation_activated', value = {'N': '5'}
+reason = 'pointer_generation_mismatch'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB2695CD0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_fields_are_rejected[state-value6-invalid_state]" time="2.175"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAEEFA5D0&gt;
+attribute = 'state', value = {'S': 'SUSPENDED'}, reason = 'invalid_state'
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "reason"),
+        [
+            ("definition_hash", {"S": "sha256:" + "0" * 64}, "definition_hash_mismatch"),
+            ("environment", {"S": "development"}, "environment_mismatch"),
+            ("activation_hash", {"S": "0" * 64}, "activation_hash_mismatch"),
+            ("version", {"N": "7"}, "version_mismatch"),
+            ("tenant_id", {"S": "tenant-b"}, "identity_mismatch"),
+            ("generation_activated", {"N": "5"}, "pointer_generation_mismatch"),
+            ("state", {"S": "SUSPENDED"}, "invalid_state"),
+        ],
+    )
+    async def test_tampered_fields_are_rejected(
+        world: ActivationWorld, attribute: str, value: dict[str, str], reason: str
+    ) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB7426930&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_tampered_record_payload_is_rejected" time="2.049"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB6ADB2F0&gt;
+
+    async def test_tampered_record_payload_is_rejected(world: ActivationWorld) -&gt; None:
+&gt;       signed, write = await world.activate()
+                        ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB2A91610&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_a_revoked_item_flipped_back_to_active_is_rejected" time="1.776"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB18F3650&gt;
+
+    async def test_a_revoked_item_flipped_back_to_active_is_rejected(world: ActivationWorld) -&gt; None:
+&gt;       _, write = await world.activate()
+                   ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:328: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB4225190&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_stale_generation_is_rejected" time="1.750"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB4322900&gt;
+
+    async def test_stale_generation_is_rejected(world: ActivationWorld) -&gt; None:
+&gt;       await world.activate()
+
+tests\test_activation_store.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAF9BA270&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_throttling_and_outages_fail_closed[error0-throttled]" time="1.760"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB36C90D0&gt;
+error = _ClientError('ProvisionedThroughputExceededException')
+reason = 'throttled'
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (_ClientError("ProvisionedThroughputExceededException"), "throttled"),
+            (_ClientError("ThrottlingException"), "throttled"),
+            (_ClientError("RequestLimitExceeded"), "throttled"),
+            (_ClientError("AccessDeniedException"), "AccessDeniedException"),
+            (ConnectionError("endpoint unreachable"), "unreachable"),
+            (TimeoutError("read timeout"), "unreachable"),
+        ],
+    )
+    async def test_throttling_and_outages_fail_closed(
+        world: ActivationWorld, error: BaseException, reason: str
+    ) -&gt; None:
+&gt;       signed, _ = await world.activate()
+                    ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB4320410&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_throttling_and_outages_fail_closed[error1-throttled]" time="1.765"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB5EB2150&gt;
+error = _ClientError('ThrottlingException'), reason = 'throttled'
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (_ClientError("ProvisionedThroughputExceededException"), "throttled"),
+            (_ClientError("ThrottlingException"), "throttled"),
+            (_ClientError("RequestLimitExceeded"), "throttled"),
+            (_ClientError("AccessDeniedException"), "AccessDeniedException"),
+            (ConnectionError("endpoint unreachable"), "unreachable"),
+            (TimeoutError("read timeout"), "unreachable"),
+        ],
+    )
+    async def test_throttling_and_outages_fail_closed(
+        world: ActivationWorld, error: BaseException, reason: str
+    ) -&gt; None:
+&gt;       signed, _ = await world.activate()
+                    ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB6710440&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_throttling_and_outages_fail_closed[error2-throttled]" time="1.932"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB4D631D0&gt;
+error = _ClientError('RequestLimitExceeded'), reason = 'throttled'
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (_ClientError("ProvisionedThroughputExceededException"), "throttled"),
+            (_ClientError("ThrottlingException"), "throttled"),
+            (_ClientError("RequestLimitExceeded"), "throttled"),
+            (_ClientError("AccessDeniedException"), "AccessDeniedException"),
+            (ConnectionError("endpoint unreachable"), "unreachable"),
+            (TimeoutError("read timeout"), "unreachable"),
+        ],
+    )
+    async def test_throttling_and_outages_fail_closed(
+        world: ActivationWorld, error: BaseException, reason: str
+    ) -&gt; None:
+&gt;       signed, _ = await world.activate()
+                    ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB1E44620&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_throttling_and_outages_fail_closed[error3-AccessDeniedException]" time="2.349"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB5F181A0&gt;
+error = _ClientError('AccessDeniedException'), reason = 'AccessDeniedException'
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (_ClientError("ProvisionedThroughputExceededException"), "throttled"),
+            (_ClientError("ThrottlingException"), "throttled"),
+            (_ClientError("RequestLimitExceeded"), "throttled"),
+            (_ClientError("AccessDeniedException"), "AccessDeniedException"),
+            (ConnectionError("endpoint unreachable"), "unreachable"),
+            (TimeoutError("read timeout"), "unreachable"),
+        ],
+    )
+    async def test_throttling_and_outages_fail_closed(
+        world: ActivationWorld, error: BaseException, reason: str
+    ) -&gt; None:
+&gt;       signed, _ = await world.activate()
+                    ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB5CF3920&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_throttling_and_outages_fail_closed[error4-unreachable]" time="1.674"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB64381A0&gt;
+error = ConnectionError('endpoint unreachable'), reason = 'unreachable'
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (_ClientError("ProvisionedThroughputExceededException"), "throttled"),
+            (_ClientError("ThrottlingException"), "throttled"),
+            (_ClientError("RequestLimitExceeded"), "throttled"),
+            (_ClientError("AccessDeniedException"), "AccessDeniedException"),
+            (ConnectionError("endpoint unreachable"), "unreachable"),
+            (TimeoutError("read timeout"), "unreachable"),
+        ],
+    )
+    async def test_throttling_and_outages_fail_closed(
+        world: ActivationWorld, error: BaseException, reason: str
+    ) -&gt; None:
+&gt;       signed, _ = await world.activate()
+                    ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB4E13890&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_throttling_and_outages_fail_closed[error5-unreachable]" time="1.800"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAC8C5D30&gt;
+error = TimeoutError('read timeout'), reason = 'unreachable'
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (_ClientError("ProvisionedThroughputExceededException"), "throttled"),
+            (_ClientError("ThrottlingException"), "throttled"),
+            (_ClientError("RequestLimitExceeded"), "throttled"),
+            (_ClientError("AccessDeniedException"), "AccessDeniedException"),
+            (ConnectionError("endpoint unreachable"), "unreachable"),
+            (TimeoutError("read timeout"), "unreachable"),
+        ],
+    )
+    async def test_throttling_and_outages_fail_closed(
+        world: ActivationWorld, error: BaseException, reason: str
+    ) -&gt; None:
+&gt;       signed, _ = await world.activate()
+                    ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB39A93A0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_missing_table_is_an_outage" time="1.830" /><testcase classname="tests.test_activation_store" name="test_rotation_overlap_both_keys_verify" time="1.912"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAE62AA20&gt;
+
+    async def test_rotation_overlap_both_keys_verify(world: ActivationWorld) -&gt; None:
+        other = make_artifact(version=2)
+&gt;       _, first = await world.activate(record_for(key_id=KEY_1))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:421: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB5CF1C40&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_a_compromised_key_is_rejected_for_stored_and_new_activations" time="1.958"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AAEAC8440&gt;
+
+    async def test_a_compromised_key_is_rejected_for_stored_and_new_activations(
+        world: ActivationWorld,
+    ) -&gt; None:
+&gt;       await world.activate(record_for(key_id=KEY_1))
+
+tests\test_activation_store.py:432: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AAEAC8140&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_wrong_key_and_tampered_signatures_are_rejected" time="2.156"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB1EEDEE0&gt;
+
+    async def test_wrong_key_and_tampered_signatures_are_rejected(world: ActivationWorld) -&gt; None:
+        signer = world.signer()
+        record = record_for(key_id=KEY_1)
+        signer._keys[KEY_1] = world.kms_keys[KEY_2]  # signs with the wrong customer key
+        wrong = await signer.sign(record)
+        with pytest.raises(ActivationIntegrityError, match="invalid_signature"):
+            await world.writer().activate(wrong)
+&gt;       good, write = await world.activate(record_for(approved_by_ref="approval-3"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:448: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB284B4D0&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_activation_store" name="test_audit_events_carry_ids_and_codes_only" time="1.839"><failure message="panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException">world = &lt;tests.conftest.ActivationWorld object at 0x0000019AB5901640&gt;
+
+    async def test_audit_events_carry_ids_and_codes_only(world: ActivationWorld) -&gt; None:
+&gt;       signed, write = await world.activate()
+                        ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_activation_store.py:462: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:167: in activate
+    return signed, await self.writer().activate(signed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:391: in activate
+    current = await self._generation(pk)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\panasa_providers_aws\activation_store.py:353: in _generation
+    item = await self._store.get(pk, GENERATION_SK)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;panasa_providers_aws.activation_store._Store object at 0x0000019AB4E80350&gt;
+pk = 'TENANT#tenant-a#AGENT#agent-a', sk = 'GENERATION'
+
+    async def get(self, pk: str, sk: str) -&gt; dict[str, Any] | None:
+        try:
+            response = await _sdk.call(
+                self._client.get_item,
+                TableName=self._table,
+                Key={"PK": _s(pk), "SK": _s(sk)},
+                ConsistentRead=True,  # strongly consistent base-table read (never a GSI)
+            )
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+&gt;           raise ActivationStoreUnavailableError(
+                "throttled" if code in _sdk.THROTTLING_CODES else (code or "unreachable")
+            ) from None
+E           panasa_providers_aws.activation_store.ActivationStoreUnavailableError: activation store unavailable: ResourceNotFoundException
+
+src\panasa_providers_aws\activation_store.py:233: ActivationStoreUnavailableError</failure></testcase><testcase classname="tests.test_bedrock_adapter" name="test_plain_request_is_a_valid_converse_request_with_a_separate_system" time="0.171" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_round_trip_request_is_valid" time="0.009" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_result_content_forms[blocked_by_guardrail-expected0]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_result_content_forms[-expected1]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_result_content_forms[content2-expected2]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_result_content_forms[42-expected3]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_result_content_forms[None-expected4]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_bedrock_rejects_harness_style_tool_names_so_the_map_is_required" time="0.004" /><testcase classname="tests.test_bedrock_adapter" name="test_tool_use_reply_maps_to_tool_use_blocks" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_stop_reasons[end_turn-stop]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_stop_reasons[stop_sequence-stop]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_stop_reasons[max_tokens-max_tokens]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_stop_reasons[model_context_window_exceeded-max_tokens]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_stop_reasons[guardrail_intervened-content_filtered]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_stop_reasons[content_filtered-content_filtered]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_missing_or_invalid_usage_is_uncertain_billing[None]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_missing_or_invalid_usage_is_uncertain_billing[usage1]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_missing_or_invalid_usage_is_uncertain_billing[usage2]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_missing_or_invalid_usage_is_uncertain_billing[usage3]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ThrottlingException-model_rate_limited-False]" time="0.009" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ServiceUnavailableException-model_unavailable-False]" time="0.017" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ModelNotReadyException-model_unavailable-False]" time="0.008" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[AccessDeniedException-model_access_denied-False]" time="0.009" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ResourceNotFoundException-model_not_found-False]" time="0.008" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ValidationException-model_request_invalid-False]" time="0.009" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ModelTimeoutException-model_timeout-True]" time="0.009" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[ModelErrorException-model_unavailable-True]" time="0.009" /><testcase classname="tests.test_bedrock_adapter" name="test_service_errors_map_to_codes[InternalServerException-model_unavailable-True]" time="0.008" /><testcase classname="tests.test_bedrock_adapter" name="test_transport_errors_map_to_codes[exc0-model_timeout-True]" time="0.003" /><testcase classname="tests.test_bedrock_adapter" name="test_transport_errors_map_to_codes[exc1-model_unavailable-False]" time="0.004" /><testcase classname="tests.test_bedrock_adapter" name="test_transport_errors_map_to_codes[exc2-model_credentials_unavailable-False]" time="0.003" /><testcase classname="tests.test_bedrock_adapter" name="test_transport_errors_map_to_codes[exc3-model_unavailable-True]" time="0.004" /><testcase classname="tests.test_bedrock_adapter" name="test_only_temporary_credentials_are_used[long_term-long_term_aws_keys_refused]" time="0.006" /><testcase classname="tests.test_bedrock_adapter" name="test_only_temporary_credentials_are_used[missing-model_credentials_unavailable]" time="0.007" /><testcase classname="tests.test_bedrock_adapter" name="test_credential_kind_never_returns_values" time="0.028" /><testcase classname="tests.test_bedrock_adapter" name="test_count_tokens_uses_the_converse_input_form" time="0.034" /><testcase classname="tests.test_bedrock_adapter" name="test_inference_only_creates_bedrock_runtime_clients" time="0.008" /><testcase classname="tests.test_bedrock_adapter" name="test_the_client_allow_list_refuses_infrastructure_services[dynamodb]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_the_client_allow_list_refuses_infrastructure_services[kms]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_the_client_allow_list_refuses_infrastructure_services[secretsmanager]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_the_client_allow_list_refuses_infrastructure_services[s3]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_the_client_allow_list_refuses_infrastructure_services[sns]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_the_client_allow_list_refuses_infrastructure_services[iam]" time="0.001" /><testcase classname="tests.test_bedrock_adapter" name="test_botocore_retries_are_disabled" time="0.128" /><testcase classname="tests.test_bedrock_adapter" name="test_environment_wiring_requires_a_region" time="0.000" /><testcase classname="tests.test_bedrock_adapter" name="test_gateway_contract_kit_over_the_stubbed_bedrock_adapter" time="0.093" /><testcase classname="tests.test_bedrock_adapter" name="test_the_ledger_run_reference_is_never_sent_to_bedrock" time="0.003" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_invoke_is_scoped_to_catalog_arns_and_everything_else_denied" time="0.000" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_wildcards_and_malformed_arns_are_refused[models0-profiles0]" time="0.001" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_wildcards_and_malformed_arns_are_refused[models1-profiles1]" time="0.001" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_wildcards_and_malformed_arns_are_refused[models2-profiles2]" time="0.000" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_wildcards_and_malformed_arns_are_refused[models3-profiles3]" time="0.001" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_preflight_through_an_inference_profile_is_ready" time="0.024" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_preflight_reports_missing_access_and_on_demand_problems" time="0.012" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_preflight_refuses_without_temporary_credentials_before_any_call[long_term]" time="0.021" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_preflight_refuses_without_temporary_credentials_before_any_call[missing]" time="0.003" /><testcase classname="tests.test_bedrock_iam_preflight" name="test_preflight_errors_are_codes_only" time="0.012" /><testcase classname="tests.test_dependency_isolation" name="test_only_the_sdk_module_imports_the_aws_sdk" time="0.090" /><testcase classname="tests.test_dependency_isolation" name="test_core_and_harness_sources_never_import_the_aws_sdk" time="0.424" /><testcase classname="tests.test_dependency_isolation" name="test_core_and_harness_do_not_declare_the_aws_sdk" time="0.002" /><testcase classname="tests.test_dependency_isolation" name="test_importing_the_provider_package_does_not_load_the_sdk" time="1.030" /><testcase classname="tests.test_emulation" name="test_conditional_write_semantics_are_available_in_emulation" time="0.601" /><testcase classname="tests.test_emulation" name="test_endpoint_override_reaches_the_client" time="0.127" /><testcase classname="tests.test_factory_composition" name="test_factory_satisfies_the_provider_neutral_protocol" time="0.001" /><testcase classname="tests.test_factory_composition" name="test_bundle_uses_the_real_activation_adapter_and_placeholders_elsewhere" time="0.141" /><testcase classname="tests.test_factory_composition" name="test_without_an_activation_table_the_placeholders_remain" time="0.012" /><testcase classname="tests.test_factory_composition" name="test_production_problems_name_every_remaining_placeholder" time="0.119" /><testcase classname="tests.test_factory_composition" name="test_production_start_up_is_refused_while_placeholders_remain" time="0.235" /><testcase classname="tests.test_factory_composition" name="test_misconfiguration_is_a_startup_refusal_with_codes_only" time="0.004" /><testcase classname="tests.test_factory_composition" name="test_a_writable_trust_anchor_file_is_refused_in_production" time="0.011" /><testcase classname="tests.test_factory_composition" name="test_non_p256_anchors_are_refused_in_production" time="0.010" /><testcase classname="tests.test_factory_composition" name="test_revoked_key_ids_are_accepted_and_never_trusted" time="0.159" /><testcase classname="tests.test_factory_composition" name="test_bad_trust_anchor_documents_are_refused[not json-invalid_document]" time="0.005" /><testcase classname="tests.test_factory_composition" name="test_bad_trust_anchor_documents_are_refused[{&quot;anchors&quot;: [{&quot;key_id&quot;: &quot;k&quot;, &quot;algorithm&quot;: &quot;RSA&quot;, &quot;public_key_pem&quot;: &quot;x&quot;}]}-unknown_algorithm]" time="0.009" /><testcase classname="tests.test_factory_composition" name="test_bad_trust_anchor_documents_are_refused[{&quot;anchors&quot;: [{&quot;key_id&quot;: &quot;a&quot;, &quot;algorithm&quot;: &quot;ECDSA_P256_SHA256&quot;, &quot;public_key_pem&quot;: &quot;-----BEGIN PUBLIC KEY-----\\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExWcK5Yc7WskVQvendD76q4LV9YPq\\n6mJQIffuq+1PWllySps10A4/lyrkzBalqOA0KI1x4Ms7BlO/h4yRHz3Yrg==\\n-----END PUBLIC KEY-----\\n&quot;}], &quot;revoked_key_ids&quot;: [&quot;a&quot;]}-no_trust_anchors]" time="0.015" /><testcase classname="tests.test_factory_composition" name="test_missing_trust_anchor_file_is_refused" time="0.002" /><testcase classname="tests.test_factory_composition" name="test_placeholders_fail_closed_when_called" time="0.161" /><testcase classname="tests.test_factory_composition" name="test_bundle_holds_no_trusted_runtime_objects" time="0.137" /><testcase classname="tests.test_iam" name="test_runtime_reads_only_its_own_partition_and_nothing_else" time="0.001" /><testcase classname="tests.test_iam" name="test_writer_has_only_conditional_item_writes_and_cannot_sign" time="0.000" /><testcase classname="tests.test_iam" name="test_signer_signs_ecdsa_p256_raw_only_and_never_touches_the_store" time="0.000" /><testcase classname="tests.test_iam" name="test_no_principal_can_both_sign_and_write_activations" time="0.000" /><testcase classname="tests.test_iam" name="test_no_hard_coded_accounts_or_wildcard_allows" time="0.000" /><testcase classname="tests.test_kms_bound_signing" name="test_activation_signature_is_der_ecdsa_and_verifies_over_the_exact_bytes" time="0.007" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_beyond_the_kms_raw_limit_is_signed_with_ecdsa_digest" time="0.011" /><testcase classname="tests.test_kms_bound_signing" name="test_k1_d1_customer_items_are_ecdsa_p256_only[activation]" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_k1_d1_customer_items_are_ecdsa_p256_only[activation_revocation]" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_k1_d1_customer_items_are_ecdsa_p256_only[delivery_manifest]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_k1_d1_customer_items_are_ecdsa_p256_only[revocation_checkpoint]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_k1_d1_customer_items_are_ecdsa_p256_only[trust_document]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_ecdsa_items_are_signed_as_a_32_byte_sha256_digest_in_der" time="0.008" /><testcase classname="tests.test_kms_bound_signing" name="test_a_raw_r_s_signature_from_kms_is_refused" time="0.006" /><testcase classname="tests.test_kms_bound_signing" name="test_a_signature_by_another_key_is_refused" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_operator_assertion_is_raw_ed25519_over_the_pa1_signing_input" time="0.005" /><testcase classname="tests.test_kms_bound_signing" name="test_document_domains_match_the_decision_authority_golden_vectors" time="0.001" /><testcase classname="tests.test_kms_bound_signing" name="test_a_non_canonical_timestamp_or_foreign_field_set_is_refused" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document0-tenant_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document1-environment_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document2-key_purpose_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document3-key_purpose_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document4-unknown_key_id]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document5-checkpoint_window]" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document6-checkpoint_window]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document7-checkpoint_not_issued]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document8-not_sorted_unique]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_checkpoint_outside_its_exact_binding_is_never_signed[document9-unsupported_schema_version]" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_an_activation_for_another_tenant_or_environment_is_refused" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_the_factory_key_cannot_sign_an_approval_item_and_vice_versa" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_outside_its_binding_is_refused[overrides0-kwargs0-issuer_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_outside_its_binding_is_refused[overrides1-kwargs1-audience_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_outside_its_binding_is_refused[overrides2-kwargs2-lifetime_invalid]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_outside_its_binding_is_refused[overrides3-kwargs3-not_issued]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_outside_its_binding_is_refused[overrides4-kwargs4-tenant_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_outside_its_binding_is_refused[overrides5-kwargs5-environment_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_non_canonical_or_foreign_signing_input_is_refused" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_the_checkpoint_window_follows_the_decision_authority_max_age" time="0.008" /><testcase classname="tests.test_kms_bound_signing" name="test_checkpoint_sequences_cannot_roll_back_or_conflict_and_survive_a_restart" time="0.029" /><testcase classname="tests.test_kms_bound_signing" name="test_manifest_sequences_are_per_channel" time="0.029" /><testcase classname="tests.test_kms_bound_signing" name="test_the_ledger_is_written_before_kms_so_a_failed_sign_cannot_be_reissued_differently" time="0.012" /><testcase classname="tests.test_kms_bound_signing" name="test_an_operator_assertion_nonce_is_signed_once" time="0.006" /><testcase classname="tests.test_kms_bound_signing" name="test_an_unavailable_ledger_refuses_sequenced_signing" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_a_signature_that_does_not_verify_is_never_released" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_an_answer_from_another_key_is_refused" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_kms_access_denied_is_a_reason_code" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_cross_account_region_alias_and_multi_region_keys_are_refused[arn:aws:kms:eu-west-2:123456789012:alias/approval-not_a_single_region_key_arn]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_cross_account_region_alias_and_multi_region_keys_are_refused[arn:aws:kms:eu-west-2:123456789012:key/mrk-0123456789abcdef0123456789abcdef-single]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_cross_account_region_alias_and_multi_region_keys_are_refused[arn:aws:kms:eu-west-2:210987654321:key/6f1ba171-e472-4dbd-8f07-16ee8d3d08f8-key_in_another_account]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_cross_account_region_alias_and_multi_region_keys_are_refused[arn:aws:kms:us-east-1:123456789012:key/56501066-ab48-485e-9a2e-c7d15cef756b-key_in_another_region]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_cross_account_region_alias_and_multi_region_keys_are_refused[approval-key-not_a_single_region_key_arn]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_ecdsa_key_cannot_back_operator_assertions" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_keys_that_are_not_enabled_single_region_kms_generated_signing_keys_are_refused[meta0-key_not_enabled]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_keys_that_are_not_enabled_single_region_kms_generated_signing_keys_are_refused[meta1-multi_region_key_not_allowed]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_keys_that_are_not_enabled_single_region_kms_generated_signing_keys_are_refused[meta2-key_origin_not_allowed]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_keys_that_are_not_enabled_single_region_kms_generated_signing_keys_are_refused[meta3-key_spec_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_keys_that_are_not_enabled_single_region_kms_generated_signing_keys_are_refused[meta4-key_spec_mismatch]" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_an_algorithm_that_does_not_match_the_key_spec_is_refused" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_the_kms_public_key_must_equal_the_published_trust_anchor" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_one_current_key_per_scope_and_unique_key_ids" time="0.003" /><testcase classname="tests.test_kms_bound_signing" name="test_rotation_a_retired_key_never_signs_but_stays_trusted" time="0.006" /><testcase classname="tests.test_kms_bound_signing" name="test_compromise_a_removed_key_signs_nothing_and_is_listed_revoked" time="0.005" /><testcase classname="tests.test_kms_bound_signing" name="test_anchor_documents_hold_only_approval_keys_of_one_tenant_and_environment" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_every_signature_is_audited_in_a_hash_chain_without_content" time="0.068" /><testcase classname="tests.test_kms_bound_signing" name="test_a_signature_is_withheld_when_audit_cannot_be_written" time="0.004" /><testcase classname="tests.test_kms_bound_signing" name="test_kms_operator_assertion_signer_implements_the_factory_signer" time="0.005" /><testcase classname="tests.test_kms_bound_signing" name="test_an_emulator_that_hashes_a_digest_again_is_caught_by_local_verification" time="1.571"><failure message="Failed: DID NOT RAISE SigningRefusedError">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/Temp/pytest-of-panasa156user/pytest-253/test_an_emulator_that_hashes_a0')
+
+    def test_an_emulator_that_hashes_a_digest_again_is_caught_by_local_verification(
+        settings: Any, tmp_path: Path
+    ) -&gt; None:
+        """moto 5.2.2 hashes a ``MessageType=DIGEST`` message a second time (real KMS does not).
+        Its signature is therefore over other bytes, and the signer's local verification refuses
+        to release it. PV-K1 confirms the real single-hash behaviour in the target account."""
+        kms = _sdk.client("kms", settings)
+        arn = kms.create_key(KeySpec="ECC_NIST_P256", KeyUsage="SIGN_VERIFY")["KeyMetadata"]["Arn"]
+        signer = KmsBoundSigner(
+            kms,
+            [
+                KeyBinding(
+                    "appr-m",
+                    arn,
+                    Purpose.ACTIVATION,
+                    TENANT,
+                    PROD,
+                    SignatureAlgorithm.ECDSA_P256_SHA256,
+                )
+            ],
+            account_id=arn.split(":")[4],
+            region=REGION,
+            audit=FileSigningAudit(tmp_path / "audit.jsonl"),
+            ledger=FileSequenceLedger(tmp_path / "ledger.json"),
+            principal_id="customer-approval-system",
+        )  # the real SDK response shapes are accepted at start-up
+&gt;       with pytest.raises(SigningRefusedError, match="kms_signature_invalid"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE SigningRefusedError
+
+tests\test_kms_bound_signing.py:844: Failed</failure></testcase><testcase classname="tests.test_kms_signing" name="test_kms_signature_is_der_ecdsa_p256_and_verifies_locally" time="1.882" /><testcase classname="tests.test_kms_signing" name="test_runtime_verification_never_calls_kms" time="1.747" /><testcase classname="tests.test_kms_signing" name="test_unknown_key_id_is_refused_never_a_fallback" time="1.824" /><testcase classname="tests.test_kms_signing" name="test_non_p256_kms_keys_cannot_become_anchors" time="1.924" /><testcase classname="tests.test_kms_signing" name="test_kms_failures_are_reason_codes_only" time="2.311" /><testcase classname="tests.test_live_account" name="test_live_revocation_is_immediately_visible_to_every_replica" time="0.001"><skipped type="pytest.skip" message="live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_live_account.py:110: live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)</skipped></testcase><testcase classname="tests.test_live_account" name="test_live_runtime_role_cannot_write_or_read_other_partitions" time="0.000"><skipped type="pytest.skip" message="live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_live_account.py:132: live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)</skipped></testcase><testcase classname="tests.test_live_account" name="test_live_writer_role_cannot_sign" time="0.000"><skipped type="pytest.skip" message="live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_live_account.py:158: live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)</skipped></testcase><testcase classname="tests.test_pv_k1" name="test_the_k1_key_policy_is_default_deny_for_signing" time="0.001" /><testcase classname="tests.test_pv_k1" name="test_the_policy_never_lets_the_factory_sign_an_approval_key" time="0.001" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[drop:DenySignToEveryOtherPrincipal-sign_denied_to_every_other_principal]" time="0.004" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[drop:DenyAnyOtherSigningAlgorithm-signing_algorithm_pinned]" time="0.003" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[drop:DenyAnyOtherMessageType-message_type_pinned]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[drop:DenyOtherAccounts-other_accounts_denied]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[wildcard_allow-no_wildcard_principal_allow]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[second_signer-no_other_principal_allowed_to_sign]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_weakened_policies_are_detected[admin_can_sign-no_other_principal_allowed_to_sign]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_a_correct_key_passes_every_pv_k1_check[ECC_NIST_P256]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_a_correct_key_passes_every_pv_k1_check[ECC_NIST_EDWARDS25519]" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_pv_k1_reports_a_wrongly_tagged_permissive_key_as_failed" time="0.002" /><testcase classname="tests.test_pv_k1" name="test_pv_k1_records_an_emulator_that_double_hashes_digests" time="0.004" /><testcase classname="tests.test_pv_k1" name="test_pv_k1_run_builds_one_report_for_all_keys" time="0.003" /><testcase classname="tests.test_pv_k1_live" name="test_pv_k1_every_key_passes_in_the_target_account" time="0.001"><skipped type="pytest.skip" message="PV-K1 needs the customer target account (PANASA_PV_K1_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_pv_k1_live.py:50: PV-K1 needs the customer target account (PANASA_PV_K1_CONFIG)</skipped></testcase><testcase classname="tests.test_pv_k1_live" name="test_the_bound_signer_starts_against_the_real_keys" time="0.001"><skipped type="pytest.skip" message="PV-K1 needs the customer target account (PANASA_PV_K1_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_pv_k1_live.py:65: PV-K1 needs the customer target account (PANASA_PV_K1_CONFIG)</skipped></testcase><testcase classname="tests.test_pv_k1_package" name="test_the_shipped_example_configuration_is_valid" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-live_sign_must_be_true_for_acceptance]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-account_id]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-region]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-keys]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-algorithm_not_allowed]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-algorithm_not]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-binding_values]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-key_arn0]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-key_arn1]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-key_id]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-signer_role]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-distinct0]" time="0.002" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-distinct1]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_an_unacceptable_configuration_is_refused_before_any_aws_call[&lt;lambda&gt;-profiles_missing]" time="0.001" /><testcase classname="tests.test_pv_k1_package" name="test_a_complete_passing_report_is_accepted_and_digested" time="0.006" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-missing_from_report]" time="0.005" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-duplicate]" time="0.005" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-another_account_or_region]" time="0.005" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-not_a_pv_k1_report]" time="0.004" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-:missing]" time="0.006" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-:failed]" time="0.003" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-algorithm_differs]" time="0.003" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-tenant_id_differs]" time="0.003" /><testcase classname="tests.test_pv_k1_package" name="test_an_incomplete_failed_or_altered_report_is_refused[&lt;lambda&gt;-report_not_passed]" time="0.003" /><testcase classname="tests.test_pv_k1_package" name="test_a_report_from_a_weak_account_is_refused" time="0.004" /><testcase classname="tests.test_pv_k1_package" name="test_a_run_without_live_signatures_cannot_be_accepted" time="0.003" /><testcase classname="tests.test_pv_k1_package" name="test_the_package_documents_every_required_check" time="0.001" /><testcase classname="tests.test_settings" name="test_complete_production_configuration_is_accepted" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[AWS_REGION]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_RUN_PAYLOAD_BUCKET]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_ALERTS_TOPIC_ARN]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_RATE_LIMIT_REDIS_URL]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_TRUST_ANCHORS_FILE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_DEFINITIONS_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_ACTIVATIONS_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_RUN_STATE_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_REVIEWS_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_BUDGETS_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_RECONCILIATION_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_SUBJECT_KEYS_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_production_requires_every_store_and_security_setting[PANASA_AWS_AUDIT_TABLE]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_AWS_ENDPOINT_URL-http://localhost:4566-forbidden_in_production]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[AWS_ACCESS_KEY_ID-AKIAEXAMPLE-forbidden_in_production]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[AWS_SECRET_ACCESS_KEY-secret-forbidden_in_production]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[AWS_SESSION_TOKEN-token-forbidden_in_production]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_RATE_LIMIT_REDIS_URL-redis://cache:6379-tls_required]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_RATE_LIMIT_REDIS_URL-http://cache-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[AWS_REGION-EU-WEST-2-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_AWS_RUN_PAYLOAD_BUCKET-Bad_Bucket-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_AWS_RUN_PAYLOAD_BUCKET-a..b-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_AWS_RUN_STATE_TABLE-x-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_AWS_ALERTS_TOPIC_ARN-not-an-arn-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_AWS_ALERTS_TOPIC_ARN-arn:aws:sns:us-east-1:123456789012:a-region_mismatch]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_SUBJECT_KEY_ROTATION_MAX_DAYS-91-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_SUBJECT_KEY_ROTATION_MAX_DAYS-0-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_ORPHAN_MIN_AGE_SECONDS-3599-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_ORPHAN_SWEEP_INTERVAL_HOURS-25-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_unsafe_or_invalid_values_are_refused[PANASA_ORPHAN_SWEEP_INTERVAL_HOURS-daily-invalid]" time="0.001" /><testcase classname="tests.test_settings" name="test_runtime_environment_must_be_explicit_and_exact[None]" time="0.001" /><testcase classname="tests.test_settings" name="test_runtime_environment_must_be_explicit_and_exact[]" time="0.001" /><testcase classname="tests.test_settings" name="test_runtime_environment_must_be_explicit_and_exact[Production]" time="0.001" /><testcase classname="tests.test_settings" name="test_runtime_environment_must_be_explicit_and_exact[prod]" time="0.001" /><testcase classname="tests.test_settings" name="test_development_needs_only_a_region_and_may_use_emulation" time="0.001" /><testcase classname="tests.test_settings" name="test_lifecycle_bounds_accept_stricter_values" time="0.001" /><testcase classname="tests.test_ssm_trust_store" name="test_the_publisher_overwrites_and_reads_the_full_history" time="1.871" /><testcase classname="tests.test_ssm_trust_store" name="test_a_restored_old_value_is_still_visible_in_history" time="1.440" /><testcase classname="tests.test_ssm_trust_store" name="test_workloads_can_only_read" time="1.651" /><testcase classname="tests.test_ssm_trust_store" name="test_only_the_one_trust_parameter_is_reachable[/panasa/acme-prod/other-parameter]" time="1.585" /><testcase classname="tests.test_ssm_trust_store" name="test_only_the_one_trust_parameter_is_reachable[/panasa/acme-prod/operator-assertion-trust/extra]" time="1.556" /><testcase classname="tests.test_ssm_trust_store" name="test_only_the_one_trust_parameter_is_reachable[/other/acme-prod/operator-assertion-trust]" time="1.429" /><testcase classname="tests.test_ssm_trust_store" name="test_only_the_one_trust_parameter_is_reachable[operator-assertion-trust]" time="2.064" /><testcase classname="tests.test_ssm_trust_store" name="test_store_failures_are_reason_codes" time="1.779" /><testcase classname="tests.test_ssm_trust_store" name="test_an_oversized_value_is_refused_before_writing" time="1.697" /><testcase classname="tests.test_trust_audit_s3" name="test_the_chain_rule_matches_the_pinned_cross_package_vector" time="0.001" /><testcase classname="tests.test_trust_audit_s3" name="test_custody_must_be_independent_and_customer_keyed" time="2.248"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/67aa286c-001d-4577-afcc-4b14ba3ac72f', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_preflight_accepts_only_a_compliance_locked_versioned_customer_kms_bucket" time="1.944"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/945ff343-280a-45e9-8605-6ebbf1942b07', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_preflight_refuses_a_bucket_without_object_lock" time="1.954" /><testcase classname="tests.test_trust_audit_s3" name="test_put_is_write_once_compliance_locked_checksummed_and_customer_encrypted" time="1.763"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/fada9c53-0c5b-4481-883f-a082ab7e9f53', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_put_refuses_inconsistent_evidence_before_writing" time="1.526"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/1992d7ea-bff6-4e64-89e1-8db8c5a3c6d0', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_head_reports_a_shadowing_version_as_altered" time="2.373"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/4e479539-a8e8-4a47-aa80-672ae3aa05c0', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_head_refuses_an_object_not_under_the_customer_key" time="2.546"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/cfc1e2b9-5dff-4373-99fe-c6b099e38141', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_an_intact_chain_verifies" time="1.794"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/d3d8ca82-4808-4db0-a1a0-f2ca19fd0837', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_the_verifier_finds_missing_conflicting_altered_and_gaps" time="1.510"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/c3441241-241e-4f3c-b6e1-944e511fda01', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_the_verifier_finds_a_missing_genesis_and_insufficient_retention" time="2.078"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/cc4b233a-2e71-4ffc-8754-6d7bb9d824e4', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_the_verifier_reports_an_unusable_destination_instead_of_passing" time="2.055"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/bc9d239f-4fb5-4b56-a646-244e642b615d', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_tenants_are_verified_separately" time="1.809"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/95d18000-47b4-4713-8455-64623e86ff65', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_iam_policies_are_least_privilege_and_never_alter_evidence" time="1.909"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/8f8423bf-d631-4215-8847-863f0fad4d85', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_end_to_end_export_retry_recovery_and_verification" time="2.404"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/a125760c-ce3f-4ec3-aa75-56bf926a3285', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_end_to_end_conflict_and_misconfiguration_stop_without_acknowledging" time="1.979"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/8e8b71df-90a4-4ed7-ba0b-41ac9fb4c550', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_end_to_end_destination_outage_is_retried_then_recovers" time="1.950"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/cb7d3835-8591-4765-abae-5b3db4eae9c3', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_custody_separates_the_migration_role_from_audit_custody" time="1.975"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/9344d8b2-31c9-4f37-8dc7-5441f13cdbc6', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_the_bucket_policy_denies_the_migration_role_everything" time="2.210"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/64670b58-5542-4a74-9589-f3fad3e489a9', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_a_failing_chain_alerts_and_its_recovery_is_announced" time="1.690"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/2405f0bc-9c5a-4033-bd0b-e09ab9800598', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3" name="test_an_undeliverable_alert_is_an_error_not_silence" time="2.250"><error message="failed on setup with &quot;panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account&quot;">settings = AwsProviderSettings(environment=&lt;RuntimeEnvironment.TEST: 'test'&gt;, region='eu-west-2', tables={'activations': 'custome...https://127.0.0.1:9311', subject_key_rotation_max_days=90, orphan_min_age_seconds=3600, orphan_sweep_interval_hours=24)
+
+    @pytest.fixture
+    def env(settings: Any) -&gt; Iterator[Env]:
+        s3 = _sdk.client("s3", settings)
+        kms_key = _sdk.client("kms", settings).create_key()["KeyMetadata"]["Arn"]
+        make_bucket(s3, kms_key)
+        sent: list[tuple[str, dict[str, Any]]] = []
+        s3.meta.events.register(
+            "provide-client-params.s3.*",
+            lambda params, model, **_: sent.append((model.name, dict(params))),
+        )
+&gt;       yield Env(s3, kms_key, AuditDestination(BUCKET, LOGGING, WORKLOAD, kms_key), sent)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_s3.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+&lt;string&gt;:8: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = AuditDestination(bucket='customer-trust-audit', logging_account_id='123456789012', workload_account_id='210987654321',...arn:aws:kms:eu-west-2:000000000000:key/76a8c0ac-663d-445c-9bc9-417b2fb8d3ae', min_retention=datetime.timedelta(days=1))
+
+    def __post_init__(self) -&gt; None:
+        if not ACCOUNT.fullmatch(self.logging_account_id) or not ACCOUNT.fullmatch(
+            self.workload_account_id
+        ):
+            raise _misconfigured("account_id_invalid")
+        if self.logging_account_id == self.workload_account_id:
+            raise _misconfigured("custody_not_independent")
+        if not self.kms_key_arn.startswith("arn:aws:kms:") or (
+            f":{self.logging_account_id}:" not in self.kms_key_arn
+        ):
+&gt;           raise _misconfigured("kms_key_not_in_logging_account")
+E           panasa_providers_aws.trust_audit_s3.AuditDestinationError: audit destination: kms_key_not_in_logging_account
+
+src\panasa_providers_aws\trust_audit_s3.py:93: AuditDestinationError</error></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_01_custody_and_compliance_destination" time="0.001"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:153: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_02_objects_are_compliance_locked_and_undeletable" time="0.000"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:168: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_03_bucket_owner_is_enforced" time="0.000"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:198: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_04_kms_and_principal_permissions" time="0.000"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:211: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_05_versions_cannot_be_added" time="0.001"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:255: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_06_retention_is_enforced" time="0.001"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:283: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_audit_s3_live" name="test_07_scheduled_verification_and_alerts" time="0.001"><skipped type="pytest.skip" message="F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)">E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\tests\test_trust_audit_s3_live.py:294: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)</skipped></testcase><testcase classname="tests.test_trust_document_signing" name="test_constants_match_the_decision_authority_verifier" time="0.001" /><testcase classname="tests.test_trust_document_signing" name="test_the_envelope_is_der_ecdsa_over_the_domain_separated_bound_payload" time="0.020" /><testcase classname="tests.test_trust_document_signing" name="test_versions_never_go_back_or_conflict" time="0.067" /><testcase classname="tests.test_trust_document_signing" name="test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs0-tenant_mismatch]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs1-environment_mismatch]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs2-key_purpose_mismatch]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs3-key_purpose_mismatch]" time="0.009" /><testcase classname="tests.test_trust_document_signing" name="test_only_the_bound_trust_key_signs_for_its_own_scope[kwargs4-unknown_key_id]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides0-trust_document_invalid]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides1-trust_document_invalid]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides2-invalid_version]" time="0.007" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides3-trust_document_expired]" time="0.005" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides4-trust_document_keys_invalid]" time="0.005" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides5-trust_document_keys_invalid]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_invalid_trust_documents_are_never_signed[overrides6-trust_document_keys_invalid]" time="0.008" /><testcase classname="tests.test_trust_document_signing" name="test_the_bootstrap_file_holds_only_the_trust_keys_of_one_scope" time="0.010" /></testsuite></testsuites>

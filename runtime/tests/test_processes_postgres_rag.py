@@ -12,6 +12,7 @@ stays open until those are production-equivalent."""
 
 import asyncio
 import hashlib
+import os
 import secrets
 from collections.abc import Iterator
 from pathlib import Path
@@ -40,7 +41,7 @@ from tests.cluster import TENANT, Cluster
 
 LOCAL: Final = Path(__file__).resolve().parents[2] / "deploy" / "local"
 SECRETS: Final = LOCAL / "secrets"
-PORT: Final = 55432
+PORT: Final = int(os.environ.get("PANASA_PG_PORT", "55432"))  # as in providers-postgres
 AGENT: Final = "kb-agent"
 DOCS: Final = {
     "refunds.md": "# Refund policy\n\nCustomers may request a refund within 30 days of purchase. "
