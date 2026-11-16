@@ -1,0 +1,32 @@
+== image index
+Name:      docker.io/clamav/clamav@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+           
+Manifests: 
+  Name:        docker.io/clamav/clamav@sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+               
+  Name:        docker.io/clamav/clamav@sha256:00a2d824422f9cf9ec4309f6d902f6ca4375ab1717b39402d3edeee681e46a53
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest: sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2
+    vnd.docker.reference.type:   attestation-manifest
+== provenance (summary)
+SLSA builder= None buildType= None
+  configSource= {}
+  buildStarted= None finished= None
+  materials= []
+== docker trust
+unknown flag: --pretty
+
+Usage:  docker [OPTIONS] COMMAND [ARG...]
+
+Run 'docker --help' for more information
+== version (no network)
+ClamAV 1.5.4/28184/Sun Nov 15 06:27:28 2026
+== signature databases (no network)
+== now
+Mon Nov 16 12:03:10 UTC 2026

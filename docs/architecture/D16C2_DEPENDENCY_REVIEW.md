@@ -205,3 +205,38 @@ harness (`deploy/local/c2/`) still reproduces the original review of the earlier
 **Still open, unchanged:** F-C2-1 (a signature mirror; these signatures expire locally on
 2026-11-15 and will need the same step again), the licence and redistribution review (§3),
 and F-C2-3. Integration remains **local only**.
+
+## 10. Re-pin of the local ClamAV image (2026-11-16)
+
+**Why:** the bundled `daily` signatures of `sha256:6d87c712e339…` were built on 2026-11-01 06:27 UTC, so the
+14-day local limit expired on 2026-11-15 06:27 UTC (as §9 predicted). The scanner then refused every
+document (`malware_signatures_stale`), correctly failing closed, and the two ClamAV integration tests
+of the control-plane gate failed (`evidence/d16c_aws_emulator/failed_attempts/gate_attempt3_clamav_signatures_expired/`).
+Open item F-C2-1 (no offline updates), not a defect.
+
+**Decision (2026-11-16, architecture approval "option 1"):** pin a newer official build of the SAME
+release. The 14-day limit is unchanged (it is also the code's ceiling); no runtime egress, no
+production change.
+
+| | Before | After |
+|---|---|---|
+| Image (index digest) | `clamav/clamav:1.5.4@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a` | `clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e` |
+| linux/amd64 manifest | — | `sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2` |
+| Image created | 2026-11-02 | 2026-11-16 01:47:42 UTC |
+| Provenance | — | SLSA BuildKit attestation (attestation manifest `sha256:00a2d824…`): `Dockerfile.add-db` over `docker.io/clamav/clamav:1.5.4_base@sha256:187c76a552c21b8924e08370655c4007eb642baaace9748c5eb46a32672d8d8e`, i.e. ClamAV's standard signature-refresh build of the same base |
+| Engine | ClamAV 1.5.4 | ClamAV 1.5.4 (`clamscan --version`: `1.5.4/28184`) |
+| Bundled `daily` | version 28171, built 2026-11-01 06:27 UTC | version **28184, built 2026-11-15 06:27 UTC**; valid locally until 2026-11-29 06:27 UTC |
+| Bundled `main` / `bytecode` | 63 / 339 | 63 (2025-12-16) / 339 (2025-09-11), unchanged |
+| Database signatures | — | `sigtool --info`: **Verification OK** for daily, main and bytecode (run with `--network none`) |
+| Packages (syft 1.54.1) | 42 | 42 |
+| Vulnerabilities (grype 0.120.1, DB built 2026-11-16 06:30 UTC) | 0 critical, 0 high, 3 medium | 0 critical, 0 high, **3 medium**: CVE-2025-60876 in busybox, busybox-binsh and ssl_client 1.37.0-r31, no fix listed. Same findings |
+
+Evidence: `evidence/d16c_clamav_refresh/` (`new_image_verification.txt`,
+`new_image_provenance_slsa.json`, `new_image_signature_databases.txt`, `old_vs_new.txt`,
+`clamav_sbom.spdx.json`, `clamav_grype.json`, `isolation_after_repin.txt`). Configuration
+(`CLAMAV_NO_FRESHCLAMD=true`), the internal no-egress network and all limits are unchanged.
+
+**Still open, unchanged:** F-C2-1 (a private signature mirror; these signatures expire locally on
+2026-11-29 and will need the same step again until it exists), the licence and redistribution
+review (§3), and F-C2-3. Integration remains **local only**.
+

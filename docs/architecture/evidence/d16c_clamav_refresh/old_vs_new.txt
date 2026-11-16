@@ -1,0 +1,10 @@
+OLD clamav/clamav@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a
+Unable to find image 'clamav/clamav@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a' locally
+docker.io/clamav/clamav@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a: Pulling from clamav/clamav
+Digest: sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a
+Status: Downloaded newer image for clamav/clamav@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a
+ClamAV 1.5.4/28171/Sun Nov  1 06:27:34 2026
+LibClamAV Error: cl_cvdhead: Can't open file C:/Users/panasa156user/AppData/Local/Programs/Git/var/lib/clamav/daily.cvd
+ERROR: cvdinfo: Can't read/parse CVD header of C:/Users/panasa156user/AppData/Local/Programs/Git/var/lib/clamav/daily.cvd
+NEW clamav/clamav@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+ClamAV 1.5.4/28184/Sun Nov 15 06:27:28 2026

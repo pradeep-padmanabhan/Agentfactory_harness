@@ -1,0 +1,16 @@
+== container
+image=clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e health=healthy env_nofreshclamd=CLAMAV_NO_FRESHCLAMD=true
+== networks
+panasa-local_scan 
+panasa-local_scan internal=true
+== published ports
+(none expected)
+== egress attempt from clamav (must fail)
+wget: bad address 'database.clamav.net'
+exit=0
+== engine/db in container
+ClamAV 1.5.4/28184/Sun Nov 15 06:27:28 2026
+== freshclam not running
+0
+== postgres untouched
+5432/tcp -> 127.0.0.1:55532

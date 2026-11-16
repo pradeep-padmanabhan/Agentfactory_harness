@@ -1,0 +1,30 @@
+File: /var/lib/clamav/daily.cvd
+Build time: 15 Nov 2026 06:27 +0000
+Version: 28184
+Signatures: 355871
+Functionality level: 90
+Builder: svc.clamav-publisher
+MD5: b8c0f887661a3502910d2b961b3052bd
+Digital signature: xXQXfqpyrCv3CX7VOtdGGqLDIADGAanJ3Y/d35qy4bmFaS01nZxF+94HWEifd+1aSoF1RArUSnWoHMa2BD/av+miFuXGwh1+o7w29S9Qv7ffMQhDJglu0YNhkhzhTxHSNkFWcH41UH2wydIMyMiDN4yOrx4vTGJqn80KLZsaJ8e
+Verification OK.
+
+File: /var/lib/clamav/main.cvd
+Build time: 16 Dec 2025 23:18 +0000
+Version: 63
+Signatures: 3287027
+Functionality level: 90
+Builder: tomjudge
+MD5: 9c353a6b32555186a45a61c6441f38c0
+Digital signature: gI9w3cezaElJbedEoiykyQeX1f6j9Xbs3a+cf9U/kH5QScGMe2mRz1K2JlYOrqfBuOUMbiKmvkVvAquOsMeDp/ejLVDx5WulC6klZVhLOfBHda29OjaLZwEGR9GPIHDr0mXriv7pivuMH60/loxpASIJHLOszyj95pxVK+EaTCh
+Verification OK.
+
+File: /var/lib/clamav/bytecode.cvd
+Build time: 11 Sep 2025 08:29 -0400
+Version: 339
+Signatures: 80
+Functionality level: 90
+Builder: nrandolp
+MD5: 8bdb03f60b90cfc4c8d500543233de96
+Digital signature: ow+EI2l1J6dXNMseMugc4ZK0cdbnUyDZY7x/Or+pIuzjIaYmWBt6MflLRusmT+y2dQamP0RjLrSAHjeU8DwyuWmTIkoTo1wrY1B3ZEUDC/Ta5vpv0cxYy4MPgMkeNovlXmEKCWX4m3orZS+3VJ/9J9grZ2rxcJubE9RAU5CXmEg
+Verification OK.
+

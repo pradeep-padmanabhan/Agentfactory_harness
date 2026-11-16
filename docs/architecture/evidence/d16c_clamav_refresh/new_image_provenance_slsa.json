@@ -1,0 +1,291 @@
+{
+  "SLSA": {
+    "buildDefinition": {
+      "buildType": "https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.md",
+      "externalParameters": {
+        "configSource": {
+          "path": "Dockerfile.add-db"
+        },
+        "request": {
+          "args": {
+            "build-arg:BASE_IMAGE": "docker.io/clamav/clamav:1.5.4_base",
+            "no-cache": ""
+          },
+          "frontend": "dockerfile.v0",
+          "locals": [
+            {
+              "name": "context"
+            },
+            {
+              "name": "dockerfile"
+            }
+          ]
+        }
+      },
+      "internalParameters": {
+        "buildConfig": {
+          "digestMapping": {
+            "sha256:8ff71c52b729ca4491323588dd3aff9a8246f6a029cf401adf6cacebe1d498b8": "step0",
+            "sha256:ebdd4a82c7dd3f14bf22a99bd5a1a4ac585f5b73548fc82688d8003b44f04b1b": "step2",
+            "sha256:f8a83d0cc90019d008798920e8baaa14b2681c4bff1af6e323f40d92df4be7ca": "step1"
+          },
+          "llbDefinition": [
+            {
+              "id": "step0",
+              "op": {
+                "Op": {
+                  "source": {
+                    "identifier": "docker-image://docker.io/clamav/clamav:1.5.4_base@sha256:187c76a552c21b8924e08370655c4007eb642baaace9748c5eb46a32672d8d8e"
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step1",
+              "inputs": [
+                "step0:0"
+              ],
+              "op": {
+                "Op": {
+                  "exec": {
+                    "meta": {
+                      "args": [
+                        "/bin/sh",
+                        "-c",
+                        "freshclam --foreground --stdout || true \u0026\u0026     rm -f /var/lib/clamav/freshclam.dat /var/lib/clamav/mirrors.dat || true"
+                      ],
+                      "cwd": "/",
+                      "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "TZ=Etc/UTC"
+                      ],
+                      "removeMountStubsRecursive": true
+                    },
+                    "mounts": [
+                      {
+                        "dest": "/"
+                      }
+                    ]
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step2",
+              "inputs": [
+                "step1:0"
+              ],
+              "op": {
+                "Op": {}
+              }
+            }
+          ]
+        },
+        "builderPlatform": "linux/amd64"
+      },
+      "resolvedDependencies": [
+        {
+          "digest": {
+            "sha256": "187c76a552c21b8924e08370655c4007eb642baaace9748c5eb46a32672d8d8e"
+          },
+          "uri": "pkg:docker/clamav/clamav@1.5.4_base?platform=linux%2Famd64"
+        },
+        {
+          "digest": {
+            "sha256": "873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315"
+          },
+          "uri": "pkg:docker/docker/buildkit-syft-scanner@stable-1"
+        }
+      ]
+    },
+    "runDetails": {
+      "builder": {
+        "id": "https://clamav-jenkins.talos.cisco.com/job/ClamAV/job/clamav-docker/job/clamav-alpine/job/clamav-docker-1.5/69/"
+      },
+      "metadata": {
+        "buildkit_completeness": {
+          "request": true,
+          "resolvedDependencies": false
+        },
+        "buildkit_metadata": {
+          "layers": {
+            "step0:0": [
+              [
+                {
+                  "digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 3853673
+                },
+                {
+                  "digest": "sha256:042a05073f4368a6edb220c0a4c044ea8d14171ffe326d83b8e214eb5cbe7a83",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 4921861
+                },
+                {
+                  "digest": "sha256:4068646f874917c3787da47bbb4c0eb1cc71536a60af594003183e26d0a8347b",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 34528301
+                },
+                {
+                  "digest": "sha256:747a525b4f45fcbddb559eb8162866d2009a78ed03df20aa5e1fbb4a156c5bcb",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 344
+                },
+                {
+                  "digest": "sha256:1fd32758e86ecd32a2ee4dda5de382abc93be66e2951851e26feafbf39333e46",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 1562
+                },
+                {
+                  "digest": "sha256:62777529afec17d4ec1844cb289fc893a38a7af48c34ac0e001384cabcc71a30",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 1229
+                }
+              ]
+            ],
+            "step1:0": [
+              [
+                {
+                  "digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 3853673
+                },
+                {
+                  "digest": "sha256:042a05073f4368a6edb220c0a4c044ea8d14171ffe326d83b8e214eb5cbe7a83",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 4921861
+                },
+                {
+                  "digest": "sha256:4068646f874917c3787da47bbb4c0eb1cc71536a60af594003183e26d0a8347b",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 34528301
+                },
+                {
+                  "digest": "sha256:747a525b4f45fcbddb559eb8162866d2009a78ed03df20aa5e1fbb4a156c5bcb",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 344
+                },
+                {
+                  "digest": "sha256:1fd32758e86ecd32a2ee4dda5de382abc93be66e2951851e26feafbf39333e46",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 1562
+                },
+                {
+                  "digest": "sha256:62777529afec17d4ec1844cb289fc893a38a7af48c34ac0e001384cabcc71a30",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 1229
+                },
+                {
+                  "digest": "sha256:67ac8c6e5892d98aba876bbfbe61f69058dd89d54dbbd9658a1db5cb4ba70c07",
+                  "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+                  "size": 112855833
+                }
+              ]
+            ]
+          },
+          "source": {
+            "infos": [
+              {
+                "data": "QVJHIEJBU0VfSU1BR0UKRlJPTSAke0JBU0VfSU1BR0V9CgpSVU4gZnJlc2hjbGFtIC0tZm9yZWdyb3VuZCAtLXN0ZG91dCB8fCB0cnVlICYmIFwKICAgIHJtIC1mIC92YXIvbGliL2NsYW1hdi9mcmVzaGNsYW0uZGF0IC92YXIvbGliL2NsYW1hdi9taXJyb3JzLmRhdCB8fCB0cnVl",
+                "digestMapping": {
+                  "sha256:0927549518aac9f6c78ed8acb5eb46b40a02235ff00b5f0b199c25ab93c8b253": "step1",
+                  "sha256:77a7d1766b0654f99d9eb7713044edce97db20dd7c75f7ad4ccaacf45be1abb8": "step0"
+                },
+                "filename": "Dockerfile.add-db",
+                "language": "Dockerfile",
+                "llbDefinition": [
+                  {
+                    "id": "step0",
+                    "op": {
+                      "Op": {
+                        "source": {
+                          "attrs": {
+                            "local.differ": "none",
+                            "local.followpaths": "[\"Dockerfile.add-db\",\"Dockerfile.add-db.dockerignore\"]",
+                            "local.sharedkeyhint": "dockerfile"
+                          },
+                          "identifier": "local://dockerfile"
+                        }
+                      },
+                      "constraints": {}
+                    }
+                  },
+                  {
+                    "id": "step1",
+                    "inputs": [
+                      "step0:0"
+                    ],
+                    "op": {
+                      "Op": {}
+                    }
+                  }
+                ]
+              }
+            ],
+            "locations": {
+              "step0": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "end": {
+                          "line": 2
+                        },
+                        "start": {
+                          "line": 2
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step1": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "end": {
+                          "line": 4
+                        },
+                        "start": {
+                          "line": 4
+                        }
+                      },
+                      {
+                        "end": {
+                          "line": 5
+                        },
+                        "start": {
+                          "line": 5
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "vcs": {
+            "localdir:context": ".",
+            "localdir:dockerfile": ".",
+            "revision": "fa59fca15872bb8a914ba4c68188bcc8a502cbdf",
+            "source": "https://github.com/Cisco-Talos/clamav.git"
+          }
+        },
+        "finishedOn": "2026-11-16T01:47:49.010276822Z",
+        "invocationId": "k2lmgjz6g3sr0u32iu796qwot",
+        "startedOn": "2026-11-16T01:47:26.09515952Z"
+      }
+    }
+  }
+}
