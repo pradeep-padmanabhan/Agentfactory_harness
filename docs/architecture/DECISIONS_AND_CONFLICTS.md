@@ -802,3 +802,30 @@ Final local verification (2026-11-17), code-tree digest `b1411a72…`, 1,294 fil
 Gate attempts 1–4 failed for environmental reasons and are preserved in `evidence/d16e/failed_attempts/`. Attempt 4 hit Windows MAX_PATH from the longer temp root.
 
 Open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.
+
+### Architecture review: D16E local milestone accepted (2026-11-18)
+
+| ID | Decision |
+|---|---|
+| AR-1118-1 | `c62294e` accepted as the completed D16E local preparation milestone (report-based review): full gate passed, AWS Emulator 461 passed / 12 skipped, persistent databases unchanged. Accepted **with open deployment blockers**; this does not declare G1–G6 complete |
+| AR-1118-2 | Per-area status: G1 and G5 locally accepted; G3 local integration accepted; G6 static validation accepted; H6-NP test preparation accepted; G4 partially complete; G2 incomplete and security-blocked |
+| AR-1118-3 | The vulnerability exception register stays unapproved until the security owner reviews the 19 distinct CVEs and accepts each residual risk individually. The mechanism design is accepted and must fail closed for expired, unsigned, unapproved or mismatched exceptions |
+| AR-1118-4 | Passing Terraform validation and emulator tests does not justify activating CI/CD or enabling real AWS credentials |
+| AR-1118-5 | Next milestone recommended: D16F (AWS Deployment Integration and Security Closure), local only. Implementation starts only after its scope and approval boundaries are recorded and approved |
+| AR-1118-6 | Panasa AWS deployment and customer VPC deployment remain blocked |
+
+D16F scope, constraints, decisions (D16F-C1..C6) and approval boundaries: `D16F_SCOPE_AND_APPROVAL_BOUNDARIES.md` (approved 2026-11-18, see below). Still open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.
+
+### D16F architecture approval and documentation baseline (2026-11-18)
+
+| ID | Decision |
+|---|---|
+| AR-1118-7 | D16F scope and approval boundaries approved for **local implementation only**. Not an AWS deployment approval. A new decision conflicting with C1–C6 stops implementation pending architecture approval |
+| AR-1118-8 | D16F-C1: shared Harness runtime for Panasa non-production. The legacy per-agent ECS topology (legacy §51.5/§58) is **superseded for this environment only**; it remains documented, is not deleted, and enterprise/customer-hosted topology is unchanged. Intentional compatibility change for Panasa non-production deploy behaviour |
+| AR-1118-9 | D16F-C2: service-specific Secrets Manager retrieval through least-privilege ECS task roles (named ARNs, no wildcards); secure file-based interfaces preserved; fail closed |
+| AR-1118-10 | D16F-C3: PostgreSQL persistent account directory through a new gated migration, not applied to persistent databases without separate approval. 0019 untouched; 0024/0025 stay gated |
+| AR-1118-11 | D16F-C4: directory-status authorisation (membership, roles, status) on every authenticated request, fail closed, plus Cognito global sign-out on revocation. JWT expiry or global sign-out alone is never relied on |
+| AR-1118-12 | D16F-C5: configuration-driven, allowlisted Bedrock model selection through LiteLLM (R27/R37); no model IDs in code |
+| AR-1118-13 | D16F-C6: remediate CVEs with newer pinned versions of the current base image first; strict scanning unchanged; residual risk needs separate, individual security-owner approval; a base-image change needs its own approval |
+
+Conditions, acceptance criteria, security boundaries and unresolved dependencies: `D16F_SCOPE_AND_APPROVAL_BOUNDARIES.md` §4. Panasa AWS deployment and customer VPC deployment remain **not approved**. Real AWS validation, protected UI changes, production H-6 activation and persistent database migrations remain separately gated.
