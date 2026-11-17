@@ -1,0 +1,786 @@
+........................................................................ [ 11%]
+........................................................................ [ 22%]
+...........EEEEEEEEEEEEEEEEEE........................................... [ 33%]
+........................................................................ [ 45%]
+........................................................................ [ 56%]
+........................................................................ [ 67%]
+........................................................................ [ 79%]
+........................................................................ [ 90%]
+........................FFFFFF..F............................            [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_an_untouched_trail_is_clean_and_registrations_do_not_alarm _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_untouched_trail_is_cle0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+__ ERROR at setup of test_the_fingerprint_is_deterministic_across_databases ___
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_the_fingerprint_is_determ0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+____________ ERROR at setup of test_a_disabled_trigger_is_detected ____________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_a_disabled_trigger_is_det0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_an_update_hidden_by_re_enabling_the_trigger_is_detected _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_update_hidden_by_re_en0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_outbox_truncation_is_detected_against_the_external_copy _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_outbox_truncation_is_dete0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+____________ ERROR at setup of test_an_identity_reset_is_detected _____________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_identity_reset_is_dete0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+____________ ERROR at setup of test_history_truncation_is_detected ____________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_history_truncation_is_det0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_complete_wipe_is_still_detected_by_the_external_copy _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_complete_wipe_is_still_de0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[ALTER FUNCTION panasa.approve_trust_floor_reset(text) SET search_path = public-expected0] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[CREATE OR REPLACE FUNCTION panasa._outbox_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$-expected1] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang1')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[DROP TRIGGER outbox_guard ON panasa.trust_audit_outbox-expected2] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang2')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[ALTER TABLE panasa.trust_version_floor_history ADD COLUMN note text-expected3] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang3')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[ALTER TABLE panasa.trust_audit_outbox NO FORCE ROW LEVEL SECURITY-expected4] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang4')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[CREATE RULE hide AS ON DELETE TO panasa.trust_root_revocations DO INSTEAD NOTHING-expected5] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang5')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_schema_and_function_changes_are_detected[CREATE TRIGGER extra BEFORE INSERT ON panasa.trust_audit_outbox FOR EACH ROW EXECUTE FUNCTION panasa._append_only()-expected6] _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_schema_and_function_chang6')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+___ ERROR at setup of test_a_grant_to_an_unregistered_principal_is_detected ___
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_a_grant_to_an_unregistere0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+_ ERROR at setup of test_the_migration_role_holds_no_runtime_admin_or_exporter_capability _
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_the_migration_role_holds_0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+______________ ERROR at setup of test_the_monitor_runs_read_only ______________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_the_monitor_runs_read_onl0')
+
+    @pytest.fixture
+    async def world(tmp_path: Path) -> AsyncIterator[World]:
+        """A real evidence trail: a raised floor, a two-person root-compromise reset (request,
+        export, approval, revocation), all delivered to a local write-once store; then the
+        post-activation baseline taken by the operations login."""
+        db = await create_database()
+        migrator = await db.connection("panasa_migrator")
+        try:
+            assert await migrate(migrator, activate=GATES) == [24, 25]
+        finally:
+            await migrator.close()
+        logins = Logins(db)
+        try:
+            env = (db, logins)
+            _, upd = await updater(env, TENANT)
+            assert await upd.raise_to(TENANT, ENV, 3, digest(3), "root-1") == "raised"
+            first, second = await admin(env, TENANT), await admin(env, TENANT)
+            store = LocalObjectLockStore(tmp_path / "immutable")
+            export = TrustAuditExporter(PgTrustAuditOutbox(await exporter(env)), store)
+            request = await as_settings(
+                first, REQUEST, TENANT, 0, "root_compromise", ["root-1"], "n2 drill: root-1 lost"
+            )
+>           assert (await export.run_once()).alert is None
+E           AssertionError: assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_evidence_integrity.py:108: AssertionError
+================================== FAILURES ===================================
+________ test_delivery_is_verified_acknowledged_and_unblocks_the_reset ________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_delivery_is_verified_ackn0')
+
+    async def test_delivery_is_verified_acknowledged_and_unblocks_the_reset(
+        world: World, tmp_path: Path
+    ) -> None:
+        outbox, _ = await drain_all(world, tmp_path)
+        store = LocalObjectLockStore(tmp_path / "s3")
+        request, approver = await reset_request(world, "tenant-exp-1")
+        with pytest.raises(asyncpg.RaiseError, match="evidence_not_exported"):
+            await as_settings(approver, APPROVE, request)
+        exporter_ = TrustAuditExporter(outbox, store)
+        report = await exporter_.run_once()
+>       assert report.alert is None and report.delivered
+E       AssertionError: assert ('destination_unavailable' is None)
+E        +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:106: AssertionError
+____________ test_an_interrupted_export_resumes_without_duplicates ____________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_interrupted_export_res0')
+
+    async def test_an_interrupted_export_resumes_without_duplicates(
+        world: World, tmp_path: Path
+    ) -> None:
+>       outbox, _ = await drain_all(world, tmp_path)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_export.py:119: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_interrupted_export_res0')
+
+    async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+        """Acknowledge everything already pending (earlier tests) into a scratch store."""
+        outbox = PgTrustAuditOutbox(await exporter(world))
+        store = LocalObjectLockStore(tmp_path / "drain")
+        while await pending_count(world):
+            report = await TrustAuditExporter(outbox, store).run_once()
+>           assert report.alert is None, report
+E           AssertionError: ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable')
+E           assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:80: AssertionError
+__________ test_an_unavailable_destination_blocks_the_security_reset __________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_unavailable_destinatio0')
+
+    async def test_an_unavailable_destination_blocks_the_security_reset(
+        world: World, tmp_path: Path
+    ) -> None:
+>       outbox, _ = await drain_all(world, tmp_path)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_export.py:146: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_an_unavailable_destinatio0')
+
+    async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+        """Acknowledge everything already pending (earlier tests) into a scratch store."""
+        outbox = PgTrustAuditOutbox(await exporter(world))
+        store = LocalObjectLockStore(tmp_path / "drain")
+        while await pending_count(world):
+            report = await TrustAuditExporter(outbox, store).run_once()
+>           assert report.alert is None, report
+E           AssertionError: ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable')
+E           assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:80: AssertionError
+_______ test_a_conflicting_object_is_never_overwritten_or_acknowledged ________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_a_conflicting_object_is_n0')
+
+    async def test_a_conflicting_object_is_never_overwritten_or_acknowledged(
+        world: World, tmp_path: Path
+    ) -> None:
+>       outbox, _ = await drain_all(world, tmp_path)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_export.py:162: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_a_conflicting_object_is_n0')
+
+    async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+        """Acknowledge everything already pending (earlier tests) into a scratch store."""
+        outbox = PgTrustAuditOutbox(await exporter(world))
+        store = LocalObjectLockStore(tmp_path / "drain")
+        while await pending_count(world):
+            report = await TrustAuditExporter(outbox, store).run_once()
+>           assert report.alert is None, report
+E           AssertionError: ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable')
+E           assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:80: AssertionError
+__________ test_a_row_tampered_with_in_the_database_breaks_the_chain __________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_a_row_tampered_with_in_th0')
+
+    async def test_a_row_tampered_with_in_the_database_breaks_the_chain(
+        world: World, tmp_path: Path
+    ) -> None:
+>       outbox, _ = await drain_all(world, tmp_path)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_export.py:177: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_a_row_tampered_with_in_th0')
+
+    async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+        """Acknowledge everything already pending (earlier tests) into a scratch store."""
+        outbox = PgTrustAuditOutbox(await exporter(world))
+        store = LocalObjectLockStore(tmp_path / "drain")
+        while await pending_count(world):
+            report = await TrustAuditExporter(outbox, store).run_once()
+>           assert report.alert is None, report
+E           AssertionError: ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable')
+E           assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:80: AssertionError
+___________________ test_insufficient_retention_is_refused ____________________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_insufficient_retention_is0')
+
+    async def test_insufficient_retention_is_refused(world: World, tmp_path: Path) -> None:
+>       outbox, _ = await drain_all(world, tmp_path)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_export.py:206: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_insufficient_retention_is0')
+
+    async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+        """Acknowledge everything already pending (earlier tests) into a scratch store."""
+        outbox = PgTrustAuditOutbox(await exporter(world))
+        store = LocalObjectLockStore(tmp_path / "drain")
+        while await pending_count(world):
+            report = await TrustAuditExporter(outbox, store).run_once()
+>           assert report.alert is None, report
+E           AssertionError: ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable')
+E           assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:80: AssertionError
+______________ test_the_prev_digest_is_stored_with_every_object _______________
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_the_prev_digest_is_stored0')
+
+    async def test_the_prev_digest_is_stored_with_every_object(world: World, tmp_path: Path) -> None:
+>       outbox, _ = await drain_all(world, tmp_path)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_trust_audit_export.py:254: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+world = (ProvisionedDatabase(name='panasa_test_38945703ec47', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001F1747CB560 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001F1747B4440>)
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/panasa-gate-tmp/pytest-of-panasa156user/pytest-16/test_the_prev_digest_is_stored0')
+
+    async def drain_all(world: World, tmp_path: Path) -> tuple[Any, LocalObjectLockStore]:
+        """Acknowledge everything already pending (earlier tests) into a scratch store."""
+        outbox = PgTrustAuditOutbox(await exporter(world))
+        store = LocalObjectLockStore(tmp_path / "drain")
+        while await pending_count(world):
+            report = await TrustAuditExporter(outbox, store).run_once()
+>           assert report.alert is None, report
+E           AssertionError: ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable')
+E           assert 'destination_unavailable' is None
+E            +  where 'destination_unavailable' = ExportReport(delivered=[], acknowledged_existing=[], stopped_at=1, alert='destination_unavailable').alert
+
+tests\test_trust_audit_export.py:80: AssertionError
+=========================== short test summary info ===========================
+ERROR tests/test_evidence_integrity.py::test_an_untouched_trail_is_clean_and_registrations_do_not_alarm
+ERROR tests/test_evidence_integrity.py::test_the_fingerprint_is_deterministic_across_databases
+ERROR tests/test_evidence_integrity.py::test_a_disabled_trigger_is_detected
+ERROR tests/test_evidence_integrity.py::test_an_update_hidden_by_re_enabling_the_trigger_is_detected
+ERROR tests/test_evidence_integrity.py::test_outbox_truncation_is_detected_against_the_external_copy
+ERROR tests/test_evidence_integrity.py::test_an_identity_reset_is_detected - ...
+ERROR tests/test_evidence_integrity.py::test_history_truncation_is_detected
+ERROR tests/test_evidence_integrity.py::test_complete_wipe_is_still_detected_by_the_external_copy
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[ALTER FUNCTION panasa.approve_trust_floor_reset(text) SET search_path = public-expected0]
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[CREATE OR REPLACE FUNCTION panasa._outbox_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$-expected1]
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[DROP TRIGGER outbox_guard ON panasa.trust_audit_outbox-expected2]
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[ALTER TABLE panasa.trust_version_floor_history ADD COLUMN note text-expected3]
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[ALTER TABLE panasa.trust_audit_outbox NO FORCE ROW LEVEL SECURITY-expected4]
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[CREATE RULE hide AS ON DELETE TO panasa.trust_root_revocations DO INSTEAD NOTHING-expected5]
+ERROR tests/test_evidence_integrity.py::test_schema_and_function_changes_are_detected[CREATE TRIGGER extra BEFORE INSERT ON panasa.trust_audit_outbox FOR EACH ROW EXECUTE FUNCTION panasa._append_only()-expected6]
+ERROR tests/test_evidence_integrity.py::test_a_grant_to_an_unregistered_principal_is_detected
+ERROR tests/test_evidence_integrity.py::test_the_migration_role_holds_no_runtime_admin_or_exporter_capability
+ERROR tests/test_evidence_integrity.py::test_the_monitor_runs_read_only - Ass...
+FAILED tests/test_trust_audit_export.py::test_delivery_is_verified_acknowledged_and_unblocks_the_reset
+FAILED tests/test_trust_audit_export.py::test_an_interrupted_export_resumes_without_duplicates
+FAILED tests/test_trust_audit_export.py::test_an_unavailable_destination_blocks_the_security_reset
+FAILED tests/test_trust_audit_export.py::test_a_conflicting_object_is_never_overwritten_or_acknowledged
+FAILED tests/test_trust_audit_export.py::test_a_row_tampered_with_in_the_database_breaks_the_chain
+FAILED tests/test_trust_audit_export.py::test_insufficient_retention_is_refused
+FAILED tests/test_trust_audit_export.py::test_the_prev_digest_is_stored_with_every_object
+7 failed, 612 passed, 18 errors in 473.28s (0:07:53)

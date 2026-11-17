@@ -1,0 +1,1 @@
+Stopped deliberately (not a failure): the container-remediation approval (2026-11-17) changes Dockerfiles, pyprojects, locks and listener source, so this gate's tree is superseded. Seven packages had passed before the stop.

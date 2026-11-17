@@ -1,0 +1,17 @@
+### F-E4 listener opt-in, container level (runtime image)
+--- -e PANASA_RUNTIME_HOST=0.0.0.0 -e PANASA_RUNTIME_PORT=8080
+refused: runtime_host_not_loopback
+exit=3
+--- -e PANASA_RUNTIME_HOST=0.0.0.0 -e PANASA_LISTEN_SCOPE=task-network -e PANASA_DEPLOYMENT_TARGET=local -e PANASA_RUNTIME_PORT=8080
+refused: runtime_host_not_loopback
+exit=3
+--- -e PANASA_RUNTIME_HOST=10.0.0.5 -e PANASA_LISTEN_SCOPE=task-network -e PANASA_DEPLOYMENT_TARGET=aws -e PANASA_RUNTIME_PORT=8080
+refused: runtime_host_not_loopback
+exit=3
+--- -e PANASA_RUNTIME_HOST=0.0.0.0 -e PANASA_LISTEN_SCOPE=task-network -e PANASA_DEPLOYMENT_TARGET=aws -e PANASA_RUNTIME_PORT=8080
+agent_harness.composition.ProviderConfigurationError: Provider configuration refused: missing:PANASA_LOCAL_DATA_DIR, missing:PANASA_MODEL_CATALOG_FILE, required:PANASA_DEPLOYMENT_TARGET=local
+exit=1
+(last case: the listener opt-in is accepted; start-up then stops at composition because no non-local (AWS) runtime composition exists yet — production restrictions unchanged)
+### F-E4 control-plane image: PANASA_FACTORY_HOST=0.0.0.0 with LOCAL_MOCK auth
+refused: factory_host_not_permitted
+exit=3

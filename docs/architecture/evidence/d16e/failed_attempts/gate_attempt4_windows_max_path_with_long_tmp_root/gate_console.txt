@@ -1,0 +1,16 @@
+runner: token d8fbbcec; started 2026-11-17T15:59:35+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1608 passed in 18.41s
+rag-engine: 65 passed in 21.62s
+agent-harness: 638 passed, 3 skipped in 24.37s
+model-gateway: 109 passed in 23.54s
+providers-local: 107 passed in 90.24s (0:01:30)
+providers-aws: 442 passed, 31 skipped in 139.63s (0:02:19)
+langgraph-adapter: 42 passed in 15.70s
+runtime: 187 passed in 2142.16s (0:35:42)
+decision-authority: 311 passed in 167.42s (0:02:47)
+control-plane: 310 passed, 1 skipped in 807.85s (0:13:27)
+providers-postgres: 7 failed, 612 passed, 18 errors in 473.28s (0:07:53)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (packages/providers-postgres)
+gate exit=1 TMP=C:\Users\panasa156user\AppData\Local\panasa-gate-tmp

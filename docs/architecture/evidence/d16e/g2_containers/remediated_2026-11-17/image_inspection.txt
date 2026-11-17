@@ -1,0 +1,45 @@
+=== panasa/agent-runtime:d16e-local
+id=sha256:4572a2f5b051414606282c6b3fad912b5c1cd93c16339eaf6bee8b7c459adce3 size_bytes=74492809 user=10001:10001 stopsignal=SIGTERM workdir=/opt/panasa entrypoint=["python","-m","panasa_runtime_api"] healthcheck={"Interval":30000000000,"Retries":3,"StartPeriod":60000000000,"Test":["CMD","python","-I","/opt/panasa/healthcheck.py","runtime"],"Timeout":5000000000}
+cmd=null
+labels={"org.opencontainers.image.base.digest":"sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b","org.opencontainers.image.base.name":"docker.io/library/python:3.12-slim","org.opencontainers.image.created":"2026-11-16T13:15:59Z","org.opencontainers.image.description":"Panasa Generic Agent Runtime (Harness + capability modules)","org.opencontainers.image.revision":"80dc8878dc4a94dc88a482e4093ddb3df216e63f-dirty","org.opencontainers.image.source":"panasa-agent-factory/runtime","org.opencontainers.image.title":"panasa-agent-runtime","org.opencontainers.image.version":"0.6.0"}
+id: uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+Python 3.12.16
+OpenSSL 3.5.7 9 Jun 2026
+pip module: ModuleNotFoundError: No module named 'pip'
+ensurepip: ls: cannot access '/usr/local/lib/python3.12/ensurepip': No such file or directory
+pip binaries: ls: cannot access '/usr/local/bin/pip*': No such file or directory
+ls: cannot access '/src': No such file or directory
+uv in image: none
+venv dist-infos: 55
+postgres migrations: 25
+pem/key/.env outside system dirs: 0
+=== panasa/factory-control-plane:d16e-local
+id=sha256:80bcaad2a63eb2992dfce3b517f468739f1601f4c7d561672dbc4e0257fe0c1b size_bytes=58980854 user=10001:10001 stopsignal=SIGTERM workdir=/opt/panasa entrypoint=["python","-m","panasa_factory_api"] healthcheck={"Interval":30000000000,"Retries":3,"StartPeriod":60000000000,"Test":["CMD","python","-I","/opt/panasa/healthcheck.py","control-plane"],"Timeout":5000000000}
+cmd=["serve"]
+labels={"org.opencontainers.image.base.digest":"sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b","org.opencontainers.image.base.name":"docker.io/library/python:3.12-slim","org.opencontainers.image.created":"2026-11-16T13:15:59Z","org.opencontainers.image.description":"Panasa Agent Factory control plane (Factory API)","org.opencontainers.image.revision":"80dc8878dc4a94dc88a482e4093ddb3df216e63f-dirty","org.opencontainers.image.source":"panasa-agent-factory/control-plane","org.opencontainers.image.title":"panasa-factory-control-plane","org.opencontainers.image.version":"0.7.2"}
+id: uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+Python 3.12.16
+OpenSSL 3.5.7 9 Jun 2026
+pip module: ModuleNotFoundError: No module named 'pip'
+ensurepip: ls: cannot access '/usr/local/lib/python3.12/ensurepip': No such file or directory
+pip binaries: ls: cannot access '/usr/local/bin/pip*': No such file or directory
+ls: cannot access '/src': No such file or directory
+uv in image: none
+venv dist-infos: 21
+postgres migrations: 25
+pem/key/.env outside system dirs: 0
+=== panasa/decision-authority:d16e-local
+id=sha256:00b8e37a771f8e163b9901134bc44d9500522ee5f7c493625a91d871c4f34073 size_bytes=58720123 user=10001:10001 stopsignal=SIGTERM workdir=/opt/panasa entrypoint=["python","-m"] healthcheck={"Interval":30000000000,"Retries":3,"StartPeriod":60000000000,"Test":["CMD","python","-I","/opt/panasa/healthcheck.py","decision-authority"],"Timeout":5000000000}
+cmd=["panasa_decision_authority"]
+labels={"org.opencontainers.image.base.digest":"sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b","org.opencontainers.image.base.name":"docker.io/library/python:3.12-slim","org.opencontainers.image.created":"2026-11-16T13:15:59Z","org.opencontainers.image.description":"Panasa Decision Authority (and its identity-proxy sidecar)","org.opencontainers.image.revision":"80dc8878dc4a94dc88a482e4093ddb3df216e63f-dirty","org.opencontainers.image.source":"panasa-agent-factory/decision-authority","org.opencontainers.image.title":"panasa-decision-authority","org.opencontainers.image.version":"0.1.0"}
+id: uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+Python 3.12.16
+OpenSSL 3.5.7 9 Jun 2026
+pip module: ModuleNotFoundError: No module named 'pip'
+ensurepip: ls: cannot access '/usr/local/lib/python3.12/ensurepip': No such file or directory
+pip binaries: ls: cannot access '/usr/local/bin/pip*': No such file or directory
+ls: cannot access '/src': No such file or directory
+uv in image: none
+venv dist-infos: 20
+postgres migrations: 25
+pem/key/.env outside system dirs: 0

@@ -1,0 +1,5 @@
+Path:      /db/6/vulnerability.db
+Schema:    v6.1.10
+Built:     2026-11-16T06:30:54Z
+From:      https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.10_2026-11-15T16:11:12Z_1794810654.tar.zst?checksum=sha256%3Add51add686f29657dd7d71af8dc61d33cbb3e99772e263d2949b7adec4ce4102
+Status:    valid

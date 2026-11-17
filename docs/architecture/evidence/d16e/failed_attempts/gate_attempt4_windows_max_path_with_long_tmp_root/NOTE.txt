@@ -1,0 +1,13 @@
+Gate attempt 4 (final tree b1411a72..., token d8fbbcec, started 15:59:35 UTC): FAILED, environmental. Preserved, not bypassed.
+
+- Passed: runtime-core 1608, rag-engine 65, agent-harness 638/3s, model-gateway 109, providers-local 107,
+  providers-aws 442/31s, langgraph-adapter 42, runtime 187, decision-authority 311, control-plane 310/1s.
+- providers-postgres: 612 passed, 7 failed (test_trust_audit_export.py), 18 errors (test_evidence_integrity.py
+  fixture). Every one is alert='destination_unavailable' from the LOCAL/TEST LocalObjectLockStore.
+- Root cause (reproduced): the store writes <key>.json then <key>.lock.json under tmp_path. With TMP set to
+  %LOCALAPPDATA%\panasa-gate-tmp (the attempt-3 workaround) the lock path is 264 characters; Windows MAX_PATH is
+  260 and LongPathsEnabled=0, so the second write raises FileNotFoundError, which the exporter correctly reports
+  as destination_unavailable. Under the default %TEMP% (8.3 short name C:\Users\PANASA~1\AppData\Local\Temp)
+  the same path is 248 characters, which is why earlier gates passed.
+- Not a product failure. Rerun (attempt 5) with a SHORT stable TMP/TEMP root outside %TEMP% and outside the
+  repository. Environment only: no test, assertion, package list or gate condition changed.

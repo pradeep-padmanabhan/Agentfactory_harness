@@ -1,0 +1,15 @@
+{
+  "blocking": [],
+  "counts": {
+    "High": 61,
+    "Low": 17,
+    "Medium": 71,
+    "Negligible": 50,
+    "Unknown": 16
+  },
+  "decision": "FAIL",
+  "excepted": [],
+  "reasons": [
+    "register_not_approved"
+  ]
+}

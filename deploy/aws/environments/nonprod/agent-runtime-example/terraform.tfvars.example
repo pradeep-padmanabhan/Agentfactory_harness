@@ -1,0 +1,7 @@
+account_id           = "111111111111"
+agent_id             = "synthetic-faq"
+agent_version        = 1
+tenant_id            = "synthetic-a"
+runtime_image_digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+health_check_command = ["CMD", "python", "-I", "/opt/panasa/healthcheck.py", "runtime"]
+model_arns           = ["arn:aws:bedrock:eu-west-2::foundation-model/example.synthetic-model-v1:0"]

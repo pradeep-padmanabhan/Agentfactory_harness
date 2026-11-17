@@ -1,0 +1,4 @@
+panasa/agent-runtime:d16e-local cold-import-ms: 29946 7354 4737 5248 7281 
+g2review/runtime:slim-new-nopip cold-import-ms: 28630 3938 3595 4164 4374 
+g2review/runtime:bookworm-nopip cold-import-ms: 31237 4244 3991 5273 7013 
+g2review/runtime:distroless-cc cold-import-ms: 15722 4650 3874 4096 3738 

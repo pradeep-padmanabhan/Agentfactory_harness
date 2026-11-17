@@ -1,0 +1,22 @@
+# H6-NP NON-PRODUCTION TEST-WINDOW TEMPLATE (D16-E §4.2) — NOT APPLIED, NOT A DEPLOYMENT FILE.
+#
+# Inputs for the ORCHESTRATOR service only (deploy/aws/modules/ecs_service), in the Panasa
+# non-production account, during ONE approved window (Approval E / decision E-5).
+#
+# - Set the window ONLY through `orchestrator_test_window`. Never put
+#   the raw orchestrator test switch in `environment_variables`: the module's validation
+#   refuses it, and runtime/tests/test_h6np_guard.py fails on any deployment file that sets it.
+# - The module refuses the window for environment names prod/production/live and needs the
+#   recorded approval reference (>= 6 characters).
+# - The two specialist services are ordinary standard agents: they get NO window.
+# - Teardown: set `orchestrator_test_window = null` (or delete this file's copy), apply,
+#   and prove H-6 refuses again (H6NP_RUNBOOK.md, Teardown).
+#
+# Copy to the non-production stack's own *.auto.tfvars ONLY for the window, after
+# Approval E is recorded; delete the copy at teardown. Its presence anywhere else is a finding.
+
+environment = "nonprod"
+
+orchestrator_test_window = {
+  approval_ref = "APPROVAL-E-H6NP-<recorded-id>"
+}

@@ -1,0 +1,21 @@
+===== panasa/agent-runtime @ sha256:4572a2f5b051414606282c6b3fad912b5c1cd93c16339eaf6bee8b7c459adce3
+--- run 1: no exception register
+exit=1
+FAIL ['high_fix_available_never_exceptable', 'high_no_fix_without_valid_exception'] {'high_no_fix_without_valid_exception': 59, 'high_fix_available_never_exceptable': 2}
+--- run 2: PROPOSED (unsigned) register + pinned trust file
+exit=1
+FAIL ['register_not_approved']
+===== panasa/factory-control-plane @ sha256:80bcaad2a63eb2992dfce3b517f468739f1601f4c7d561672dbc4e0257fe0c1b
+--- run 1: no exception register
+exit=1
+FAIL ['high_fix_available_never_exceptable', 'high_no_fix_without_valid_exception'] {'high_no_fix_without_valid_exception': 59, 'high_fix_available_never_exceptable': 2}
+--- run 2: PROPOSED (unsigned) register + pinned trust file
+exit=1
+FAIL ['register_not_approved']
+===== panasa/decision-authority @ sha256:00b8e37a771f8e163b9901134bc44d9500522ee5f7c493625a91d871c4f34073
+--- run 1: no exception register
+exit=1
+FAIL ['high_fix_available_never_exceptable', 'high_no_fix_without_valid_exception'] {'high_no_fix_without_valid_exception': 59, 'high_fix_available_never_exceptable': 2}
+--- run 2: PROPOSED (unsigned) register + pinned trust file
+exit=1
+FAIL ['register_not_approved']

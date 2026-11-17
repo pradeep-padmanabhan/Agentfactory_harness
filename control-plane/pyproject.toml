@@ -34,6 +34,17 @@ dev = [
 
 [tool.uv]
 required-version = ">=0.12.3"
+# D16-E G2 (approved 2026-11-17): pin the PEP 517 build backend of the repository path
+# packages and its closure (uv.lock does not lock build requirements otherwise). Hashes,
+# source, licences and scan: docs/architecture/evidence/d16e/g2_containers/G2_HATCHLING_LOCK.md
+build-constraint-dependencies = [
+    "hatchling==1.33.0",
+    "packaging==26.3",
+    "pathspec==1.1.1",
+    "pluggy==1.7.0",
+    "tomlkit==0.15.2",
+    "trove-classifiers==2026.9.21.13",
+]
 constraint-dependencies = [
     "annotated-doc==0.0.5",
     "annotated-types==0.8.0",

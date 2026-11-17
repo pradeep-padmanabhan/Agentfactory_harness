@@ -1,0 +1,5 @@
+account_id        = "222222222222"
+github_repository = "example-org/panasa-agent-factory"
+state_bucket_arn  = "arn:aws:s3:::panasa-nonprod-tfstate-222222222222"
+state_kms_key_arn = "arn:aws:kms:eu-west-2:222222222222:key/00000000-0000-0000-0000-000000000000"
+audit_bucket_name = "panasa-nonprod-trust-audit-222222222222"

@@ -1,0 +1,46 @@
+=== panasa/agent-runtime:d16e-local
+
+id=sha256:5c682ff1fd7b777f5675aa2fce11c0f6de73bfb2330a1af2303a73e97963f347 size_bytes=74413460 user=10001:10001 stopsignal=SIGTERM workdir=/opt/panasa entrypoint=["python","-m","panasa_runtime_api"] cmd=(none) healthcheck={"Interval":30000000000,"Retries":3,"StartPeriod":60000000000,"Test":["CMD","python","-I","/opt/panasa/healthcheck.py","runtime"],"Timeout":5000000000}
+env=["PATH=/opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","LANG=C.UTF-8","GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305","PYTHON_VERSION=3.12.14","PYTHON_SHA256=5c8462af5790baf43a321a1559dbe0db06d1be4300fb85fb53c40060668e548a","PYTHONDONTWRITEBYTECODE=1","PYTHONUNBUFFERED=1","PYTHONSAFEPATH=1","HOME=/tmp","TMPDIR=/tmp"]
+labels={"org.opencontainers.image.base.digest":"sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a","org.opencontainers.image.base.name":"docker.io/library/python:3.12-slim","org.opencontainers.image.created":"2026-11-16T13:15:59Z","org.opencontainers.image.description":"Panasa Generic Agent Runtime (Harness + capability modules)","org.opencontainers.image.revision":"80dc8878dc4a94dc88a482e4093ddb3df216e63f-dirty","org.opencontainers.image.source":"panasa-agent-factory/runtime","org.opencontainers.image.title":"panasa-agent-runtime","org.opencontainers.image.version":"0.6.0"}
+id: uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+Python 3.12.14
+ls: cannot access '/src': No such file or directory
+uv in image: none
+curl: none
+venv dist-infos: 55
+uv_cache.json files: 0
+editable .pth links to /src: 0
+postgres migrations: 25
+tests dirs in panasa packages: 0
+pem/key/.env outside system dirs: 0
+=== panasa/factory-control-plane:d16e-local
+id=sha256:1405dd563b307ec44f019c49d956fc03fa5c9804c70253dc34bfd1267fa282dc size_bytes=58901196 user=10001:10001 stopsignal=SIGTERM workdir=/opt/panasa entrypoint=["python","-m","panasa_factory_api"] cmd=["serve"] healthcheck={"Interval":30000000000,"Retries":3,"StartPeriod":60000000000,"Test":["CMD","python","-I","/opt/panasa/healthcheck.py","control-plane"],"Timeout":5000000000}
+env=["PATH=/opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","LANG=C.UTF-8","GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305","PYTHON_VERSION=3.12.14","PYTHON_SHA256=5c8462af5790baf43a321a1559dbe0db06d1be4300fb85fb53c40060668e548a","PYTHONDONTWRITEBYTECODE=1","PYTHONUNBUFFERED=1","PYTHONSAFEPATH=1","HOME=/tmp","TMPDIR=/tmp"]
+labels={"org.opencontainers.image.base.digest":"sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a","org.opencontainers.image.base.name":"docker.io/library/python:3.12-slim","org.opencontainers.image.created":"2026-11-16T13:15:59Z","org.opencontainers.image.description":"Panasa Agent Factory control plane (Factory API)","org.opencontainers.image.revision":"80dc8878dc4a94dc88a482e4093ddb3df216e63f-dirty","org.opencontainers.image.source":"panasa-agent-factory/control-plane","org.opencontainers.image.title":"panasa-factory-control-plane","org.opencontainers.image.version":"0.7.2"}
+id: uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+Python 3.12.14
+ls: cannot access '/src': No such file or directory
+uv in image: none
+curl: none
+venv dist-infos: 21
+uv_cache.json files: 0
+editable .pth links to /src: 0
+postgres migrations: 25
+tests dirs in panasa packages: 0
+pem/key/.env outside system dirs: 0
+=== panasa/decision-authority:d16e-local
+id=sha256:5907f67d3118c4dc4f59df5e7331d4fe2f21cb7fc7f2f263d8f95720a70f89ba size_bytes=58640323 user=10001:10001 stopsignal=SIGTERM workdir=/opt/panasa entrypoint=["python","-m"] cmd=["panasa_decision_authority"] healthcheck={"Interval":30000000000,"Retries":3,"StartPeriod":60000000000,"Test":["CMD","python","-I","/opt/panasa/healthcheck.py","decision-authority"],"Timeout":5000000000}
+env=["PATH=/opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","LANG=C.UTF-8","GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305","PYTHON_VERSION=3.12.14","PYTHON_SHA256=5c8462af5790baf43a321a1559dbe0db06d1be4300fb85fb53c40060668e548a","PYTHONDONTWRITEBYTECODE=1","PYTHONUNBUFFERED=1","PYTHONSAFEPATH=1","HOME=/tmp","TMPDIR=/tmp"]
+labels={"org.opencontainers.image.base.digest":"sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a","org.opencontainers.image.base.name":"docker.io/library/python:3.12-slim","org.opencontainers.image.created":"2026-11-16T13:15:59Z","org.opencontainers.image.description":"Panasa Decision Authority (and its identity-proxy sidecar)","org.opencontainers.image.revision":"80dc8878dc4a94dc88a482e4093ddb3df216e63f-dirty","org.opencontainers.image.source":"panasa-agent-factory/decision-authority","org.opencontainers.image.title":"panasa-decision-authority","org.opencontainers.image.version":"0.1.0"}
+id: uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+Python 3.12.14
+ls: cannot access '/src': No such file or directory
+uv in image: none
+curl: none
+venv dist-infos: 20
+uv_cache.json files: 0
+editable .pth links to /src: 0
+postgres migrations: 25
+tests dirs in panasa packages: 0
+pem/key/.env outside system dirs: 0

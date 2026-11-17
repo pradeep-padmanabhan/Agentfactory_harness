@@ -1,0 +1,113 @@
+{
+  "definition_schema_version": "1",
+  "tenant_id": "tenant-local",
+  "agent_id": "orchestrator-local",
+  "version": 1,
+  "name": "Local synthetic agent",
+  "role": "orchestrator",
+  "model": {
+    "provider": "bedrock",
+    "model_id": "local-mock",
+    "temperature": 0.3,
+    "top_p": 0.9,
+    "max_tokens": 512,
+    "streaming": false,
+    "stop_sequences": []
+  },
+  "prompt": {
+    "system_prompt": "You are a synthetic test assistant. Use the lookup tool for questions and the wire_transfer tool only when asked to move money.",
+    "variables": []
+  },
+  "output": {
+    "format": "text",
+    "strict": true,
+    "max_retries": 2
+  },
+  "capabilities": {
+    "guardrails": {
+      "policy": {
+        "policy_id": "local-rules",
+        "provider_guardrail_ref": "local-rules",
+        "provider_guardrail_version": "1"
+      },
+      "flags": {
+        "prompt_injection": true,
+        "pii_detection": true,
+        "toxicity_filter": true,
+        "topic_filter": false,
+        "blocked_topics": [],
+        "hallucination_check": true,
+        "pii_strip_output": true
+      }
+    },
+    "orchestration": {
+      "sub_agents": [],
+      "routing_strategy": "llm",
+      "max_delegation_depth": 2,
+      "specialists": [
+        {
+          "agent_id": "orders-local",
+          "version": 1,
+          "definition_hash": "sha256:7b6a12345474bdc87f2a7232ca2e07863dbafe3161e8261d5012722a24a62525",
+          "agent_name": "orders-local",
+          "capability_description": "handles orders-local requests",
+          "order": 0,
+          "grant": {
+            "operations": "specialist_definition",
+            "max_risk": "MEDIUM",
+            "allow_review_pause": true
+          }
+        },
+        {
+          "agent_id": "payer-local",
+          "version": 1,
+          "definition_hash": "sha256:f4676a8f30a6d8ab8f25c167b0af55b7ebf54b3ea6b0f329979318f8f851fe24",
+          "agent_name": "payer-local",
+          "capability_description": "handles payer-local requests",
+          "order": 1,
+          "grant": {
+            "operations": "specialist_definition",
+            "max_risk": "HIGH",
+            "allow_review_pause": true
+          }
+        }
+      ],
+      "strategy": "parallel",
+      "sequence": [],
+      "rules": [],
+      "aggregation": {
+        "mode": "summarize"
+      },
+      "limits": {
+        "max_delegation_depth": 1,
+        "max_total_steps": 20,
+        "max_parallel": 4,
+        "tree_cost_budget_usd": 1.0,
+        "tree_timeout_seconds": 120,
+        "specialist_budgets": [],
+        "max_specialist_wait_seconds": 86400
+      }
+    },
+    "planning": {
+      "enabled": false
+    },
+    "builtin_skills": [],
+    "catalog_skills": [],
+    "mcp_servers": []
+  },
+  "limits": {
+    "rate_limit_rpm": 60,
+    "monthly_budget_usd": 5.0
+  },
+  "identity": {
+    "delegated_subjects": "disabled",
+    "delegation_origin": "default",
+    "accept_delegation_from": [],
+    "high_risk_initiator_scopes": [
+      "payments:approve"
+    ]
+  },
+  "audit_enabled": true,
+  "observability_enabled": true,
+  "provenance": "factory"
+}

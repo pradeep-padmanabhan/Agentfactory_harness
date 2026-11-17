@@ -1,0 +1,173 @@
+{
+  "definition_schema_version": "1",
+  "tenant_id": "tenant-local",
+  "agent_id": "orders-local",
+  "version": 1,
+  "name": "Local synthetic agent",
+  "role": "standard",
+  "model": {
+    "provider": "bedrock",
+    "model_id": "local-mock",
+    "temperature": 0.3,
+    "top_p": 0.9,
+    "max_tokens": 512,
+    "streaming": false,
+    "stop_sequences": []
+  },
+  "prompt": {
+    "system_prompt": "You are a synthetic test assistant. Use the lookup tool for questions and the wire_transfer tool only when asked to move money.",
+    "variables": []
+  },
+  "output": {
+    "format": "text",
+    "strict": true,
+    "max_retries": 2
+  },
+  "capabilities": {
+    "tools": {
+      "bindings": [
+        {
+          "tool_name": "lookup",
+          "description": "Synthetic lookup",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "q": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "q"
+            ],
+            "additionalProperties": false
+          },
+          "executor_type": "http",
+          "executor_ref": "local-lookup",
+          "timeout_ms": 10000,
+          "retry_count": 1,
+          "error_handling": "fail_request",
+          "operations": [
+            "invoke"
+          ]
+        },
+        {
+          "tool_name": "wire_transfer",
+          "description": "Synthetic transfer",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              }
+            },
+            "required": [
+              "amount"
+            ],
+            "additionalProperties": false
+          },
+          "executor_type": "http",
+          "executor_ref": "local-wire-transfer",
+          "timeout_ms": 10000,
+          "retry_count": 1,
+          "error_handling": "fail_request",
+          "operations": [
+            "invoke"
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "tool_name": "lookup",
+          "effect": "allow",
+          "operations": [
+            {
+              "operation": "invoke",
+              "registry_tool_id": "local-lookup",
+              "declared_risk": "LOW",
+              "effective_risk": "LOW",
+              "requires_human_approval": false,
+              "idempotency": "none"
+            }
+          ],
+          "data_scope": [],
+          "review": {
+            "origin": "customer_authored",
+            "reviewed_by_ref": "local-developer",
+            "reviewed_at": "2026-11-16T18:48:39.854630Z"
+          }
+        },
+        {
+          "tool_name": "wire_transfer",
+          "effect": "allow",
+          "operations": [
+            {
+              "operation": "invoke",
+              "registry_tool_id": "local-wire_transfer",
+              "declared_risk": "HIGH",
+              "effective_risk": "HIGH",
+              "requires_human_approval": false,
+              "idempotency": "none"
+            }
+          ],
+          "data_scope": [],
+          "review": {
+            "origin": "customer_authored",
+            "reviewed_by_ref": "local-developer",
+            "reviewed_at": "2026-11-16T18:48:39.854630Z"
+          }
+        }
+      ],
+      "idempotency_capabilities": []
+    },
+    "guardrails": {
+      "policy": {
+        "policy_id": "local-rules",
+        "provider_guardrail_ref": "local-rules",
+        "provider_guardrail_version": "1"
+      },
+      "flags": {
+        "prompt_injection": true,
+        "pii_detection": true,
+        "toxicity_filter": true,
+        "topic_filter": false,
+        "blocked_topics": [],
+        "hallucination_check": true,
+        "pii_strip_output": true
+      }
+    },
+    "hitl": {
+      "enabled": true,
+      "trigger_conditions": [],
+      "timeout_hours": 1,
+      "reviewers": []
+    },
+    "planning": {
+      "enabled": false
+    },
+    "builtin_skills": [],
+    "catalog_skills": [],
+    "mcp_servers": []
+  },
+  "limits": {
+    "rate_limit_rpm": 60,
+    "monthly_budget_usd": 5.0
+  },
+  "identity": {
+    "delegated_subjects": "disabled",
+    "delegation_origin": "default",
+    "accept_delegation_from": [
+      {
+        "orchestrator_agent_id": "orchestrator-local",
+        "max_risk": "MEDIUM",
+        "accept_delegated_subjects": true
+      }
+    ],
+    "high_risk_initiator_scopes": []
+  },
+  "audit_enabled": true,
+  "observability_enabled": true,
+  "provenance": "factory"
+}

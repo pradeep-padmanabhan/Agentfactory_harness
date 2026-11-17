@@ -1,0 +1,1 @@
+A second runner launched by mistake while attempt 3 (token 6b8e1a4c, started 13:07:05 UTC) was already running was REFUSED by the shared cluster lock (SharedClusterBusyError), as designed. It ran no tests. Its stderr truncated gate/gate_console.txt; gate/gate_run.txt is the authoritative attempt-3 log.

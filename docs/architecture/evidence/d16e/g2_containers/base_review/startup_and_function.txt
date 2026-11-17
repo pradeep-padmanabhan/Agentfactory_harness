@@ -1,0 +1,16 @@
+panasa/agent-runtime:d16e-local engine=local time_to_healthy_ms=8743 4712 4474 sigterm_ms(last)=828 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:bc8eabfbf8cb971a6078e8013c6a3e2e35cc1de6fa4fa070964f67abc6ddedb0","role":"standard","engine":"local","engine_factory":"
+panasa/agent-runtime:d16e-local engine=langgraph time_to_healthy_ms=8170 5612 3468 sigterm_ms(last)=1451 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:33ea4c23eb8f068642d651a31a9088d40071f4ad5ad9a39b312f8163976fa4a8","role":"standard","engine":"langgraph","engine_factor
+g2review/runtime:slim-new-nopip engine=local time_to_healthy_ms=3748 3885 7558 sigterm_ms(last)=1494 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:ca5cca23c37fc451e1e0a2191e46fa8830128004deb636c65cad2854f7172e9f","role":"standard","engine":"local","engine_factory":"
+g2review/runtime:slim-new-nopip engine=langgraph time_to_healthy_ms=7319 8229 9120 sigterm_ms(last)=1488 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:54d7ac75aaf5fadacd69bde13d68604d1c89897054b15e638337883c655a2dd1","role":"standard","engine":"langgraph","engine_factor
+g2review/runtime:bookworm-nopip engine=local time_to_healthy_ms=6624 6181 7080 sigterm_ms(last)=1470 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:2f6d2b690659cc7fb34ce5f23d419ab012920afe34fa7b106bdd6969c6dbaf5f","role":"standard","engine":"local","engine_factory":"
+g2review/runtime:bookworm-nopip engine=langgraph time_to_healthy_ms=10549 11277 8206 sigterm_ms(last)=1151 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:45caf8144d3c7908c995c3ba88f77f98743dc5187892534fcb24c73e7a174070","role":"standard","engine":"langgraph","engine_factor
+g2review/runtime:distroless-cc engine=local time_to_healthy_ms=6544 6989 5587 sigterm_ms(last)=1238 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:218c42f54630d0c1ddc0f7b2900cf794ea24a725d338f79189735a6e19eb8ac9","role":"standard","engine":"local","engine_factory":"
+g2review/runtime:distroless-cc engine=langgraph time_to_healthy_ms=9125 8357 6902 sigterm_ms(last)=1045 exit=0
+   ready: {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:9a8b37ccda113b50c226851d604b1e358d7dafb097220df45768c0daf976de48","role":"standard","engine":"langgraph","engine_factor

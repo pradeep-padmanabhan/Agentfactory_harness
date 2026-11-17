@@ -1,0 +1,9 @@
+account_id               = "111111111111"
+approval_signer_role_arn = "arn:aws:iam::111111111111:role/panasa-nonprod-test-approver"
+trust_signer_role_arn    = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-signer"
+key_admin_role_arns      = ["arn:aws:iam::111111111111:role/panasa-kms-admin"]
+signing_keys = {
+  "chk-synth-a-nonprod" = { purpose = "revocation_checkpoint", tenant_id = "synthetic-a", environment = "test", algorithm = "ECDSA_P256_SHA256" }
+  "oa-synth-a-nonprod"  = { purpose = "operator_assertion", tenant_id = "synthetic-a", environment = "test", algorithm = "ED25519" }
+  "td-synth-a-nonprod"  = { purpose = "trust_document", tenant_id = "synthetic-a", environment = "test", algorithm = "ECDSA_P256_SHA256" }
+}

@@ -1,0 +1,51 @@
+# G2 (D16-E W8): build context for the service images. Build from the repository root:
+#   docker build -f runtime/Dockerfile .
+# ALLOWLIST: everything is excluded, then only what the images need is re-included.
+# docs/, legacy-reference/, frontend/, e2e/, deploy/local/ (secrets, devact_0019, data),
+# deploy/aws/, .git and every other path never enter the build context.
+*
+
+!runtime
+!control-plane
+!decision-authority
+!packages
+!deploy/containers
+
+# Re-excluded inside the allowlisted trees (later rules win).
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/tests
+**/dist
+**/build
+**/*.egg-info
+**/node_modules
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.crt
+**/secrets
+**/data
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.log
+**/*.jsonl
+decision-authority/scripts
+runtime/capability-lock.example.yaml
+
+# Defence in depth: never in the context even if the allowlist above changes.
+.git
+docs
+legacy-reference
+frontend
+e2e
+deploy/local
+deploy/aws

@@ -1,0 +1,22 @@
+G3 Cognito/OIDC Factory auth - control-plane checks (2026-11-17T10:03:29Z, PANASA_PG_PORT=55532, uv --offline)
+
+## ruff check src tests
+All checks passed!
+## ruff format --check src tests
+47 files already formatted
+## mypy (strict, src)
+Success: no issues found in 27 source files
+
+## focused: pytest tests/test_oidc_auth.py tests/test_local_auth.py tests/test_boundaries.py
+124 passed in 33.36s
+(tests/test_oidc_auth.py contributes 91 tests. An earlier focused attempt hit
+ SharedClusterBusyError because another runner held the shared cluster lock; this run
+ retried after the lock was released, with nothing bypassed.)
+
+## full control-plane: pytest -q -p no:cacheprovider (full tree)
+........................................................................ [ 49%]
+........................................................................ [ 73%]
+........................................................................ [ 98%]
+....                                                                     [100%]
+291 passed, 1 skipped in 947.47s (0:15:47)
+exit=0

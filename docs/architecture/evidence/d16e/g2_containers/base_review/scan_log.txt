@@ -1,0 +1,10 @@
+base-new-slim-trixie rc=0 ref=python@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+base-slim-bookworm rc=0 ref=python@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
+base-distroless-python3-debian12 rc=0 ref=gcr.io/distroless/python3-debian12@sha256:2fdb05402a2cf21cf78fdb3ba4c5db167241e9e498140f5bf689d7efb773731f
+base-distroless-python3-debian13 rc=0 ref=gcr.io/distroless/python3-debian13@sha256:60faad2efce94a847f32e2adbcaefeb2e4fd3e3a78075a3abb600904a5e010e9
+base-distroless-cc-debian13 rc=0 ref=gcr.io/distroless/cc-debian13@sha256:809d04afa1be033c441f76bb0051878c342fb76d0ea236bc6dc94b655fa0fbd6
+base-chainguard-python-latest rc=0 ref=cgr.dev/chainguard/python@sha256:6a467605cd347cb7af8404af3648d01c2b39a967c342b70bbd5ef39dd0b74f5c
+variant-runtime-slim-new-nopip rc=0 ref=g2review/runtime:slim-new-nopip
+variant-runtime-bookworm-nopip rc=0 ref=g2review/runtime:bookworm-nopip
+variant-runtime-distroless-cc rc=0 ref=g2review/runtime:distroless-cc
+base-current-slim-trixie rc=0 ref=g2review/base-current:2c941e86

@@ -1,0 +1,177 @@
+# D16E verification pipeline (PREPARED, NOT ACTIVATED).
+#
+# Manual trigger only: pushing this branch starts nothing. Before activation the pipeline
+# review must (1) replace every `@PIN_REQUIRED` with the reviewed full commit SHA of that
+# action, (2) record the scanner image digests, and (3) add pull_request triggers.
+# No AWS credentials of any kind are used here; this workflow never touches AWS.
+name: d16e-verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d16e-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: lint, types, tests (${{ matrix.package }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - packages/runtime-core
+          - packages/rag-engine
+          - packages/agent-harness
+          - packages/model-gateway
+          - packages/providers-local
+          - packages/providers-aws
+          - packages/langgraph-adapter
+          - runtime
+          - decision-authority
+          - control-plane
+          - packages/providers-postgres
+    services:
+      postgres:
+        # Same reviewed image as deploy/local/compose.yaml.
+        image: pgvector/pgvector:0.8.7-pg17-trixie@sha256:7a7e9f22015b67edb4bef5c59daeebcd7e74bfa570df6ce60ae01237c8648a84
+        ports: ["55432:5432"]
+        env:
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@PIN_REQUIRED
+        with:
+          version: "0.9.17"
+      - name: ruff, format, mypy
+        working-directory: ${{ matrix.package }}
+        run: |
+          uv sync --frozen
+          uv run ruff check src tests
+          uv run ruff format --check src tests
+          uv run mypy
+      - name: pytest
+        working-directory: ${{ matrix.package }}
+        run: uv run pytest -q -p no:cacheprovider
+
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@PIN_REQUIRED
+        env:
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+  sast:
+    name: SAST (semgrep, bandit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - name: semgrep
+        run: |
+          pipx run --spec "semgrep==1.142.0" semgrep scan --error --config p/python --config p/security-audit \
+            --exclude legacy-reference --exclude frontend runtime control-plane decision-authority packages
+      - name: bandit
+        run: |
+          pipx run --spec "bandit==1.8.6" bandit -q -r runtime/src control-plane/src decision-authority/src packages -x "*/tests/*" -ll
+
+  dependencies:
+    name: software composition analysis
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - uses: google/osv-scanner-action/osv-scanner-action@PIN_REQUIRED
+        with:
+          scan-args: |-
+            --recursive
+            --lockfile-only
+            ./
+
+  terraform:
+    name: terraform fmt, validate, test, IaC scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@PIN_REQUIRED
+        with:
+          terraform_version: "1.15.8"
+      - name: fmt
+        run: terraform fmt -check -recursive deploy/aws
+      - name: validate every stack (no backend, no credentials)
+        run: |
+          for d in deploy/aws/environments/nonprod/*/; do
+            (cd "$d" && terraform init -backend=false -input=false && terraform validate)
+          done
+      - name: terraform test (mocked provider)
+        run: |
+          for d in deploy/aws/k1_signing deploy/aws/modules/*/; do
+            if ls "$d"/tests/*.tftest.hcl >/dev/null 2>&1; then (cd "$d" && terraform init -backend=false -input=false && terraform test); fi
+          done
+      - name: checkov
+        run: pipx run --spec "checkov==3.2.469" checkov -d deploy/aws --framework terraform --quiet --compact
+
+  images:
+    name: build, SBOM, vulnerability scan + gate (${{ matrix.service }})
+    runs-on: ubuntu-24.04
+    needs: [python, secrets, sast, dependencies]
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [runtime, control-plane, decision-authority]
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@PIN_REQUIRED
+        with:
+          version: "0.12.3"  # the version every uv.lock requires (>=0.12.3)
+      - name: build (reproducible)
+        run: |
+          docker build --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            --build-arg VCS_REF="${GITHUB_SHA}" -f "${{ matrix.service }}/Dockerfile" \
+            -t "panasa/${{ matrix.service }}:${GITHUB_SHA}" .
+      - name: SBOM (syft)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:v1.54.1 \
+            "panasa/${{ matrix.service }}:${GITHUB_SHA}" -o spdx-json > sbom.spdx.json
+      - name: vulnerability scan (grype JSON report; the gate below decides)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/grype@PIN_REQUIRED \
+            "panasa/${{ matrix.service }}:${GITHUB_SHA}" -o json > grype.json
+      # D16-E G2: fail closed. CRITICAL and HIGH-with-fix always fail; a no-fix HIGH passes
+      # only with an exact, Ed25519-signed, unexpired (<= 90 days) exception bound to this
+      # image repository AND digest, signed by a key pinned in
+      # deploy/containers/vulnerability-exception-trust.json (empty: nothing can be excepted).
+      - name: vulnerability gate (signed, CVE-specific, expiring exceptions)
+        run: |
+          digest="$(docker image inspect --format '{{.Id}}' "panasa/${{ matrix.service }}:${GITHUB_SHA}")"
+          register=deploy/containers/vulnerability-exceptions.json
+          set -- --report grype.json --image-repository "panasa/${{ matrix.service }}" \
+            --image-digest "${digest}" --trust deploy/containers/vulnerability-exception-trust.json
+          if [ -f "${register}" ]; then set -- "$@" --exceptions "${register}"; fi
+          uv run --frozen --project packages/providers-aws \
+            python -m panasa_providers_aws.vuln_gate "$@" | tee gate.json
+      - uses: actions/upload-artifact@PIN_REQUIRED
+        if: always()
+        with:
+          name: sbom-scan-gate-${{ matrix.service }}
+          path: |
+            sbom.spdx.json
+            grype.json
+            gate.json

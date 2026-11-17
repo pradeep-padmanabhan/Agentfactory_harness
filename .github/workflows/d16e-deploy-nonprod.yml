@@ -1,0 +1,143 @@
+# D16E Panasa non-production deployment (PREPARED, NOT ACTIVATED).
+#
+# Manual trigger only. Nothing here may run until the deployment approval (D16E §7, approvals
+# A-E) is recorded and every `@PIN_REQUIRED` is replaced with a reviewed commit SHA.
+#
+# - No stored AWS access keys: each job federates with GitHub OIDC into a role created by the
+#   cicd-workload stack, bound to ONE GitHub environment.
+# - `plan` runs as the read-only plan role and records the plan file's SHA-256.
+# - `apply` runs as the apply role in the `<env>-workload-apply` environment, whose required
+#   reviewers ARE the approval gate. It refuses a plan whose digest differs from the approved
+#   one, applies exactly that plan, then re-plans and fails unless there are no changes.
+# - Images are signed by digest and deployed by digest only (F11); a tag is never deployed.
+# - Rollback: re-run with the previous approved image digests (the previous version keeps
+#   serving until the new one is healthy, R22), or destroy in non-production.
+# Target customer model (Phase 3): the CUSTOMER's pipeline pulls the generated Terraform and
+# runs this flow with the customer's own roles; Panasa holds no customer credentials.
+name: d16e-deploy-nonprod
+
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: "nonprod stack (network | platform | agent-runtime-example)"
+        required: true
+        type: choice
+        options: [network, platform, agent-runtime-example]
+      approved_plan_sha256:
+        description: "SHA-256 of the plan approved in the change record (apply only)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d16e-deploy-nonprod-${{ inputs.stack }}
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  STACK_DIR: deploy/aws/environments/nonprod/${{ inputs.stack }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    environment: nonprod-workload-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      plan_sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+        with:
+          role-to-assume: ${{ vars.NONPROD_PLAN_ROLE_ARN }}
+          aws-region: eu-west-2
+          role-session-name: panasa-nonprod-plan-${{ github.run_id }}
+      - uses: hashicorp/setup-terraform@PIN_REQUIRED
+        with:
+          terraform_version: "1.15.8"
+      - name: plan
+        working-directory: ${{ env.STACK_DIR }}
+        run: |
+          printf '%s' "${{ vars.NONPROD_BACKEND_HCL }}" > backend.hcl
+          printf '%s' "${{ vars.NONPROD_TFVARS }}" > nonprod.auto.tfvars
+          terraform init -input=false -backend-config=backend.hcl
+          terraform plan -input=false -lock-timeout=5m -out=plan.bin
+          terraform show -no-color plan.bin > plan.txt
+      - id: digest
+        working-directory: ${{ env.STACK_DIR }}
+        run: echo "sha256=$(sha256sum plan.bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@PIN_REQUIRED
+        with:
+          name: plan-${{ inputs.stack }}
+          path: |
+            ${{ env.STACK_DIR }}/plan.bin
+            ${{ env.STACK_DIR }}/plan.txt
+          retention-days: 7
+
+  apply:
+    needs: plan
+    if: ${{ inputs.approved_plan_sha256 != '' }}
+    runs-on: ubuntu-24.04
+    environment: nonprod-workload-apply # required reviewers = the approval gate
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: the approved plan is the plan being applied
+        run: |
+          test "${{ needs.plan.outputs.plan_sha256 }}" = "${{ inputs.approved_plan_sha256 }}" \
+            || { echo "plan digest differs from the approved digest: refusing"; exit 1; }
+      - uses: actions/checkout@PIN_REQUIRED
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@PIN_REQUIRED
+        with:
+          name: plan-${{ inputs.stack }}
+          path: ${{ env.STACK_DIR }}
+      - name: re-check the downloaded plan digest
+        working-directory: ${{ env.STACK_DIR }}
+        run: echo "${{ inputs.approved_plan_sha256 }}  plan.bin" | sha256sum -c -
+      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+        with:
+          role-to-assume: ${{ vars.NONPROD_APPLY_ROLE_ARN }}
+          aws-region: eu-west-2
+          role-session-name: panasa-nonprod-apply-${{ github.run_id }}
+      - uses: hashicorp/setup-terraform@PIN_REQUIRED
+        with:
+          terraform_version: "1.15.8"
+      - name: apply exactly the approved plan, then prove no drift remains
+        working-directory: ${{ env.STACK_DIR }}
+        run: |
+          printf '%s' "${{ vars.NONPROD_BACKEND_HCL }}" > backend.hcl
+          printf '%s' "${{ vars.NONPROD_TFVARS }}" > nonprod.auto.tfvars
+          terraform init -input=false -backend-config=backend.hcl
+          terraform apply -input=false plan.bin
+          terraform plan -input=false -detailed-exitcode -lock-timeout=5m
+
+  sign-images:
+    # Image signing by digest (R31/F11). Runs only for the platform stack, after apply review.
+    needs: apply
+    if: ${{ inputs.stack == 'platform' }}
+    runs-on: ubuntu-24.04
+    environment: nonprod-workload-apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+        with:
+          role-to-assume: ${{ vars.NONPROD_SIGNER_ROLE_ARN }}
+          aws-region: eu-west-2
+      - uses: sigstore/cosign-installer@PIN_REQUIRED
+      - name: verify every deployed reference is a signed digest
+        run: |
+          for ref in ${{ vars.NONPROD_IMAGE_REFERENCES }}; do
+            case "$ref" in *@sha256:*) ;; *) echo "not a digest: $ref"; exit 1;; esac
+            cosign verify --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" "$ref"
+          done

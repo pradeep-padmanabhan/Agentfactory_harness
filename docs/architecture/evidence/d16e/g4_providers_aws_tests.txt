@@ -1,0 +1,46 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.6.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws\.venv\Scripts\python.exe
+rootdir: E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-aws
+configfile: pyproject.toml
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 36 items
+
+tests/test_clamav_signatures.py::test_publish_then_install_happy_path PASSED [  2%]
+tests/test_clamav_signatures.py::test_second_runs_are_unchanged_and_report_is_sanitised PASSED [  5%]
+tests/test_clamav_signatures.py::test_empty_bucket_is_refused_and_alerted PASSED [  8%]
+tests/test_clamav_signatures.py::test_sha256_mismatch_in_the_store_is_refused_and_previous_set_kept PASSED [ 11%]
+tests/test_clamav_signatures.py::test_partial_object_in_the_store_is_refused PASSED [ 13%]
+tests/test_clamav_signatures.py::test_missing_object_is_refused PASSED   [ 16%]
+tests/test_clamav_signatures.py::test_signature_failure_at_acquisition_publishes_nothing PASSED [ 19%]
+tests/test_clamav_signatures.py::test_missing_detached_signature_is_refused PASSED [ 22%]
+tests/test_clamav_signatures.py::test_signature_failure_at_install_keeps_previous_set PASSED [ 25%]
+tests/test_clamav_signatures.py::test_partial_download_at_acquisition_is_refused PASSED [ 27%]
+tests/test_clamav_signatures.py::test_interrupted_install_restores_the_previous_set PASSED [ 30%]
+tests/test_clamav_signatures.py::test_stale_set_is_never_published PASSED [ 33%]
+tests/test_clamav_signatures.py::test_exactly_fourteen_days_is_still_accepted PASSED [ 36%]
+tests/test_clamav_signatures.py::test_stale_manifest_is_refused_at_install_and_previous_set_kept PASSED [ 38%]
+tests/test_clamav_signatures.py::test_future_build_time_is_refused PASSED [ 41%]
+tests/test_clamav_signatures.py::test_the_freshness_limit_cannot_exceed_fourteen_days PASSED [ 44%]
+tests/test_clamav_signatures.py::test_older_version_is_never_published PASSED [ 47%]
+tests/test_clamav_signatures.py::test_installer_refuses_a_signed_but_older_non_rollback_manifest PASSED [ 50%]
+tests/test_clamav_signatures.py::test_installer_refuses_a_manifest_sequence_regression PASSED [ 52%]
+tests/test_clamav_signatures.py::test_explicit_rollback_is_audited_and_installed PASSED [ 55%]
+tests/test_clamav_signatures.py::test_rollback_to_a_stale_set_is_refused PASSED [ 58%]
+tests/test_clamav_signatures.py::test_tampered_manifest_is_refused PASSED [ 61%]
+tests/test_clamav_signatures.py::test_manifest_signed_by_an_unknown_key_is_refused PASSED [ 63%]
+tests/test_clamav_signatures.py::test_garbage_and_unsigned_manifests_are_refused PASSED [ 66%]
+tests/test_clamav_signatures.py::test_s3_overwrite_is_refused PASSED     [ 69%]
+tests/test_clamav_signatures.py::test_concurrent_publisher_conflict_is_refused PASSED [ 72%]
+tests/test_clamav_signatures.py::test_kms_signer_and_pinned_public_key PASSED [ 75%]
+tests/test_clamav_signatures.py::test_sns_alert_sink_publishes_the_sanitised_report PASSED [ 77%]
+tests/test_clamav_signatures.py::test_parse_real_clamav_header_format PASSED [ 80%]
+tests/test_clamav_signatures.py::test_sigtool_verifier_requires_exit_zero_and_success_markers PASSED [ 83%]
+tests/test_clamav_signatures.py::test_https_fetcher_refuses_unsafe_upstreams PASSED [ 86%]
+tests/test_clamav_signatures.py::test_https_fetcher_downloads_full_files PASSED [ 88%]
+tests/test_dependency_isolation.py::test_only_the_sdk_module_imports_the_aws_sdk PASSED [ 91%]
+tests/test_dependency_isolation.py::test_core_and_harness_sources_never_import_the_aws_sdk PASSED [ 94%]
+tests/test_dependency_isolation.py::test_core_and_harness_do_not_declare_the_aws_sdk PASSED [ 97%]
+tests/test_dependency_isolation.py::test_importing_the_provider_package_does_not_load_the_sdk PASSED [100%]
+
+============================= 36 passed in 17.10s =============================

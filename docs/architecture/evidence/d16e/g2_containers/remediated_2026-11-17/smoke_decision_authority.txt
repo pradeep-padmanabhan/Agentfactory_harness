@@ -1,0 +1,24 @@
+generated ['activation_trust.json', 'ca.pem', 'client.key', 'client.pem', 'db_password', 'server.key', 'server.pem', 'trust.json']
+### decision-authority positive smoke: synthetic throwaway PKI/trust (mounted read-only at /run/panasa);
+### PANASA_DB_HOST=127.0.0.1 inside --network none: nothing listens, no database is reachable
+status=running health=healthy user=10001:10001 readonly=true capdrop=["ALL"] secopt=["no-new-privileges"] network=none image=sha256:00b8e37a771f8e163b9901134bc44d9500522ee5f7c493625a91d871c4f34073
+uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+pid1: python -m panasa_decision_authority 
+idle resources: cpu=0.20% mem=53.46MiB / 7.633GiB pids=1
+mTLS client cert from the pinned client CA -> /v1/health: (503, '{"detail":"decision_store_unavailable"}')
+no client certificate -> refused: RemoteDisconnected
+docker stop (SIGTERM, grace 30s) returned after 926 ms, exit_code=0
+container log tail:
+
+### decision-authority negative smokes
+--- no environment
+refused: missing PANASA_DA_TENANT,PANASA_DA_PORT,PANASA_DA_TRUST_FILE,PANASA_DA_TLS_CERT,PANASA_DA_TLS_KEY,PANASA_DA_CLIENT_CA,PANASA_DA_ACTIVATION_TRUST,PANASA_DA_ENVIRONMENT
+exit=3
+--- identity_proxy sidecar, no environment
+refused: missing PANASA_IDP_PORT,PANASA_IDP_TLS_CERT,PANASA_IDP_TLS_KEY,PANASA_IDP_TRUST_BUNDLE,PANASA_IDP_AUTHORIZED_SPIFFE_ID,PANASA_IDP_UPSTREAM_PORT,PANASA_IDP_UPSTREAM_CA,PANASA_IDP_UPSTREAM_CLIENT_CERT,PANASA_IDP_UPSTREAM_CLIENT_KEY
+exit=3
+--- relay (one-shot), no environment
+refused: missing PANASA_RELAY_TENANT,PANASA_RELAY_ENVIRONMENT,PANASA_RELAY_ACTIVATION_TRUST,PANASA_RELAY_SOURCE
+exit=3
+--- forbidden modules (R5) importable in the image
+[]

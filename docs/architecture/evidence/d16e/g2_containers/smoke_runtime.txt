@@ -1,0 +1,32 @@
+### runtime positive smoke: PANASA_ENGINE=local, development, mock model, local providers
+status=running health=healthy user=10001:10001 readonly=true capdrop=["ALL"] secopt=["no-new-privileges"] network=none image=sha256:5c682ff1fd7b777f5675aa2fce11c0f6de73bfb2330a1af2303a73e97963f347
+uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+pid1: python -m panasa_runtime_api 
+idle resources: cpu=0.26% mem=57.08MiB / 7.633GiB pids=2
+/health {"status":"ok","agent_id":"agent-local"}
+/ready {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:583b456b4ab92f0cd34e34082e647c4d81e4fdb37b744bf9d36c94334aaa717b","role":"standard","engine":"local","engine_factory":"LocalTestEngineFactory","accepts_delegations":false,"environment":"development"}
+docker stop (SIGTERM, grace 30s) returned after 2402 ms, exit_code=0
+container log tail:
+pin-only definition loading outside production
+
+### runtime positive smoke: PANASA_ENGINE=langgraph, development, mock model, local providers
+status=running health=healthy user=10001:10001 readonly=true capdrop=["ALL"] secopt=["no-new-privileges"] network=none image=sha256:5c682ff1fd7b777f5675aa2fce11c0f6de73bfb2330a1af2303a73e97963f347
+uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+pid1: python -m panasa_runtime_api 
+idle resources: cpu=0.20% mem=81.09MiB / 7.633GiB pids=2
+/health {"status":"ok","agent_id":"agent-local"}
+/ready {"status":"ready","agent_id":"agent-local","version":1,"definition_hash":"sha256:34b51b2e9583747884f4c83d82bbbcbeca226aa4321ebd299dfedc33f7fbb6f1","role":"standard","engine":"langgraph","engine_factory":"LangGraphEngineFactory","accepts_delegations":false,"environment":"development"}
+docker stop (SIGTERM, grace 30s) returned after 2054 ms, exit_code=0
+container log tail:
+pin-only definition loading outside production
+
+### runtime negative smokes (typed refusals; last output line)
+--- no environment
+refused: runtime_port_required
+exit=3
+--- PANASA_RUNTIME_HOST=0.0.0.0
+refused: runtime_host_not_loopback
+exit=3
+--- RUNTIME_ENVIRONMENT=production (local providers refused)
+agent_harness.composition.ProviderConfigurationError: Provider configuration refused: forbidden_in_production:local_providers, missing:PANASA_LOCAL_DATA_DIR, missing:PANASA_MODEL_CATALOG_FILE, required:PANASA_DEPLOYMENT_TARGET=local
+exit=1

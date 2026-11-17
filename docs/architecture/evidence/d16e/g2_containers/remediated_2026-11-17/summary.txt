@@ -1,0 +1,85 @@
+G2 base-image review — grype v0.120.1 (pinned digest), offline, DB v6.1.10 built 2026-11-16
+Unique (vulnerability, package, version). LOADED = shared object mapped into the runtime/Factory
+process (base_review/loaded_shared_objects.txt) or the CPython binary; present-only = in the
+image but not loaded by the service process (still usable by an attacker with code execution).
+
+image                                       C    H    M    L    N    U  C+H  C+H-in-loaded-pkgs  C+H-fixable
+agent-runtime                               0   61   71   17   50   16    61                  14            2
+factory-control-plane                       0   61   71   17   50   16    61                  14            2
+decision-authority                          0   61   71   17   50   16    61                  14            2
+
+== agent-runtime
+   Critical=0  High=61  Medium=71  Low=17  Negligible=50  Unknown=16   | fix available: Critical=0  High=2  Medium=7  Low=1  Negligible=1  Unknown=0
+   C=0  H=4   bsdutils 1:2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libblkid1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   liblastlog2-2 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libmount1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libsmartcols1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libuuid1 2.41.5-0+deb13u1 (deb) [LOADED] fixed-in: 
+   C=0  H=4   login 1:4.16.0-2+really2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   mount 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   util-linux 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=3   libc-bin 2.41-12+deb13u4 (deb) [same-source:libc6 source (binary tools; the library itself is loaded)] fixed-in: 
+   C=0  H=3   libc6 2.41-12+deb13u4 (deb) [LOADED] fixed-in: 
+   C=0  H=3   libsqlite3-0 3.46.1-7+deb13u2 (deb) [LOADED] fixed-in: 
+   C=0  H=2   gcc-14-base 14.2.0-19 (deb) [present-only] fixed-in: 
+   C=0  H=2   libacl1 2.3.2-2+b1 (deb) [present-only] fixed-in: 
+   C=0  H=2   libgcc-s1 14.2.0-19 (deb) [LOADED] fixed-in: 
+   C=0  H=2   libstdc++6 14.2.0-19 (deb) [present-only] fixed-in: 
+   C=0  H=2   perl-base 5.40.1-6+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=2   zlib1g 1:1.3.dfsg+really1.3.1-1+b1 (deb) [LOADED] fixed-in: 1:1.3.dfsg+really1.3.1-1+deb13u1
+   C=0  H=1   libncursesw6 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   libtinfo6 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   ncurses-base 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   ncurses-bin 6.5+20250216-2 (deb) [present-only] fixed-in: 
+
+== factory-control-plane
+   Critical=0  High=61  Medium=71  Low=17  Negligible=50  Unknown=16   | fix available: Critical=0  High=2  Medium=7  Low=1  Negligible=1  Unknown=0
+   C=0  H=4   bsdutils 1:2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libblkid1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   liblastlog2-2 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libmount1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libsmartcols1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libuuid1 2.41.5-0+deb13u1 (deb) [LOADED] fixed-in: 
+   C=0  H=4   login 1:4.16.0-2+really2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   mount 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   util-linux 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=3   libc-bin 2.41-12+deb13u4 (deb) [same-source:libc6 source (binary tools; the library itself is loaded)] fixed-in: 
+   C=0  H=3   libc6 2.41-12+deb13u4 (deb) [LOADED] fixed-in: 
+   C=0  H=3   libsqlite3-0 3.46.1-7+deb13u2 (deb) [LOADED] fixed-in: 
+   C=0  H=2   gcc-14-base 14.2.0-19 (deb) [present-only] fixed-in: 
+   C=0  H=2   libacl1 2.3.2-2+b1 (deb) [present-only] fixed-in: 
+   C=0  H=2   libgcc-s1 14.2.0-19 (deb) [LOADED] fixed-in: 
+   C=0  H=2   libstdc++6 14.2.0-19 (deb) [present-only] fixed-in: 
+   C=0  H=2   perl-base 5.40.1-6+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=2   zlib1g 1:1.3.dfsg+really1.3.1-1+b1 (deb) [LOADED] fixed-in: 1:1.3.dfsg+really1.3.1-1+deb13u1
+   C=0  H=1   libncursesw6 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   libtinfo6 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   ncurses-base 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   ncurses-bin 6.5+20250216-2 (deb) [present-only] fixed-in: 
+
+== decision-authority
+   Critical=0  High=61  Medium=71  Low=17  Negligible=50  Unknown=16   | fix available: Critical=0  High=2  Medium=7  Low=1  Negligible=1  Unknown=0
+   C=0  H=4   bsdutils 1:2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libblkid1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   liblastlog2-2 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libmount1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libsmartcols1 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   libuuid1 2.41.5-0+deb13u1 (deb) [LOADED] fixed-in: 
+   C=0  H=4   login 1:4.16.0-2+really2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   mount 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=4   util-linux 2.41.5-0+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=3   libc-bin 2.41-12+deb13u4 (deb) [same-source:libc6 source (binary tools; the library itself is loaded)] fixed-in: 
+   C=0  H=3   libc6 2.41-12+deb13u4 (deb) [LOADED] fixed-in: 
+   C=0  H=3   libsqlite3-0 3.46.1-7+deb13u2 (deb) [LOADED] fixed-in: 
+   C=0  H=2   gcc-14-base 14.2.0-19 (deb) [present-only] fixed-in: 
+   C=0  H=2   libacl1 2.3.2-2+b1 (deb) [present-only] fixed-in: 
+   C=0  H=2   libgcc-s1 14.2.0-19 (deb) [LOADED] fixed-in: 
+   C=0  H=2   libstdc++6 14.2.0-19 (deb) [present-only] fixed-in: 
+   C=0  H=2   perl-base 5.40.1-6+deb13u1 (deb) [present-only] fixed-in: 
+   C=0  H=2   zlib1g 1:1.3.dfsg+really1.3.1-1+b1 (deb) [LOADED] fixed-in: 1:1.3.dfsg+really1.3.1-1+deb13u1
+   C=0  H=1   libncursesw6 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   libtinfo6 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   ncurses-base 6.5+20250216-2 (deb) [present-only] fixed-in: 
+   C=0  H=1   ncurses-bin 6.5+20250216-2 (deb) [present-only] fixed-in: 
+

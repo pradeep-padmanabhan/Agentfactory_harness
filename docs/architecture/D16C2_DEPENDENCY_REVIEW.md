@@ -240,3 +240,45 @@ Evidence: `evidence/d16c_clamav_refresh/` (`new_image_verification.txt`,
 2026-11-29 and will need the same step again until it exists), the licence and redistribution
 review (§3), and F-C2-3. Integration remains **local only**.
 
+
+## 11. Product image base: `python:3.12-slim` re-pin (D16-E G2, 2026-11-17)
+
+**Scope:** the base of the three Panasa service images (`runtime/`, `control-plane/`,
+`decision-authority/` Dockerfiles, builder and final stage). **Not** the local compose stack:
+`deploy/local/compose.yaml` keeps `python:3.12-slim@sha256:2c941e86…` for the clamd gateway
+(§1.3 of the register), unchanged.
+
+**Decision (2026-11-17, architecture approval "D16E — Container Remediation and Final Local
+Verification", items 1-2):**
+
+| | Before | After |
+|---|---|---|
+| Base (index digest) | `python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a` | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` |
+| linux/amd64 manifest | — | `sha256:05a994d2344eb364cc186910f4fc8786a38215f39f00d0acc25bff33a08f4177` |
+| Version | Python 3.12.14, Debian 13, created 2026-08-13 | `3.12.16-slim-trixie`, Debian 13, OpenSSL 3.5.7, created 2026-11-05 |
+| Provenance | Docker Official Image | Docker Official Image; source `docker-library/python@3d7e95597e56a415d9e4abc0f15877e005d2cb2e:3.12/slim-trixie`; BuildKit attestation manifests present in the index (`evidence/d16e/g2_containers/base_review/provenance_inspect.txt`). Signature not verified (no cosign/Docker Content Trust in this review) |
+| Final stage | — | the base image's `pip`/`ensurepip` removed (never used at run time) |
+| Licence | PSF-2.0 (CPython); Debian packages under their own OSS licences (GPL source-offer duty on redistribution) | same |
+
+**Scans (grype v0.120.1, DB built 2026-11-16, offline; syft v1.54.1)** — each of the three
+images, identical finding sets (`evidence/d16e/g2_containers/remediated_2026-11-17/`):
+
+| | Critical | High | Medium | Low | Negligible | Unknown |
+|---|---|---|---|---|---|---|
+| Before (`baseline_80dc887_dirty/`) | 15 | 148 | 126 | 32 | 59 | 16 |
+| After | **0** | **61** (19 distinct CVEs) | 71 | 17 | 50 | 16 |
+
+All residual findings are in Debian base packages. 2 HIGH (zlib1g, CVE-2026-76844 and
+CVE-2026-85091) have a Debian fix not yet in this image; 59 HIGH matches (17 CVEs) are Debian
+won't-fix; 14 HIGH matches are in libraries the services actually load (libc6, libsqlite3-0,
+libuuid1, libgcc-s1, zlib1g). Alternatives compared (bookworm, distroless, Chainguard, a
+self-assembled distroless-cc variant): `evidence/d16e/g2_containers/G2_BASE_IMAGE_REVIEW.md`.
+
+**Verification:** all three images rebuilt, smoke-tested (non-root, read-only root, no
+capabilities, no network; health checks; SIGTERM), SBOM and scan recorded. The vulnerability
+gate (`panasa_providers_aws.vuln_gate`) **FAILS** all three images — correctly: zlib is
+fixable, and the won't-fix HIGHs have only a PROPOSED, unsigned exception register
+(`PROPOSED_VULNERABILITY_EXCEPTIONS.json`). **The deployment security gate stays blocked.**
+
+**Still open:** re-pin when a `python:3.12-slim` digest ships the zlib fix; a security-owner
+decision on the proposed won't-fix exceptions (signing key custody, per-image approval).

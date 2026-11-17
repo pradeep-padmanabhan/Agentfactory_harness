@@ -1,0 +1,26 @@
+healthy-runtime
+== runtime (langgraph engine) pid 1 mapped shared objects by package
+     40 cpython(/usr/local)
+      1 libbz2-1.0
+      6 libc6
+      1 libgcc-s1
+      1 liblzma5
+      1 libsqlite3-0
+      2 libssl3t64
+      1 libuuid1
+      1 libzstd1
+     11 venv(wheel)
+      1 zlib1g
+healthy-control-plane
+== control plane pid 1 mapped shared objects by package
+     34 cpython(/usr/local)
+      1 libbz2-1.0
+      6 libc6
+      1 libgcc-s1
+      1 liblzma5
+      1 libsqlite3-0
+      2 libssl3t64
+      1 libuuid1
+      1 libzstd1
+      6 venv(wheel)
+      1 zlib1g

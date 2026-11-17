@@ -553,6 +553,27 @@ def iam_policies(
     bucket_policy = {
         "Version": "2012-10-17",
         "Statement": [
+            # Custody is always cross-account (AuditDestination refuses one account), and a
+            # cross-account principal needs an Allow in the BUCKET policy as well as in its own
+            # identity policy: without these two statements every export is refused (D16E F-E1).
+            {
+                "Sid": "ExporterCrossAccountWrite",
+                "Effect": "Allow",
+                "Principal": {"AWS": exporter_role_arn},
+                "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
+                "Resource": [objects],
+            },
+            {
+                "Sid": "ExporterCheckDestination",
+                "Effect": "Allow",
+                "Principal": {"AWS": exporter_role_arn},
+                "Action": [
+                    "s3:GetBucketObjectLockConfiguration",
+                    "s3:GetBucketVersioning",
+                    "s3:GetEncryptionConfiguration",
+                ],
+                "Resource": [bucket],
+            },
             {
                 "Sid": "OnlyTheExporterWrites",
                 "Effect": "Deny",

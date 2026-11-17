@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "E:\Generic Agenrunner: cleanup before: dropped 0 []; kept []
+runtime-core: 1608 passed in 10.27s
+ine 346, in <module>
+    sys.exit(main(Path(sys.argv[1]).resolve(), sys.argv[3] if len(sys.argv) == 4 else None))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\run_gate.py", line 78, in main
+    hold_for_gate(role_settings("postgres", "panasa"), token)  # refuses a second runner
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py", line 90, in hold_for_gate
+    raise SharedClusterBusyError(refusal)
+panasa_providers_postgres.shared_cluster_lock.SharedClusterBusyError: the shared test PostgreSQL cluster is in use by another test runner (holder: {'pid': 8284, 'application_name': 'panasa-cluster-lock:6b8e1a4c25f847ec9cc9a3f8c2b699fe', 'backend_start': datetime.datetime(2026, 11, 17, 13, 7, 4, 929511, tzinfo=datetime.timezone.utc), 'client_addr': IPv4Address('172.20.0.1')}); wait for it to finish or stop it. Only one runner may use it at a time.
+gate exit=1

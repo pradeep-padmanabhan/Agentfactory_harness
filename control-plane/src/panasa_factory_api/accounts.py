@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
+from panasa_factory_api.auth_context import AuthCorrelation
 from panasa_factory_api.delegation_policy import RUNTIME_SCOPES
 from panasa_factory_api.local_auth import (
     InvalidTokenError,
@@ -56,13 +57,15 @@ class Account:
 
 @dataclass(frozen=True, slots=True)
 class Principal:
-    """An authenticated Factory user, bound to the current account record."""
+    """An authenticated Factory user, bound to the current account record. ``auth`` carries
+    the identity-provider correlation ids (G3) in IdP mode; ``None`` for LOCAL_MOCK auth."""
 
     user_id: str
     tenant_id: str
     email: str
     role: Role
     runtime_scopes: tuple[str, ...] = ()
+    auth: AuthCorrelation | None = None
 
 
 @dataclass(frozen=True, slots=True)

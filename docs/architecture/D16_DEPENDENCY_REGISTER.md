@@ -59,6 +59,18 @@ Every major library, model, database or service is reviewed here before it is us
 | `anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa` (Apache-2.0) | SBOM generation for the C2 review (D16C2 §1). Not part of any product image |
 | `python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a` | (1) Test client inside the isolated C2 review network. (2) Local environment only: runs the stdlib clamd gateway (`deploy/local/clamav/gateway.py`, read-only, non-root, no capabilities), the only path from 127.0.0.1:3310 to clamd. Never a product image |
 
+### 1.3a Product image base (D16-E G2, re-pinned 2026-11-17)
+
+| Criterion | Review |
+|---|---|
+| Identity | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` (`3.12.16-slim-trixie`, Debian 13; linux/amd64 manifest `sha256:05a994d2…`), base of the runtime, control-plane and Decision Authority images (builder and final stage). **Old:** `sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a` (3.12.14, created 2026-08-13) |
+| Reason | Old base: 15 Critical / 148 High (all in the base layer: Debian packages, CPython 3.12.14, base `pip`). New base + `pip`/`ensurepip` removed from the final stage: 0 Critical / 61 High |
+| Provenance / signature | Docker Official Image; source `docker-library/python@3d7e9559…:3.12/slim-trixie`; BuildKit attestation manifests present; signature not verified (no cosign in this review) |
+| Licence | PSF-2.0 (CPython); Debian packages (various OSS; GPL source-offer duty on redistribution) |
+| Scan | grype v0.120.1 (DB 2026-11-16): 0 C / 61 H / 71 M / 17 L / 50 N / 16 U per image; 2 H fixable (zlib1g, not yet in the image), 59 H won't-fix. Vulnerability gate: **FAIL** (expected; exceptions only PROPOSED, unsigned). `evidence/d16e/g2_containers/remediated_2026-11-17/`, D16C2_DEPENDENCY_REVIEW.md §11 |
+| Build backend | `hatchling==1.33.0` + closure pinned by `[tool.uv] build-constraint-dependencies` in the three service pyprojects (`evidence/d16e/g2_containers/G2_HATCHLING_LOCK.md`) |
+| Scope | Product images only. The local compose clamd gateway keeps the old digest (§1.3), unchanged |
+
 ## 1.4 D16-C step 1 and C1: no new third-party dependency
 
 Tenant-bound roles, the runtime stores, the G-O1 ledger and the runtime composition use only:

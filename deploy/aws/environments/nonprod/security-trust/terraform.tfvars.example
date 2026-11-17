@@ -1,0 +1,3 @@
+account_id               = "111111111111"
+publisher_principal_arns = ["arn:aws:iam::111111111111:role/panasa-kms-admin"]
+trust_signing_key_arns   = ["arn:aws:kms:eu-west-2:111111111111:key/00000000-0000-0000-0000-000000000000"]

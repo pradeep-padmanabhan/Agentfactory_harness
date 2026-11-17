@@ -740,3 +740,65 @@ No migration change this round (0024 and 0025 unchanged since `5c2429c`). Still 
 | EMU-3 | Emulator results are never evidence of AWS security | IAM/KMS boundaries, Object Lock compliance, cross-account custody and VPC isolation remain in `D16C_CUSTOMER_ACCEPTANCE_PLAN.md` |
 
 Documentation: `D16C_AWS_EMULATOR_LOCAL_TESTING.md`.
+
+### Architecture review: local milestones accepted (2026-11-16)
+
+| ID | Decision |
+|---|---|
+| AR-1116-1 | `ca8c190` (ClamAV re-pin) and `80dc887` (AWS Emulator integration) accepted as completed local milestones (report-based review). Phase 1 (local testing) accepted |
+| AR-1116-2 | Next milestone: Panasa AWS non-production readiness (Phase 2). Preparation may proceed; AWS deployment, persistent migrations, push/merge and customer VPC activity each need explicit approval |
+| AR-1116-3 | H-6 stays enabled. Single-agent and orchestrator execution must be validated in Panasa AWS before the customer VPC, through a separate H-6 acceptance decision, never by bypassing H-6 |
+
+Readiness package: `D16E_PANASA_AWS_NONPROD_READINESS.md` (gaps G1–G6, workstreams W1–W12, proposed H6-NP scope, decisions E-1..E-7). Still open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.
+
+### D16E: Panasa AWS non-production preparation (2026-11-17)
+
+Instruction "D16E: Panasa AWS Non-Production Preparation" authorises local development, configuration, documentation and testing only. Recorded decisions (conditional approvals are NOT acceptance):
+
+| ID | Decision | Status |
+|---|---|---|
+| E-1 | Local preparation of G1–G6 (IaC, images, sign-in, signature mirror, shared network, roles) | Approved for local work; nothing applied |
+| E-2 | AWS Cognito User Pools as the proposed IdP for Factory users in Panasa non-production (OIDC/OAuth 2.0; local mock auth stays development/test only) | Approved as the proposal; live Cognito not used |
+| E-3 | Private ClamAV signature mirror before relying on ClamAV in AWS (14-day freshness unchanged) | Approved for local implementation |
+| E-4 | Audit-bucket rehearsal retention | **Not explicitly decided.** The proposal (1 day COMPLIANCE) is the module default only |
+| E-5 | H6-NP scope (one pinned orchestrator, two pinned specialists, API only, one window) | Approved for preparation; the AWS test window needs its own approval |
+| E-6 | No UI-driven orchestrator tests | O1 not granted; API only |
+| E-7 | Separate workload and logging accounts | Approved for the design |
+
+Conflicts and findings recorded during D16E (details in `D16E_IMPLEMENTATION_REPORT.md`):
+
+| ID | Finding | Handling |
+|---|---|---|
+| D16E-C1 | The instruction names `README_START_HERE.md`; the repository's entry file is `START_HERE.md` | Read `START_HERE.md`; no file created |
+| F-E1 | `trust_audit_s3.iam_policies()` generated a deny-only bucket policy, but custody is always cross-account, so every export would have been refused | Fixed: `ExporterCrossAccountWrite` / `ExporterCheckDestination` Allow statements; Terraform mirrors the generated statements (drift test) |
+| D16E-C2 | `deploy/aws/k2_trust` pins the AWS provider `~> 5.0`; the new stacks use `~> 6.0` | K-2 applied from its own security-owned root (`security-trust`); module unchanged |
+| D16E-C3 | `k1_signing`/`k2_trust` create managed policies and unbounded roles, which the least-privilege apply role cannot | K-1/K-2 are security-owned stacks applied by the key administrator, not the pipeline (matches acceptance plan items 1–2) |
+| D16E-C4 | Cognito mode (`PANASA_FACTORY_AUTH=cognito`): `/api/v1/auth/login` and `/api/v1/auth/refresh` return 410 `login_via_identity_provider`; every other request/response shape unchanged. The UI sign-in flow (hosted UI / PKCE) waits for O1 | Intentional compatibility change, Cognito mode only; local mode unchanged |
+| D16E-C5 | Cognito access tokens carry no `amr`: MFA is a pool-level guarantee (`mfa_configuration = "ON"`, asserted by `PANASA_COGNITO_REQUIRE_POOL_MFA=true`), not a per-token proof | Recorded limit; evidence is pool configuration plus Cognito sign-in logs |
+
+### D16E container remediation (2026-11-17)
+
+G2 review: conditionally accepted, security gate failed. Approved in "D16E — Container Remediation and Final Local Verification":
+
+| ID | Decision | Status |
+|---|---|---|
+| G2-R1 | Re-pin the Python 3.12 slim base to the reviewed Python 3.12.16 digest (`python:3.12-slim@sha256:5e2bdb1b…`) | Approved; implemented and gated |
+| G2-R2 | Remove pip/ensurepip from the final images if builds, start-up and checks stay functional | Approved; implemented and gated |
+| G2-R3 | Pin Hatchling (and its build dependencies) to exact reviewed versions via `build-constraint-dependencies` | Approved; implemented and gated |
+| G2-R4 | F-E4 minimal opt-in listener: loopback default; `0.0.0.0` only with `PANASA_LISTEN_SCOPE=task-network`, never in local-mock mode; Decision Authority unchanged | Approved; implemented and gated. `ensure_local` and production restrictions unchanged |
+| G2-R5 | Vulnerability-exception mechanism: fail closed, CVE-specific, signed, expiring | Approved; implemented and gated |
+| G2-R6 | Remaining HIGH findings are **not** approved; a proposed exception register goes to separate security approval. The deployment security gate stays blocked until every finding is resolved or explicitly accepted | Recorded |
+
+Recorded deployment blockers (unchanged by this round): persistent account directory and revocation list for Cognito mode; F-E2 file-based secrets vs ECS environment injection; F-E3 no AWS deployer for agent runtimes; Factory local-only start-up (`ensure_local`). Panasa AWS deployment is **not approved**.
+
+Final local verification (2026-11-17), code-tree digest `b1411a72…`, 1,294 files:
+
+- Full gate: ALL GATES PASSED (attempt 5).
+- AWS Emulator: 461 passed, 12 skipped.
+- Persistent databases unchanged.
+- Images still show 61 HIGH each (19 distinct CVEs, 0 critical), so the vulnerability gate fails.
+- The proposed exception register (unsigned) awaits security approval.
+
+Gate attempts 1–4 failed for environmental reasons and are preserved in `evidence/d16e/failed_attempts/`. Attempt 4 hit Windows MAX_PATH from the longer temp root.
+
+Open: K-1, K-2, C-1, PV-K1, H-6, O1, DB-A and real-VPC validation.

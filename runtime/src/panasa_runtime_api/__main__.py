@@ -1,8 +1,12 @@
 """``python -m panasa_runtime_api``: one runtime process for ONE pinned agent version.
 
-Environment only (I-9). Binds to loopback only (``PANASA_RUNTIME_HOST`` must be a loopback
-address in local modes). A Harness start-up refusal exits with status 3 and prints reason
-codes only (no secrets, no content)."""
+Environment only (I-9). Binds to loopback by default (``PANASA_RUNTIME_HOST``). F-E4 (D16-E,
+approved 2026-11-17): exactly ``0.0.0.0`` (the task's network namespace) is accepted only
+with ``PANASA_LISTEN_SCOPE=task-network``, an explicit non-``local``
+``PANASA_DEPLOYMENT_TARGET`` (never with the local-mock providers) and no egress guard; any
+other non-loopback value is refused. Exposure stays controlled by the network (private
+subnets, security groups, internal ALB). A Harness start-up refusal exits with status 3 and
+prints reason codes only (no secrets, no content)."""
 
 import asyncio
 import os
@@ -22,6 +26,31 @@ ENV_RECOVERY_INTERVAL: Final = "PANASA_RECOVERY_INTERVAL_SECONDS"
 ENV_EGRESS_GUARD: Final = "PANASA_EGRESS_GUARD_FILE"
 LOOPBACK: Final = frozenset({"127.0.0.1", "::1", "localhost"})
 EXIT_REFUSED: Final = 3
+ENV_LISTEN_SCOPE: Final = "PANASA_LISTEN_SCOPE"
+ENV_DEPLOYMENT_TARGET: Final = "PANASA_DEPLOYMENT_TARGET"
+ALL_INTERFACES: Final = "0.0.0.0"  # F-E4: only under the conditions in listen_host
+TASK_NETWORK: Final = "task-network"
+
+
+def listen_host(env: dict[str, str]) -> str | None:
+    """The address to bind, or None when the configured address is refused.
+
+    Loopback (the default) is always accepted. Exactly ``0.0.0.0`` is accepted only when ALL
+    hold: ``PANASA_LISTEN_SCOPE=task-network``; ``PANASA_DEPLOYMENT_TARGET`` is set and is
+    not ``local`` (the local-mock providers require ``local``); no egress guard configured.
+    Every other value (a specific address, a host name, ``::``) is refused."""
+    host = env.get(ENV_HOST, "127.0.0.1")
+    if host in LOOPBACK:
+        return host
+    target = env.get(ENV_DEPLOYMENT_TARGET, "")
+    if (
+        host == ALL_INTERFACES
+        and env.get(ENV_LISTEN_SCOPE) == TASK_NETWORK
+        and target not in ("", "local")
+        and not env.get(ENV_EGRESS_GUARD)
+    ):
+        return host
+    return None
 
 
 def install_egress_guard(env: dict[str, str]) -> None:
@@ -45,8 +74,8 @@ def install_egress_guard(env: dict[str, str]) -> None:
 
 async def serve(env: dict[str, str]) -> int:
     install_egress_guard(env)
-    host = env.get(ENV_HOST, "127.0.0.1")
-    if host not in LOOPBACK:
+    host = listen_host(env)
+    if host is None:
         print("refused: runtime_host_not_loopback", file=sys.stderr)
         return EXIT_REFUSED
     try:

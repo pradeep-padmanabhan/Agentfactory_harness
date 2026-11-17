@@ -1,0 +1,7 @@
+NAME               VERSION       TYPE    
+hatchling          1.33.0        python  
+packaging          26.3          python  
+pathspec           1.1.1         python  
+pluggy             1.7.0         python  
+tomlkit            0.15.2        python  
+trove-classifiers  2026.9.21.13  python

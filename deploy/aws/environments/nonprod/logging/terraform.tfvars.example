@@ -1,0 +1,7 @@
+logging_account_id       = "222222222222"
+workload_account_id      = "111111111111"
+exporter_role_arn        = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+migration_role_arn       = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+retention_admin_role_arn = "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"
+key_admin_role_arns      = ["arn:aws:iam::222222222222:role/panasa-nonprod-cicd-apply", "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"]
+retention_days           = 1

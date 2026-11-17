@@ -9,6 +9,10 @@ Authorization (decision 3, 2026-10-17):
 - playground execution: admin, developer, analyst (auditors are read-only);
 - connector registry and audit log: admin.
 Tenant and role ALWAYS come from the current account (``X-Tenant-Id`` is ignored).
+
+Authentication mode (G3): LOCAL_MOCK accounts (default) or identity-provider bearer tokens
+(``PANASA_FACTORY_AUTH=cognito``, ``oidc_auth``). In identity-provider mode the Factory never
+issues tokens: ``/auth/login`` and ``/auth/refresh`` answer 410 ``login_via_identity_provider``.
 """
 
 import base64
@@ -19,6 +23,7 @@ import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Final
 
 from fastapi import FastAPI, Header, Query, Request
@@ -37,6 +42,7 @@ from panasa_factory_api.accounts import (
 )
 from panasa_factory_api.agents import AgentService
 from panasa_factory_api.audit import FactoryAudit
+from panasa_factory_api.auth_context import bind_auth
 from panasa_factory_api.catalog import ModelCatalog
 from panasa_factory_api.delegation_policy import RUNTIME_SCOPES
 from panasa_factory_api.deployer import Deployer
@@ -53,11 +59,21 @@ from panasa_factory_api.errors import (
 from panasa_factory_api.knowledge import KnowledgeService
 from panasa_factory_api.local_auth import InvalidTokenError, Role, TokenCodec, load_or_create_key
 from panasa_factory_api.offload import bind_tenant, off
+from panasa_factory_api.oidc_auth import (
+    AccountDirectory,
+    JwksFetcher,
+    JwksKeySource,
+    OidcAuthService,
+    OidcTokenVerifier,
+    RevocationList,
+    file_fetcher,
+    https_fetcher,
+)
 from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.proxies import Proxies, summary
 from panasa_factory_api.registry import ConnectorRegistry
 from panasa_factory_api.review_authority import ReviewAuthority, parse_grants
-from panasa_factory_api.settings import FactorySettings, load_settings
+from panasa_factory_api.settings import FactorySettings, SettingsError, load_settings
 from panasa_factory_api.supervisor import Supervisor
 from panasa_factory_api.tool_capabilities import ToolCapabilityStore
 
@@ -67,6 +83,7 @@ ROLE_ADMIN: Final = frozenset({Role.ADMIN})
 MAX_BODY_BYTES: Final = 512 * 1024
 LOGIN_WINDOW_SECONDS: Final = 15 * 60
 LOGIN_MAX_FAILURES: Final = 5
+LOGIN_VIA_IDP: Final = "login_via_identity_provider"
 
 
 class LoginRequest(BaseModel):
@@ -80,12 +97,24 @@ class RefreshRequest(BaseModel):
     refresh_token: str = Field(min_length=1, max_length=2048)
 
 
+@dataclass(frozen=True, slots=True)
+class IdentityComponents:
+    """Identity-provider mode collaborators that are NOT LOCAL_MOCK: the IdP-provisioned
+    account directory and the revocation list (persistent implementations are deferred; see
+    the G3 design note), optionally a JWKS fetcher and clock (tests: no network)."""
+
+    directory: AccountDirectory
+    revocations: RevocationList
+    jwks_fetch: JwksFetcher | None = None
+    clock: Callable[[], datetime] | None = None
+
+
 @dataclass
 class Services:
     settings: FactorySettings
     db: PgBridge
-    auth: LocalAuthService
-    accounts: LocalAccountStore
+    auth: LocalAuthService | OidcAuthService
+    accounts: AccountDirectory
     registry: ConnectorRegistry
     agents: AgentService
     supervisor: Supervisor
@@ -128,11 +157,50 @@ def factory_bridge(settings: FactorySettings) -> PgBridge:
     )
 
 
-def build_services(env: Mapping[str, str]) -> Services:
+def _identity_provider_auth(
+    settings: FactorySettings, identity: IdentityComponents
+) -> OidcAuthService:
+    cognito = settings.cognito
+    if cognito is None:  # load_settings guarantees it in this mode
+        raise SettingsError("invalid_or_missing:cognito")
+    clock = identity.clock or (lambda: datetime.now(UTC))
+    fetch = identity.jwks_fetch
+    if fetch is None:
+        fetch = (
+            file_fetcher(cognito.jwks_file)
+            if cognito.jwks_file is not None
+            else https_fetcher(str(cognito.jwks_url))
+        )
+    keys = JwksKeySource(fetch, ttl=timedelta(seconds=cognito.jwks_ttl_seconds), clock=clock)
+    return OidcAuthService(
+        cognito.profile,
+        OidcTokenVerifier(cognito.profile, keys, clock),
+        identity.directory,
+        identity.revocations,
+    )
+
+
+def build_services(
+    env: Mapping[str, str], *, identity: IdentityComponents | None = None
+) -> Services:
     settings = load_settings(env)
+    auth: LocalAuthService | OidcAuthService
+    accounts: AccountDirectory
+    if settings.auth_mode == "cognito":
+        # No LOCAL_MOCK store or signing key is created in identity-provider mode.
+        if identity is None:
+            raise SettingsError("identity_provider_account_directory_not_configured")
+        auth = _identity_provider_auth(settings, identity)
+        accounts = identity.directory
+        key = load_or_create_key(settings.cursor_key)
+    else:
+        if identity is not None:
+            raise SettingsError("auth_mode_ambiguous:identity_components_in_local_mode")
+        key = load_or_create_key(settings.token_key)
+        local_accounts = LocalAccountStore(settings.accounts_database, env)
+        auth = LocalAuthService(local_accounts, TokenCodec(key, env))
+        accounts = local_accounts
     db = factory_bridge(settings)
-    key = load_or_create_key(settings.token_key)
-    accounts = LocalAccountStore(settings.accounts_database, env)
     audit = FactoryAudit(db, settings.platform_security_log)
     registry = ConnectorRegistry(db)
     knowledge = KnowledgeService(settings.tenants_dir, db, audit, env)
@@ -145,7 +213,7 @@ def build_services(env: Mapping[str, str]) -> Services:
     return Services(
         settings=settings,
         db=db,
-        auth=LocalAuthService(accounts, TokenCodec(key, env)),
+        auth=auth,
         accounts=accounts,
         registry=registry,
         agents=agents,
@@ -221,7 +289,14 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         the principal's TENANT slots (decision 2: fairness between tenants)."""
         who = await off(principal, authorization, allowed)
         bind_tenant(who.tenant_id)
+        bind_auth(who.auth)  # G3: IdP correlation ids for this request's audit events
         return who
+
+    def local_auth() -> LocalAuthService:
+        """The Factory issues tokens only in LOCAL_MOCK mode."""
+        if not isinstance(s.auth, LocalAuthService):
+            raise ApiError(410, LOGIN_VIA_IDP)
+        return s.auth
 
     async def json_body(request: Request, *, required: bool = True) -> dict[str, Any]:
         raw = await request.body()
@@ -243,13 +318,14 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.post("/api/v1/auth/login")
     async def login(body: LoginRequest, request: Request) -> dict[str, Any]:
+        auth = local_auth()
         client = request.client.host if request.client else "unknown"
         key = f"{body.email.lower()}|{client}"
         now = time.monotonic()
         recent = [t for t in failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
         if len(recent) >= LOGIN_MAX_FAILURES:
             raise ApiError(429, "Too many attempts")
-        pair = await off(s.auth.login, body.email, body.password)
+        pair = await off(auth.login, body.email, body.password)
         if pair is None:
             failures[key] = [*recent, now]
             await off(
@@ -257,7 +333,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             )
             raise ApiError(401, "Incorrect email or password")  # FC-12: one answer for all
         failures.pop(key, None)
-        who = s.auth.authenticate(pair.access_token)
+        who = auth.authenticate(pair.access_token)
         await off(
             s.audit.write,
             "factory.login.succeeded",
@@ -273,8 +349,9 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
 
     @app.post("/api/v1/auth/refresh")
     async def refresh(body: RefreshRequest) -> dict[str, Any]:
+        auth = local_auth()
         try:
-            pair = s.auth.refresh(body.refresh_token)
+            pair = auth.refresh(body.refresh_token)
         except InvalidTokenError:
             raise unauthorized() from None
         return {

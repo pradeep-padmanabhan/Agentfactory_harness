@@ -1,0 +1,65 @@
+{
+  "terraform_version": "1.15.8",
+  "platform": "windows_amd64",
+== fmt -check
+FMT-CLEAN
+== validate environments/nonprod/agent-runtime-example/
+Success! The configuration is valid.
+
+== validate environments/nonprod/cicd-logging/
+Success! The configuration is valid.
+
+== validate environments/nonprod/cicd-workload/
+Success! The configuration is valid.
+
+== validate environments/nonprod/logging/
+Success! The configuration is valid.
+
+== validate environments/nonprod/network/
+Success! The configuration is valid.
+
+== validate environments/nonprod/platform/
+Success! The configuration is valid.
+
+== validate environments/nonprod/security-keys/
+Success! The configuration is valid.
+
+== validate environments/nonprod/security-trust/
+Success! The configuration is valid.
+
+== validate environments/nonprod/state/
+Success! The configuration is valid.
+
+== test k1_signing
+  run "the_approved_split_plans"... pass
+  run "ed25519_approval_key_is_refused"... pass
+  run "ecdsa_operator_assertion_key_is_refused"... pass
+  run "an_ssm_writer_cannot_be_the_trust_signer"... pass
+  run "the_factory_cannot_be_the_approval_signer"... pass
+  run "a_signer_cannot_administer_its_key"... pass
+Success! 6 passed, 0 failed.
+== test modules/network
+  run "private_by_default"... pass
+  run "workload_egress_has_no_internet_destination"... pass
+  run "ingress_subnets_only_on_request"... pass
+  run "one_az_is_refused"... pass
+Success! 4 passed, 0 failed.
+== test modules/ecs_service
+  run "hardened_task_definition"... pass
+  run "a_tag_is_refused"... pass
+  run "local_mock_auth_is_refused"... pass
+  run "secrets_are_never_plain_environment_variables"... pass
+  run "the_orchestrator_switch_cannot_be_set_directly"... pass
+  run "the_test_window_is_refused_in_production"... pass
+  run "the_test_window_needs_an_approval_reference"... pass
+  run "root_is_refused"... pass
+Success! 8 passed, 0 failed.
+== test modules/agent_runtime
+  run "an_agent_is_one_small_service_on_shared_infrastructure"... pass
+  run "an_approved_window_sets_the_switch_in_nonprod_only_with_its_reference"... pass
+  run "a_tag_is_never_deployed"... pass
+Success! 3 passed, 0 failed.
+== test modules/audit_bucket
+  run "compliance_mode_locked_and_customer_encrypted"... pass
+  run "same_account_custody_is_refused"... pass
+Success! 2 passed, 0 failed.

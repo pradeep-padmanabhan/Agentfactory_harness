@@ -1,8 +1,18 @@
 """Factory settings from the environment only. LOCAL development/test only (refused
-anywhere else, like the local authentication it uses)."""
+anywhere else, like the local authentication it uses).
+
+G3 (D16-E): ``PANASA_FACTORY_AUTH`` selects the authentication mode:
+
+* ``local`` (default): the LOCAL_MOCK accounts and tokens, unchanged (``ensure_local``);
+* ``cognito``: bearer access tokens from an AWS Cognito User Pool (``oidc_auth``). Refused if
+  any LOCAL_MOCK auth configuration is also present (local account store or signing key in
+  the data directory, a local bootstrap password). The rest of the Factory composition (local
+  deployer, loopback CORS) is still LOCAL-only in this change: lifting that gate for an AWS
+  deployment target is a separate decision (see the G3 design note)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -10,7 +20,15 @@ from panasa_factory_api.decision_authority_client import (
     DecisionAuthoritySettings,
     DecisionAuthoritySettingsError,
 )
-from panasa_factory_api.local_auth import ensure_local
+from panasa_factory_api.local_auth import Role, ensure_local
+from panasa_factory_api.oidc_auth import (
+    DEFAULT_JWKS_TTL,
+    DEFAULT_MAX_LIFETIME,
+    DEFAULT_ROLE_GROUPS,
+    OidcConfigurationError,
+    OidcProfile,
+    cognito_profile,
+)
 
 ENV_DATA_DIR: Final = "PANASA_FACTORY_DATA_DIR"
 ENV_CATALOG: Final = "PANASA_MODEL_CATALOG_FILE"
@@ -21,6 +39,37 @@ TEST_ACTIVATION_VALUE: Final = "enabled-incomplete"
 ENV_RUN_TIMEOUT: Final = "PANASA_RUN_TIMEOUT_SECONDS"
 ENV_CORS_ORIGINS: Final = "PANASA_FACTORY_CORS_ORIGINS"
 DEFAULT_CORS_ORIGINS: Final = ("http://localhost:5173", "http://127.0.0.1:5173")
+
+
+ENV_AUTH: Final = "PANASA_FACTORY_AUTH"
+AUTH_MODES: Final = ("local", "cognito")
+ENV_COGNITO_REGION: Final = "PANASA_COGNITO_REGION"
+ENV_COGNITO_POOL: Final = "PANASA_COGNITO_USER_POOL_ID"
+ENV_COGNITO_CLIENTS: Final = "PANASA_COGNITO_APP_CLIENT_IDS"
+ENV_COGNITO_JWKS_URL: Final = "PANASA_COGNITO_JWKS_URL"
+ENV_COGNITO_JWKS_FILE: Final = "PANASA_COGNITO_JWKS_FILE"
+ENV_COGNITO_JWKS_TTL: Final = "PANASA_COGNITO_JWKS_TTL_SECONDS"
+ENV_COGNITO_MAX_LIFETIME: Final = "PANASA_COGNITO_MAX_TOKEN_LIFETIME_SECONDS"
+ENV_COGNITO_SKEW: Final = "PANASA_COGNITO_CLOCK_SKEW_SECONDS"
+ENV_COGNITO_POOL_MFA: Final = "PANASA_COGNITO_REQUIRE_POOL_MFA"
+ENV_COGNITO_ROLE_GROUPS: Final = "PANASA_COGNITO_ROLE_GROUPS"
+ENV_ENVIRONMENT_SCOPE: Final = "PANASA_FACTORY_ENVIRONMENT_SCOPE"
+IDP_KEYS: Final = (
+    ENV_COGNITO_REGION,
+    ENV_COGNITO_POOL,
+    ENV_COGNITO_CLIENTS,
+    ENV_COGNITO_JWKS_URL,
+    ENV_COGNITO_JWKS_FILE,
+    ENV_COGNITO_JWKS_TTL,
+    ENV_COGNITO_MAX_LIFETIME,
+    ENV_COGNITO_SKEW,
+    ENV_COGNITO_POOL_MFA,
+    ENV_COGNITO_ROLE_GROUPS,
+    ENV_ENVIRONMENT_SCOPE,
+)
+# LOCAL_MOCK auth configuration that must not coexist with identity-provider mode
+LOCAL_AUTH_ENV: Final = ("PANASA_NEW_USER_PASSWORD",)
+LOCAL_AUTH_FILES: Final = ("accounts.sqlite", "token_key")
 
 
 ENV_TENANT_CREDENTIALS: Final = "PANASA_TENANT_CREDENTIALS_DIR"
@@ -47,6 +96,87 @@ DB_LIMITS: Final = {
 
 class SettingsError(ValueError):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class CognitoSettings:
+    """Identity-provider mode: the profile plus where the signing keys come from."""
+
+    profile: OidcProfile
+    jwks_url: str | None
+    jwks_file: Path | None
+    jwks_ttl_seconds: int
+
+
+def _bounded(env: Mapping[str, str], key: str, default: int, low: int, high: int) -> int:
+    raw = env.get(key)
+    if raw is None or raw == "":
+        return default
+    if not raw.isdigit() or not low <= int(raw) <= high:
+        raise SettingsError(f"invalid_or_missing:{key}")
+    return int(raw)
+
+
+def _role_groups(raw: str | None) -> dict[str, Role]:
+    """``admin=<group>,developer=<group>,analyst=<group>,auditor=<group>`` (all four)."""
+    if not raw:
+        return dict(DEFAULT_ROLE_GROUPS)
+    groups: dict[str, Role] = {}
+    for item in raw.split(","):
+        role, _, group = item.strip().partition("=")
+        try:
+            groups[group.strip()] = Role(role.strip())
+        except ValueError:
+            raise SettingsError(f"invalid_or_missing:{ENV_COGNITO_ROLE_GROUPS}") from None
+    return groups
+
+
+def load_cognito_settings(env: Mapping[str, str], data_dir: Path) -> CognitoSettings:
+    active = [k for k in LOCAL_AUTH_ENV if env.get(k)]
+    active += [name for name in LOCAL_AUTH_FILES if (data_dir / name).exists()]
+    if active:
+        raise SettingsError("local_auth_configuration_active:" + ",".join(active))
+    problems = [
+        k
+        for k in (ENV_COGNITO_REGION, ENV_COGNITO_POOL, ENV_COGNITO_CLIENTS, ENV_ENVIRONMENT_SCOPE)
+        if not env.get(k)
+    ]
+    if env.get(ENV_COGNITO_POOL_MFA) != "true":
+        # Cognito access tokens carry no ``amr``: MFA is a POOL setting
+        # (``mfa_configuration = "ON"``) that the deployment must explicitly assert.
+        problems.append(ENV_COGNITO_POOL_MFA)
+    url, file = env.get(ENV_COGNITO_JWKS_URL), env.get(ENV_COGNITO_JWKS_FILE)
+    if url and file:
+        problems.append(ENV_COGNITO_JWKS_FILE)
+    if url and not url.startswith("https://"):
+        problems.append(ENV_COGNITO_JWKS_URL)
+    if problems:
+        raise SettingsError("invalid_or_missing:" + ",".join(problems))
+    clients = frozenset(c.strip() for c in env[ENV_COGNITO_CLIENTS].split(",") if c.strip())
+    max_lifetime = int(DEFAULT_MAX_LIFETIME.total_seconds())
+    try:
+        profile = cognito_profile(
+            env[ENV_COGNITO_REGION],
+            env[ENV_COGNITO_POOL],
+            clients,
+            env[ENV_ENVIRONMENT_SCOPE],
+            role_groups=_role_groups(env.get(ENV_COGNITO_ROLE_GROUPS)),
+            max_token_lifetime=timedelta(
+                seconds=_bounded(env, ENV_COGNITO_MAX_LIFETIME, max_lifetime, 300, max_lifetime)
+            ),
+            clock_skew=timedelta(seconds=_bounded(env, ENV_COGNITO_SKEW, 30, 0, 120)),
+            require_pool_mfa=True,
+        )
+    except OidcConfigurationError as error:
+        raise SettingsError(str(error)) from None
+    return CognitoSettings(
+        profile=profile,
+        jwks_url=None if file else (url or f"{profile.issuer}/.well-known/jwks.json"),
+        jwks_file=Path(file) if file else None,
+        jwks_ttl_seconds=_bounded(
+            env, ENV_COGNITO_JWKS_TTL, int(DEFAULT_JWKS_TTL.total_seconds()), 60, 86_400
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +260,9 @@ class FactorySettings:
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
     # D16-C D-B: the Decision Authority (mutual TLS); None = not configured
     decision_authority: DecisionAuthoritySettings | None = None
+    # G3: "local" (LOCAL_MOCK accounts) or "cognito" (identity-provider bearer tokens)
+    auth_mode: str = "local"
+    cognito: CognitoSettings | None = None
 
     @property
     def accounts_database(self) -> Path:
@@ -138,6 +271,11 @@ class FactorySettings:
     @property
     def token_key(self) -> Path:
         return self.data_dir / "token_key"
+
+    @property
+    def cursor_key(self) -> Path:
+        """Pagination-cursor HMAC key in identity-provider mode (no local signing key)."""
+        return self.data_dir / "cursor_key"
 
     @property
     def runtimes_dir(self) -> Path:
@@ -154,7 +292,14 @@ class FactorySettings:
 
 
 def load_settings(env: Mapping[str, str]) -> FactorySettings:
+    mode = env.get(ENV_AUTH, "local")
+    if mode not in AUTH_MODES:
+        raise SettingsError(f"invalid_or_missing:{ENV_AUTH}")
+    # The Factory composition stays LOCAL development/test in BOTH modes (this change does
+    # not open an AWS deployment target); local auth keeps its own refusal unchanged.
     ensure_local(env)
+    if mode == "local" and any(env.get(k) for k in IDP_KEYS):
+        raise SettingsError("auth_mode_ambiguous:identity_provider_settings_in_local_mode")
     problems = []
     data = env.get(ENV_DATA_DIR)
     if not data:
@@ -186,6 +331,7 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         decision_authority = DecisionAuthoritySettings.from_env(env)
     except DecisionAuthoritySettingsError as error:
         raise SettingsError(str(error)) from None
+    cognito = load_cognito_settings(env, Path(data)) if mode == "cognito" else None
     return FactorySettings(
         environment=env["RUNTIME_ENVIRONMENT"],
         data_dir=Path(data),
@@ -201,4 +347,6 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         ),
         cors_origins=origins or DEFAULT_CORS_ORIGINS,
         decision_authority=decision_authority,
+        auth_mode=mode,
+        cognito=cognito,
     )

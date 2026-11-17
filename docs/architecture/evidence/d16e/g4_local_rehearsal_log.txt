@@ -1,0 +1,7 @@
+acquire_tampered_sign: refused cvd_signature_invalid (expected refused cvd_signature_invalid)
+acquire_genuine: published  (expected published)
+acquire_again: unchanged  (expected unchanged)
+install: installed  (expected installed)
+install_from_corrupt_bucket: refused sha256_mismatch (expected refused sha256_mismatch)
+install_after_repair: installed  (expected installed)
+REHEARSAL PASS

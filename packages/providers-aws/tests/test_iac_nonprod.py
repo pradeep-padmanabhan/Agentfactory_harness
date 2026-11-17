@@ -1,0 +1,367 @@
+"""Static checks of the Panasa AWS non-production Terraform (D16E G1/G5/G6). Offline: reads
+the files under ``deploy/aws``, renders the IAM policy templates with placeholder values and
+checks them. Nothing here calls Terraform or AWS (``terraform validate``/``test`` evidence is
+recorded separately in ``docs/architecture/evidence/d16e``)."""
+
+import json
+import re
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from panasa_providers_aws.trust_audit_s3 import KEY_PREFIX, AuditDestination, iam_policies
+
+DEPLOY = Path(__file__).resolve().parents[3] / "deploy" / "aws"
+MODULES = DEPLOY / "modules"
+ENVS = DEPLOY / "environments" / "nonprod"
+WORKLOAD, LOGGING = "111111111111", "222222222222"
+
+VALUES = {
+    "account_id": WORKLOAD,
+    "region": "eu-west-2",
+    "environment": "nonprod",
+    "boundary_arn": f"arn:aws:iam::{WORKLOAD}:policy/panasa-nonprod-workload-boundary",
+    "plan_role_arn": f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-cicd-plan",
+    "apply_role_arn": f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-cicd-apply",
+    "state_bucket_arn": f"arn:aws:s3:::panasa-nonprod-tfstate-{WORKLOAD}",
+    "state_key_prefix": "nonprod/",
+    "state_kms_key_arn": f"arn:aws:kms:eu-west-2:{WORKLOAD}:key/state",
+    "audit_bucket_name": f"panasa-nonprod-trust-audit-{LOGGING}",
+    "mirror_bucket_arn": f"arn:aws:s3:::panasa-nonprod-clamav-mirror-{WORKLOAD}",
+    "bucket_arn": f"arn:aws:s3:::panasa-nonprod-trust-audit-{LOGGING}",
+    "key_prefix": KEY_PREFIX,
+    "exporter_role_arn": f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-trust-audit-exporter-task",
+    "migration_role_arn": f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-db-migration-task",
+    "kms_key_arn": f"arn:aws:kms:eu-west-2:{LOGGING}:key/audit",
+    "retention_admin_role_arn": f"arn:aws:iam::{LOGGING}:role/panasa-logging-retention-admin",
+}
+
+
+def render(path: Path) -> dict[str, Any]:
+    text = path.read_text(encoding="utf-8")
+    assert "%{" not in text, f"{path.name}: templates use plain ${{var}} only"
+
+    def sub(match: re.Match[str]) -> str:
+        name = match.group(1)
+        assert name in VALUES, f"{path.name}: unknown template variable {name}"
+        return VALUES[name]
+
+    return json.loads(re.sub(r"\$\{([a-z_]+)\}", sub, text))
+
+
+def statements(doc: dict[str, Any], effect: str) -> list[dict[str, Any]]:
+    return [s for s in doc["Statement"] if s["Effect"] == effect]
+
+
+def actions(st: dict[str, Any], key: str = "Action") -> list[str]:
+    value = st.get(key, [])
+    return [value] if isinstance(value, str) else list(value)
+
+
+def by_sid(doc: dict[str, Any], sid: str) -> dict[str, Any]:
+    [st] = [s for s in doc["Statement"] if s.get("Sid") == sid]
+    return st
+
+
+POLICIES = MODULES / "cicd_roles" / "policies"
+# Whole-service wildcards that are deliberately allowed, each limited by region and the
+# explicit denies (reviewed in D16E_IMPLEMENTATION_REPORT.md §3).
+APPROVED_SERVICE_WILDCARDS = {"elasticloadbalancing:*", "servicediscovery:*", "cognito-idp:*"}
+
+
+@pytest.mark.parametrize("path", sorted(MODULES.rglob("*.json.tpl")), ids=lambda p: p.name)
+def test_every_policy_template_renders_to_valid_json(path: Path) -> None:
+    doc = render(path)
+    assert doc["Version"] == "2012-10-17"
+    assert all("Effect" in s for s in doc["Statement"])
+
+
+@pytest.mark.parametrize(
+    "name", ["apply_workload", "apply_logging", "plan_readonly", "boundary_workload"]
+)
+def test_no_allow_grants_everything(name: str) -> None:
+    doc = render(POLICIES / f"{name}.json.tpl")
+    for st in statements(doc, "Allow"):
+        for action in actions(st):
+            assert action != "*", f"{name}: Action '*'"
+            if action.endswith(":*"):
+                assert action in APPROVED_SERVICE_WILDCARDS, f"{name}: unreviewed wildcard {action}"
+        assert "NotAction" not in st, f"{name}: Allow with NotAction"
+
+
+def test_apply_role_creates_roles_only_with_the_boundary() -> None:
+    doc = render(POLICIES / "apply_workload.json.tpl")
+    creating = [
+        s
+        for s in statements(doc, "Allow")
+        if {"iam:CreateRole", "iam:PutRolePolicy"} & set(actions(s))
+    ]
+    assert creating, "the apply role must be able to create service roles"
+    for st in creating:
+        assert st["Condition"]["StringEquals"]["iam:PermissionsBoundary"] == VALUES["boundary_arn"]
+        assert st["Resource"].endswith(":role/panasa-nonprod-*")
+    every_allowed = {a for s in statements(doc, "Allow") for a in actions(s)}
+    assert not every_allowed & {"iam:AttachRolePolicy", "iam:CreatePolicy", "iam:CreateUser"}
+    denied = {a for s in statements(doc, "Deny") for a in actions(s)}
+    assert {
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:AttachRolePolicy",
+        "iam:CreatePolicy",
+        "iam:CreatePolicyVersion",
+        "iam:CreateUser",
+        "iam:CreateAccessKey",
+        "iam:CreateOpenIDConnectProvider",
+    } <= denied
+
+
+def test_pass_role_is_limited_to_service_roles_and_approved_services() -> None:
+    doc = render(POLICIES / "apply_workload.json.tpl")
+    passing = [s for s in statements(doc, "Allow") if "iam:PassRole" in actions(s)]
+    assert len(passing) == 1
+    [st] = passing
+    assert st["Resource"] == f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-*"
+    services = st["Condition"]["StringEquals"]["iam:PassedToService"]
+    assert "ecs-tasks.amazonaws.com" in services
+    assert not {"iam.amazonaws.com", "ec2.amazonaws.com", "lambda.amazonaws.com"} & set(services)
+    # No other statement grants PassRole (e.g. through a wildcard).
+    for other in statements(doc, "Allow"):
+        assert not any(a in {"iam:*", "iam:Pass*"} for a in actions(other))
+
+
+def test_apply_role_can_never_touch_pipeline_identities_or_chain_roles() -> None:
+    doc = render(POLICIES / "apply_workload.json.tpl")
+    guard = by_sid(doc, "NeverTouchPipelineIdentities")
+    assert guard["Effect"] == "Deny" and guard["Action"] == "iam:*"
+    for arn in (VALUES["plan_role_arn"], VALUES["apply_role_arn"], VALUES["boundary_arn"]):
+        assert arn in guard["Resource"]
+    chain = by_sid(doc, "NoCrossAccountOrRoleChaining")
+    assert chain["Effect"] == "Deny" and "sts:AssumeRole" in chain["Action"]
+    secrets = by_sid(doc, "TerraformNeverHandlesSecretValues")
+    assert {"secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"} <= set(
+        secrets["Action"]
+    )
+
+
+def test_no_deploy_role_can_weaken_audit_retention() -> None:
+    workload = render(POLICIES / "apply_workload.json.tpl")
+    never = by_sid(workload, "NeverWeakenRetention")
+    assert never["Resource"] == "*"
+    assert {
+        "s3:BypassGovernanceRetention",
+        "s3:PutObjectRetention",
+        "s3:PutObjectLegalHold",
+        "s3:DeleteObjectVersion",
+    } <= set(never["Action"])
+    config = by_sid(workload, "BucketRetentionConfigOnlyForTheSignatureMirror")
+    assert config["NotResource"] == [VALUES["mirror_bucket_arn"]]
+    logging = render(POLICIES / "apply_logging.json.tpl")
+    deny = by_sid(logging, "NeverDeleteEvidenceOrWeakenRetention")
+    assert {
+        "s3:DeleteObjectVersion",
+        "s3:BypassGovernanceRetention",
+        "s3:PutObjectRetention",
+        "s3:DeleteBucket",
+        "kms:ScheduleKeyDeletion",
+    } <= set(deny["Action"])
+    # The audit bucket policy itself reserves retention controls to the break-glass role.
+    bucket = render(MODULES / "audit_bucket" / "bucket_policy.json.tpl")
+    protect = by_sid(bucket, "ProtectRetentionControls")
+    assert (
+        protect["Condition"]["ArnNotEquals"]["aws:PrincipalArn"]
+        == VALUES["retention_admin_role_arn"]
+    )
+    assert {"s3:PutBucketObjectLockConfiguration", "s3:PutBucketPolicy"} <= set(protect["Action"])
+
+
+def test_plan_role_is_read_only_apart_from_its_lock_file() -> None:
+    doc = render(POLICIES / "plan_readonly.json.tpl")
+    writes = re.compile(
+        r":(Create|Delete|Put|Update|Modify|Attach|Detach|Associate|Authorize|Revoke|Register|Tag|Untag|Set|Change|Enable|Disable|Schedule|Run|Start|Stop|Pass)"
+    )
+    for st in statements(doc, "Allow"):
+        for action in actions(st):
+            if writes.search(action):
+                assert st["Sid"] == "TerraformLockFileOnly", f"plan role write {action}"
+                assert all(r.endswith(".tflock") for r in st["Resource"])
+    assert by_sid(doc, "PlanNeverWrites")["Effect"] == "Deny"
+
+
+def test_boundary_caps_every_workload_role() -> None:
+    doc = render(POLICIES / "boundary_workload.json.tpl")
+    deny = by_sid(doc, "NoIdentityOrAccountChanges")
+    assert {"iam:*", "organizations:*", "sts:AssumeRole"} <= set(deny["Action"])
+    assert "s3:BypassGovernanceRetention" in by_sid(doc, "NeverWeakenAuditRetention")["Action"]
+
+
+def test_audit_bucket_policy_contains_every_generated_statement() -> None:
+    destination = AuditDestination(
+        bucket=VALUES["audit_bucket_name"],
+        logging_account_id=LOGGING,
+        workload_account_id=WORKLOAD,
+        kms_key_arn=VALUES["kms_key_arn"],
+        min_retention=timedelta(days=1),
+    )
+    generated = iam_policies(
+        destination, VALUES["exporter_role_arn"], migration_role_arn=VALUES["migration_role_arn"]
+    )["bucket"]
+    template = render(MODULES / "audit_bucket" / "bucket_policy.json.tpl")
+    for st in generated["Statement"]:
+        assert by_sid(template, st["Sid"]) == st, f"bucket policy drifted: {st['Sid']}"
+
+
+def test_the_generated_bucket_policy_lets_the_cross_account_exporter_write() -> None:
+    destination = AuditDestination(
+        bucket=VALUES["audit_bucket_name"],
+        logging_account_id=LOGGING,
+        workload_account_id=WORKLOAD,
+        kms_key_arn=VALUES["kms_key_arn"],
+        min_retention=timedelta(days=1),
+    )
+    bucket = iam_policies(destination, VALUES["exporter_role_arn"])["bucket"]
+    write = by_sid(bucket, "ExporterCrossAccountWrite")
+    assert write["Effect"] == "Allow"
+    assert write["Principal"] == {"AWS": VALUES["exporter_role_arn"]}
+    assert "s3:PutObject" in write["Action"]
+    assert not {"s3:DeleteObject", "s3:DeleteObjectVersion"} & set(write["Action"])
+    # The Allow never weakens the write-once and key denies, which still apply to it.
+    assert by_sid(bucket, "RequireWriteOnce")["Effect"] == "Deny"
+    assert by_sid(bucket, "CustomerKeyOnly")["Effect"] == "Deny"
+
+
+# ------------------------------------------------------------------ module ownership (G5)
+
+
+def hcl_files(root: Path) -> list[Path]:
+    return [p for p in root.rglob("*.tf") if ".terraform" not in p.parts]
+
+
+def resources(path: Path) -> set[str]:
+    return set(re.findall(r'^resource\s+"([a-z0-9_]+)"', path.read_text(encoding="utf-8"), re.M))
+
+
+SHARED_ONLY = {
+    "aws_vpc",
+    "aws_subnet",
+    "aws_vpc_endpoint",
+    "aws_internet_gateway",
+    "aws_route_table",
+    "aws_service_discovery_private_dns_namespace",
+    "aws_security_group",
+    "aws_db_instance",
+    "aws_ecs_cluster",
+    "aws_ecr_repository",
+}
+
+
+def test_shared_network_resources_are_owned_by_the_network_module_only() -> None:
+    network_types = {
+        "aws_vpc",
+        "aws_subnet",
+        "aws_vpc_endpoint",
+        "aws_internet_gateway",
+        "aws_route_table",
+        "aws_service_discovery_private_dns_namespace",
+    }
+    for path in hcl_files(DEPLOY):
+        if MODULES / "network" in path.parents:
+            continue
+        overlap = resources(path) & network_types
+        assert not overlap, f"{path.relative_to(DEPLOY)} creates network resources {overlap}"
+
+
+def test_per_agent_stacks_create_no_shared_infrastructure() -> None:
+    for root in (
+        MODULES / "agent_runtime",
+        MODULES / "ecs_service",
+        ENVS / "agent-runtime-example",
+    ):
+        for path in hcl_files(root):
+            overlap = resources(path) & SHARED_ONLY
+            assert not overlap, f"{path.relative_to(DEPLOY)} creates shared resources {overlap}"
+
+
+def test_no_nat_gateway_and_no_administrator_access_anywhere() -> None:
+    for path in hcl_files(DEPLOY):
+        text = path.read_text(encoding="utf-8")
+        assert "aws_nat_gateway" not in resources(path), path
+        assert not re.search(r"policy/AdministratorAccess|managed_policy_arns", text), path
+        for line in text.splitlines():
+            if '"0.0.0.0/0"' in line:
+                # Only the ingress subnets' route and the validation that REFUSES open ingress.
+                assert path.parent.name == "network" or "!contains(" in line, f"{path}: {line}"
+
+
+def test_images_are_deployed_by_digest_and_local_auth_is_refused() -> None:
+    variables = (MODULES / "ecs_service" / "variables.tf").read_text(encoding="utf-8")
+    assert "@sha256:[0-9a-f]{64}$" in variables
+    assert "PANASA_DEPLOYMENT_TARGET" in variables  # local mock auth refused
+    assert (
+        '!contains(keys(var.environment_variables), "PANASA_ORCHESTRATOR_TEST_ACTIVATION")'
+        in variables
+    )
+    assert 'contains(["prod", "production", "live"], lower(var.environment))' in variables
+
+
+def test_example_configuration_uses_placeholders_only() -> None:
+    accounts = re.compile(r"\b\d{12}\b")
+    for path in [*ENVS.rglob("*.example")]:
+        text = path.read_text(encoding="utf-8")
+        for account in accounts.findall(text):
+            assert account in {WORKLOAD, LOGGING, "000000000000"}, (
+                f"{path.name}: non-placeholder account {account}"
+            )
+        assert not re.search(r"(?i)(secret|password|token)\s*=\s*\"[^\"]+\"", text), path.name
+    assert not list(ENVS.rglob("*.tfvars")), "real tfvars must not be committed"
+    assert not list(ENVS.rglob("backend.hcl")), "real backend configuration must not be committed"
+
+
+def test_every_stack_pins_its_account_and_is_non_production() -> None:
+    for stack in sorted(p for p in ENVS.iterdir() if p.is_dir()):
+        versions = (stack / "versions.tf").read_text(encoding="utf-8")
+        assert "allowed_account_ids" in versions, stack.name
+        common = (stack / "variables.common.tf").read_text(encoding="utf-8")
+        assert '!contains(["prod", "production", "live"], lower(var.environment))' in common, (
+            stack.name
+        )
+
+
+# ------------------------------------------------------------------ CI/CD definitions (D16E §11)
+
+WORKFLOWS = DEPLOY.parents[1] / ".github" / "workflows"
+D16E_WORKFLOWS = sorted(WORKFLOWS.glob("d16e-*.yml"))
+
+
+def test_d16e_pipelines_exist_and_are_not_activated() -> None:
+    assert {p.name for p in D16E_WORKFLOWS} == {"d16e-verify.yml", "d16e-deploy-nonprod.yml"}
+    for path in D16E_WORKFLOWS:
+        text = path.read_text(encoding="utf-8")
+        trigger = text.split("\non:", 1)[1].split("\npermissions:", 1)[0]
+        assert "workflow_dispatch" in trigger, path.name
+        for event in ("push", "pull_request", "schedule", "workflow_run", "release"):
+            assert not re.search(rf"^\s+{event}\s*:", trigger, re.M), f"{path.name}: {event}"
+
+
+def test_d16e_pipelines_pin_actions_and_never_use_stored_aws_keys() -> None:
+    for path in D16E_WORKFLOWS:
+        text = path.read_text(encoding="utf-8")
+        for ref in re.findall(r"uses:\s*(\S+)", text):
+            version = ref.split("@", 1)[1]
+            assert re.fullmatch(r"[0-9a-f]{40}", version) or version == "PIN_REQUIRED", ref
+        assert not re.search(r"(?i)aws[-_]access[-_]key|aws[-_]secret[-_]access", text), path.name
+        assert "secrets.AWS" not in text, path.name
+
+
+def test_deploy_pipeline_gates_apply_on_the_approved_plan_digest() -> None:
+    text = (WORKFLOWS / "d16e-deploy-nonprod.yml").read_text(encoding="utf-8")
+    apply = text.split("\n  apply:", 1)[1].split("\n  sign-images:", 1)[0]
+    assert "environment: nonprod-workload-apply" in apply
+    assert "approved_plan_sha256" in apply and "sha256sum -c" in apply
+    assert "terraform apply -input=false plan.bin" in apply
+    assert "-detailed-exitcode" in apply  # second plan must show no changes
+    plan = text.split("\n  plan:", 1)[1].split("\n  apply:", 1)[0]
+    assert "environment: nonprod-workload-plan" in plan and "terraform apply" not in plan
+    # The OIDC trust (cicd_roles) binds each role to exactly these environment names.
+    trust = (MODULES / "cicd_roles" / "main.tf").read_text(encoding="utf-8")
+    assert "environment:${var.environment}-${var.kind}-${each.key}" in trust

@@ -1,0 +1,16 @@
+account_id               = "111111111111"
+key_admin_role_arns      = ["arn:aws:iam::111111111111:role/panasa-nonprod-cicd-apply", "arn:aws:iam::111111111111:role/panasa-breakglass-admin"]
+break_glass_role_arn     = "arn:aws:iam::111111111111:role/panasa-breakglass-admin"
+permissions_boundary_arn = "arn:aws:iam::111111111111:policy/panasa-nonprod-workload-boundary"
+console_hostname         = "factory.nonprod.example.invalid"
+console_certificate_arn  = "arn:aws:acm:eu-west-2:111111111111:certificate/00000000-0000-0000-0000-000000000000"
+console_allowed_cidrs    = ["198.51.100.0/24"] # documentation range: replace with the Panasa VPN range
+internet_facing_console  = false
+image_digests = {
+  "control-plane"      = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  "decision-authority" = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+}
+health_check_commands = {
+  "control-plane"      = ["CMD", "python", "-I", "/opt/panasa/healthcheck.py", "control-plane"]
+  "decision-authority" = ["CMD", "python", "-I", "/opt/panasa/healthcheck.py", "decision-authority"]
+}

@@ -38,3 +38,13 @@ coverage.xml
 htmlcov/
 logs/
 tmp/
+
+# Terraform (D16E): provider caches, plans and real per-environment configuration never committed
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+plan.bin
+*.tfvars
+!*.tfvars.example
+backend.hcl

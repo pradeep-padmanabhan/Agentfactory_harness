@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from panasa_factory_api.auth_context import current_auth
 from panasa_factory_api.pgdb import PgBridge
 
 _ALLOWED_VALUE_TYPES = (str, int, bool, type(None))
@@ -46,6 +47,11 @@ class FactoryAudit:
             for k, v in attributes.items()
             if isinstance(v, _ALLOWED_VALUE_TYPES) and (not isinstance(v, str) or len(v) <= 128)
         }
+        correlation = current_auth()
+        if correlation is not None and tenant_id != NO_TENANT:
+            # G3: identity-provider correlation ids (never the token); explicit attributes win
+            for key, value in correlation.audit_attributes().items():
+                safe.setdefault(key, value)
         event = {
             "source": "factory",
             "event_id": uuid.uuid4().hex,

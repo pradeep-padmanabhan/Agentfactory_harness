@@ -1,0 +1,32 @@
+H6-NP local rehearsal - focused tests
+Date: 2026-11-17T10:06:17Z
+Command: cd runtime; PANASA_PG_PORT=55532 uv run --offline pytest -v -p no:cacheprovider tests/test_h6np_scenario.py tests/test_h6np_guard.py
+
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.7.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\runtime\.venv\Scripts\python.exe
+rootdir: E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\runtime
+configfile: pyproject.toml
+plugins: anyio-4.15.1, langsmith-0.14.9, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 18 items
+
+tests/test_h6np_scenario.py::test_h6np_restricted_orchestrator_window[local] PASSED [  5%]
+tests/test_h6np_scenario.py::test_h6np_restricted_orchestrator_window[langgraph] PASSED [ 11%]
+tests/test_h6np_guard.py::test_the_switch_name_and_value_are_the_ones_the_runbook_names PASSED [ 16%]
+tests/test_h6np_guard.py::test_start_harness_refuses_the_pinned_orchestrator_even_with_the_switch[development] PASSED [ 22%]
+tests/test_h6np_guard.py::test_start_harness_refuses_the_pinned_orchestrator_even_with_the_switch[test] PASSED [ 27%]
+tests/test_h6np_guard.py::test_the_test_runtime_refuses_without_the_switch PASSED [ 33%]
+tests/test_h6np_guard.py::test_only_the_exact_switch_value_activates[enabled] PASSED [ 38%]
+tests/test_h6np_guard.py::test_only_the_exact_switch_value_activates[true] PASSED [ 44%]
+tests/test_h6np_guard.py::test_only_the_exact_switch_value_activates[1] PASSED [ 50%]
+tests/test_h6np_guard.py::test_only_the_exact_switch_value_activates[ENABLED-INCOMPLETE] PASSED [ 55%]
+tests/test_h6np_guard.py::test_only_the_exact_switch_value_activates[ enabled-incomplete] PASSED [ 61%]
+tests/test_h6np_guard.py::test_the_test_runtime_refuses_production_even_with_the_switch PASSED [ 66%]
+tests/test_h6np_guard.py::test_the_test_runtime_refuses_an_unpinned_orchestrator PASSED [ 72%]
+tests/test_h6np_guard.py::test_the_composition_root_refuses_an_orchestrator_without_the_switch PASSED [ 77%]
+tests/test_h6np_guard.py::test_the_window_definition_is_a_pinned_orchestrator PASSED [ 83%]
+tests/test_h6np_guard.py::test_no_deployment_configuration_sets_the_orchestrator_test_switch PASSED [ 88%]
+tests/test_h6np_guard.py::test_the_h6np_template_uses_only_the_gated_window_and_is_non_production PASSED [ 94%]
+tests/test_h6np_guard.py::test_the_static_check_detects_a_violation PASSED [100%]
+
+======================= 18 passed in 168.50s (0:02:48) ========================

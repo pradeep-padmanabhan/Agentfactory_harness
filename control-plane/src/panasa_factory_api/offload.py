@@ -82,7 +82,8 @@ def in_flight(tenant_id: str) -> int:
 async def off[R](fn: Callable[..., R], /, *args: Any, **kwargs: Any) -> R:
     """Run ``fn`` on the Factory worker pool, admitted through the request tenant's slots."""
     loop = asyncio.get_running_loop()
-    call = functools.partial(fn, *args, **kwargs)
+    # the worker runs in a COPY of the request context (G3: audit correlation ids)
+    call = functools.partial(contextvars.copy_context().run, fn, *args, **kwargs)
     tenant = _TENANT.get()
     if tenant is None:  # before authentication (login, token checks)
         return await loop.run_in_executor(EXECUTOR, call)

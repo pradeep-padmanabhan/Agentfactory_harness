@@ -1,0 +1,53 @@
+# Immutable audit storage in the separate logging account (logging-account apply role only).
+module "audit" {
+  source                   = "../../../modules/audit_bucket"
+  environment              = var.environment
+  bucket_name              = "panasa-${var.environment}-trust-audit-${var.logging_account_id}"
+  workload_account_id      = var.workload_account_id
+  exporter_role_arn        = var.exporter_role_arn
+  migration_role_arn       = var.migration_role_arn
+  retention_admin_role_arn = var.retention_admin_role_arn
+  key_admin_role_arns      = var.key_admin_role_arns
+  retention_days           = var.retention_days
+}
+
+variable "workload_account_id" {
+  type = string
+}
+
+variable "exporter_role_arn" {
+  type = string
+}
+
+variable "migration_role_arn" {
+  type = string
+}
+
+variable "retention_admin_role_arn" {
+  type = string
+}
+
+variable "key_admin_role_arns" {
+  type = list(string)
+}
+
+variable "retention_days" {
+  type    = number
+  default = 1
+}
+
+output "audit_bucket_name" {
+  value = module.audit.bucket_name
+}
+
+output "audit_kms_key_arn" {
+  value = module.audit.kms_key_arn
+}
+
+output "verifier_role_arn" {
+  value = module.audit.verifier_role_arn
+}
+
+output "alert_topic_arn" {
+  value = module.audit.alert_topic_arn
+}

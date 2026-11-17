@@ -1,0 +1,9 @@
+Gate attempt 3 (final tree b1411a72..., token 6b8e1a4c, started 13:07:05 UTC): INTERRUPTED, environmental. Preserved.
+
+- Passed before the interruption: runtime-core 1608, rag-engine 65, agent-harness 638/3s, model-gateway 109,
+  providers-local 107, providers-aws 442/31s, langgraph-adapter 42.
+- runtime: the output stops at 38% with no failing test and no assertion error. The runner ended while the
+  Claude Code session that launched it exited (the runner's Job Object kills its children when it ends), and
+  Docker Desktop was found stopped afterwards ("failed to connect to the docker API ... dockerDesktopLinuxEngine"),
+  hence "cleanup after: error (ConnectionDoesNotExistError)".
+- Not a product failure. Rerun after restarting Docker Desktop.

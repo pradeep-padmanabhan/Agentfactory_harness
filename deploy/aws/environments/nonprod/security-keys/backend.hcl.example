@@ -1,0 +1,7 @@
+# Copy to backend.hcl (not committed). Placeholder values only.
+bucket       = "panasa-nonprod-tfstate-111111111111"
+key          = "nonprod/security-keys/terraform.tfstate"
+region       = "eu-west-2"
+encrypt      = true
+kms_key_id   = "arn:aws:kms:eu-west-2:111111111111:alias/panasa-nonprod-tfstate"
+use_lockfile = true

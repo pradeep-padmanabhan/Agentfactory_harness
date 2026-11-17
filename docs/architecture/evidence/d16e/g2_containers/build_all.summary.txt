@@ -1,0 +1,27 @@
+#13 16.53       Built panasa-model-gateway @ file:///src/packages/model-gateway
+#13 16.55       Built panasa-langgraph-adapter @ file:///src/packages/langgraph-adapter
+#13 16.57       Built panasa-rag-engine @ file:///src/packages/rag-engine
+#13 16.61       Built panasa-runtime-api @ file:///src/runtime
+#13 16.72       Built panasa-agent-harness @ file:///src/packages/agent-harness
+#13 16.75       Built panasa-providers-local @ file:///src/packages/providers-local
+#13 16.92       Built panasa-providers-postgres @ file:///src/packages/providers-postgres
+#13 16.92       Built panasa-agent-runtime-core @ file:///src/packages/runtime-core
+#13 19.59 Prepared 55 packages in 17.36s
+#13 21.27 Installed 55 packages in 1.68s
+#17 naming to docker.io/panasa/agent-runtime:d16e-local done
+#13 4.937       Built panasa-rag-engine @ file:///src/packages/rag-engine
+#13 4.963       Built panasa-providers-postgres @ file:///src/packages/providers-postgres
+#13 4.994       Built panasa-agent-runtime-core @ file:///src/packages/runtime-core
+#13 4.994       Built panasa-factory-api @ file:///src/control-plane
+#13 5.078 Prepared 21 packages in 4.37s
+#13 5.363 Installed 21 packages in 284ms
+#17 naming to docker.io/panasa/factory-control-plane:d16e-local done
+#14 5.980       Built panasa-decision-authority @ file:///src/decision-authority
+#14 6.042       Built panasa-providers-postgres @ file:///src/packages/providers-postgres
+#14 6.071       Built panasa-agent-runtime-core @ file:///src/packages/runtime-core
+#14 6.091 Prepared 20 packages in 5.04s
+#14 6.396 Installed 20 packages in 305ms
+#18 naming to docker.io/panasa/decision-authority:d16e-local done
+#18 unpacking to docker.io/panasa/decision-authority:d16e-local
+#18 unpacking to docker.io/panasa/decision-authority:d16e-local 1.1s done
+#18 DONE 6.3s

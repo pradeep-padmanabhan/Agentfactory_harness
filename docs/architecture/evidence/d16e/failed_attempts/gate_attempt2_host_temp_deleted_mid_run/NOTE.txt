@@ -1,0 +1,12 @@
+Gate attempt 2 (final tree b1411a72..., HEAD 80dc887): FAILED, environmental. Preserved, not bypassed.
+
+- All 10 packages before providers-postgres passed (runtime-core 1608, rag-engine 65, agent-harness 638/3s,
+  model-gateway 109, providers-local 107, providers-aws 442/31s, langgraph-adapter 42, runtime 187,
+  decision-authority 311, control-plane 310/1s).
+- providers-postgres: 496 passed, 141 errors. Every error is FileNotFoundError at tmp_path setup: Windows removed
+  the whole %TEMP%\pytest-of-<user> folder during the run (the Claude session scratchpad under %TEMP% was removed
+  at the same time). No test assertion failed.
+- Docker Desktop also restarted the PostgreSQL container at 12:49 UTC (restart count 0, new start time) during the run.
+
+Rerun (attempt 3) with TMP/TEMP pointed at a stable directory outside %TEMP% (%LOCALAPPDATA%\panasa-gate-tmp).
+Environment only: no test, assertion, package list or gate condition changed.

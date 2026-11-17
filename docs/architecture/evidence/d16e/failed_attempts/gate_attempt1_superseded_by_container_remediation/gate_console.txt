@@ -1,0 +1,9 @@
+runner: token dd6eded4; started 2026-11-17T11:36:49+00:00
+runner: cleanup before: dropped 3 ['panasa_f_4d8869913e31', 'panasa_f_c0b418bb303a', 'panasa_f_d428a25fa6ac']; kept []
+runtime-core: 1608 passed in 8.71s
+rag-engine: 65 passed in 15.88s
+agent-harness: 638 passed, 3 skipped in 14.50s
+model-gateway: 109 passed in 7.06s
+providers-local: 107 passed in 15.27s
+providers-aws: 390 passed, 31 skipped in 63.56s (0:01:03)
+langgraph-adapter: 42 passed in 7.91s

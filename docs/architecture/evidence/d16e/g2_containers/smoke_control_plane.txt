@@ -1,0 +1,19 @@
+### control-plane positive smoke: development/local, LOCAL_MOCK auth; PANASA_DB_HOST=db.invalid inside --network none (no database reachable)
+status=running health=healthy user=10001:10001 readonly=true capdrop=["ALL"] secopt=["no-new-privileges"] network=none image=sha256:1405dd563b307ec44f019c49d956fc03fa5c9804c70253dc34bfd1267fa282dc
+uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+pid1: python -m panasa_factory_api serve 
+idle resources: cpu=0.22% mem=56.36MiB / 7.633GiB pids=3
+unauthenticated /api/v1/platform/health -> 401 {"detail":"Not authenticated"}
+docker stop (SIGTERM, grace 30s) returned after 943 ms, exit_code=0
+container log tail:
+
+### control-plane negative smokes
+--- no environment
+refused: local_auth_refused_outside_local_development
+exit=3
+--- RUNTIME_ENVIRONMENT=production PANASA_DEPLOYMENT_TARGET=aws
+refused: local_auth_refused_outside_local_development
+exit=3
+--- development/local, required settings missing
+refused: invalid_or_missing:PANASA_FACTORY_DATA_DIR,PANASA_MODEL_CATALOG_FILE,PANASA_TENANT_CREDENTIALS_DIR,PANASA_DB_HOST,PANASA_DB_NAME
+exit=3

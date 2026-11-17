@@ -1,0 +1,226 @@
+{
+  "finished_at": "2026-11-16T19:00:15Z",
+  "image": "clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e",
+  "installed_files": [
+    ".panasa-signature-state.json",
+    "bytecode-339.cvd.sign",
+    "bytecode.cvd",
+    "daily-28184.cvd.sign",
+    "daily.cvd",
+    "main-63.cvd.sign",
+    "main.cvd"
+  ],
+  "previous_bytecode_intact": true,
+  "started_at": "2026-11-16T18:56:04Z",
+  "steps": [
+    {
+      "expected": "refused cvd_signature_invalid",
+      "report": {
+        "databases": {},
+        "finished_at": "2026-11-16T18:56:33Z",
+        "installed_daily_build_time": null,
+        "installed_set_fresh": null,
+        "ok": false,
+        "previous_sequence": null,
+        "reason": "cvd_signature_invalid",
+        "role": "acquisition",
+        "rollback": null,
+        "schema": "panasa.clamav-signatures.run-report/v1",
+        "sequence": null,
+        "started_at": "2026-11-16T18:56:04Z",
+        "status": "refused"
+      },
+      "step": "acquire_tampered_sign"
+    },
+    {
+      "expected": "published",
+      "report": {
+        "databases": {
+          "bytecode": {
+            "build_time": "2025-09-11T12:29:19Z",
+            "cvd_version": 339,
+            "sha256": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "size": 281702
+          },
+          "daily": {
+            "build_time": "2026-11-15T06:27:28Z",
+            "cvd_version": 28184,
+            "sha256": "7ab855a621615e8107f528bbe0fc4cf053a5053a1ce45250a6aa581f197a2d4d",
+            "size": 23450444
+          },
+          "main": {
+            "build_time": "2025-12-16T23:18:22Z",
+            "cvd_version": 63,
+            "sha256": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365",
+            "size": 89072577
+          }
+        },
+        "finished_at": "2026-11-16T18:57:05Z",
+        "installed_daily_build_time": null,
+        "installed_set_fresh": null,
+        "ok": true,
+        "previous_sequence": null,
+        "reason": null,
+        "role": "acquisition",
+        "rollback": null,
+        "schema": "panasa.clamav-signatures.run-report/v1",
+        "sequence": 1,
+        "started_at": "2026-11-16T18:56:33Z",
+        "status": "published"
+      },
+      "step": "acquire_genuine"
+    },
+    {
+      "expected": "unchanged",
+      "report": {
+        "databases": {
+          "bytecode": {
+            "build_time": "2025-09-11T12:29:19Z",
+            "cvd_version": 339,
+            "sha256": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "size": 281702
+          },
+          "daily": {
+            "build_time": "2026-11-15T06:27:28Z",
+            "cvd_version": 28184,
+            "sha256": "7ab855a621615e8107f528bbe0fc4cf053a5053a1ce45250a6aa581f197a2d4d",
+            "size": 23450444
+          },
+          "main": {
+            "build_time": "2025-12-16T23:18:22Z",
+            "cvd_version": 63,
+            "sha256": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365",
+            "size": 89072577
+          }
+        },
+        "finished_at": "2026-11-16T18:57:42Z",
+        "installed_daily_build_time": null,
+        "installed_set_fresh": null,
+        "ok": true,
+        "previous_sequence": 1,
+        "reason": null,
+        "role": "acquisition",
+        "rollback": null,
+        "schema": "panasa.clamav-signatures.run-report/v1",
+        "sequence": 1,
+        "started_at": "2026-11-16T18:57:05Z",
+        "status": "unchanged"
+      },
+      "step": "acquire_again"
+    },
+    {
+      "expected": "installed",
+      "report": {
+        "databases": {
+          "bytecode": {
+            "build_time": "2025-09-11T12:29:19Z",
+            "cvd_version": 339,
+            "sha256": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "size": 281702
+          },
+          "daily": {
+            "build_time": "2026-11-15T06:27:28Z",
+            "cvd_version": 28184,
+            "sha256": "7ab855a621615e8107f528bbe0fc4cf053a5053a1ce45250a6aa581f197a2d4d",
+            "size": 23450444
+          },
+          "main": {
+            "build_time": "2025-12-16T23:18:22Z",
+            "cvd_version": 63,
+            "sha256": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365",
+            "size": 89072577
+          }
+        },
+        "finished_at": "2026-11-16T18:58:45Z",
+        "installed_daily_build_time": "2026-11-15T06:27:28Z",
+        "installed_set_fresh": true,
+        "ok": true,
+        "previous_sequence": null,
+        "reason": null,
+        "role": "install",
+        "rollback": null,
+        "schema": "panasa.clamav-signatures.run-report/v1",
+        "sequence": 1,
+        "started_at": "2026-11-16T18:57:42Z",
+        "status": "installed"
+      },
+      "step": "install"
+    },
+    {
+      "expected": "refused sha256_mismatch",
+      "report": {
+        "databases": {
+          "bytecode": {
+            "build_time": "2025-09-11T12:29:19Z",
+            "cvd_version": 339,
+            "sha256": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "size": 281702
+          },
+          "daily": {
+            "build_time": "2026-11-15T06:27:28Z",
+            "cvd_version": 28184,
+            "sha256": "7ab855a621615e8107f528bbe0fc4cf053a5053a1ce45250a6aa581f197a2d4d",
+            "size": 23450444
+          },
+          "main": {
+            "build_time": "2025-12-16T23:18:22Z",
+            "cvd_version": 63,
+            "sha256": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365",
+            "size": 89072577
+          }
+        },
+        "finished_at": "2026-11-16T18:58:48Z",
+        "installed_daily_build_time": null,
+        "installed_set_fresh": false,
+        "ok": false,
+        "previous_sequence": null,
+        "reason": "sha256_mismatch",
+        "role": "install",
+        "rollback": null,
+        "schema": "panasa.clamav-signatures.run-report/v1",
+        "sequence": 1,
+        "started_at": "2026-11-16T18:58:45Z",
+        "status": "refused"
+      },
+      "step": "install_from_corrupt_bucket"
+    },
+    {
+      "expected": "installed",
+      "report": {
+        "databases": {
+          "bytecode": {
+            "build_time": "2025-09-11T12:29:19Z",
+            "cvd_version": 339,
+            "sha256": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "size": 281702
+          },
+          "daily": {
+            "build_time": "2026-11-15T06:27:28Z",
+            "cvd_version": 28184,
+            "sha256": "7ab855a621615e8107f528bbe0fc4cf053a5053a1ce45250a6aa581f197a2d4d",
+            "size": 23450444
+          },
+          "main": {
+            "build_time": "2025-12-16T23:18:22Z",
+            "cvd_version": 63,
+            "sha256": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365",
+            "size": 89072577
+          }
+        },
+        "finished_at": "2026-11-16T19:00:15Z",
+        "installed_daily_build_time": "2026-11-15T06:27:28Z",
+        "installed_set_fresh": true,
+        "ok": true,
+        "previous_sequence": null,
+        "reason": null,
+        "role": "install",
+        "rollback": null,
+        "schema": "panasa.clamav-signatures.run-report/v1",
+        "sequence": 1,
+        "started_at": "2026-11-16T18:58:48Z",
+        "status": "installed"
+      },
+      "step": "install_after_repair"
+    }
+  ]
+}

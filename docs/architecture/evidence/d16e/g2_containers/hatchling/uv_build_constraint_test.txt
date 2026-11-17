@@ -1,0 +1,14 @@
+== uv lock --check on the unmodified copy
+Resolved 33 packages in 55ms
+== add build-constraint-dependencies (hatchling==1.33.0 + its deps) to the COPY's pyproject
+== uv lock --check after the change (expect: lock needs update)
+hint: To update the lockfile, run `uv lock`.
+Resolved 33 packages in 1.38s
+== lock diff
+22a23
+> build-constraints = [{ name = "hatchling", specifier = "==1.33.0" }]
+== uv sync --frozen: which hatchling is selected?
+DEBUG Selecting: hatchling==1.33.0 [compatible] (hatchling-1.33.0-py3-none-any.whl)
+== negative control: constraint hatchling==1.26.3
+Resolved 33 packages in 6.06s
+DEBUG Selecting: hatchling==1.26.3 [compatible] (hatchling-1.26.3-py3-none-any.whl)
