@@ -37,19 +37,23 @@ ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
 # pinned by version through [tool.uv] build-constraint-dependencies in the service's
 # pyproject (recorded in uv.lock [manifest]); see G2_HATCHLING_LOCK.md.
 COPY --from=uv /uv /usr/local/bin/uv
-# Only the two repository packages its uv.lock resolves (runtime-core, providers-postgres).
+# Only the repository packages its uv.lock resolves (runtime-core, providers-postgres and,
+# for the aws extra, the SLIM providers-aws: D16F-C7, AR-1118-15).
 COPY packages/runtime-core /src/packages/runtime-core
 COPY packages/providers-postgres /src/packages/providers-postgres
+COPY packages/providers-aws /src/packages/providers-aws
 COPY decision-authority /src/decision-authority
 WORKDIR /src/decision-authority
 # Frozen lock (fails on any drift), no dev group, every package built as a regular wheel
-# (no editable links back to /src). No extras (PS-1: not the RAG extra of providers-postgres).
-RUN uv sync --frozen --no-dev --no-editable \
+# (no editable links back to /src). Only the aws extra (D16F-C7: the separate start-up step);
+# never the RAG extra of providers-postgres (PS-1). The Harness and gateway stay absent (R5).
+RUN uv sync --frozen --no-dev --no-editable --extra aws \
     && find /opt/venv -name uv_cache.json -delete \
     && sed -i '\#/uv_cache\.json,#d' /opt/venv/lib/python3.12/site-packages/*.dist-info/RECORD \
     && /opt/venv/bin/python -c "import panasa_decision_authority.identity_proxy, panasa_providers_postgres" \
     && ! /opt/venv/bin/python -c "import panasa_model_gateway" 2>/dev/null \
-    && ! /opt/venv/bin/python -c "import agent_harness" 2>/dev/null
+    && ! /opt/venv/bin/python -c "import agent_harness" 2>/dev/null \
+    && /opt/venv/bin/python -I -c "import panasa_providers_aws.launch"
 
 # ---------------------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS final
@@ -93,5 +97,7 @@ USER 10001:10001
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD ["python", "-I", "/opt/panasa/healthcheck.py", "decision-authority"]
-ENTRYPOINT ["python", "-m"]
+# D16F-C7: secret delivery to tmpfs (only with PANASA_SECRET_MANIFEST), then exec of the
+# service module; the service process never has the AWS SDK loaded (its preflight checks).
+ENTRYPOINT ["python", "-I", "-m", "panasa_providers_aws.launch", "--", "python", "-m"]
 CMD ["panasa_decision_authority"]

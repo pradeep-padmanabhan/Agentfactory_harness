@@ -365,3 +365,25 @@ def test_deploy_pipeline_gates_apply_on_the_approved_plan_digest() -> None:
     # The OIDC trust (cicd_roles) binds each role to exactly these environment names.
     trust = (MODULES / "cicd_roles" / "main.tf").read_text(encoding="utf-8")
     assert "environment:${var.environment}-${var.kind}-${each.key}" in trust
+
+
+def test_d16f_cognito_sign_out_is_the_only_identity_provider_action_and_pool_scoped() -> None:
+    """D16F-C4: the boundary admits exactly AdminUserGlobalSignOut; the Factory's task policy
+    grants it on its own user pool only; no other workload gets it."""
+    doc = render(POLICIES / "boundary_workload.json.tpl")
+    allowed = by_sid(doc, "WorkloadServiceActionsCeiling")["Action"]
+    assert [a for a in allowed if a.startswith("cognito-idp:")] == [
+        "cognito-idp:AdminUserGlobalSignOut"
+    ]
+    platform = (ENVS / "platform" / "main.tf").read_text(encoding="utf-8")
+    assert platform.count("cognito-idp:AdminUserGlobalSignOut") == 1
+    assert "Resource = module.cognito.user_pool_arn" in platform
+
+
+def test_d16f_no_service_injects_secrets_into_the_environment() -> None:
+    """D16F-C2: every stack passes secret_files, never the superseded secrets map."""
+    for path in [*ENVS.rglob("*.tf"), *MODULES.rglob("*.tf")]:
+        if ".terraform" in path.parts or path.parent.name == "ecs_service":
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert "\n  secrets = {" not in text, path

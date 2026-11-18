@@ -154,6 +154,17 @@ class LocalAccountStore:
             ).fetchone()
         return self._row(row)
 
+    def get_in_tenant(self, tenant_id: str, user_id: str) -> Account | None:
+        account = self.get(user_id)
+        return account if account is not None and account.tenant_id == tenant_id else None
+
+    def set_runtime_scopes_in_tenant(
+        self, tenant_id: str, user_id: str, scopes: tuple[str, ...]
+    ) -> None:
+        if self.get_in_tenant(tenant_id, user_id) is None:
+            raise KeyError("account not in tenant")
+        self.set_runtime_scopes(user_id, scopes)
+
     def in_tenant(self, tenant_id: str) -> list[Account]:
         with self._connect() as db:
             rows = db.execute(

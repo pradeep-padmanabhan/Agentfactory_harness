@@ -54,7 +54,13 @@ ENV_COGNITO_SKEW: Final = "PANASA_COGNITO_CLOCK_SKEW_SECONDS"
 ENV_COGNITO_POOL_MFA: Final = "PANASA_COGNITO_REQUIRE_POOL_MFA"
 ENV_COGNITO_ROLE_GROUPS: Final = "PANASA_COGNITO_ROLE_GROUPS"
 ENV_ENVIRONMENT_SCOPE: Final = "PANASA_FACTORY_ENVIRONMENT_SCOPE"
+# D16F-C3/C4: the persistent account directory and revocation list (gated migration 0026).
+# Identity-provider mode only; unset keeps the earlier refusal (no directory, no start).
+ENV_ACCOUNT_DIRECTORY: Final = "PANASA_FACTORY_ACCOUNT_DIRECTORY"
+ACCOUNT_DIRECTORIES: Final = ("postgres",)
 IDP_KEYS: Final = (
+    ENV_ACCOUNT_DIRECTORY,
+    "PANASA_FACTORY_IDP_SIGN_OUT",  # aws_identity (D16F-C4)
     ENV_COGNITO_REGION,
     ENV_COGNITO_POOL,
     ENV_COGNITO_CLIENTS,
@@ -263,6 +269,7 @@ class FactorySettings:
     # G3: "local" (LOCAL_MOCK accounts) or "cognito" (identity-provider bearer tokens)
     auth_mode: str = "local"
     cognito: CognitoSettings | None = None
+    account_directory: str | None = None
 
     @property
     def accounts_database(self) -> Path:
@@ -332,6 +339,9 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
     except DecisionAuthoritySettingsError as error:
         raise SettingsError(str(error)) from None
     cognito = load_cognito_settings(env, Path(data)) if mode == "cognito" else None
+    directory = env.get(ENV_ACCOUNT_DIRECTORY) or None
+    if directory is not None and directory not in ACCOUNT_DIRECTORIES:
+        raise SettingsError(f"invalid_or_missing:{ENV_ACCOUNT_DIRECTORY}")
     return FactorySettings(
         environment=env["RUNTIME_ENVIRONMENT"],
         data_dir=Path(data),
@@ -349,4 +359,5 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         decision_authority=decision_authority,
         auth_mode=mode,
         cognito=cognito,
+        account_directory=directory,
     )

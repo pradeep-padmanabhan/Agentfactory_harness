@@ -69,10 +69,11 @@ variable "environment_variables" {
   default     = {}
   validation {
     condition = alltrue([
-      for k, _ in var.environment_variables :
-      !can(regex("(?i)(password|secret|token|private_key|api_key)", k))
+      for k, v in var.environment_variables :
+      !can(regex("(?i)(password|secret|token|private_key|api_key)", k)) ||
+      (can(regex("_FILE$", k)) && startswith(v, "/dev/shm/"))
     ])
-    error_message = "Secrets go in var.secrets (Secrets Manager references), never in environment variables."
+    error_message = "Secrets go in var.secret_files (Secrets Manager references delivered to tmpfs files), never in environment variables. Only *_FILE paths under /dev/shm/ may name them."
   }
   validation {
     # The local mock authentication must never reach an AWS deployment (D16E G3).
@@ -88,12 +89,39 @@ variable "environment_variables" {
 }
 
 variable "secrets" {
-  description = "Container env name => full Secrets Manager secret ARN"
+  description = "SUPERSEDED (D16F-C2, AR-1118-9): ECS environment injection of secret values. Must stay empty; use secret_files."
   type        = map(string)
   default     = {}
   validation {
-    condition     = alltrue([for _, a in var.secrets : can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", a))])
-    error_message = "secrets values must be full Secrets Manager secret ARNs."
+    condition     = length(var.secrets) == 0
+    error_message = "D16F-C2: secret values are never injected as environment variables. Use secret_files (delivered to tmpfs by the container start-up step)."
+  }
+}
+
+variable "secret_files" {
+  description = "D16F-C2: file name under secret_root => { arn = full Secrets Manager ARN, json_key = optional member }. Read at start-up by the container's separate start-up step through the TASK role, which may read exactly these ARNs."
+  type = map(object({
+    arn      = string
+    json_key = optional(string)
+  }))
+  default = {}
+  validation {
+    condition     = alltrue([for _, f in var.secret_files : can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", f.arn))])
+    error_message = "secret_files ARNs must be full Secrets Manager secret ARNs (no wildcards, no names)."
+  }
+  validation {
+    condition     = alltrue([for n, _ in var.secret_files : can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", n))]) && length(var.secret_files) <= 32
+    error_message = "secret_files names are plain file names (no separators), at most 32 files."
+  }
+}
+
+variable "secret_root" {
+  description = "tmpfs directory the start-up step writes secret files to (verified as tmpfs at start-up, fail closed)"
+  type        = string
+  default     = "/dev/shm/panasa-secrets"
+  validation {
+    condition     = can(regex("^/dev/shm/[A-Za-z0-9._-]+$", var.secret_root))
+    error_message = "secret_root must be a directory directly under /dev/shm (memory-backed)."
   }
 }
 

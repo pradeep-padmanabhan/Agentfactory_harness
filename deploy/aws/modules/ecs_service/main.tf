@@ -5,8 +5,10 @@
 # Security properties enforced here, not left to callers:
 # - the image must be referenced by digest (`repo@sha256:<64 hex>`); tags are refused (F11);
 # - read-only root filesystem, non-root user, no privilege escalation, no public IP;
-# - two roles: an EXECUTION role (pull this service's image, read exactly the listed secrets,
-#   write its own log group) and a TASK role whose only permissions are the caller's policy;
+# - two roles: an EXECUTION role (pull this service's image, write its own log group) and a
+#   TASK role with the caller's policy plus read access to exactly the listed secret files;
+# - secrets are never injected as environment variables (D16F-C2): the container's separate
+#   start-up step reads the listed ARNs into tmpfs files, then execs the service;
 # - ECS Exec is disabled; deployments roll back automatically on failure (R22).
 
 terraform {
@@ -24,14 +26,23 @@ data "aws_region" "current" {}
 locals {
   full_name   = "panasa-${var.environment}-${var.name}"
   repo_name   = split("@", var.image)[0]
-  secret_arns = distinct(values(var.secrets))
+  secret_arns = distinct([for f in values(var.secret_files) : f.arn])
+  secret_manifest = length(var.secret_files) == 0 ? {} : {
+    PANASA_SECRET_MANIFEST = jsonencode({
+      root = var.secret_root
+      files = [for n in sort(keys(var.secret_files)) : merge(
+        { name = n, arn = var.secret_files[n].arn },
+        var.secret_files[n].json_key == null ? {} : { json_key = var.secret_files[n].json_key },
+      )]
+    })
+  }
   # H6-NP: the orchestrator test switch exists only inside an explicitly approved,
   # non-production test window (D16E §4.2). H-6 refuses orchestrators otherwise.
   window_env = var.orchestrator_test_window == null ? {} : {
     PANASA_ORCHESTRATOR_TEST_ACTIVATION = "enabled-incomplete"
     PANASA_H6NP_APPROVAL_REF            = var.orchestrator_test_window.approval_ref
   }
-  container_env = merge(var.environment_variables, local.window_env)
+  container_env = merge(var.environment_variables, local.window_env, local.secret_manifest)
 }
 
 resource "aws_cloudwatch_log_group" "this" {
@@ -56,7 +67,7 @@ resource "aws_iam_role" "execution" {
 }
 
 resource "aws_iam_role_policy" "execution" {
-  name = "pull-logs-secrets"
+  name = "pull-and-logs"
   role = aws_iam_role.execution.id
   policy = jsonencode({
     Version = "2012-10-17"
@@ -81,21 +92,6 @@ resource "aws_iam_role_policy" "execution" {
           Resource = "${aws_cloudwatch_log_group.this.arn}:*"
         },
       ],
-      length(local.secret_arns) == 0 ? [] : [{
-        Sid      = "ListedSecretsOnly"
-        Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = local.secret_arns
-      }],
-      var.secrets_kms_key_arn == null ? [] : [{
-        Sid      = "DecryptListedSecrets"
-        Effect   = "Allow"
-        Action   = ["kms:Decrypt"]
-        Resource = var.secrets_kms_key_arn
-        Condition = {
-          StringEquals = { "kms:ViaService" = "secretsmanager.${data.aws_region.current.region}.amazonaws.com" }
-        }
-      }],
     )
   })
 }
@@ -119,6 +115,34 @@ resource "aws_iam_role_policy" "task" {
   name   = "service-permissions"
   role   = aws_iam_role.task.id
   policy = var.task_policy_json
+}
+
+# D16F-C2: the TASK role (used by the start-up step inside the container) reads exactly the
+# listed secrets; nothing in the execution role can read a secret value.
+resource "aws_iam_role_policy" "secret_files" {
+  count = length(local.secret_arns) == 0 ? 0 : 1
+  name  = "listed-secret-files"
+  role  = aws_iam_role.task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [{
+        Sid      = "ListedSecretsOnly"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = local.secret_arns
+      }],
+      var.secrets_kms_key_arn == null ? [] : [{
+        Sid      = "DecryptListedSecrets"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = var.secrets_kms_key_arn
+        Condition = {
+          StringEquals = { "kms:ViaService" = "secretsmanager.${data.aws_region.current.region}.amazonaws.com" }
+        }
+      }],
+    )
+  })
 }
 
 resource "aws_service_discovery_service" "this" {
@@ -162,7 +186,6 @@ resource "aws_ecs_task_definition" "this" {
     stopTimeout            = var.stop_timeout_seconds
     portMappings           = [{ containerPort = var.container_port, protocol = "tcp" }]
     environment            = [for k in sort(keys(local.container_env)) : { name = k, value = local.container_env[k] }]
-    secrets                = [for k in sort(keys(var.secrets)) : { name = k, valueFrom = var.secrets[k] }]
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
     linuxParameters        = { capabilities = { drop = ["ALL"] }, initProcessEnabled = true }
     healthCheck = {

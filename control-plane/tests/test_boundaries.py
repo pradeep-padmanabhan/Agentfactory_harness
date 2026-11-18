@@ -27,6 +27,10 @@ FORBIDDEN = (
     "jwt",
 )
 
+# AR-1118-15 (D16F-C7/C4): the single approved exception, one module in one file. The Factory
+# still never imports boto3/botocore directly or any other providers-aws module.
+ALLOWED_EXCEPTIONS = frozenset({("aws_identity.py", "panasa_providers_aws.cognito_sign_out")})
+
 
 def test_factory_imports_no_execution_provider_or_cloud_code() -> None:
     for path in SOURCE.glob("*.py"):
@@ -38,6 +42,8 @@ def test_factory_imports_no_execution_provider_or_cloud_code() -> None:
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module]
             for name in names:
+                if (path.name, name) in ALLOWED_EXCEPTIONS:
+                    continue
                 assert name.split(".")[0] not in FORBIDDEN, (path.name, name)
 
 

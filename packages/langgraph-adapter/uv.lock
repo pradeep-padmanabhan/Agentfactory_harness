@@ -689,7 +689,7 @@ requires-dist = [
     { name = "panasa-agent-harness", editable = "../agent-harness" },
     { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
     { name = "panasa-model-gateway", editable = "../model-gateway" },
-    { name = "panasa-providers-aws", marker = "extra == 'bedrock'", editable = "../providers-aws" },
+    { name = "panasa-providers-aws", extras = ["runtime"], marker = "extra == 'bedrock'", editable = "../providers-aws" },
     { name = "panasa-providers-postgres", extras = ["gateway", "knowledge"], marker = "extra == 'postgres'", editable = "../providers-postgres" },
     { name = "panasa-rag-engine", editable = "../rag-engine" },
 ]

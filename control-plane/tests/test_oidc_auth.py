@@ -384,7 +384,9 @@ def test_the_account_binding_refuses_escalation_hopping_and_unprovisioned_subjec
     admin = sign(claims(**{"cognito:groups": ["panasa-admin", SCOPE_A]}))
     assert rig.refused(admin) == "account_binding_mismatch"  # IdP group says admin, account not
     hop = sign(claims(**{"cognito:groups": ["panasa-developer", "tenant:tenant-b:env:nonprod"]}))
-    assert rig.refused(hop) == "account_binding_mismatch"
+    # D16F-C4: lookups are tenant-scoped, so tenant B's directory has no such account at all
+    # (tenant A's record is never even read): still refused, with the narrower reason.
+    assert rig.refused(hop) == "account_not_provisioned"
     stranger = sign(claims(sub="22222222-aaaa-bbbb-cccc-000000000002"))
     assert rig.refused(stranger) == "account_not_provisioned"
     rig.directory.set_role(claims()["sub"], Role.ADMIN)

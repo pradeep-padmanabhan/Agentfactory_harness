@@ -6,6 +6,22 @@ mock_provider "aws" {
       region = "eu-west-2"
     }
   }
+  # valid ARN shapes for the mocked apply run (D16F-C2 assertions on computed policies)
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::111111111111:role/panasa-nonprod-mock"
+    }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:eu-west-2:111111111111:log-group:/panasa/nonprod/mock"
+    }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn = "arn:aws:ecs:eu-west-2:111111111111:task-definition/panasa-nonprod-mock:1"
+    }
+  }
 }
 
 variables {
@@ -18,9 +34,57 @@ variables {
   subnet_ids               = ["subnet-0a1b2c3d4e5f60718"]
   security_group_ids       = ["sg-0a1b2c3d4e5f60718"]
   health_check_command     = ["CMD", "python", "/opt/panasa/healthcheck.py"]
-  secrets = {
-    PANASA_DB_PASSWORD = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/database/factory-AbCdEf"
+  secret_files = {
+    db_password = { arn = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/database/factory-AbCdEf" }
   }
+}
+
+run "secrets_reach_the_task_as_tmpfs_files_never_as_environment" {
+  command = apply # mocked provider: computed policy values are known after apply
+
+  assert {
+    condition     = !contains(keys(jsondecode(aws_ecs_task_definition.this.container_definitions)[0]), "secrets")
+    error_message = "D16F-C2: no ECS secret injection into the environment."
+  }
+  assert {
+    condition = jsondecode([for e in jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment : e.value if e.name == "PANASA_SECRET_MANIFEST"][0]) == {
+      root  = "/dev/shm/panasa-secrets"
+      files = [{ name = "db_password", arn = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/database/factory-AbCdEf" }]
+    }
+    error_message = "The manifest names the listed ARNs and file names only."
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.secret_files[0].policy).Statement[0].Resource == ["arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/database/factory-AbCdEf"]
+    error_message = "The task role reads exactly the listed secret ARNs."
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.execution.policy, "secretsmanager")
+    error_message = "The execution role cannot read any secret value."
+  }
+}
+
+run "environment_secret_injection_is_refused" {
+  command = plan
+  variables {
+    secrets = { PANASA_DB_PASSWORD = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:x-AbCdEf" }
+  }
+  expect_failures = [var.secrets]
+}
+
+run "wildcard_secret_arns_are_refused" {
+  command = plan
+  variables {
+    secret_files = { db = { arn = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:*" } }
+  }
+  expect_failures = [var.secret_files]
+}
+
+run "the_secret_root_must_be_memory_backed" {
+  command = plan
+  variables {
+    secret_root = "/run/secrets"
+  }
+  expect_failures = [var.secret_root]
 }
 
 run "hardened_task_definition" {

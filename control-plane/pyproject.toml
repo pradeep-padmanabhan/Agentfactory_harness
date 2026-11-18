@@ -24,8 +24,15 @@ dependencies = [
     "cryptography==50.0.0",
 ]
 
+[project.optional-dependencies]
+# D16F-C7 (AR-1118-15): the AWS non-production image only. The SLIM providers-aws (AWS SDK,
+# no Harness) for the separate container start-up step (secret delivery to tmpfs, then exec of
+# this service); the service process itself never loads it.
+aws = ["panasa-providers-aws==0.3.11"]
+
 [dependency-groups]
 dev = [
+    "panasa-factory-api[aws]",  # D16F-C7: type-check and test the sign-out wiring
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
     "mypy==2.4.0",
@@ -63,6 +70,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
+panasa-providers-aws = { path = "../packages/providers-aws", editable = true }
 panasa-rag-engine = { path = "../packages/rag-engine", editable = true }
 panasa-agent-runtime-core = { path = "../packages/runtime-core", editable = true }
 panasa-providers-postgres = { path = "../packages/providers-postgres", editable = true }

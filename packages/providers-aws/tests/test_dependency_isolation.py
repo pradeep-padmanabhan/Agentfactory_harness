@@ -70,3 +70,25 @@ print(json.dumps(sorted(m for m in sys.modules if m.split(".")[0] in %r)))
         timeout=120,
     )
     assert json.loads(result.stdout.strip().splitlines()[-1]) == []
+
+
+def test_the_slim_install_modules_load_without_the_harness() -> None:
+    """D16F-C7 (AR-1118-15): the separate start-up step and the sign-out adapter run in the
+    Factory and Decision Authority images, where the Harness, model gateway and Runtime Core
+    extras are NOT installed. Blocking those imports must not stop these modules loading."""
+    import subprocess
+    import sys
+
+    probe = (
+        "import sys\n"
+        "for name in ('agent_harness', 'panasa_model_gateway', 'panasa_runtime_core'):\n"
+        "    sys.modules[name] = None\n"
+        "import panasa_providers_aws._sdk, panasa_providers_aws.secret_files\n"
+        "import panasa_providers_aws.cognito_sign_out, panasa_providers_aws.launch\n"
+        "assert 'boto3' not in sys.modules\n"
+        "print('ok')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe], capture_output=True, text=True, timeout=60
+    )
+    assert result.stdout.strip() == "ok", result.stderr

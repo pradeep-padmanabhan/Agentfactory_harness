@@ -122,15 +122,16 @@ module "service" {
   orchestrator_test_window = var.orchestrator_test_window
   health_check_command     = var.health_check_command
   environment_variables = merge(var.environment_variables, {
-    RUNTIME_ENVIRONMENT = "test"
-    PANASA_DB_HOST      = local.p["db_endpoint"]
-    PANASA_DB_SSLMODE   = "verify-full"
-    PANASA_TENANT_ID    = var.tenant_id
-    PANASA_AGENT_ID     = var.agent_id
-    PANASA_AGENT_PIN    = tostring(var.agent_version)
+    RUNTIME_ENVIRONMENT     = "test"
+    PANASA_DB_HOST          = local.p["db_endpoint"]
+    PANASA_DB_SSLMODE       = "verify-full"
+    PANASA_TENANT_ID        = var.tenant_id
+    PANASA_AGENT_ID         = var.agent_id
+    PANASA_AGENT_PIN        = tostring(var.agent_version)
+    PANASA_DB_PASSWORD_FILE = "/dev/shm/panasa-secrets/db_password"
   })
-  secrets = {
-    PANASA_DB_PASSWORD = local.p["runtime_db_secret_arn"]
+  secret_files = { # D16F-C2
+    db_password = { arn = local.p["runtime_db_secret_arn"] }
   }
   tags = merge(var.tags, { "panasa:agent" = var.agent_id, "panasa:tenant" = var.tenant_id })
 }

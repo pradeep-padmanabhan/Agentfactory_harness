@@ -404,6 +404,10 @@ source = { editable = "." }
 dependencies = [
     { name = "boto3" },
     { name = "cryptography" },
+]
+
+[package.optional-dependencies]
+runtime = [
     { name = "panasa-agent-harness" },
     { name = "panasa-agent-runtime-core" },
     { name = "panasa-model-gateway" },
@@ -413,6 +417,7 @@ dependencies = [
 dev = [
     { name = "moto" },
     { name = "mypy" },
+    { name = "panasa-providers-aws", extra = ["runtime"] },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
@@ -422,15 +427,17 @@ dev = [
 requires-dist = [
     { name = "boto3", specifier = "==1.43.78" },
     { name = "cryptography", specifier = "==50.0.0" },
-    { name = "panasa-agent-harness", editable = "../agent-harness" },
-    { name = "panasa-agent-runtime-core", editable = "../runtime-core" },
-    { name = "panasa-model-gateway", editable = "../model-gateway" },
+    { name = "panasa-agent-harness", marker = "extra == 'runtime'", editable = "../agent-harness" },
+    { name = "panasa-agent-runtime-core", marker = "extra == 'runtime'", editable = "../runtime-core" },
+    { name = "panasa-model-gateway", marker = "extra == 'runtime'", editable = "../model-gateway" },
 ]
+provides-extras = ["runtime"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "moto", specifier = "==5.2.2" },
     { name = "mypy", specifier = ">=1.13" },
+    { name = "panasa-providers-aws", extras = ["runtime"] },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "ruff", specifier = ">=0.8" },

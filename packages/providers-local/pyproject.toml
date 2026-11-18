@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # LOCAL_BEDROCK only. All Bedrock SDK access stays inside panasa-providers-aws.
-bedrock = ["panasa-providers-aws==0.3.11"]
+bedrock = ["panasa-providers-aws[runtime]==0.3.11"]
 # PANASA_KB_BACKEND=postgres (D16): the production database knowledge index.
 postgres = ["panasa-providers-postgres[gateway,knowledge]==0.5.0"]
 

@@ -90,6 +90,8 @@ module "control_plane" {
   environment_variables = {
     RUNTIME_ENVIRONMENT              = "test"
     PANASA_FACTORY_AUTH              = "cognito"
+    PANASA_FACTORY_ACCOUNT_DIRECTORY = "postgres" # D16F-C3/C4 (gated migration 0026)
+    PANASA_FACTORY_IDP_SIGN_OUT      = "cognito"  # D16F-C4, AR-1118-15
     PANASA_COGNITO_REGION            = var.region
     PANASA_COGNITO_USER_POOL_ID      = module.cognito.user_pool_id
     PANASA_COGNITO_APP_CLIENT_IDS    = module.cognito.console_client_id
@@ -99,18 +101,28 @@ module "control_plane" {
     PANASA_DB_HOST                   = module.database.endpoint
     PANASA_DB_PORT                   = tostring(module.database.port)
     PANASA_DB_SSLMODE                = "verify-full"
+    PANASA_DB_PASSWORD_FILE          = "/dev/shm/panasa-secrets/db_password"
   }
-  secrets = {
-    PANASA_DB_PASSWORD = local.db_logins["factory"]
+  secret_files = { # D16F-C2: delivered to tmpfs by the start-up step, never env-injected
+    db_password = { arn = local.db_logins["factory"] }
   }
   task_policy_json = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid      = "SignOperatorAssertions"
-      Effect   = "Allow"
-      Action   = ["kms:Sign", "kms:GetPublicKey", "kms:DescribeKey"]
-      Resource = length(local.factory_keys) > 0 ? local.factory_keys : ["arn:aws:kms:${var.region}:${var.account_id}:key/none"]
-    }]
+    Statement = [
+      {
+        Sid      = "SignOperatorAssertions"
+        Effect   = "Allow"
+        Action   = ["kms:Sign", "kms:GetPublicKey", "kms:DescribeKey"]
+        Resource = length(local.factory_keys) > 0 ? local.factory_keys : ["arn:aws:kms:${var.region}:${var.account_id}:key/none"]
+      },
+      {
+        # D16F-C4: global sign-out of a suspended/revoked account, on this pool only
+        Sid      = "GlobalSignOutOnOwnPool"
+        Effect   = "Allow"
+        Action   = ["cognito-idp:AdminUserGlobalSignOut"]
+        Resource = module.cognito.user_pool_arn
+      },
+    ]
   })
 }
 
@@ -130,15 +142,16 @@ module "decision_authority" {
   secrets_kms_key_arn      = module.keys.key_arns["secrets"]
   health_check_command     = var.health_check_commands["decision-authority"]
   environment_variables = {
-    RUNTIME_ENVIRONMENT = "test"
-    PANASA_DA_HOST      = "0.0.0.0"
-    PANASA_DA_PORT      = "8443"
-    PANASA_DB_HOST      = module.database.endpoint
-    PANASA_DB_PORT      = tostring(module.database.port)
-    PANASA_DB_SSLMODE   = "verify-full"
+    RUNTIME_ENVIRONMENT     = "test"
+    PANASA_DA_HOST          = "0.0.0.0"
+    PANASA_DA_PORT          = "8443"
+    PANASA_DB_HOST          = module.database.endpoint
+    PANASA_DB_PORT          = tostring(module.database.port)
+    PANASA_DB_SSLMODE       = "verify-full"
+    PANASA_DB_PASSWORD_FILE = "/dev/shm/panasa-secrets/db_password"
   }
-  secrets = {
-    PANASA_DB_PASSWORD = local.db_logins["decision_authority"]
+  secret_files = { # D16F-C2
+    db_password = { arn = local.db_logins["decision_authority"] }
   }
   task_policy_json = jsonencode({
     Version = "2012-10-17"

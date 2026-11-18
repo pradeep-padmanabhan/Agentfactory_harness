@@ -11,16 +11,26 @@ requires-python = ">=3.12,<3.13"
 # The ONLY Panasa package allowed to depend on the AWS SDK (P4A4-D1, approved with
 # Phase 4A.4-b). Runtime Core and the Agent Harness stay cloud-neutral (enforced by
 # tests/test_dependency_isolation.py and their own import-boundary tests).
+# D16F-C7 (AR-1118-15): the base install is the AWS SDK only, so the separate container
+# start-up step (secret_files) and the identity-provider sign-out adapter can be installed in
+# the Factory and Decision Authority images WITHOUT the Agent Harness or the model gateway
+# (R5 keeps those absent from the Decision Authority). Everything that composes with the
+# Harness (activation, Bedrock, settings, factory) needs the ``runtime`` extra.
 dependencies = [
-    "panasa-agent-runtime-core==0.9.0",
-    "panasa-agent-harness==0.16.0",
-    "panasa-model-gateway==0.4.1",
     "boto3==1.43.78",
     "cryptography==50.0.0",
 ]
 
+[project.optional-dependencies]
+runtime = [
+    "panasa-agent-runtime-core==0.9.0",
+    "panasa-agent-harness==0.16.0",
+    "panasa-model-gateway==0.4.1",
+]
+
 [dependency-groups]
 dev = [
+    "panasa-providers-aws[runtime]",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "mypy>=1.13",

@@ -492,14 +492,24 @@ def map_identity(token: VerifiedAccessToken, profile: OidcProfile) -> MappedIden
 # --- accounts and revocation (interfaces + in-memory implementations) -------------------
 
 
-class AccountDirectory(Protocol):
-    """What the Factory API needs from an account store (local SQLite or IdP-provisioned)."""
+class DirectoryUnavailableError(RuntimeError):
+    """The account directory could not be read. Authentication FAILS CLOSED (D16F-C4): the
+    request is refused, never admitted on the token alone."""
 
-    def get(self, user_id: str) -> Account | None: ...
+
+class AccountDirectory(Protocol):
+    """What the Factory API needs from an account store (local SQLite or IdP-provisioned).
+    Every lookup is TENANT-SCOPED (D16F-C4): a persistent directory reads through the tenant's
+    own login, so row-level security confines it to that tenant. Backend failures raise
+    ``DirectoryUnavailableError``."""
+
+    def get_in_tenant(self, tenant_id: str, user_id: str) -> Account | None: ...
 
     def in_tenant(self, tenant_id: str) -> list[Account]: ...
 
-    def set_runtime_scopes(self, user_id: str, scopes: tuple[str, ...]) -> None: ...
+    def set_runtime_scopes_in_tenant(
+        self, tenant_id: str, user_id: str, scopes: tuple[str, ...]
+    ) -> None: ...
 
 
 class InMemoryAccountDirectory:
@@ -550,10 +560,21 @@ class InMemoryAccountDirectory:
         with self._lock:
             return self._accounts.get(user_id)
 
+    def get_in_tenant(self, tenant_id: str, user_id: str) -> Account | None:
+        account = self.get(user_id)
+        return account if account is not None and account.tenant_id == tenant_id else None
+
     def in_tenant(self, tenant_id: str) -> list[Account]:
         with self._lock:
             found = [a for a in self._accounts.values() if a.tenant_id == tenant_id]
         return sorted(found, key=lambda a: a.email)
+
+    def set_runtime_scopes_in_tenant(
+        self, tenant_id: str, user_id: str, scopes: tuple[str, ...]
+    ) -> None:
+        if self.get_in_tenant(tenant_id, user_id) is None:
+            raise KeyError("account not in tenant")
+        self.set_runtime_scopes(user_id, scopes)
 
     def set_runtime_scopes(self, user_id: str, scopes: tuple[str, ...]) -> None:
         clean = tuple(sorted(set(scopes)))
@@ -569,7 +590,11 @@ class InMemoryAccountDirectory:
 
 
 class RevocationList(Protocol):
-    def is_revoked(self, token: VerifiedAccessToken) -> bool: ...
+    """``tenant_id`` is the tenant the request is being authenticated into (a persistent list
+    is tenant-scoped like the directory). Backend failures raise
+    ``DirectoryUnavailableError`` (fail closed)."""
+
+    def is_revoked(self, token: VerifiedAccessToken, tenant_id: str) -> bool: ...
 
 
 class InMemoryRevocationList:
@@ -603,7 +628,8 @@ class InMemoryRevocationList:
             for key in [k for k, until in table.items() if until <= now]:
                 del table[key]
 
-    def is_revoked(self, token: VerifiedAccessToken) -> bool:
+    def is_revoked(self, token: VerifiedAccessToken, tenant_id: str | None = None) -> bool:
+        del tenant_id  # in-memory, single tenant-agnostic table (tests / interim)
         with self._lock:
             self._purge()
             if token.token_id in self._tokens:
@@ -640,9 +666,12 @@ class OidcAuthService:
         """The ONLY way a request gets a tenant and a role. Raises ``TokenRefusedError``."""
         token = self._verifier.verify(access_token)
         identity = map_identity(token, self._profile)
-        if self._revocations.is_revoked(token):
+        # The token's tenant only selects WHICH tenant's directory is consulted; the directory
+        # record (active membership and role) is the authority (D16F-C4). Directory errors
+        # propagate as DirectoryUnavailableError: the request is refused, never admitted.
+        if self._revocations.is_revoked(token, identity.tenant_id):
             raise TokenRefusedError("revoked")
-        account = self._directory.get(identity.user_id)
+        account = self._directory.get_in_tenant(identity.tenant_id, identity.user_id)
         if account is None:
             raise TokenRefusedError("account_not_provisioned")
         if not account.active:
@@ -668,6 +697,7 @@ class OidcAuthService:
 __all__ = [
     "DEFAULT_ROLE_GROUPS",
     "AccountDirectory",
+    "DirectoryUnavailableError",
     "InMemoryAccountDirectory",
     "InMemoryRevocationList",
     "JwksKeySource",

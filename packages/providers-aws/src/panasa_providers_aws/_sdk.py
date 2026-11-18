@@ -10,9 +10,10 @@ quickly must fail closed rather than stall a run.
 
 import asyncio
 from collections.abc import Callable
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from panasa_providers_aws.settings import AwsProviderSettings
+if TYPE_CHECKING:  # D16F-C7: the slim install (no Harness) must import this module
+    from panasa_providers_aws.settings import AwsProviderSettings
 
 CONNECT_TIMEOUT_SECONDS: Final = 2
 READ_TIMEOUT_SECONDS: Final = 2
@@ -29,7 +30,7 @@ THROTTLING_CODES: Final = frozenset(
 )
 
 
-def client(service: str, settings: AwsProviderSettings) -> Any:
+def client(service: str, settings: "AwsProviderSettings") -> Any:
     """A boto3 client for ``service`` in the configured region. The endpoint override is
     honoured only outside production (validated in ``settings``)."""
     import boto3  # the single AWS SDK import
@@ -101,6 +102,32 @@ def acceptance_client_for_profile(service: str, profile: str | None, region: str
     from botocore.config import Config
 
     session = boto3.session.Session(profile_name=profile, region_name=region)
+    return session.client(
+        service,
+        config=Config(
+            connect_timeout=CONNECT_TIMEOUT_SECONDS,
+            read_timeout=READ_TIMEOUT_SECONDS,
+            retries={"max_attempts": MAX_ATTEMPTS, "mode": "standard"},
+        ),
+    )
+
+
+# --- platform services (D16F-C2/C4) ----------------------------------------------------
+
+PLATFORM_SERVICES: Final = frozenset({"secretsmanager", "cognito-idp"})
+"""Client allow-list for the platform adapters: service-specific secret delivery at start-up
+(``secret_files``, task role, named ARNs only) and identity-provider global sign-out
+(``cognito_sign_out``). Any other service is refused."""
+
+
+def platform_client(service: str, region: str) -> Any:
+    """A client with the task role's credentials (no static keys, no profiles)."""
+    if service not in PLATFORM_SERVICES:
+        raise PermissionError("service_not_allowed")
+    import boto3  # the single AWS SDK import
+    from botocore.config import Config
+
+    session = boto3.session.Session(region_name=region)
     return session.client(
         service,
         config=Config(

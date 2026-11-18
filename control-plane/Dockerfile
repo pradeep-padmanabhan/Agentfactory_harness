@@ -38,11 +38,14 @@ COPY packages /src/packages
 COPY control-plane /src/control-plane
 WORKDIR /src/control-plane
 # Frozen lock (fails on any drift), no dev group, every package built as a regular wheel
-# (no editable links back to /src). The control plane declares no optional extras.
-RUN uv sync --frozen --no-dev --no-editable \
+# (no editable links back to /src). Only the aws extra (D16F-C7: the separate start-up step
+# and identity-provider global sign-out through the SLIM providers-aws).
+RUN uv sync --frozen --no-dev --no-editable --extra aws \
     && find /opt/venv -name uv_cache.json -delete \
     && sed -i '\#/uv_cache\.json,#d' /opt/venv/lib/python3.12/site-packages/*.dist-info/RECORD \
-    && /opt/venv/bin/python -c "import panasa_factory_api, panasa_providers_postgres, panasa_rag_engine"
+    && /opt/venv/bin/python -c "import panasa_factory_api, panasa_providers_postgres, panasa_rag_engine" \
+    && /opt/venv/bin/python -I -c "import panasa_providers_aws.launch" \
+    && ! /opt/venv/bin/python -c "import agent_harness" 2>/dev/null
 
 # ---------------------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS final
@@ -85,5 +88,7 @@ USER 10001:10001
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD ["python", "-I", "/opt/panasa/healthcheck.py", "control-plane"]
-ENTRYPOINT ["python", "-m", "panasa_factory_api"]
+# D16F-C7: secret delivery to tmpfs (only with PANASA_SECRET_MANIFEST), then exec of the
+# Factory; the SDK loaded for delivery is not present in the service process.
+ENTRYPOINT ["python", "-I", "-m", "panasa_providers_aws.launch", "--", "python", "-m", "panasa_factory_api"]
 CMD ["serve"]

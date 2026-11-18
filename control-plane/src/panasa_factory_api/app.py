@@ -33,6 +33,14 @@ from panasa_runtime_core.config.catalog import ToolRegistryStatus, ToolRisk
 from pydantic import BaseModel, ConfigDict, Field
 
 from panasa_factory_api import __version__
+from panasa_factory_api.account_directory import (
+    STATUSES,
+    AccountAdministration,
+    AccountChangeRefusedError,
+    IdentityProviderSignOut,
+    PostgresAccountDirectory,
+    PostgresRevocationList,
+)
 from panasa_factory_api.accounts import (
     ROLE_READ,
     ROLE_WRITE,
@@ -61,6 +69,7 @@ from panasa_factory_api.local_auth import InvalidTokenError, Role, TokenCodec, l
 from panasa_factory_api.offload import bind_tenant, off
 from panasa_factory_api.oidc_auth import (
     AccountDirectory,
+    DirectoryUnavailableError,
     JwksFetcher,
     JwksKeySource,
     OidcAuthService,
@@ -125,6 +134,7 @@ class Services:
     authority: ReviewAuthority
     cursor_key: bytes
     capabilities: ToolCapabilityStore | None = None
+    administration: AccountAdministration | None = None
 
     def close(self) -> None:
         self.db.close()
@@ -181,27 +191,41 @@ def _identity_provider_auth(
 
 
 def build_services(
-    env: Mapping[str, str], *, identity: IdentityComponents | None = None
+    env: Mapping[str, str],
+    *,
+    identity: IdentityComponents | None = None,
+    sign_out: IdentityProviderSignOut | None = None,
 ) -> Services:
     settings = load_settings(env)
     auth: LocalAuthService | OidcAuthService
     accounts: AccountDirectory
+    administration: AccountAdministration | None = None
+    # Every configuration refusal happens BEFORE the database bridge exists.
+    if settings.auth_mode == "cognito":
+        if identity is not None and settings.account_directory is not None:
+            raise SettingsError("account_directory_ambiguous:injected_and_configured")
+        if identity is None and settings.account_directory is None:
+            raise SettingsError("identity_provider_account_directory_not_configured")
+    elif identity is not None or sign_out is not None:
+        raise SettingsError("auth_mode_ambiguous:identity_components_in_local_mode")
+    db = factory_bridge(settings)
+    audit = FactoryAudit(db, settings.platform_security_log)
     if settings.auth_mode == "cognito":
         # No LOCAL_MOCK store or signing key is created in identity-provider mode.
         if identity is None:
-            raise SettingsError("identity_provider_account_directory_not_configured")
+            # D16F-C3/C4: persistent, tenant-scoped, read on every request (gated 0026).
+            directory = PostgresAccountDirectory(db)
+            revocations = PostgresRevocationList(db)
+            identity = IdentityComponents(directory, revocations)
+            administration = AccountAdministration(directory, revocations, audit, sign_out)
         auth = _identity_provider_auth(settings, identity)
         accounts = identity.directory
         key = load_or_create_key(settings.cursor_key)
     else:
-        if identity is not None:
-            raise SettingsError("auth_mode_ambiguous:identity_components_in_local_mode")
         key = load_or_create_key(settings.token_key)
         local_accounts = LocalAccountStore(settings.accounts_database, env)
         auth = LocalAuthService(local_accounts, TokenCodec(key, env))
         accounts = local_accounts
-    db = factory_bridge(settings)
-    audit = FactoryAudit(db, settings.platform_security_log)
     registry = ConnectorRegistry(db)
     knowledge = KnowledgeService(settings.tenants_dir, db, audit, env)
     capabilities = ToolCapabilityStore(db, registry)
@@ -225,6 +249,7 @@ def build_services(
         authority=authority,
         cursor_key=hashlib.sha256(b"panasa-factory-cursor:" + key).digest(),
         capabilities=capabilities,
+        administration=administration,
     )
 
 
@@ -280,6 +305,8 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             who = s.auth.authenticate(authorization.removeprefix("Bearer ").strip())
         except InvalidTokenError:
             raise unauthorized() from None
+        except DirectoryUnavailableError:  # D16F-C4: fail closed, never admit on the token
+            raise ApiError(503, "identity_directory_unavailable") from None
         if who.role not in allowed:
             raise forbidden()
         return who
@@ -929,6 +956,40 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
             ]
         }
 
+    @app.put("/api/v1/admin/accounts/{user_id}/status")
+    async def account_status(
+        user_id: str, request: Request, authorization: AuthHeader = None
+    ) -> dict[str, Any]:
+        """D16F-C4: a tenant admin suspends, reactivates or revokes ANOTHER account in the same
+        tenant (persistent directory only). Suspension and revocation take effect on the next
+        request regardless of token expiry; ``revoked`` is terminal; the identity provider's
+        global sign-out is requested and its outcome reported, never relied on alone."""
+        who = await authorize(authorization, ROLE_ADMIN)
+        if s.administration is None:
+            raise not_found()
+        target = await off(s.accounts.get_in_tenant, who.tenant_id, user_id)
+        if target is None:
+            raise not_found()
+        body = await json_body(request)
+        status, reason = body.get("status"), body.get("reason")
+        if status not in STATUSES or not isinstance(reason, str):
+            raise _field_errors(
+                [FieldError("status", "active, suspended or revoked, with a reason", "invalid")]
+            )
+        try:
+            change = await off(
+                s.administration.set_status, who.tenant_id, who.user_id, user_id, status, reason
+            )
+        except AccountChangeRefusedError as refused:
+            code = 403 if refused.code == "self_status_change_refused" else 409
+            raise ApiError(code, refused.code) from None
+        return {
+            "user_id": change.user_id,
+            "previous_status": change.previous,
+            "status": change.status,
+            "idp_sign_out": change.sign_out,
+        }
+
     @app.put("/api/v1/admin/accounts/{user_id}/runtime-scopes")
     async def account_runtime_scopes(
         user_id: str, request: Request, authorization: AuthHeader = None
@@ -936,7 +997,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         """D13-11: a tenant admin grants or revokes runtime scopes for ANOTHER account in
         the same tenant. No role implies a runtime scope; self-grants are refused."""
         who = await authorize(authorization, ROLE_ADMIN)
-        target = await off(s.accounts.get, user_id)
+        target = await off(s.accounts.get_in_tenant, who.tenant_id, user_id)
         if target is None or target.tenant_id != who.tenant_id:
             raise not_found()
         body = await json_body(request)
@@ -968,7 +1029,9 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
                     }
                 ],
             )
-        await off(s.accounts.set_runtime_scopes, target.user_id, tuple(scopes))
+        await off(
+            s.accounts.set_runtime_scopes_in_tenant, who.tenant_id, target.user_id, tuple(scopes)
+        )
         await off(
             s.audit.write,
             "account.runtime_scopes.changed",
@@ -988,7 +1051,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         decide reviews of specific agents (one version, or ``version: null`` for all).
         Replaces the account's grants; self-grants are refused."""
         who = await authorize(authorization, ROLE_ADMIN)
-        target = await off(s.accounts.get, user_id)
+        target = await off(s.accounts.get_in_tenant, who.tenant_id, user_id)
         if target is None or target.tenant_id != who.tenant_id:
             raise not_found()
         body = await json_body(request)
@@ -1137,7 +1200,7 @@ def create_app(services: Services, *, restore: bool = True) -> FastAPI:
         """A tenant admin grants ANOTHER account in the same tenant the right to approve
         capability records. Self-grants are refused (and by the database)."""
         who = await authorize(authorization, ROLE_ADMIN)
-        target = await off(s.accounts.get, user_id)
+        target = await off(s.accounts.get_in_tenant, who.tenant_id, user_id)
         if target is None or target.tenant_id != who.tenant_id:
             raise not_found()
         body = await json_body(request)

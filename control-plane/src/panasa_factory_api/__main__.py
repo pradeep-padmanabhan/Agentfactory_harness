@@ -23,6 +23,7 @@ import uvicorn
 
 from panasa_factory_api.accounts import LocalAccountStore
 from panasa_factory_api.app import build_services, create_app
+from panasa_factory_api.aws_identity import identity_provider_sign_out
 from panasa_factory_api.delegation_policy import RUNTIME_SCOPES
 from panasa_factory_api.local_auth import LocalAuthRefusedError, Role
 
@@ -61,7 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     env = dict(os.environ)
     try:
-        services = build_services(env)
+        sign_out = identity_provider_sign_out(env)  # D16F-C4; None unless configured
+        services = (
+            build_services(env) if sign_out is None else build_services(env, sign_out=sign_out)
+        )
     except (LocalAuthRefusedError, ValueError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 3

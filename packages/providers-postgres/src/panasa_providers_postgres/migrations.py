@@ -144,6 +144,13 @@ GATED: Final[dict[int, tuple[str, str]]] = {
         "trust_version_floor",
         "7d635fb84cc5ad963ddb1b5b494b978db2b8b9347747d15451946e7f7ee499bc",
     ),
+    # 0026 (D16F-C3/C4, AR-1118-10, 2026-11-18): the Factory account directory and token
+    # revocations for identity-provider mode. Approved for LOCAL implementation only; never
+    # applied by a routine run or to a persistent database without separate approval.
+    26: (
+        "factory_account_directory",
+        "391be4cca74718d7e562dd0b200210ebe2b855355a37f2b305fe56aa9dd1bb8d",
+    ),
 }
 
 

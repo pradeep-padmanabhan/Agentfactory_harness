@@ -16,6 +16,7 @@
         "ecr:GetDownloadUrlForLayer",
         "ecr:BatchCheckLayerAvailability",
         "secretsmanager:GetSecretValue",
+        "cognito-idp:AdminUserGlobalSignOut",
         "ssm:GetParameter",
         "ssm:GetParameters",
         "kms:Decrypt",
