@@ -63,20 +63,29 @@ variable "environment_variables" {
 }
 
 variable "limits" {
-  description = "Per-tenant resource limits (active agents, in-flight requests per tenant and per agent)"
+  description = <<-EOT
+    Per-tenant resource limits: active agents, in-flight requests per tenant and per agent, and
+    the tenant's PostgreSQL connection budget (D16F-F2-R5: one pool for every agent of the
+    tenant; a caller waits at most db_acquire_timeout_seconds for a connection, then gets 503).
+  EOT
   type = object({
-    max_agents         = optional(number, 32)
-    max_inflight       = optional(number, 64)
-    max_agent_inflight = optional(number, 16)
+    max_agents                 = optional(number, 32)
+    max_inflight               = optional(number, 64)
+    max_agent_inflight         = optional(number, 16)
+    db_max_connections         = optional(number, 10)
+    db_acquire_timeout_seconds = optional(number, 5)
   })
   default = {}
   validation {
     condition = (
       var.limits.max_agents >= 1 && var.limits.max_agents <= 256 &&
       var.limits.max_inflight >= 1 && var.limits.max_inflight <= 1024 &&
-      var.limits.max_agent_inflight >= 1 && var.limits.max_agent_inflight <= 256
+      var.limits.max_agent_inflight >= 1 && var.limits.max_agent_inflight <= 256 &&
+      var.limits.db_max_connections >= 1 && var.limits.db_max_connections <= 100 &&
+      floor(var.limits.db_max_connections) == var.limits.db_max_connections &&
+      var.limits.db_acquire_timeout_seconds > 0 && var.limits.db_acquire_timeout_seconds <= 60
     )
-    error_message = "Limits are within max_agents 1-256, max_inflight 1-1024, max_agent_inflight 1-256."
+    error_message = "Limits are within max_agents 1-256, max_inflight 1-1024, max_agent_inflight 1-256, db_max_connections 1-100 (whole), db_acquire_timeout_seconds (0, 60]."
   }
 }
 
@@ -161,17 +170,19 @@ module "service" {
   orchestrator_test_window = var.orchestrator_test_window
   health_check_command     = var.health_check_command
   environment_variables = merge(var.environment_variables, {
-    RUNTIME_ENVIRONMENT              = "test"
-    PANASA_RUNTIME_MODE              = "tenant-host"
-    TENANT_ID                        = var.tenant_id
-    PANASA_TENANT_RUNTIME_ROOT       = "/var/lib/panasa/tenant"
-    PANASA_TENANT_MAX_AGENTS         = tostring(var.limits.max_agents)
-    PANASA_TENANT_MAX_INFLIGHT       = tostring(var.limits.max_inflight)
-    PANASA_TENANT_MAX_AGENT_INFLIGHT = tostring(var.limits.max_agent_inflight)
-    PANASA_DB_HOST                   = local.p["db_endpoint"]
-    PANASA_DB_SSLMODE                = "verify-full"
-    PANASA_DB_PASSWORD_FILE          = "/dev/shm/panasa-secrets/db_password"
-    PANASA_TENANT_CONTROL_TOKEN_FILE = "/dev/shm/panasa-secrets/control_token"
+    RUNTIME_ENVIRONMENT                      = "test"
+    PANASA_RUNTIME_MODE                      = "tenant-host"
+    TENANT_ID                                = var.tenant_id
+    PANASA_TENANT_RUNTIME_ROOT               = "/var/lib/panasa/tenant"
+    PANASA_TENANT_MAX_AGENTS                 = tostring(var.limits.max_agents)
+    PANASA_TENANT_MAX_INFLIGHT               = tostring(var.limits.max_inflight)
+    PANASA_TENANT_MAX_AGENT_INFLIGHT         = tostring(var.limits.max_agent_inflight)
+    PANASA_TENANT_DB_MAX_CONNECTIONS         = tostring(var.limits.db_max_connections)
+    PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS = tostring(var.limits.db_acquire_timeout_seconds)
+    PANASA_DB_HOST                           = local.p["db_endpoint"]
+    PANASA_DB_SSLMODE                        = "verify-full"
+    PANASA_DB_PASSWORD_FILE                  = "/dev/shm/panasa-secrets/db_password"
+    PANASA_TENANT_CONTROL_TOKEN_FILE         = "/dev/shm/panasa-secrets/control_token"
   })
   secret_files = { # D16F-C2: THIS tenant's own credentials only
     db_password   = { arn = local.t["runtime_db_secret_arn"] }

@@ -113,7 +113,7 @@ class LocalProviders:
         return self.stores.alerts
 
 
-def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
+def build_local_providers(env: Mapping[str, str], pools: Any = None) -> LocalProviders:
     settings = load_local_settings(env)  # raises ProviderConfigurationError (codes only)
     try:
         recover = requested(env)
@@ -121,7 +121,7 @@ def build_local_providers(env: Mapping[str, str]) -> LocalProviders:
         raise ProviderConfigurationError([str(invalid)]) from None
     if recover and (problems := environment_refusals(env)):
         raise ProviderConfigurationError(problems)
-    stores = build_stores(settings, env)
+    stores = build_stores(settings, env, pools)
     identities = None
     status = None
     if recover:
@@ -194,13 +194,14 @@ def bundle_of(providers: LocalProviders) -> ProviderBundle:
 class LocalProviderFactory:
     """Harness ``ProviderFactory``. ``last`` exposes the providers it built (runner, tests)."""
 
-    def __init__(self) -> None:
+    def __init__(self, pools: Any = None) -> None:
         self.last: LocalProviders | None = None
+        self._pools = pools
 
     @property
     def family(self) -> str:
         return FAMILY
 
     def build(self, env: Mapping[str, str]) -> ProviderBundle:
-        self.last = build_local_providers(env)
+        self.last = build_local_providers(env, self._pools)
         return bundle_of(self.last)

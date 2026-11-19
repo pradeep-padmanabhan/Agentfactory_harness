@@ -414,8 +414,15 @@ def test_d16f_c1_no_per_agent_compute_in_panasa_nonprod() -> None:
 def test_d16f_tenant_runtime_is_never_pinned_and_creates_no_shared_infrastructure() -> None:
     module = (MODULES / "tenant_runtime" / "main.tf").read_text("utf-8")
     assert 'variable "agent_id"' not in module and 'variable "agent_version"' not in module
-    assert 'PANASA_RUNTIME_MODE              = "tenant-host"' in module
-    assert 'name                     = "rt-tenant-${var.tenant_id}"' in module
+    # whitespace-insensitive: terraform fmt re-aligns "=" when longer keys are added
+    assert re.search(r'PANASA_RUNTIME_MODE\s*=\s*"tenant-host"', module)
+    assert re.search(r'name\s*=\s*"rt-tenant-\$\{var\.tenant_id\}"', module)
+    # D16F-F2-R5: the tenant's connection budget reaches the runtime, bounded by validation
+    assert re.search(
+        r"PANASA_TENANT_DB_MAX_CONNECTIONS\s*=\s*tostring\(var\.limits\.db_max_connections\)",
+        module,
+    )
+    assert "var.limits.db_max_connections <= 100" in module
     for root in (MODULES / "tenant_runtime", ENVS / "tenant-runtime"):
         for path in hcl_files(root):
             overlap = resources(path) & SHARED_ONLY

@@ -27,10 +27,59 @@ class UnknownTenantError(LookupError):
     """Same refusal as an unknown record: no existence oracle."""
 
 
+class PoolExhaustedError(ConnectionError):
+    """No connection of the budget became free within its acquire timeout (D16F-F2-R5
+    backpressure). Raised BEFORE a transaction starts, so nothing executed: the caller sees a
+    dependency that is temporarily unavailable, never a partial write."""
+
+
 class TenantPools(Protocol):
     async def pool(self, tenant_id: str) -> Any: ...
 
     async def close(self) -> None: ...
+
+
+class _Acquire:
+    """``await pool.acquire()`` and ``async with pool.acquire()`` on a budgeted pool."""
+
+    def __init__(self, owner: "_BudgetedPool") -> None:
+        self._owner = owner
+        self._connection: Any = None
+
+    def __await__(self) -> Any:
+        return self._owner._acquire().__await__()
+
+    async def __aenter__(self) -> Any:
+        self._connection = await self._owner._acquire()
+        return self._connection
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self._owner._pool.release(self._connection)
+
+
+class _BudgetedPool:
+    """An ``asyncpg`` pool whose acquire waits at most ``timeout`` seconds (then
+    ``PoolExhaustedError``) and counts its waiters. Everything else is the pool itself."""
+
+    def __init__(self, pool: Any, timeout: float) -> None:
+        self._pool = pool
+        self._timeout = timeout
+        self.waiting = 0
+
+    def acquire(self) -> _Acquire:
+        return _Acquire(self)
+
+    async def _acquire(self) -> Any:
+        self.waiting += 1
+        try:
+            return await self._pool.acquire(timeout=self._timeout)
+        except TimeoutError:
+            raise PoolExhaustedError("connection_budget_exhausted") from None
+        finally:
+            self.waiting -= 1
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._pool, name)
 
 
 class ResolvedTenantPools:
@@ -46,9 +95,16 @@ class ResolvedTenantPools:
         max_size: int = 10,
         check_schema: bool = False,
         limits: SessionLimits | None = None,
+        acquire_timeout: float | None = None,
     ) -> None:
+        """``acquire_timeout`` (seconds) turns ``max_size`` into a hard connection budget:
+        a caller waits at most that long for a free connection, then gets
+        ``PoolExhaustedError``. ``None`` keeps the unbounded wait (unchanged behaviour)."""
+        if acquire_timeout is not None and acquire_timeout <= 0:
+            raise ValueError("acquire_timeout must be positive")
         self._resolve = resolve
         self._check_schema = check_schema
+        self._acquire_timeout = acquire_timeout
         self._args: dict[str, Any] = {
             "application_name": application_name,
             "min_size": min_size,
@@ -75,8 +131,25 @@ class ResolvedTenantPools:
                     except BaseException:
                         await pool.close()
                         raise
+                if self._acquire_timeout is not None:
+                    pool = _BudgetedPool(pool, self._acquire_timeout)
                 self._pools[tenant_id] = pool
             return self._pools[tenant_id]
+
+    def stats(self) -> dict[str, dict[str, int | None]]:
+        """Per resolved tenant: connections open, idle, in use, waiting callers (``None``
+        without a budget) and the maximum. Counts only; never connection details."""
+        out: dict[str, dict[str, int | None]] = {}
+        for tenant, pool in sorted(self._pools.items()):
+            size, idle = pool.get_size(), pool.get_idle_size()
+            out[tenant] = {
+                "open": size,
+                "idle": idle,
+                "in_use": size - idle,
+                "waiting": pool.waiting if isinstance(pool, _BudgetedPool) else None,
+                "max": pool.get_max_size(),
+            }
+        return out
 
     def resolved(self, tenant_id: str) -> Any:
         """The pool of a tenant whose credential was already resolved (``pool``)."""
@@ -108,6 +181,28 @@ class SingleTenantPools(ResolvedTenantPools):
 
         super().__init__(resolve, **kwargs)
         self.tenant_id = tenant_id
+
+
+class BorrowedPools:
+    """Pools OWNED by someone else, lent to a component that must not close them (D16F-F2-R4):
+    e.g. the one budgeted pool of a shared tenant runtime, used by every agent composition of
+    that tenant. ``close`` does nothing; the owner closes the pools once, after every
+    borrower has drained. Same tenant, same credential: lending never widens access."""
+
+    def __init__(self, owner: ResolvedTenantPools) -> None:
+        self._owner = owner
+
+    async def pool(self, tenant_id: str) -> Any:
+        return await self._owner.pool(tenant_id)
+
+    def resolved(self, tenant_id: str) -> Any:
+        return self._owner.resolved(tenant_id)
+
+    def tenants(self) -> list[str]:
+        return self._owner.tenants()
+
+    async def close(self, *, grace_seconds: float = 10.0) -> None:
+        return None
 
 
 class StaticTenantPools(ResolvedTenantPools):
@@ -145,6 +240,8 @@ async def tenant_tx(
 
 
 __all__ = [
+    "BorrowedPools",
+    "PoolExhaustedError",
     "ResolvedTenantPools",
     "SingleTenantPools",
     "StaticTenantPools",

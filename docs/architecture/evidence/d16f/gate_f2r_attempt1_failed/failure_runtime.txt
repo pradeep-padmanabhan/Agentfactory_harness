@@ -1,0 +1,556 @@
+........................................................................ [ 29%]
+........................................................................ [ 59%]
+........................................FFFFFFFFF....................... [ 89%]
+..........................                                               [100%]
+================================== FAILURES ===================================
+____ test_enabled_outside_development_or_test_is_refused[production-true] _____
+
+value = 'true', environment = 'production'
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': 'true', 'PANASA_STORE_BACKEND': 'postgres', 'RUNTIME_ENVIRONMENT': 'production', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+______ test_enabled_outside_development_or_test_is_refused[production-1] ______
+
+value = '1', environment = 'production'
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': '1', 'PANASA_STORE_BACKEND': 'postgres', 'RUNTIME_ENVIRONMENT': 'production', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+____ test_enabled_outside_development_or_test_is_refused[production-TRUE] _____
+
+value = 'TRUE', environment = 'production'
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': 'TRUE', 'PANASA_STORE_BACKEND': 'postgres', 'RUNTIME_ENVIRONMENT': 'production', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+_________ test_enabled_outside_development_or_test_is_refused[-true] __________
+
+value = 'true', environment = ''
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': 'true', 'PANASA_STORE_BACKEND': 'postgres', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+___________ test_enabled_outside_development_or_test_is_refused[-1] ___________
+
+value = '1', environment = ''
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': '1', 'PANASA_STORE_BACKEND': 'postgres', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+_________ test_enabled_outside_development_or_test_is_refused[-TRUE] __________
+
+value = 'TRUE', environment = ''
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': 'TRUE', 'PANASA_STORE_BACKEND': 'postgres', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+______ test_enabled_outside_development_or_test_is_refused[staging-true] ______
+
+value = 'true', environment = 'staging'
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': 'true', 'PANASA_STORE_BACKEND': 'postgres', 'RUNTIME_ENVIRONMENT': 'staging', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+_______ test_enabled_outside_development_or_test_is_refused[staging-1] ________
+
+value = '1', environment = 'staging'
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': '1', 'PANASA_STORE_BACKEND': 'postgres', 'RUNTIME_ENVIRONMENT': 'staging', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+______ test_enabled_outside_development_or_test_is_refused[staging-TRUE] ______
+
+value = 'TRUE', environment = 'staging'
+
+    @pytest.mark.parametrize("value", ["true", "1", "TRUE"])
+    @pytest.mark.parametrize("environment", ["production", "", "staging"])
+    def test_enabled_outside_development_or_test_is_refused(value: str, environment: str) -> None:
+        env = {ENV_RECOVER_STANDARD_RUNS: value, "PANASA_STORE_BACKEND": "postgres"}
+        if environment:
+            env["RUNTIME_ENVIRONMENT"] = environment
+        with pytest.raises(HarnessStartupError) as refused:
+>           asyncio.run(compose_runtime(env))
+
+tests\test_standard_recovery_setting.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src\panasa_runtime_api\composition.py:326: in compose_runtime
+    owned = pools = tenant_pools(merged)
+                    ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = {'PANASA_RECOVER_STANDARD_RUNS': 'TRUE', 'PANASA_STORE_BACKEND': 'postgres', 'RUNTIME_ENVIRONMENT': 'staging', 'PANASA_ALLOW_PIN_ONLY': 'true'}
+application_name = None, max_size = 10, acquire_timeout = None
+
+    def tenant_pools(
+        env: Mapping[str, str],
+        *,
+        application_name: str | None = None,
+        max_size: int = 10,
+        acquire_timeout: float | None = None,
+    ) -> Any:
+        """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+        ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+        _postgres()
+        from panasa_providers_postgres.pools import SingleTenantPools
+        from panasa_providers_postgres.settings import DatabaseSettings
+    
+        return SingleTenantPools(
+>           env["TENANT_ID"],
+            ^^^^^^^^^^^^^^^^
+            DatabaseSettings.from_env(env),
+            application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+                :63
+            ],
+            check_schema=True,
+            min_size=1,
+            max_size=max_size,
+            acquire_timeout=acquire_timeout,
+        )
+E       KeyError: 'TENANT_ID'
+
+..\packages\providers-local\src\panasa_providers_local\stores.py:81: KeyError
+=========================== short test summary info ===========================
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[production-true]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[production-1]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[production-TRUE]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[-true]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[-1]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[-TRUE]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[staging-true]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[staging-1]
+FAILED tests/test_standard_recovery_setting.py::test_enabled_outside_development_or_test_is_refused[staging-TRUE]
+9 failed, 233 passed in 1890.84s (0:31:30)

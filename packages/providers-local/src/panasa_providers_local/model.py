@@ -46,7 +46,7 @@ def _bedrock_adapter(env: Mapping[str, str]) -> ModelProviderAdapter:
 
 
 def build_model_gateway(
-    settings: LocalSettings, env: Mapping[str, str]
+    settings: LocalSettings, env: Mapping[str, str], pools: Any = None
 ) -> tuple[ModelGatewayService, SpendLedger | None]:
     """With ``PANASA_STORE_BACKEND=postgres`` the run-tree ledger is the tenant-bound
     PostgreSQL ledger and the gateway's local per-run SQLite spend ledger is not used: the
@@ -71,7 +71,7 @@ def build_model_gateway(
         catalog,
         adapters,
         ledger=ledger,
-        tree_ledger=model_tree_ledger(settings, env),
+        tree_ledger=model_tree_ledger(settings, env, pools),
         local_test_only=True,
     )
     return gateway, ledger

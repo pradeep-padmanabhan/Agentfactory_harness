@@ -27,9 +27,20 @@ exact audience pin (agent, version, hash) to this tenant's matching agent, whose
 
 Limits (fail closed, no queue): active agents per tenant, in-flight requests per tenant and
 per agent. A refused or failed activation leaves every other agent, and the previous
-activation of the same version, untouched. H-6 is unchanged: the orchestrator test switch is
-deployment environment only and is passed only to orchestrator compositions, which still
-refuse to start without it and in production."""
+activation of the same version, untouched.
+
+Database connections (D16F-F2-R4/R5): with PostgreSQL stores the host OWNS one pool set for
+its tenant (the tenant's own runtime login; never another tenant's) with a hard budget
+(``PANASA_TENANT_DB_MAX_CONNECTIONS``; a caller waits at most
+``PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS`` for a connection, then the operation fails before
+it starts). Every agent composition BORROWS it, so the tenant's connection count is bounded by
+the budget whatever the number of active agents, and deactivating, replacing or failing an
+activation never closes connections other agents are using. The host closes the pool once,
+after every composition has drained. ``GET /control/resources`` reports agents, in-flight
+requests and open/idle/in-use/waiting connections (counts only).
+
+H-6 is unchanged: the orchestrator test switch is deployment environment only and is passed
+only to orchestrator compositions, which still refuse to start without it and in production."""
 
 import asyncio
 import contextlib
@@ -48,6 +59,7 @@ from agent_harness.errors import HarnessStartupError
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 from panasa_providers_local.delegation import decode_call
+from panasa_providers_local.stores import store_backend, tenant_pools
 from pydantic import BaseModel, ConfigDict, Field
 
 from panasa_runtime_api import __version__
@@ -98,6 +110,12 @@ MIN_CONTROL_TOKEN_CHARS: Final = 32
 DEFAULT_LIMITS: Final = {ENV_MAX_AGENTS: 32, ENV_MAX_INFLIGHT: 64, ENV_MAX_AGENT_INFLIGHT: 16}
 LIMIT_RANGES: Final = {ENV_MAX_AGENTS: 256, ENV_MAX_INFLIGHT: 1024, ENV_MAX_AGENT_INFLIGHT: 256}
 DRAIN_SECONDS: Final = 30.0
+ENV_DB_MAX_CONNECTIONS: Final = "PANASA_TENANT_DB_MAX_CONNECTIONS"
+ENV_DB_ACQUIRE_TIMEOUT: Final = "PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS"
+DEFAULT_DB_MAX_CONNECTIONS: Final = 10
+MAX_DB_CONNECTIONS: Final = 100
+DEFAULT_DB_ACQUIRE_TIMEOUT: Final = 5.0
+MAX_DB_ACQUIRE_TIMEOUT: Final = 60.0
 
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
@@ -118,6 +136,8 @@ class HostLimits:
     max_agents: int
     max_inflight: int
     max_agent_inflight: int
+    db_max_connections: int = DEFAULT_DB_MAX_CONNECTIONS
+    db_acquire_timeout: float = DEFAULT_DB_ACQUIRE_TIMEOUT
 
 
 @dataclass(eq=False)
@@ -166,9 +186,24 @@ def _limits(env: Mapping[str, str]) -> tuple[HostLimits | None, list[str]]:
         if not raw.isdigit() or not 1 <= int(raw) <= LIMIT_RANGES[key]:
             return None, ["tenant_host_limit_invalid"]
         values[key] = int(raw)
+    connections = env.get(ENV_DB_MAX_CONNECTIONS) or str(DEFAULT_DB_MAX_CONNECTIONS)
+    try:
+        seconds = float(env.get(ENV_DB_ACQUIRE_TIMEOUT) or DEFAULT_DB_ACQUIRE_TIMEOUT)
+    except ValueError:
+        seconds = -1.0
+    if (
+        not connections.isdigit()
+        or not 1 <= int(connections) <= MAX_DB_CONNECTIONS
+        or not 0 < seconds <= MAX_DB_ACQUIRE_TIMEOUT
+    ):
+        return None, ["tenant_host_db_budget_invalid"]
     return (
         HostLimits(
-            values[ENV_MAX_AGENTS], values[ENV_MAX_INFLIGHT], values[ENV_MAX_AGENT_INFLIGHT]
+            values[ENV_MAX_AGENTS],
+            values[ENV_MAX_INFLIGHT],
+            values[ENV_MAX_AGENT_INFLIGHT],
+            int(connections),
+            seconds,
         ),
         [],
     )
@@ -180,11 +215,10 @@ def _fingerprint(document: Mapping[str, Any]) -> str:
 
 
 async def close_composition(composition: RuntimeComposition) -> None:
-    """Release what a composition holds (its tenant pool). Best effort; never raises."""
-    pools = getattr(composition.providers.stores, "pools", None)
-    if pools is not None:
-        with contextlib.suppress(Exception):
-            await pools.close()
+    """Release what a composition OWNS (``RuntimeComposition.aclose``; pools borrowed from the
+    host stay open for the other agents). Best effort; never raises."""
+    with contextlib.suppress(Exception):
+        await composition.aclose()
 
 
 class TenantRuntimeHost:
@@ -198,11 +232,20 @@ class TenantRuntimeHost:
         root: Path,
         control_token: str,
         limits: HostLimits,
-        compose: Callable[[Mapping[str, str]], Awaitable[RuntimeComposition]] = compose_runtime,
+        compose: Callable[..., Awaitable[RuntimeComposition]] = compose_runtime,
+        pools: Any = None,
     ) -> None:
+        """``pools``: the tenant's pool set, OWNED by this host (closed by ``close``) and lent
+        to every composition. ``None`` with SQLite stores."""
         self.tenant_id = tenant_id
         self.root = root
         self.limits = limits
+        self.pools = pools
+        self._lent: Any = None
+        if pools is not None:
+            from panasa_providers_postgres.pools import BorrowedPools
+
+            self._lent = BorrowedPools(pools)
         self._base = dict(base_env)
         self._token = control_token
         self._compose = compose
@@ -219,7 +262,7 @@ class TenantRuntimeHost:
         cls,
         env: Mapping[str, str],
         *,
-        compose: Callable[[Mapping[str, str]], Awaitable[RuntimeComposition]] = compose_runtime,
+        compose: Callable[..., Awaitable[RuntimeComposition]] = compose_runtime,
     ) -> "TenantRuntimeHost":
         """Raises ``HarnessStartupError`` (reason codes only) when the host refuses."""
         reasons: list[str] = []
@@ -246,20 +289,40 @@ class TenantRuntimeHost:
                     reasons.append("tenant_host_control_token_weak")
         limits, problems = _limits(env)
         reasons.extend(problems)
+        backend = ""
+        try:
+            backend = store_backend(env)
+        except ValueError:
+            reasons.append("tenant_host_store_backend_invalid")
         if reasons or root is None or limits is None:
             raise HarnessStartupError(sorted(set(reasons)))
-        base = {
-            k: v
-            for k, v in env.items()
-            if k not in (ENV_CONTROL_TOKEN_FILE, ENV_MODE, ENV_ROOT, *DEFAULT_LIMITS)
+        pools = None
+        if backend == "postgres":
+            try:  # lazy: no connection until the first agent needs one
+                pools = tenant_pools(
+                    env,
+                    application_name=f"panasa-tenant-runtime-{tenant}",
+                    max_size=limits.db_max_connections,
+                    acquire_timeout=limits.db_acquire_timeout,
+                )
+            except Exception:
+                raise HarnessStartupError(["tenant_host_database_config_invalid"]) from None
+        excluded = {
+            ENV_CONTROL_TOKEN_FILE,
+            ENV_MODE,
+            ENV_ROOT,
+            ENV_DB_MAX_CONNECTIONS,
+            ENV_DB_ACQUIRE_TIMEOUT,
+            *DEFAULT_LIMITS,
         }
         return cls(
-            base,
+            {k: v for k, v in env.items() if k not in excluded},
             tenant_id=tenant,
             root=root.resolve(),
             control_token=token,
             limits=limits,
             compose=compose,
+            pools=pools,
         )
 
     # --- activations -------------------------------------------------------------------------
@@ -344,7 +407,11 @@ class TenantRuntimeHost:
             if existing is None and len(self._active) >= self.limits.max_agents:
                 raise ActivationRefusedError(["tenant_runtime_agent_limit"], status=429)
             try:
-                composition = await self._compose(env)
+                composition = await (
+                    self._compose(env, pools=self._lent)
+                    if self._lent is not None
+                    else self._compose(env)
+                )
             except HarnessStartupError as refused:
                 raise ActivationRefusedError(sorted(set(refused.reasons))) from None
             except Exception:
@@ -408,14 +475,43 @@ class TenantRuntimeHost:
         task.add_done_callback(self._draining.discard)
 
     async def close(self) -> None:
+        """Stop serving every agent: in-flight requests drain (each bounded by
+        ``DRAIN_SECONDS``, concurrently), every composition closes, then the tenant pool
+        closes once (D16F-F2-R4)."""
         async with self._lock:
             active = list(self._active.values())
             self._active.clear()
         for activation in active:
-            await close_composition(activation.composition)
+            self._retire(activation)
         for task in list(self._draining):
             with contextlib.suppress(Exception):
                 await task
+        if self.pools is not None:
+            with contextlib.suppress(Exception):
+                await self.pools.close()
+
+    def resources(self) -> dict[str, Any]:
+        """Counts only: no connection details, nothing about another tenant."""
+        database: dict[str, Any] | None = None
+        if self.pools is not None:
+            stats = self.pools.stats().get(self.tenant_id)
+            database = {
+                "budget": self.limits.db_max_connections,
+                "acquire_timeout_seconds": self.limits.db_acquire_timeout,
+                **(stats or {"open": 0, "idle": 0, "in_use": 0, "waiting": 0}),
+            }
+        return {
+            "tenant_id": self.tenant_id,
+            "agents": len(self._active),
+            "draining": len(self._draining),
+            "inflight": self._inflight,
+            "limits": {
+                "max_agents": self.limits.max_agents,
+                "max_inflight": self.limits.max_inflight,
+                "max_agent_inflight": self.limits.max_agent_inflight,
+            },
+            "database": database,
+        }
 
     async def sweep(self) -> None:
         """One recovery + reconciliation pass over every active agent (each its own
@@ -458,6 +554,12 @@ class TenantRuntimeHost:
                 "tenant_id": self.tenant_id,
                 "items": [a.summary() for a in self.activations()],
             }
+
+        @app.get("/control/resources")
+        async def resources(authorization: str | None = Header(default=None)) -> Any:
+            if not self._authorised(authorization):
+                return unauthorized
+            return self.resources()
 
         @app.put("/control/agents/{agent_id}/versions/{version}")
         async def activate(
@@ -666,6 +768,8 @@ def new_control_token() -> str:
 
 __all__ = [
     "ENV_CONTROL_TOKEN_FILE",
+    "ENV_DB_ACQUIRE_TIMEOUT",
+    "ENV_DB_MAX_CONNECTIONS",
     "ENV_MAX_AGENTS",
     "ENV_MAX_AGENT_INFLIGHT",
     "ENV_MAX_INFLIGHT",

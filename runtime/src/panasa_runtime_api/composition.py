@@ -45,7 +45,7 @@ from panasa_providers_local.standard_recovery import (
     ENV_RECOVER_STANDARD_RUNS as ENV_RECOVER_STANDARD_RUNS,
 )
 from panasa_providers_local.standard_recovery import NOT_APPLICABLE, requested
-from panasa_providers_local.stores import build_stores
+from panasa_providers_local.stores import build_stores, store_backend, tenant_pools
 from panasa_runtime_core.config import (
     DefinitionArtifact,
     FileDefinitionSource,
@@ -93,6 +93,22 @@ class RuntimeComposition:
     receiver: DelegationReceiver | None = None
     waits: Any = None
     recovered: list[str] = field(default_factory=list)
+    owned_pools: Any = None
+    """D16F-F2-R4: the ONE PostgreSQL pool set this composition opened and must close (every
+    store, the tree-spend ledger and the recovery check use it). ``None`` when the stores are
+    SQLite or the pools are BORROWED from a shared tenant runtime, which closes them itself."""
+    _closed: bool = field(default=False, init=False, repr=False)
+
+    async def aclose(self, *, grace_seconds: float = 10.0) -> None:
+        """Release what this composition owns, once (idempotent, never raises). Callers drain
+        in-flight requests first; a connection still busy after ``grace_seconds`` is
+        terminated so shutdown never hangs on a stuck caller."""
+        if self._closed:
+            return
+        self._closed = True
+        if self.owned_pools is not None:
+            with contextlib.suppress(Exception):
+                await self.owned_pools.close(grace_seconds=grace_seconds)
 
     @property
     def orchestrator(self) -> OrchestratorExecutionLoop | None:
@@ -286,8 +302,14 @@ def _read_endpoints(path: str) -> dict[str, str]:
     return document
 
 
-async def compose_runtime(env: Mapping[str, str]) -> RuntimeComposition:
-    """Raises ``HarnessStartupError`` (reason codes only) when the Harness refuses."""
+async def compose_runtime(env: Mapping[str, str], *, pools: Any = None) -> RuntimeComposition:
+    """Raises ``HarnessStartupError`` (reason codes only) when the Harness refuses.
+
+    PostgreSQL (D16F-F2-R4/R5): the whole composition uses ONE tenant pool set. ``pools`` lends
+    one owned by the caller (the shared tenant runtime's budgeted pool; never closed here);
+    otherwise one is opened where the composition first needs it (after every start-up
+    precondition, so refusals keep their reason codes), owned by the returned composition
+    (``aclose``) and closed again if composing fails part-way."""
     try:
         recover_standard = requested(env)
     except ValueError as invalid:
@@ -298,15 +320,32 @@ async def compose_runtime(env: Mapping[str, str]) -> RuntimeComposition:
     except ValueError:
         raise HarnessStartupError(["fault_injection_refused"]) from None
     artifact = await _artifact(merged)
+    if artifact is not None and artifact.definition.role == "orchestrator" and recover_standard:
+        raise HarnessStartupError([NOT_APPLICABLE])
     if artifact is not None and artifact.definition.role == "orchestrator":
-        if recover_standard:
-            raise HarnessStartupError([NOT_APPLICABLE])
-        return await _orchestrator(merged, artifact)
-    return await _standard(merged)
+        return await _orchestrator(merged, artifact, pools)
+    return await _standard(merged, pools)
 
 
-async def _standard(env: dict[str, str]) -> RuntimeComposition:
-    runner = await LocalRunner.start(env)
+async def _release(owned: Any) -> None:
+    if owned is not None:  # partial initialisation: release before refusing
+        with contextlib.suppress(Exception):
+            await owned.close()
+
+
+async def _standard(env: dict[str, str], pools: Any) -> RuntimeComposition:
+    runner = await LocalRunner.start(env, pools=pools)  # owns its pool unless lent
+    try:
+        composition = await _standard_composition(env, runner)
+    except BaseException:
+        await runner.close()
+        raise
+    composition.owned_pools = runner.owned_pools  # ownership moves to the composition
+    runner.owned_pools = None
+    return composition
+
+
+async def _standard_composition(env: dict[str, str], runner: LocalRunner) -> RuntimeComposition:
     providers = runner.providers
     composed = runner.composed
     receiver = None
@@ -350,7 +389,9 @@ async def _standard(env: dict[str, str]) -> RuntimeComposition:
     )
 
 
-async def _orchestrator(env: dict[str, str], artifact: DefinitionArtifact) -> RuntimeComposition:
+async def _orchestrator(
+    env: dict[str, str], artifact: DefinitionArtifact, pools: Any
+) -> RuntimeComposition:
     settings = load_local_settings(env)
     tenant = env["TENANT_ID"]
     orchestration = artifact.definition.capabilities.orchestration
@@ -364,7 +405,27 @@ async def _orchestrator(env: dict[str, str], artifact: DefinitionArtifact) -> Ru
         for r in refs
         if f"{r.agent_id}@{r.version}" in urls
     }
-    stores = build_stores(settings, env)
+    owned = None  # opened where the original composition first built stores
+    if pools is None and store_backend(env) == "postgres":
+        owned = pools = tenant_pools(env)
+    try:
+        composition = await _orchestrator_composition(env, settings, tenant, refs, endpoints, pools)
+    except BaseException:
+        await _release(owned)
+        raise
+    composition.owned_pools = owned
+    return composition
+
+
+async def _orchestrator_composition(
+    env: dict[str, str],
+    settings: Any,
+    tenant: str,
+    refs: Any,
+    endpoints: dict[SpecialistPin, str],
+    pools: Any,
+) -> RuntimeComposition:
+    stores = build_stores(settings, env, pools)  # same pool set: no extra connections
     registry = stores.agent_registry(FileDefinitionSource(settings.definitions_dir))
     if stores.backend == "sqlite":  # on PostgreSQL the Factory (deployer) approves pins
         for ref in refs:
@@ -377,6 +438,7 @@ async def _orchestrator(env: dict[str, str], artifact: DefinitionArtifact) -> Ru
         signer=LocalDelegationSigner(settings.data_dir / DELEGATION_KEY_FILE, tenant),
         transport=with_transport_faults(HttpDelegationTransport(endpoints), env),
         specialists=registry,
+        pools=pools,
     )
     return RuntimeComposition(
         role="orchestrator",

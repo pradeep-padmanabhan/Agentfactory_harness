@@ -140,6 +140,36 @@ run "limits_are_bounded" {
   expect_failures = [var.limits]
 }
 
+run "the_tenant_connection_budget_is_set_and_bounded" {
+  command = plan
+  variables {
+    limits = { db_max_connections = 12, db_acquire_timeout_seconds = 2.5 }
+  }
+  assert {
+    condition = alltrue([
+      for k in ["PANASA_TENANT_DB_MAX_CONNECTIONS", "PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS"] :
+      contains(output.environment_names, k)
+    ])
+    error_message = "The tenant's connection budget reaches the runtime."
+  }
+}
+
+run "an_unbounded_connection_budget_is_refused" {
+  command = plan
+  variables {
+    limits = { db_max_connections = 101 }
+  }
+  expect_failures = [var.limits]
+}
+
+run "a_zero_acquire_timeout_is_refused" {
+  command = plan
+  variables {
+    limits = { db_acquire_timeout_seconds = 0 }
+  }
+  expect_failures = [var.limits]
+}
+
 run "an_approved_window_sets_the_switch_with_its_reference" {
   command = plan
   variables {

@@ -248,3 +248,17 @@ Implementation and verification: `D16F_F2_IMPLEMENTATION_REPORT.md`. Decision AR
 - One gate attempt and one emulator attempt failed for environmental reasons. Both are preserved with root causes.
 - **New AWS blocker D16F-F2-R3:** the publication transport from the Factory to tenant runtime tasks and the delivery of per-agent files across tasks are not implemented for AWS (locally: loopback and a shared filesystem).
 - **AWS deployment remains blocked.** K-1, K-2, C-1, PV-K1, H-6, O1, DB-A, container vulnerability approvals and real AWS security validation remain separately gated.
+
+---
+
+## 12. Status after the F2 review follow-up (2026-11-19, local only)
+
+Record AR-1119-1; report `D16F_F2_IMPLEMENTATION_REPORT.md` §8.
+
+- **D16F-F2-R1 closed by evidence:** the Harness verifies the customer-signed activation at start-up and before every run, resume and sensitive tool action; the Decision Authority re-verifies it for decisions; the tenant host and Factory cannot authorise. No code change; tests added.
+- **D16F-F2-R4 fixed locally:** one owned or lent PostgreSQL pool set per composition (was 2, or 3 for an orchestrator), closed deterministically on shutdown, deactivation, replacement, rollback and partial failure.
+- **D16F-F2-R5 fixed locally:** one budgeted pool per tenant runtime (default 10 connections, 5 s acquire timeout; IaC `limits.db_max_connections`, `db_acquire_timeout_seconds`); exhaustion returns 503 `runtime_busy`; metrics at `/control/resources`.
+  - Per-tenant maximum: was up to 960, now the budget.
+  - Cluster sizing per environment remains open (F5).
+- **D16F-F2-R3 design proposed** (`D16F_F2_R3_ARTIFACT_DELIVERY_DESIGN.md`): content-addressed, write-once S3 artifact store and a pull-based reconciler in each tenant runtime using its own task identity. The activation authority is unchanged. It needs decisions D-R3-1..6, and it remains an AWS blocker until it is approved and implemented.
+- Local verification results: see the report §8.5. **AWS deployment remains blocked**; the gates listed in §11 are unchanged.

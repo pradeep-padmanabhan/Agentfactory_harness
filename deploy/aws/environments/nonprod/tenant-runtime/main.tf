@@ -39,11 +39,13 @@ variable "health_check_command" {
 }
 
 variable "limits" {
-  description = "Per-tenant limits (see modules/tenant_runtime)"
+  description = "Per-tenant limits, including the PostgreSQL connection budget (see modules/tenant_runtime)"
   type = object({
-    max_agents         = optional(number, 32)
-    max_inflight       = optional(number, 64)
-    max_agent_inflight = optional(number, 16)
+    max_agents                 = optional(number, 32)
+    max_inflight               = optional(number, 64)
+    max_agent_inflight         = optional(number, 16)
+    db_max_connections         = optional(number, 10)
+    db_acquire_timeout_seconds = optional(number, 5)
   })
   default = {}
 }

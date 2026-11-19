@@ -388,3 +388,117 @@ def test_the_start_up_contract_names_are_pinned() -> None:
     assert tenant_host.ENV_CONTROL_TOKEN_FILE == "PANASA_TENANT_CONTROL_TOKEN_FILE"
     assert tenant_host.TRUST_FILE == "trust.json"
     assert tenant_host.ENDPOINTS_FILE == "specialist_endpoints.json"
+
+
+# --- D16F-F2-R1: activation authority stays with the Harness --------------------------------
+# The host is not an approval system: it can only start what the Harness itself verifies
+# (signed activation in production, pin-only only where the Harness permits it outside
+# production), the Factory's request cannot carry any authorisation, and every run is
+# re-checked by the Harness. The customer-signed activation path (and revocation during
+# execution) is proven on the AWS composition: providers-aws/tests/test_activation_runtime.py.
+
+
+async def test_without_pin_only_permission_the_host_activates_nothing(tmp_path: Path) -> None:
+    """No customer-signed activation source (local composition) and pin-only not permitted:
+    the Harness refuses, so the host has nothing to serve."""
+    env = _env(tmp_path, "tenant-a", PANASA_ALLOW_PIN_ONLY="false")
+    payments = _agent(_root(env), "tenant-a", "payments")
+    app = _app(env)
+    status, refused = await _activate(app, "payments", 1, payments)
+    assert status == 409, refused
+    assert any("activation" in r for r in refused["detail"]["reasons"]), refused
+    assert app.host.activations() == []
+
+
+async def test_production_never_activates_an_unsigned_composition(tmp_path: Path) -> None:
+    env = _env(tmp_path, "tenant-a", RUNTIME_ENVIRONMENT="production")
+    payments = _agent(_root(env), "tenant-a", "payments")
+    app = _app(env)
+    status, refused = await _activate(app, "payments", 1, payments)
+    assert status == 409 and refused["detail"]["reasons"], refused
+    assert app.host.activations() == []
+
+
+@pytest.mark.parametrize(
+    "smuggled",
+    [
+        {"activation": {"signature": "x"}},
+        {"approved": True},
+        {"tenant_id": "tenant-b"},
+        {"environment": "development"},
+        {"allow_pin_only": True},
+        {"signed_activation_record": "x"},
+    ],
+)
+async def test_an_activation_request_cannot_carry_authorisation(
+    tmp_path: Path, smuggled: dict[str, Any]
+) -> None:
+    env = _env(tmp_path, "tenant-a")
+    payments = _agent(_root(env), "tenant-a", "payments")
+    app = _app(env)
+    status, _ = await _activate(app, "payments", 1, payments, **smuggled)
+    assert status == 422
+    assert app.host.activations() == []
+
+
+async def test_every_run_in_the_shared_host_is_rechecked_by_the_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A withdrawn activation (revocation, expiry, unknown status) is enforced by the Harness
+    before the NEXT run of that agent; the host caches no authorisation and other agents'
+    activations are unaffected."""
+    from agent_harness.errors import ActivationRefusedError as HarnessActivationRefused
+    from agent_harness.runtime import HarnessRuntime
+
+    env = _env(tmp_path, "tenant-a")
+    app = _app(env)
+    for agent in ("payments", "orders"):
+        assert (await _activate(app, agent, 1, _agent(_root(env), "tenant-a", agent)))[0] == 200
+    original = HarnessRuntime.verify_activation_now
+    checked: list[str] = []
+
+    async def withdrawn_for_payments(self: HarnessRuntime, definition: Any) -> None:
+        checked.append(definition.definition.agent_id)
+        if definition.definition.agent_id == "payments":
+            raise HarnessActivationRefused(["activation_revoked"])
+        await original(self, definition)
+
+    monkeypatch.setattr(HarnessRuntime, "verify_activation_now", withdrawn_for_payments)
+    token = _token(env, "payments")
+    assert await call(app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token) == (
+        503,
+        {"detail": "Agent not active"},
+    )
+    other = _token(env, "orders")
+    assert (await call(app, "POST", "/agents/orders/v1/chat", body=CHAT, token=other))[0] == 200
+    assert checked == ["payments", "orders"]  # checked per run, per agent
+    assert app.host.get("payments", 1) is not None  # the version stays published; runs refuse
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"PANASA_TENANT_DB_MAX_CONNECTIONS": "0"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_MAX_CONNECTIONS": "101"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_MAX_CONNECTIONS": "many"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "0"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "61"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "soon"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_STORE_BACKEND": "mysql"}, "tenant_host_store_backend_invalid"),
+    ],
+)
+def test_an_invalid_connection_budget_is_refused(
+    tmp_path: Path, change: dict[str, str], reason: str
+) -> None:
+    with pytest.raises(HarnessStartupError) as refused:
+        TenantRuntimeHost.from_env(_env(tmp_path, "tenant-a", **change))
+    assert reason in refused.value.reasons
+
+
+async def test_sqlite_hosts_have_no_pool_and_report_no_database(tmp_path: Path) -> None:
+    env = _env(tmp_path, "tenant-a")
+    app = _app(env)
+    assert app.host.pools is None
+    status, body = await call(app, "GET", "/control/resources", token=CONTROL)
+    assert status == 200 and body["database"] is None and body["agents"] == 0
+    assert (await call(app, "GET", "/control/resources", token="x" * 48))[0] == 401

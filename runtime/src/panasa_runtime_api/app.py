@@ -40,7 +40,12 @@ from panasa_runtime_core.contracts.operator_assertion import (
     verified_operator,
 )
 from panasa_runtime_core.contracts.tool_idempotency import ReconciliationAttemptActiveError
-from panasa_runtime_core.errors import AuthorizationError, CheckpointError, PanasaRuntimeError
+from panasa_runtime_core.errors import (
+    AuthorizationError,
+    CheckpointError,
+    DependencyUnavailableError,
+    PanasaRuntimeError,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
 from panasa_runtime_api import __version__
@@ -102,6 +107,27 @@ _REFUSAL_STATUS: Final = {
 
 def _fixed(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status)
+
+
+RUNTIME_BUSY: Final = "runtime_busy"
+
+
+def _connection_budget_exhausted(error: BaseException) -> bool:
+    """D16F-F2-R5: the dependency failure was the tenant's database connection budget (no
+    connection free within the acquire timeout; nothing executed). Only possible with a
+    budgeted pool (the shared tenant runtime); every other dependency failure is unchanged."""
+    try:
+        from panasa_providers_postgres.pools import PoolExhaustedError
+    except ImportError:  # PostgreSQL stores not installed: no budget exists
+        return False
+    seen: BaseException | None = error
+    for _ in range(4):  # the store failure is the Harness error's cause/context
+        if seen is None:
+            return False
+        if isinstance(seen, PoolExhaustedError):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
 
 
 UNAUTHORIZED: Final = "Unauthorized"
@@ -215,6 +241,9 @@ def create_app(
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        # D16F-F2-R4: the server has stopped accepting and drained in-flight requests before
+        # lifespan shutdown; release what the composition owns (borrowed pools are kept).
+        await c.aclose()
 
     app = FastAPI(
         title="Panasa Agent Runtime",
@@ -282,6 +311,8 @@ def create_app(
             return _fixed(503, "Agent not active")
         if isinstance(error, CheckpointError | LookupError):
             return _fixed(404, NOT_FOUND)
+        if isinstance(error, DependencyUnavailableError) and _connection_budget_exhausted(error):
+            return _fixed(503, RUNTIME_BUSY)  # backpressure: retry later, nothing executed
         return _fixed(500, "Agent execution failed")
 
     # --- health -------------------------------------------------------------------------

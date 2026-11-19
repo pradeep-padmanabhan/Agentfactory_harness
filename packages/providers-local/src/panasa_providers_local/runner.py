@@ -7,6 +7,7 @@ The local developer is the authenticated principal (JWT-type, subject ``local-de
 there is no other caller in local modes.
 """
 
+import contextlib
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -43,7 +44,7 @@ from panasa_providers_local.standard_recovery import (
     environment_refusals,
     requested,
 )
-from panasa_providers_local.stores import tenant_pools
+from panasa_providers_local.stores import store_backend, tenant_pools
 
 SETTINGS: Final = ExecutionSettings(max_iterations=8, timeout_seconds=120.0)
 ENV_RUN_TIMEOUT: Final = "PANASA_RUN_TIMEOUT_SECONDS"
@@ -205,7 +206,7 @@ def runner_environment(env: Mapping[str, str]) -> dict[str, str]:
     return merged
 
 
-async def _standard_recovery_preconditions(env: Mapping[str, str]) -> None:
+async def _standard_recovery_preconditions(env: Mapping[str, str], pools: Any = None) -> None:
     """F3T-E1: refuse BEFORE composing anything unless automatic standard-run recovery is off,
     or every local-only condition holds (``standard_recovery``)."""
     try:
@@ -215,13 +216,15 @@ async def _standard_recovery_preconditions(env: Mapping[str, str]) -> None:
         raise HarnessStartupError([str(invalid)]) from None
     problems = environment_refusals(env)
     if not problems:
-        pools = tenant_pools(env)
+        owned = pools is None
+        checked = tenant_pools(env) if owned else pools
         try:
             problems = await database_refusals(
-                pools, env["TENANT_ID"], inject_failures=precheck_failures(env)
+                checked, env["TENANT_ID"], inject_failures=precheck_failures(env)
             )
         finally:
-            await pools.close()
+            if owned:
+                await checked.close()
     if problems:
         raise HarnessStartupError(sorted(set(problems)))
 
@@ -234,27 +237,63 @@ class LocalRunner:
     ledger: SpendLedger | None
     tenant_id: str
     agent_id: str
+    owned_pools: Any = None
+    """D16F-F2-R4: the ONE PostgreSQL pool set this runner opened (``None`` with SQLite or when
+    the caller lent ``pools``). Whoever holds the runner closes it (``close``)."""
 
     @classmethod
     async def start(
-        cls, env: Mapping[str, str], *, clock: Callable[[], datetime] | None = None
+        cls,
+        env: Mapping[str, str],
+        *,
+        clock: Callable[[], datetime] | None = None,
+        pools: Any = None,
     ) -> "LocalRunner":
+        """``pools``: a tenant pool set LENT by the caller (who closes it). Without one, on
+        PostgreSQL the runner opens ONE pool set, used by every store, the tree-spend ledger
+        and the recovery check, owned by the returned runner (D16F-F2-R4). It is opened only
+        after the start-up preconditions (their refusals keep precedence) and closed again if
+        anything later fails."""
         merged = runner_environment(env)
-        await _standard_recovery_preconditions(merged)
+        await _standard_recovery_preconditions(merged, pools)
         settings = load_local_settings(merged)
-        gateway, ledger = build_model_gateway(settings, merged)
-        factory = LocalProviderFactory()
-        composed = await compose_harness(
-            merged,
-            factory,
-            model=with_model_faults(gateway, merged),
-            engine_factory=local_engine_factory(merged),
-            settings=run_settings(merged),
-            clock=clock,
+        owned = None
+        if pools is None and store_backend(merged) == "postgres":
+            owned = pools = tenant_pools(merged)
+        try:
+            gateway, ledger = build_model_gateway(settings, merged, pools)
+            factory = LocalProviderFactory(pools)
+            composed = await compose_harness(
+                merged,
+                factory,
+                model=with_model_faults(gateway, merged),
+                engine_factory=local_engine_factory(merged),
+                settings=run_settings(merged),
+                clock=clock,
+            )
+            if factory.last is None:
+                raise RuntimeError("local providers were not built")
+        except BaseException:
+            if owned is not None:
+                with contextlib.suppress(Exception):
+                    await owned.close()
+            raise
+        return cls(
+            composed,
+            factory.last,
+            gateway,
+            ledger,
+            merged["TENANT_ID"],
+            merged["AGENT_ID"],
+            owned_pools=owned,
         )
-        if factory.last is None:
-            raise RuntimeError("local providers were not built")
-        return cls(composed, factory.last, gateway, ledger, merged["TENANT_ID"], merged["AGENT_ID"])
+
+    async def close(self) -> None:
+        """Release what this runner owns (idempotent; never raises)."""
+        owned, self.owned_pools = self.owned_pools, None
+        if owned is not None:
+            with contextlib.suppress(Exception):
+                await owned.close()
 
     async def context(self) -> SecurityContext:
         """Authenticate the local developer through the registered Authenticator."""

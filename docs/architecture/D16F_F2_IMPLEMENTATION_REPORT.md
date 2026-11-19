@@ -86,7 +86,8 @@ Full verification on the final code tree: see §7.
 
 - **D16F-F2-R3:** AWS publication transport (private authenticated channel from the Factory
   task to tenant runtime tasks) and delivery of per-agent files across tasks. Locally both
-  use loopback and a shared filesystem.
+  use loopback and a shared filesystem. Design proposed for approval (2026-11-19):
+  `D16F_F2_R3_ARTIFACT_DELIVERY_DESIGN.md`.
 - F3 (Factory AWS start-up), F5 (Bedrock/PostgreSQL runtime composition, runtime image `aws`
   extra and launcher entrypoint), F6 (container CVEs), F7, F8.
 - Real-AWS validation of `/dev/shm` tmpfs on Fargate (F1), IAM, KMS, S3 Object Lock and
@@ -132,3 +133,142 @@ by the gate's own start-up cleanup.
 
 These results are local only. They do not validate real AWS IAM, KMS security boundaries,
 S3 Object Lock compliance or customer VPC isolation.
+
+## 8. Architecture review follow-up: R1, R4, R5 implemented and R3 designed (2026-11-19, local only)
+
+Base commit `a074eb4`. Record: AR-1119-1. R3 design: `D16F_F2_R3_ARTIFACT_DELIVERY_DESIGN.md`.
+
+### 8.1 R1: Decision Authority and Harness activation
+
+**Assessment:** enforcement already holds; **no code change** and no second approval system.
+
+| Role | Where | What it enforces |
+|---|---|---|
+| Authorisation | Customer approval system | Signs an activation record for the exact tenant, agent, version, definition hash and environment with a key from the customer trust anchors. The Factory cannot sign; `providers-aws/iam.py` separates signer and writer |
+| Harness (before execution) | `agent_harness/runtime.py` `_load_definition`, `verify_activation_now` | Start-up: production requires a customer-anchored verifier and an activation source. Every new run, resume and sensitive tool action: revoked, expired, unknown, unreachable or mismatched refuse (audited `ACTIVATION_REFUSED`) |
+| Decision Authority (before every decision) | `decision-authority` `activation_trust`, `activation_revocation`, `revocation_readiness` | Re-verifies the same signed record, customer-signed revocations and checkpoint freshness before accepting a HITL or reconciliation decision |
+| Tenant host / Factory | `tenant_host.py` `ActivationRequest` | Cannot authorise: the request carries only the definition hash and orchestrator pins; unknown fields are refused |
+
+New tenant-host tests (`runtime/tests/test_tenant_host.py`):
+
+- With pin-only not permitted and no signed source, the Harness refuses: `activation:activation_record_source_missing`, `activation:verifier_missing`.
+- In production, nothing local activates (`activation_failed`).
+- Six smuggled authorisation fields (activation, approved, tenant, environment, pin-only, signed record) each get 422.
+- A withdrawn activation refuses the next run of that agent (503 "Agent not active"); the other agent still serves; checks run per run and per agent.
+
+Existing evidence for the signed path:
+
+- `providers-aws/tests/test_activation_runtime.py`: revocation during execution blocks the next tool call; start-up is refused without an activation, for a revoked one, for a compromised key, or without trust.
+- `providers-aws/tests/test_activation_store.py`.
+- `decision-authority/tests/test_activation_revocation.py`, `test_decision_authority.py`.
+
+### 8.2 R4: connection-pool ownership and cleanup
+
+The finding was wider than recorded in F2. On PostgreSQL:
+
+- every composition opened **2** pool sets: the stores, plus the model gateway's tree-spend ledger (`model_tree_ledger` opened its own `tenant_pools`);
+- an orchestrator opened **3**: plus a second store bundle for its specialist registry;
+- only the stores pool was ever closed (by the tenant host), and the per-agent app closed none, relying on process exit.
+
+Fix (explicit owner, existing lifecycle hooks):
+
+- A composition uses **one** tenant pool set, lent (`compose_runtime(env, *, pools=…)`) or owned. An owned set is opened where the original code first opened a pool, after every start-up precondition, so refusals keep their reason codes:
+  - standard: in `LocalRunner.start` after `_standard_recovery_preconditions`; the runner closes it on any later failure, and ownership moves to the composition;
+  - orchestrator: where the composition first builds stores.
+
+  Every store, the tree-spend ledger, the recovery precheck and the orchestrator registry use it. The providers-local builders take an optional `pools`, and their default behaviour is unchanged.
+- `RuntimeComposition.owned_pools` and `aclose()` close it exactly once (idempotent; a busy connection is terminated after a grace period). A failure part-way through composing closes it before refusing.
+- The per-agent app's lifespan calls `aclose()` after uvicorn has drained in-flight requests.
+- The tenant host retires versions through `aclose()` after draining. `close()` now drains every activation concurrently (each bounded by `DRAIN_SECONDS`) before closing compositions, then the tenant pool.
+
+### 8.3 R5: bounded connections per tenant runtime
+
+- providers-postgres `ResolvedTenantPools(acquire_timeout=…)`: an opt-in hard budget. When no connection is free within the timeout, `PoolExhaustedError` is raised before any transaction starts, so nothing executes.
+- `stats()` reports open, idle, in use, waiting and max. `BorrowedPools` lends a pool without ownership: its `close` is a no-op, and it serves the same tenant only.
+- The tenant host owns **one** budgeted pool for its tenant (the tenant's own runtime login) and lends it to every composition:
+  - `PANASA_TENANT_DB_MAX_CONNECTIONS`: default 10, 1–100.
+  - `PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS`: default 5, up to 60.
+  - Invalid values are refused at start-up.
+- Metrics: `GET /control/resources` (control credential) returns agents, draining, in-flight requests, limits and database counts.
+- Backpressure: budget exhaustion returns **503 `runtime_busy`**. This response is new and only reachable with a budgeted pool; every other dependency failure keeps its existing response.
+- IaC: `modules/tenant_runtime` `limits.db_max_connections` and `db_acquire_timeout_seconds` (validated), passed through by `environments/nonprod/tenant-runtime`.
+- Unchanged: tenant login and row-level security; no pool is ever shared across tenants; PostgreSQL `max_connections` is untouched.
+
+Capacity (connections from runtimes to PostgreSQL):
+
+| Topology | Before | After |
+|---|---|---|
+| Shared tenant runtime (per tenant) | up to `max_agents` × 3 pools × 10 = **960** at the default 32 agents | the **budget** (default **10**), independent of active agents |
+| Per-agent process | up to 2 pools × 10 = 20 (orchestrator 30), released only at exit | 1 pool × 10, released on shutdown |
+
+Cluster sizing per environment:
+
+```
+Σ tenants (db_max_connections)
+  + Factory pools (unchanged)
+  + Decision Authority / relay pools (unchanged)
+  + headroom
+  ≤ max_connections
+```
+
+Sizing it per environment remains an operational item (F5).
+
+### 8.4 Regression tests
+
+| Required case | Test(s) |
+|---|---|
+| 1 Repeated orchestrator start/stop | `test_runtime_connections_pg::test_repeated_orchestrator_start_stop_cycles_leave_no_pool` (per-agent), `…orchestrator_activation_cycles_in_the_shared_runtime` |
+| 2 Specialists executing concurrently | `…many_agents_share_one_budgeted_pool_under_concurrency` (4 agents × 3 concurrent turns, budget 3); `test_tenant_host::test_concurrent_requests_to_several_agents_all_complete`; Factory end-to-end four-authority delegation |
+| 3 Activation / deactivation | `…activation_replacement_rollback_and_deactivation_stay_within_budget` |
+| 4 Replacement and rollback | same test: v1→v2→v1→v2 and a same-version recompose, while another agent keeps working |
+| 5 Shutdown with in-flight work | `…shutdown_waits_for_in_flight_work_then_returns_to_zero` |
+| 6 Partial initialisation failure | `…a_composition_that_fails_part_way_releases_its_pool`, `…failed_activations_never_leak_or_disturb_the_shared_pool` |
+| 7 Tenant limit exhaustion | `…exhausting_the_tenant_budget_fails_fast_and_recovers` (503 `runtime_busy`, no extra connection); `providers-postgres/tests/test_pool_budget.py`; invalid budget refused |
+| 8 Cross-tenant isolation | `…a_tenant_runtime_pool_never_serves_another_tenant` (pool and borrowed pool refuse another tenant; never logs in as it; row-level security hides rows) |
+| 9 Recovery after failure | `…connections_recover_after_the_server_ends_them` (all sessions terminated server-side) |
+| 10 Return to baseline | every PostgreSQL test asserts the server-side count (`pg_stat_activity`) returns to **0** after close |
+
+Both topologies are covered: per-agent through `compose_runtime` + `aclose` + the app lifespan (one process), and the shared tenant runtime through the host. The Factory end-to-end suite still runs on both topologies.
+
+Focused results (before the gate):
+
+| Suite | Result |
+|---|---|
+| `runtime/tests/test_runtime_connections_pg.py` (new, real PostgreSQL) | 12 passed |
+| `runtime/tests/test_tenant_host.py` | 41 passed (+17: R1, budget configuration, resources) |
+| `providers-postgres/tests/test_pool_budget.py` (new) | 4 passed |
+| providers-local (whole package) | 107 passed |
+| `control-plane` `test_e2e_processes` + `test_tenant_supervisor` (both topologies, both engines) | 37 passed |
+| `providers-aws/tests/test_iac_nonprod.py` | 31 passed (an F2 assertion made whitespace-insensitive after `terraform fmt` re-aligned the block; budget wiring added) |
+| `modules/tenant_runtime` `terraform test` | 10 passed (+3) |
+
+### 8.5 Final verification (same code tree)
+
+Code tree digest `4e7f352e4d8dbe88226d73bea4ed3d491a7f12f8644653d9d9302cc896698e6a`, 1,322
+files, base HEAD `a074eb4`, identical before the gate and after the gate and the emulator
+suite (`evidence/d16f/gate_f2r/code_tree_digest_before_gate.txt`, `tree_and_db_after.txt`).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Full project gate | **ALL GATES PASSED (including tracing-on)**. runtime-core 1608; rag-engine 65; agent-harness 638 (3 skipped); model-gateway 109; providers-local 107; providers-aws 498 (31 skipped); langgraph-adapter 42; **runtime 242** (+29); decision-authority 312; control-plane 345 (1 skipped); **providers-postgres 649** (+4); harness-on-langgraph 641 (585 invocations, 0 outbound); tracing-on: 332 failures all explained by refusals, 0 unexplained | `evidence/d16f/gate_f2r/` |
+| AWS Emulator suite | 517 passed, 12 skipped, 0 failed | `evidence/d16f/emulator_f2r/`, `emulator_f2r_console.txt` |
+| Dependency locks (11 projects) | all consistent | `gate_f2r/lock_check.txt` |
+| Terraform | 10 stacks validate; mocked tests agent_runtime 3, audit_bucket 2, ecs_service 12, network 4, tenant_runtime 10 | `gate_f2r/terraform.txt` |
+| Secret scan of changed files (pattern scan) | no matches (gitleaks, trufflehog, bandit not installed; semgrep needs network) | — |
+
+Persistent databases, identical before and after: `panasa` empty; `panasa_devact_0019` 23
+migrations (last 23), 55 tables, 89 rows, fingerprint `5cead44c…2052`. No migration applied;
+0024, 0025 and 0026 remain gated.
+
+**Failed attempt (preserved):** gate attempt 1 (`evidence/d16f/gate_f2r_attempt1_failed/`,
+`ROOT_CAUSE.md`) failed with runtime 9 failed, 233 passed. This was a **code regression in this
+change**:
+
+- `compose_runtime` opened the composition's pool before the runner's start-up precondition, so
+  `test_standard_recovery_setting` got `KeyError: 'TENANT_ID'` instead of the refusal
+  `standard_run_recovery_not_approved`.
+- Fixed by opening the owned pool after the preconditions, at the original point (§8.2). The
+  test was not changed.
+
+These results are local only. They do not validate real AWS IAM, KMS boundaries, S3 Object Lock
+compliance, customer VPC isolation or production connection capacity.

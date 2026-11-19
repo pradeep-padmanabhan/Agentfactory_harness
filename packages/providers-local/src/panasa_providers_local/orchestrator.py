@@ -68,10 +68,12 @@ class LocalOrchestrator:
         transport: DelegationProvider,
         specialists: SpecialistPinResolver,
         clock: Callable[[], datetime] = utc_now,
+        pools: Any = None,
     ) -> "LocalOrchestrator":
+        """``pools``: as ``LocalRunner.start`` (caller-owned, shared by every store)."""
         merged = runner_environment(env)
-        providers = build_local_providers(merged)
-        gateway, _ = build_model_gateway(providers.settings, merged)
+        providers = build_local_providers(merged, pools)
+        gateway, _ = build_model_gateway(providers.settings, merged, pools)
         bundle = bundle_of(providers)
         runtime = await start_orchestrator_test_runtime(
             merged,

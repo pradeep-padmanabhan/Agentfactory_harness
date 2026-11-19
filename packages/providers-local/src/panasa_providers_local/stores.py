@@ -64,8 +64,15 @@ def _postgres() -> Any:
     return pg
 
 
-def tenant_pools(env: Mapping[str, str]) -> Any:
-    """The runtime's own tenant only (``SingleTenantPools``)."""
+def tenant_pools(
+    env: Mapping[str, str],
+    *,
+    application_name: str | None = None,
+    max_size: int = 10,
+    acquire_timeout: float | None = None,
+) -> Any:
+    """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
+    ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
     _postgres()
     from panasa_providers_postgres.pools import SingleTenantPools
     from panasa_providers_postgres.settings import DatabaseSettings
@@ -73,8 +80,13 @@ def tenant_pools(env: Mapping[str, str]) -> Any:
     return SingleTenantPools(
         env["TENANT_ID"],
         DatabaseSettings.from_env(env),
-        application_name=f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}"[:63],
+        application_name=(application_name or f"panasa-runtime-{env.get('AGENT_ID', 'unknown')}")[
+            :63
+        ],
         check_schema=True,
+        min_size=1,
+        max_size=max_size,
+        acquire_timeout=acquire_timeout,
     )
 
 
@@ -158,7 +170,9 @@ class Stores:
         return self.db
 
 
-def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
+def build_stores(settings: LocalSettings, env: Mapping[str, str], pools: Any = None) -> Stores:
+    """``pools``: an existing tenant pool set to use (D16F-F2-R4/R5: one per composition or
+    per tenant runtime); by default a new one is opened for these stores."""
     tenant, agent = env.get("TENANT_ID", ""), env.get("AGENT_ID", "")
     if store_backend(env) == "postgres":
         _postgres()
@@ -177,7 +191,7 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
         )
         from panasa_providers_postgres.tool_journal import PgReconciliation, PgToolJournal
 
-        pools = tenant_pools(env)
+        pools = pools if pools is not None else tenant_pools(env)
         version = (
             int(env["AGENT_DEFINITION_VERSION"])
             if env.get("AGENT_DEFINITION_VERSION", "").isdigit()
@@ -218,13 +232,16 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str]) -> Stores:
     )
 
 
-def model_tree_ledger(settings: LocalSettings, env: Mapping[str, str]) -> Any:
-    """G-O1 ledger for the Model Gateway: SQLite file (local) or PostgreSQL (tenant-bound)."""
+def model_tree_ledger(settings: LocalSettings, env: Mapping[str, str], pools: Any = None) -> Any:
+    """G-O1 ledger for the Model Gateway: SQLite file (local) or PostgreSQL (tenant-bound,
+    on ``pools`` when given, else on a new pool set)."""
     if store_backend(env) == "postgres":
         _postgres()
         from panasa_providers_postgres.tree_spend import PgTreeSpendLedger
 
-        return PgTreeSpendLedger(tenant_pools(env), env["TENANT_ID"])
+        return PgTreeSpendLedger(
+            pools if pools is not None else tenant_pools(env), env["TENANT_ID"]
+        )
     from panasa_model_gateway.tree_ledger import TreeSpendLedger
 
     return TreeSpendLedger(settings.tree_ledger)
