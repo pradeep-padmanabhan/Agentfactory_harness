@@ -128,3 +128,12 @@ commits when the gate passes.
 4. DB fingerprints, secrets, image digests and locks are verified.
 5. The vulnerability gate passes only through remediation or security-owner-signed exceptions. If that has not happened, it is reported as still failing.
 6. The report states that Panasa AWS deployment is not yet approved, and lists what an AWS deployment approval review would still need.
+
+## 7. Workstream status
+
+| ID | Status |
+|---|---|
+| F1 | Implemented locally (checkpoint 1, `ea88c5c`); real-AWS tmpfs validation open |
+| F4 | Implemented locally (checkpoint 1, `ea88c5c`); migration 0026 gated, not applied |
+| F2 | Implemented locally (AR-1118-17, `D16F_F2_IMPLEMENTATION_REPORT.md`); awaiting architecture review; AWS publication transport open (D16F-F2-R3) |
+| F3, F5, F6, F7, F8 | Not started; next workstream only after the F2 review |

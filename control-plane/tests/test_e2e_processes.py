@@ -20,17 +20,37 @@ TRANSFER = '#tool wire_transfer {"amount": 10}'
 ACTIVATION = {"PANASA_ORCHESTRATOR_TEST_ACTIVATION": "enabled-incomplete"}
 
 
-@pytest.fixture(params=["local", "langgraph"])
+TOPOLOGY = "PANASA_FACTORY_RUNTIME_TOPOLOGY"
+
+
+@pytest.fixture(
+    params=[
+        ("local", "per-agent"),
+        ("langgraph", "per-agent"),
+        # D16F F2 (AR-1118-16): the same lifecycle on ONE shared runtime per tenant
+        ("local", "per-tenant"),
+        ("langgraph", "per-tenant"),
+    ],
+    ids=lambda p: f"{p[0]}-{p[1]}",
+)
 async def f(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Factory]:
-    factory = await make_factory(tmp_path, PANASA_ENGINE=request.param, **ACTIVATION)
+    engine, topology = request.param
+    factory = await make_factory(
+        tmp_path, PANASA_ENGINE=engine, **{TOPOLOGY: topology}, **ACTIVATION
+    )
     yield factory
     await asyncio.to_thread(factory.services.supervisor.stop_all)
     egress = factory.services.settings.data_dir / "egress_attempts.log"
     assert not egress.exists() or not egress.read_text(encoding="utf-8").strip()
 
 
+def _shared(f: Factory) -> bool:
+    return f.services.settings.runtime_topology == "per-tenant"
+
+
 def _log(f: Factory) -> str:
     logs = sorted(f.services.settings.runtimes_dir.rglob("runtime.log"))
+    logs += sorted(f.services.settings.tenants_dir.rglob("runtime.log"))
     return "\n".join(p.read_text(encoding="utf-8", errors="replace")[-1500:] for p in logs)
 
 
@@ -180,9 +200,13 @@ async def test_a_failed_deployment_keeps_the_previous_version_serving(f: Factory
     assert (await _deploy(f, agent))["status"] == "ACTIVE"
     await _update(f, agent, "broken rollout", temperature=0.4)
     supervisor = f.services.supervisor
-    supervisor._settings = dataclasses.replace(  # the next runtime cannot start
-        supervisor._settings, runtime_python=Path("does-not-exist")
-    )
+    if _shared(f):  # the shared runtime serves v2, but not as the expected engine
+        other = "local" if supervisor._settings.engine == "langgraph" else "langgraph"
+        supervisor._settings = dataclasses.replace(supervisor._settings, engine=other)
+    else:
+        supervisor._settings = dataclasses.replace(  # the next runtime cannot start
+            supervisor._settings, runtime_python=Path("does-not-exist")
+        )
     record = await _deploy(f, agent)
     assert record["status"] == "FAILED" and record["failed_stage"] == "DEPLOYING"
     _, detail = await f.call("dev", "GET", f"/api/v1/agents/{agent}")
@@ -351,7 +375,11 @@ def _retention(items: list[dict[str, Any]], agent: str, version: int) -> dict[st
     return next(i for i in items if (i["agent_id"], i["version"]) == (agent, version))
 
 
-def _pid(f: Factory, agent: str, version: int) -> int:
+def _pid(f: Factory, agent: str, version: int) -> int | str:
+    """What changes when an agent version's runtime is (re)started: its process per agent;
+    on the shared tenant runtime (one process) its activation instance."""
+    if _shared(f):
+        return f.services.supervisor.instances("tenant-a")[(agent, version)]  # type: ignore[attr-defined]
     with f.services.db.connect("tenant-a") as db:
         row = db.execute(
             "SELECT pid FROM runtimes WHERE agent_id = ? AND version = ?", (agent, version)
@@ -473,12 +501,13 @@ async def test_restart_adopts_runtimes_and_recovers_a_crashed_one(
     agent = await _standard(f, "Durable")
     assert (await _deploy(f, agent))["status"] == "ACTIVE"
     engine = f.services.settings.engine
-    restarted = await make_factory(tmp_path, PANASA_ENGINE=engine, **ACTIVATION)
+    topology = {TOPOLOGY: f.services.settings.runtime_topology}
+    restarted = await make_factory(tmp_path, PANASA_ENGINE=engine, **topology, **ACTIVATION)
     outcome = await asyncio.to_thread(restarted.services.deployer.restore)
     assert outcome["restarted_runtimes"] >= 1
     assert (await _play(restarted, agent, "after a Factory restart"))["run_status"] == "SUCCESS"
     await asyncio.to_thread(f.services.supervisor.kill, agent, 1)  # the runtime process crashes
-    again = await make_factory(tmp_path, PANASA_ENGINE=engine, **ACTIVATION)
+    again = await make_factory(tmp_path, PANASA_ENGINE=engine, **topology, **ACTIVATION)
     await asyncio.to_thread(again.services.deployer.restore)
     try:
         assert (await _play(again, agent, "after a runtime crash"))["run_status"] == "SUCCESS"
@@ -511,3 +540,72 @@ async def test_h6_refuses_orchestrator_activation_without_the_test_activation(
         assert (status, body) == (409, {"detail": "orchestration_not_available"})
     finally:
         await asyncio.to_thread(f.services.supervisor.stop_all)
+
+
+def _runtime_rows(f: Factory, tenant: str) -> list[tuple[str, int, int, int | None, str]]:
+    with f.services.db.connect(tenant) as db:
+        rows = db.execute(
+            "SELECT agent_id, version, port, pid, status FROM runtimes WHERE tenant_id = ?",
+            (tenant,),
+        ).fetchall()
+    return [(r[0], int(r[1]), int(r[2]), r[3], r[4]) for r in rows]
+
+
+async def test_shared_tenant_runtime_hosts_many_agents_and_never_crosses_tenants(
+    tmp_path: Path,
+) -> None:
+    """D16F F2 (AR-1118-16), end to end: one shared runtime PROCESS per tenant serves all of
+    that tenant's agents; deploying never starts a process; another tenant has its own
+    process and credential; an unprovisioned tenant refuses deployment; deactivating the
+    tenant stops all of its agents and nothing else."""
+    f = await make_factory(tmp_path, **{TOPOLOGY: "per-tenant"})
+    supervisor = f.services.supervisor
+    host_a = await asyncio.to_thread(supervisor.host, "tenant-a")  # type: ignore[attr-defined]
+    host_b = await asyncio.to_thread(supervisor.host, "tenant-b")  # type: ignore[attr-defined]
+    assert host_a is not None and host_b is not None
+    assert (host_a.port, host_a.pid) != (host_b.port, host_b.pid)
+
+    first = await _standard(f, "Payments")
+    second = await _standard(f, "Orders")
+    for agent in (first, second):
+        assert (await _deploy(f, agent))["status"] == "ACTIVE", _log(f)
+    assert await asyncio.to_thread(supervisor.host, "tenant-a") == host_a  # no new process
+    rows = await asyncio.to_thread(_runtime_rows, f, "tenant-a")
+    assert {(r[2], r[3]) for r in rows} == {(host_a.port, host_a.pid)}  # one process
+    assert {r[0] for r in rows} == {first, second}
+    for agent in (first, second):
+        assert (await _play(f, agent, "What is the status of order 42?"))["run_status"] == "SUCCESS"
+
+    # Tenant B's agent runs in tenant B's runtime only; tenant A never sees it.
+    other = (await f.call("dev_b", "POST", "/api/v1/agents", wizard_body("Tenant B agent")))[1][
+        "agent_id"
+    ]
+    status, _ = await f.call("dev_b", "POST", f"/api/v1/agents/{other}/generate-iac")
+    assert status == 200
+    status, started = await f.call("dev_b", "POST", f"/api/v1/agents/{other}/deploy")
+    await f.services.deployer.wait(started["deployment_id"])
+    assert [r[0] for r in await asyncio.to_thread(_runtime_rows, f, "tenant-b")] == [other]
+    assert other not in {k[0] for k in await asyncio.to_thread(supervisor.instances, "tenant-a")}  # type: ignore[attr-defined]
+    assert (await f.call("dev", "POST", f"/api/v1/agents/{other}/playground", {"message": "x"}))[
+        0
+    ] == 404
+    assert (await f.call("dev_b", "POST", f"/api/v1/agents/{first}/playground", {"message": "x"}))[
+        0
+    ] == 404
+
+    # Tenant deactivation: every tenant-A agent stops; tenant B keeps serving.
+    await asyncio.to_thread(supervisor.deprovision_tenant, "tenant-a")  # type: ignore[attr-defined]
+    assert await asyncio.to_thread(supervisor.host, "tenant-a") is None
+    assert {r[4] for r in await asyncio.to_thread(_runtime_rows, f, "tenant-a")} == {"stopped"}
+    status, reply = await f.call(
+        "dev_b", "POST", f"/api/v1/agents/{other}/playground", {"message": "hi"}
+    )
+    assert status == 200 and reply["run_status"] == "SUCCESS"
+    # Deploying into a tenant whose runtime is not provisioned is refused, never provisioned.
+    await _update(f, first, "after deactivation", temperature=0.5)
+    record = await _deploy(f, first)
+    assert (record["status"], record["failure_reason"]) == (
+        "FAILED",
+        "tenant_runtime_not_provisioned",
+    )
+    assert await asyncio.to_thread(supervisor.host, "tenant-a") is None

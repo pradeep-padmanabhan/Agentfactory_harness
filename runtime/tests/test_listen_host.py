@@ -99,3 +99,27 @@ async def test_serve_binds_all_interfaces_only_under_the_exact_conditions(
 ) -> None:
     assert await entry.serve({**WIDE, "PANASA_RUNTIME_PORT": "8080"}) == 0
     assert no_server == ["0.0.0.0"]
+
+
+async def test_serve_refuses_an_unknown_runtime_mode(
+    no_server: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = {"PANASA_RUNTIME_PORT": "8080", "PANASA_RUNTIME_MODE": "per-agent"}
+    assert await entry.serve(env) == entry.EXIT_REFUSED
+    assert no_server == [] and "runtime_mode_invalid" in capsys.readouterr().err
+
+
+async def test_serve_refuses_a_tenant_host_without_its_tenant_contract(
+    no_server: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """D16F F2: a tenant host with an agent pin in its environment never starts."""
+    env = {
+        "PANASA_RUNTIME_PORT": "8080",
+        "PANASA_RUNTIME_MODE": "tenant-host",
+        "TENANT_ID": "tenant-a",
+        "AGENT_ID": "payments",
+    }
+    assert await entry.serve(env) == entry.EXIT_REFUSED
+    err = capsys.readouterr().err
+    assert no_server == [] and "tenant_host_agent_pin_forbidden" in err
+    assert "tenant_host_root_missing" in err

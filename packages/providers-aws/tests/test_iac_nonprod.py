@@ -387,3 +387,50 @@ def test_d16f_no_service_injects_secrets_into_the_environment() -> None:
             continue
         text = path.read_text(encoding="utf-8")
         assert "\n  secrets = {" not in text, path
+
+
+# ------------------------------------------------------- D16F F2: shared runtime per tenant
+
+
+def test_d16f_c1_no_per_agent_compute_in_panasa_nonprod() -> None:
+    """AR-1118-16: agents never get their own ECS service in Panasa non-production. Only the
+    superseded, documented per-agent example still uses modules/agent_runtime."""
+    users = sorted(
+        path.relative_to(DEPLOY).as_posix()
+        for path in hcl_files(ENVS)
+        if re.search(r'source\s*=\s*"[./]*modules/agent_runtime"', path.read_text("utf-8"))
+    )
+    assert users == ["environments/nonprod/agent-runtime-example/main.tf"]
+    for marked in (
+        MODULES / "agent_runtime" / "main.tf",
+        ENVS / "agent-runtime-example" / "main.tf",
+    ):
+        assert "SUPERSEDED for Panasa non-production" in marked.read_text("utf-8")
+    stack = (ENVS / "tenant-runtime" / "main.tf").read_text("utf-8")
+    assert 'source               = "../../../modules/tenant_runtime"' in stack
+    assert "agent_id" not in stack and "agent_version" not in stack
+
+
+def test_d16f_tenant_runtime_is_never_pinned_and_creates_no_shared_infrastructure() -> None:
+    module = (MODULES / "tenant_runtime" / "main.tf").read_text("utf-8")
+    assert 'variable "agent_id"' not in module and 'variable "agent_version"' not in module
+    assert 'PANASA_RUNTIME_MODE              = "tenant-host"' in module
+    assert 'name                     = "rt-tenant-${var.tenant_id}"' in module
+    for root in (MODULES / "tenant_runtime", ENVS / "tenant-runtime"):
+        for path in hcl_files(root):
+            overlap = resources(path) & SHARED_ONLY
+            assert not overlap, f"{path.relative_to(DEPLOY)} creates shared resources {overlap}"
+    # its credentials come from THIS tenant's parameters only
+    assert '"/panasa/${var.environment}/tenants/${var.tenant_id}"' in module
+    assert "runtime_db_secret_arn" not in module.split("tenant_keys")[0]
+
+
+def test_d16f_each_tenant_has_its_own_runtime_login_and_control_credential() -> None:
+    platform = (ENVS / "platform" / "main.tf").read_text("utf-8")
+    assert '[for t in var.synthetic_tenants : "runtime-${t}"]' in platform
+    assert '"${t}/runtime_db_secret_arn"      = local.db_logins["runtime-${t}"]' in platform
+    assert 'resource "aws_secretsmanager_secret" "tenant_runtime_control"' in platform
+    assert 'PANASA_FACTORY_RUNTIME_TOPOLOGY  = "per-tenant"' in platform
+    # control values are written by the operator, never generated into Terraform state
+    assert "aws_secretsmanager_secret_version" not in platform
+    assert "random_password" not in platform

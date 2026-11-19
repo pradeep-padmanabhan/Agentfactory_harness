@@ -1,0 +1,160 @@
+# D16F F2 (AR-1118-16): ONE shared runtime service per tenant (terraform test, MOCKED
+# provider). The tenant stack only READS the identifiers the network and platform stacks
+# publish, takes ITS OWN tenant's database and control credentials, is never pinned to an
+# agent, deploys by digest and keeps H-6 unless an approved non-production window is passed.
+
+mock_provider "aws" {
+  mock_data "aws_ssm_parameter" {
+    defaults = {
+      value = "subnet-0a1b2c3d4e5f60718"
+    }
+  }
+  mock_data "aws_region" {
+    defaults = {
+      region = "eu-west-2"
+    }
+  }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["runtime_repository_url"]
+  values = { value = "111111111111.dkr.ecr.eu-west-2.amazonaws.com/panasa/nonprod/agent-runtime" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.tenant["runtime_db_secret_arn"]
+  values = { value = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/database/runtime-synthetic-a-AbCdEf" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.tenant["runtime_control_secret_arn"]
+  values = { value = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/runtime-control-AbCdEf" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["permissions_boundary_arn"]
+  values = { value = "arn:aws:iam::111111111111:policy/panasa-nonprod-workload-boundary" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["cluster_arn"]
+  values = { value = "arn:aws:ecs:eu-west-2:111111111111:cluster/panasa-nonprod" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["runtime_repository_arn"]
+  values = { value = "arn:aws:ecr:eu-west-2:111111111111:repository/panasa/nonprod/agent-runtime" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["logs_kms_key_arn"]
+  values = { value = "arn:aws:kms:eu-west-2:111111111111:key/logs" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["secrets_kms_key_arn"]
+  values = { value = "arn:aws:kms:eu-west-2:111111111111:key/secrets" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["db_endpoint"]
+  values = { value = "panasa-nonprod-postgres.example.eu-west-2.rds.amazonaws.com" }
+}
+
+variables {
+  environment          = "nonprod"
+  tenant_id            = "synthetic-a"
+  runtime_image_digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  health_check_command = ["CMD", "python", "/opt/panasa/healthcheck.py"]
+}
+
+run "a_tenant_is_one_shared_service_never_pinned_to_an_agent" {
+  command = plan
+
+  assert {
+    condition     = module.service.service_name == "panasa-nonprod-rt-tenant-synthetic-a"
+    error_message = "One service per tenant."
+  }
+  assert {
+    condition = alltrue([
+      for k in ["PANASA_RUNTIME_MODE", "TENANT_ID", "PANASA_TENANT_CONTROL_TOKEN_FILE", "PANASA_DB_PASSWORD_FILE", "PANASA_TENANT_MAX_AGENTS"] :
+      contains(output.environment_names, k)
+    ])
+    error_message = "The tenant runtime mode, tenant, credential files and limits are set."
+  }
+  assert {
+    condition = length(setintersection(toset(output.environment_names), toset([
+      "AGENT_ID", "AGENT_DEFINITION_VERSION", "AGENT_DEFINITION_HASH", "PANASA_AGENT_ID", "PANASA_AGENT_PIN",
+    ]))) == 0
+    error_message = "No agent identity or pin on a shared tenant runtime."
+  }
+  assert {
+    condition     = !contains(output.environment_names, "PANASA_ORCHESTRATOR_TEST_ACTIVATION")
+    error_message = "H-6: no orchestrator test switch by default."
+  }
+  assert {
+    condition = jsonencode(output.credential_parameters) == jsonencode([
+      "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
+      "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
+    ])
+    error_message = "Credentials come from THIS tenant's parameters only."
+  }
+}
+
+run "another_tenant_has_its_own_service_and_credentials" {
+  command = plan
+  variables {
+    tenant_id = "synthetic-b"
+  }
+  assert {
+    condition     = module.service.service_name == "panasa-nonprod-rt-tenant-synthetic-b"
+    error_message = "A separate service per tenant."
+  }
+  assert {
+    condition     = alltrue([for n in output.credential_parameters : startswith(n, "/panasa/nonprod/tenants/synthetic-b/")])
+    error_message = "Tenant B never reads tenant A's credentials."
+  }
+}
+
+run "an_agent_pin_is_refused" {
+  command = plan
+  variables {
+    environment_variables = { AGENT_ID = "synthetic-faq" }
+  }
+  expect_failures = [var.environment_variables]
+}
+
+run "the_tenant_cannot_be_overridden" {
+  command = plan
+  variables {
+    environment_variables = { TENANT_ID = "synthetic-b" }
+  }
+  expect_failures = [var.environment_variables]
+}
+
+run "limits_are_bounded" {
+  command = plan
+  variables {
+    limits = { max_agents = 0 }
+  }
+  expect_failures = [var.limits]
+}
+
+run "an_approved_window_sets_the_switch_with_its_reference" {
+  command = plan
+  variables {
+    orchestrator_test_window = { approval_ref = "H6NP-0001" }
+  }
+  assert {
+    condition     = contains(output.environment_names, "PANASA_ORCHESTRATOR_TEST_ACTIVATION") && contains(output.environment_names, "PANASA_H6NP_APPROVAL_REF")
+    error_message = "The window sets the switch together with its approval reference."
+  }
+}
+
+run "a_tag_is_never_deployed" {
+  command = plan
+  variables {
+    runtime_image_digest = "latest"
+  }
+  expect_failures = [var.runtime_image_digest]
+}

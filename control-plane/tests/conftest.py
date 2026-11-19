@@ -138,6 +138,12 @@ async def make_factory(root: Path, **extra: str) -> Factory:
     services.database = database  # type: ignore[attr-defined]
     LIVE.append(services)
     await asyncio.to_thread(services.registry.seed)
+    if services.settings.runtime_topology == "per-tenant":
+        # D16F F2: tenant onboarding provisions each tenant's shared runtime (never a
+        # deployment side effect); a second Factory over the same root adopts them.
+        await asyncio.to_thread(
+            services.supervisor.prepare_tenants, services.settings.database.tenants()
+        )
     app = create_app(services, restore=False)
     tokens = {}
     with sqlite3.connect(services.settings.accounts_database) as db:

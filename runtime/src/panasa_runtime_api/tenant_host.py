@@ -1,0 +1,684 @@
+"""Shared Harness runtime for ONE tenant (D16F F2, D16F-C1, AR-1118-16).
+
+One process serves many agents of ONE tenant. Each active agent version is an independent
+``RuntimeComposition`` built by exactly the same path as the single-agent runtime
+(``compose_runtime``): the Harness verifies the pinned artifact, its definition hash and its
+activation (signed activation in production, pin-only in development) for EVERY agent, and
+each agent keeps its own credentials, operator trust, stores and audit binding. Nothing in
+an agent's security path is shared or relaxed by sharing the process.
+
+Tenant boundary (fixed at start-up, never taken from a request):
+- ``TENANT_ID`` and the tenant's own database credential come from the deployment
+  environment only. Per-agent keys (``AGENT_ID``, the pin, the data directory, trust and
+  endpoint files) are REFUSED in that environment; the host derives them per activation.
+- No request carries a tenant. Activation requests name only an agent, a version and the
+  exact definition hash; unknown fields are refused. An agent's data directory is always
+  ``<root>/<agent_id>/v<version>`` inside this tenant's root (path-safe identifiers only).
+- Definitions are loaded only for this tenant (``FileDefinitionSource`` keyed by the host
+  tenant) and every composition is re-checked against the requested pin before it serves.
+
+Control channel (Factory -> host): ``/control/*`` with this tenant's control credential
+(a file, compared in constant time). It activates, replaces and deactivates agent versions;
+it never executes an agent and never reaches an agent route. Agent routes
+(``/agents/<agent_id>/v<version>/...``) are the unchanged single-agent API, authenticated by
+that agent's own credential. ``POST /delegations`` at the root is routed by the assertion's
+exact audience pin (agent, version, hash) to this tenant's matching agent, whose own
+``DelegationReceiver`` verifies it independently.
+
+Limits (fail closed, no queue): active agents per tenant, in-flight requests per tenant and
+per agent. A refused or failed activation leaves every other agent, and the previous
+activation of the same version, untouched. H-6 is unchanged: the orchestrator test switch is
+deployment environment only and is passed only to orchestrator compositions, which still
+refuse to start without it and in production."""
+
+import asyncio
+import contextlib
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import uuid
+from collections.abc import Awaitable, Callable, Mapping, MutableMapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final
+
+from agent_harness.errors import HarnessStartupError
+from fastapi import FastAPI, Header
+from fastapi.responses import JSONResponse
+from panasa_providers_local.delegation import decode_call
+from pydantic import BaseModel, ConfigDict, Field
+
+from panasa_runtime_api import __version__
+from panasa_runtime_api.app import MAX_BODY_BYTES, create_app
+from panasa_runtime_api.composition import (
+    ENV_APPROVED_ORCHESTRATORS,
+    ENV_SPECIALIST_ENDPOINTS,
+    ENV_TRUST_FILES,
+    RuntimeComposition,
+    _artifact,
+    compose_runtime,
+)
+
+ENV_MODE: Final = "PANASA_RUNTIME_MODE"
+TENANT_HOST: Final = "tenant-host"
+ENV_ROOT: Final = "PANASA_TENANT_RUNTIME_ROOT"
+ENV_CONTROL_TOKEN_FILE: Final = "PANASA_TENANT_CONTROL_TOKEN_FILE"
+ENV_MAX_AGENTS: Final = "PANASA_TENANT_MAX_AGENTS"
+ENV_MAX_INFLIGHT: Final = "PANASA_TENANT_MAX_INFLIGHT"
+ENV_MAX_AGENT_INFLIGHT: Final = "PANASA_TENANT_MAX_AGENT_INFLIGHT"
+ENV_ORCHESTRATOR_ACTIVATION: Final = "PANASA_ORCHESTRATOR_TEST_ACTIVATION"
+
+TRUST_FILE: Final = "trust.json"
+"""The tenant's delegation PUBLIC key, written by the deployer into the agent's directory."""
+ENDPOINTS_FILE: Final = "specialist_endpoints.json"
+CATALOG_FILE: Final = "catalog.json"
+
+PER_AGENT_KEYS: Final = frozenset(
+    {
+        "AGENT_ID",
+        "AGENT_DEFINITION_VERSION",
+        "AGENT_DEFINITION_HASH",
+        "PANASA_LOCAL_DATA_DIR",
+        "PANASA_MODEL_CATALOG_FILE",
+        ENV_TRUST_FILES,
+        ENV_APPROVED_ORCHESTRATORS,
+        ENV_SPECIALIST_ENDPOINTS,
+    }
+)
+"""Never in the host's deployment environment: derived per activation by the host."""
+
+SAFE_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+"""Path-safe identifiers (stricter than Core identifiers: they name directories)."""
+HASH: Final = re.compile(r"sha256:[0-9a-f]{64}")
+PIN: Final = re.compile(r"(?P<agent>[A-Za-z0-9][A-Za-z0-9_-]{0,127})@(?P<version>[1-9][0-9]{0,6})")
+MAX_VERSION: Final = 9_999_999
+MIN_CONTROL_TOKEN_CHARS: Final = 32
+DEFAULT_LIMITS: Final = {ENV_MAX_AGENTS: 32, ENV_MAX_INFLIGHT: 64, ENV_MAX_AGENT_INFLIGHT: 16}
+LIMIT_RANGES: Final = {ENV_MAX_AGENTS: 256, ENV_MAX_INFLIGHT: 1024, ENV_MAX_AGENT_INFLIGHT: 256}
+DRAIN_SECONDS: Final = 30.0
+
+Scope = MutableMapping[str, Any]
+Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
+Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
+
+
+class ActivationRefusedError(Exception):
+    """An activation the host refused. ``reasons`` are codes only (no content, no paths)."""
+
+    def __init__(self, reasons: list[str], status: int = 409) -> None:
+        super().__init__(",".join(reasons))
+        self.reasons = reasons
+        self.status = status
+
+
+@dataclass(frozen=True, slots=True)
+class HostLimits:
+    max_agents: int
+    max_inflight: int
+    max_agent_inflight: int
+
+
+@dataclass(eq=False)
+class Activation:
+    agent_id: str
+    version: int
+    definition_hash: str
+    role: str
+    fingerprint: str
+    composition: RuntimeComposition
+    app: Any
+    instance_id: str = field(default_factory=lambda: "ins-" + uuid.uuid4().hex[:16])
+    inflight: int = 0
+    idle: asyncio.Event = field(default_factory=asyncio.Event)
+    """Set whenever no request is in flight (drained before the composition closes)."""
+
+    def __post_init__(self) -> None:
+        self.idle.set()
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "agent_id": self.agent_id,
+            "version": self.version,
+            "definition_hash": self.definition_hash,
+            "role": self.role,
+            "instance_id": self.instance_id,
+            "inflight": self.inflight,
+        }
+
+
+class ActivationRequest(BaseModel):
+    """Factory -> host. No tenant, no paths, no environment: the host derives all of them."""
+
+    model_config = ConfigDict(extra="forbid")
+    definition_hash: str = Field(pattern=HASH.pattern)
+    approved_orchestrators: list[str] = Field(default_factory=list, max_length=64)
+
+
+def _limits(env: Mapping[str, str]) -> tuple[HostLimits | None, list[str]]:
+    values: dict[str, int] = {}
+    for key, default in DEFAULT_LIMITS.items():
+        raw = env.get(key)
+        if raw is None or raw == "":
+            values[key] = default
+            continue
+        if not raw.isdigit() or not 1 <= int(raw) <= LIMIT_RANGES[key]:
+            return None, ["tenant_host_limit_invalid"]
+        values[key] = int(raw)
+    return (
+        HostLimits(
+            values[ENV_MAX_AGENTS], values[ENV_MAX_INFLIGHT], values[ENV_MAX_AGENT_INFLIGHT]
+        ),
+        [],
+    )
+
+
+def _fingerprint(document: Mapping[str, Any]) -> str:
+    raw = json.dumps(document, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+async def close_composition(composition: RuntimeComposition) -> None:
+    """Release what a composition holds (its tenant pool). Best effort; never raises."""
+    pools = getattr(composition.providers.stores, "pools", None)
+    if pools is not None:
+        with contextlib.suppress(Exception):
+            await pools.close()
+
+
+class TenantRuntimeHost:
+    """The shared runtime of one tenant. Construct with ``from_env``."""
+
+    def __init__(
+        self,
+        base_env: Mapping[str, str],
+        *,
+        tenant_id: str,
+        root: Path,
+        control_token: str,
+        limits: HostLimits,
+        compose: Callable[[Mapping[str, str]], Awaitable[RuntimeComposition]] = compose_runtime,
+    ) -> None:
+        self.tenant_id = tenant_id
+        self.root = root
+        self.limits = limits
+        self._base = dict(base_env)
+        self._token = control_token
+        self._compose = compose
+        self._active: dict[tuple[str, int], Activation] = {}
+        self._lock = asyncio.Lock()
+        self._inflight = 0
+        self._draining: set[asyncio.Task[None]] = set()
+        self.control = self._control_app()
+
+    # --- construction ----------------------------------------------------------------------
+
+    @classmethod
+    def from_env(
+        cls,
+        env: Mapping[str, str],
+        *,
+        compose: Callable[[Mapping[str, str]], Awaitable[RuntimeComposition]] = compose_runtime,
+    ) -> "TenantRuntimeHost":
+        """Raises ``HarnessStartupError`` (reason codes only) when the host refuses."""
+        reasons: list[str] = []
+        tenant = env.get("TENANT_ID", "")
+        if not SAFE_ID.fullmatch(tenant):
+            reasons.append("tenant_host_tenant_invalid")
+        if PER_AGENT_KEYS & set(env):
+            reasons.append("tenant_host_agent_pin_forbidden")
+        raw_root = env.get(ENV_ROOT, "")
+        root = Path(raw_root) if raw_root else None
+        if root is None or not root.is_dir():
+            reasons.append("tenant_host_root_missing")
+        token = ""
+        token_file = env.get(ENV_CONTROL_TOKEN_FILE, "")
+        if not token_file:
+            reasons.append("tenant_host_control_token_missing")
+        else:
+            try:
+                token = Path(token_file).read_text(encoding="utf-8").strip()
+            except OSError:
+                reasons.append("tenant_host_control_token_unreadable")
+            else:
+                if len(token) < MIN_CONTROL_TOKEN_CHARS:
+                    reasons.append("tenant_host_control_token_weak")
+        limits, problems = _limits(env)
+        reasons.extend(problems)
+        if reasons or root is None or limits is None:
+            raise HarnessStartupError(sorted(set(reasons)))
+        base = {
+            k: v
+            for k, v in env.items()
+            if k not in (ENV_CONTROL_TOKEN_FILE, ENV_MODE, ENV_ROOT, *DEFAULT_LIMITS)
+        }
+        return cls(
+            base,
+            tenant_id=tenant,
+            root=root.resolve(),
+            control_token=token,
+            limits=limits,
+            compose=compose,
+        )
+
+    # --- activations -------------------------------------------------------------------------
+
+    def get(self, agent_id: str, version: int) -> Activation | None:
+        return self._active.get((agent_id, version))
+
+    def by_pin(self, agent_id: str, version: int, definition_hash: str) -> Activation | None:
+        found = self._active.get((agent_id, version))
+        return found if found is not None and found.definition_hash == definition_hash else None
+
+    def activations(self) -> list[Activation]:
+        return sorted(self._active.values(), key=lambda a: (a.agent_id, a.version))
+
+    def _data_dir(self, agent_id: str, version: int) -> Path:
+        data = (self.root / agent_id / f"v{version}").resolve()
+        if not data.is_relative_to(self.root) or not data.is_dir():
+            raise ActivationRefusedError(["agent_data_not_prepared"])
+        return data
+
+    def _agent_env(
+        self, agent_id: str, version: int, request: ActivationRequest, data: Path
+    ) -> dict[str, str]:
+        env = dict(self._base)
+        env.update(
+            {
+                "TENANT_ID": self.tenant_id,  # never from a request
+                "AGENT_ID": agent_id,
+                "AGENT_DEFINITION_VERSION": str(version),
+                "AGENT_DEFINITION_HASH": request.definition_hash,
+                "PANASA_LOCAL_DATA_DIR": str(data),
+            }
+        )
+        if (data / CATALOG_FILE).is_file():
+            env["PANASA_MODEL_CATALOG_FILE"] = str(data / CATALOG_FILE)
+        if request.approved_orchestrators:
+            if not (data / TRUST_FILE).is_file():
+                raise ActivationRefusedError(["delegation_trust_missing"])
+            env[ENV_TRUST_FILES] = str(data / TRUST_FILE)
+            env[ENV_APPROVED_ORCHESTRATORS] = ",".join(request.approved_orchestrators)
+        if (data / ENDPOINTS_FILE).is_file():
+            env[ENV_SPECIALIST_ENDPOINTS] = str(data / ENDPOINTS_FILE)
+        return env
+
+    async def activate(
+        self, agent_id: str, version: int, request: ActivationRequest
+    ) -> tuple[Activation, str]:
+        """Compose and start serving one agent version; ``(activation, outcome)`` where the
+        outcome is ``activated``, ``replaced`` or ``unchanged``. Raises
+        ``ActivationRefusedError``; on refusal nothing that was serving changes."""
+        if not SAFE_ID.fullmatch(agent_id) or not 1 <= version <= MAX_VERSION:
+            raise ActivationRefusedError(["agent_pin_invalid"], status=422)
+        approved = sorted(set(request.approved_orchestrators))
+        if any(PIN.fullmatch(p) is None for p in approved):
+            raise ActivationRefusedError(["approved_orchestrator_invalid"], status=422)
+        request = ActivationRequest(
+            definition_hash=request.definition_hash, approved_orchestrators=approved
+        )
+        async with self._lock:
+            data = self._data_dir(agent_id, version)
+            env = self._agent_env(agent_id, version, request, data)
+            artifact = await _artifact(env)
+            role = (
+                "orchestrator"
+                if artifact is not None and artifact.definition.role == "orchestrator"
+                else "standard"
+            )
+            if role != "orchestrator":
+                env.pop(ENV_ORCHESTRATOR_ACTIVATION, None)  # H-6: never for a standard agent
+            fingerprint = _fingerprint(
+                {
+                    "agent": agent_id,
+                    "version": version,
+                    "hash": request.definition_hash,
+                    "approved": approved,
+                    "spec": self._spec_digest(data),
+                }
+            )
+            existing = self._active.get((agent_id, version))
+            if existing is not None and existing.fingerprint == fingerprint:
+                return existing, "unchanged"
+            if existing is None and len(self._active) >= self.limits.max_agents:
+                raise ActivationRefusedError(["tenant_runtime_agent_limit"], status=429)
+            try:
+                composition = await self._compose(env)
+            except HarnessStartupError as refused:
+                raise ActivationRefusedError(sorted(set(refused.reasons))) from None
+            except Exception:
+                raise ActivationRefusedError(["activation_failed"]) from None
+            d = composition.runtime.definition
+            if (
+                composition.tenant_id != self.tenant_id
+                or composition.agent_id != agent_id
+                or d.definition.version != version
+                or d.definition_hash != request.definition_hash
+            ):
+                await close_composition(composition)
+                raise ActivationRefusedError(["activation_pin_mismatch"])
+            activation = Activation(
+                agent_id=agent_id,
+                version=version,
+                definition_hash=request.definition_hash,
+                role=composition.role,
+                fingerprint=fingerprint,
+                composition=composition,
+                app=create_app(composition, recovery_interval=None),
+            )
+            self._active[(agent_id, version)] = activation
+            if existing is not None:
+                self._retire(existing)
+            return activation, "replaced" if existing is not None else "activated"
+
+    def _spec_digest(self, data: Path) -> str:
+        """The deployer's inputs in the agent directory that change what is composed."""
+        digest = hashlib.sha256()
+        for name in (TRUST_FILE, ENDPOINTS_FILE):
+            path = data / name
+            digest.update(name.encode() + b"\0")
+            with contextlib.suppress(OSError):
+                digest.update(path.read_bytes())
+        definitions = data / "definitions"
+        if definitions.is_dir():
+            for path in sorted(definitions.rglob("*.json")):
+                digest.update(path.relative_to(definitions).as_posix().encode() + b"\0")
+                digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    async def deactivate(self, agent_id: str, version: int) -> bool:
+        async with self._lock:
+            existing = self._active.pop((agent_id, version), None)
+        if existing is None:
+            return False
+        self._retire(existing)
+        return True
+
+    def _retire(self, activation: Activation) -> None:
+        """New requests no longer reach it; in-flight ones finish (bounded), then it closes."""
+
+        async def drain() -> None:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(activation.idle.wait(), DRAIN_SECONDS)
+            await close_composition(activation.composition)
+
+        task = asyncio.get_running_loop().create_task(drain())
+        self._draining.add(task)
+        task.add_done_callback(self._draining.discard)
+
+    async def close(self) -> None:
+        async with self._lock:
+            active = list(self._active.values())
+            self._active.clear()
+        for activation in active:
+            await close_composition(activation.composition)
+        for task in list(self._draining):
+            with contextlib.suppress(Exception):
+                await task
+
+    async def sweep(self) -> None:
+        """One recovery + reconciliation pass over every active agent (each its own
+        composition, exactly as the single-agent runtime's sweep). One failure never stops
+        the others."""
+        for activation in self.activations():
+            c = activation.composition
+            if c.orchestrator is None and c.providers.stores.reconciliation is None:
+                continue
+            with contextlib.suppress(Exception):
+                await c.recovery_sweep()
+            with contextlib.suppress(Exception):
+                await c.reconciliation_sweep()
+
+    # --- control API (Factory -> host) -------------------------------------------------------
+
+    def _authorised(self, authorization: str | None) -> bool:
+        if not authorization or not authorization.startswith("Bearer "):
+            return False
+        presented = authorization.removeprefix("Bearer ").strip()
+        return bool(presented) and hmac.compare_digest(
+            presented.encode("utf-8"), self._token.encode("utf-8")
+        )
+
+    def _control_app(self) -> FastAPI:
+        app = FastAPI(
+            title="Panasa Tenant Runtime Control",
+            version=__version__,
+            docs_url=None,
+            redoc_url=None,
+            openapi_url=None,
+        )
+        unauthorized = JSONResponse({"detail": "Unauthorized"}, status_code=401)
+
+        @app.get("/control/agents")
+        async def agents(authorization: str | None = Header(default=None)) -> Any:
+            if not self._authorised(authorization):
+                return unauthorized
+            return {
+                "tenant_id": self.tenant_id,
+                "items": [a.summary() for a in self.activations()],
+            }
+
+        @app.put("/control/agents/{agent_id}/versions/{version}")
+        async def activate(
+            agent_id: str,
+            version: int,
+            body: ActivationRequest,
+            authorization: str | None = Header(default=None),
+        ) -> Any:
+            if not self._authorised(authorization):
+                return unauthorized
+            try:
+                activation, outcome = await self.activate(agent_id, version, body)
+            except ActivationRefusedError as refused:
+                return JSONResponse(
+                    {"detail": {"reasons": refused.reasons}}, status_code=refused.status
+                )
+            return {**activation.summary(), "outcome": outcome}
+
+        @app.delete("/control/agents/{agent_id}/versions/{version}")
+        async def deactivate(
+            agent_id: str, version: int, authorization: str | None = Header(default=None)
+        ) -> Any:
+            if not self._authorised(authorization):
+                return unauthorized
+            if not await self.deactivate(agent_id, version):
+                return JSONResponse({"detail": "Not found"}, status_code=404)
+            return {"agent_id": agent_id, "version": version, "deactivated": True}
+
+        return app
+
+
+async def _json(send: Send, status: int, body: Any) -> None:
+    raw = json.dumps(body).encode("utf-8")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(raw)).encode()),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": raw})
+
+
+async def _read_body(receive: Receive, limit: int) -> bytes | None:
+    chunks: list[bytes] = []
+    size = 0
+    while True:
+        message = await receive()
+        if message["type"] != "http.request":
+            return None
+        chunk = message.get("body", b"")
+        size += len(chunk)
+        if size > limit:
+            return None
+        chunks.append(chunk)
+        if not message.get("more_body", False):
+            return b"".join(chunks)
+
+
+def _replay(body: bytes) -> Receive:
+    sent = False
+
+    async def receive() -> MutableMapping[str, Any]:
+        nonlocal sent
+        if sent:
+            return {"type": "http.disconnect"}
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return receive
+
+
+AGENT_ROUTE: Final = re.compile(
+    r"/agents/(?P<agent>[A-Za-z0-9][A-Za-z0-9_-]{0,127})/v(?P<version>[1-9][0-9]{0,6})(?P<rest>/.*)?"
+)
+
+
+class TenantHostApp:
+    """ASGI entry point of the shared tenant runtime."""
+
+    def __init__(self, host: TenantRuntimeHost, *, recovery_interval: float | None) -> None:
+        self.host = host
+        self._interval = recovery_interval
+        self._sweeper: asyncio.Task[None] | None = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._lifespan(receive, send)
+            return
+        if scope["type"] != "http":
+            return
+        path: str = scope.get("path", "")
+        host = self.host
+        if path == "/health":
+            await _json(
+                send, 200, {"status": "ok", "mode": TENANT_HOST, "tenant_id": host.tenant_id}
+            )
+            return
+        if path == "/ready":
+            await _json(
+                send,
+                200,
+                {
+                    "status": "ready",
+                    "mode": TENANT_HOST,
+                    "tenant_id": host.tenant_id,
+                    "agents": len(host.activations()),
+                },
+            )
+            return
+        if path.startswith("/control/"):
+            await host.control(scope, receive, send)
+            return
+        if path == "/delegations" and scope.get("method") == "POST":
+            await self._delegation(scope, receive, send)
+            return
+        match = AGENT_ROUTE.fullmatch(path)
+        if match is None:
+            await _json(send, 404, {"detail": "Not found"})
+            return
+        activation = host.get(match["agent"], int(match["version"]))
+        if activation is None:
+            await _json(send, 404, {"detail": "Not found"})
+            return
+        rest = match["rest"] or "/"
+        prefix = path[: len(path) - len(rest)] if match["rest"] else path
+        inner = dict(scope)
+        inner["path"] = rest
+        inner["raw_path"] = rest.encode("utf-8")
+        inner["root_path"] = scope.get("root_path", "") + prefix
+        await self._dispatch(activation, inner, receive, send)
+
+    async def _dispatch(
+        self, activation: Activation, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        host = self.host
+        if (
+            host._inflight >= host.limits.max_inflight
+            or activation.inflight >= host.limits.max_agent_inflight
+        ):
+            await _json(send, 429, {"detail": "runtime_busy"})
+            return
+        host._inflight += 1
+        activation.inflight += 1
+        activation.idle.clear()
+        try:
+            await activation.app(scope, receive, send)
+        finally:
+            activation.inflight -= 1
+            host._inflight -= 1
+            if activation.inflight == 0:
+                activation.idle.set()
+
+    async def _delegation(self, scope: Scope, receive: Receive, send: Send) -> None:
+        body = await _read_body(receive, MAX_BODY_BYTES)
+        if body is None:
+            await _json(send, 413, {"detail": "Request too large"})
+            return
+        try:
+            _, assertion, _ = decode_call(body)
+            audience = assertion.claims.audience
+        except Exception:
+            await _json(send, 400, {"detail": "Malformed delegation"})
+            return
+        # Only this tenant's agents are ever candidates; the receiver re-verifies everything.
+        activation = self.host.by_pin(audience.agent_id, audience.version, audience.definition_hash)
+        if activation is None or activation.composition.receiver is None:
+            await _json(send, 404, {"detail": "Not found"})
+            return
+        inner = dict(scope)
+        inner["path"] = "/delegations"
+        inner["raw_path"] = b"/delegations"
+        await self._dispatch(activation, inner, _replay(body), send)
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                if self._interval:
+                    self._sweeper = asyncio.get_running_loop().create_task(self._sweep_loop())
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                if self._sweeper is not None:
+                    self._sweeper.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await self._sweeper
+                await self.host.close()
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+
+    async def _sweep_loop(self) -> None:
+        assert self._interval
+        while True:
+            with contextlib.suppress(Exception):
+                await self.host.sweep()
+            await asyncio.sleep(self._interval)
+
+
+def new_control_token() -> str:
+    """For deployers that create a tenant's control credential (local supervision)."""
+    return secrets.token_urlsafe(48)
+
+
+__all__ = [
+    "ENV_CONTROL_TOKEN_FILE",
+    "ENV_MAX_AGENTS",
+    "ENV_MAX_AGENT_INFLIGHT",
+    "ENV_MAX_INFLIGHT",
+    "ENV_MODE",
+    "ENV_ROOT",
+    "PER_AGENT_KEYS",
+    "TENANT_HOST",
+    "Activation",
+    "ActivationRefusedError",
+    "ActivationRequest",
+    "HostLimits",
+    "TenantHostApp",
+    "TenantRuntimeHost",
+    "close_composition",
+    "new_control_token",
+]

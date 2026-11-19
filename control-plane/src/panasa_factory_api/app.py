@@ -84,6 +84,7 @@ from panasa_factory_api.registry import ConnectorRegistry
 from panasa_factory_api.review_authority import ReviewAuthority, parse_grants
 from panasa_factory_api.settings import FactorySettings, SettingsError, load_settings
 from panasa_factory_api.supervisor import Supervisor
+from panasa_factory_api.tenant_supervisor import TenantHostSupervisor
 from panasa_factory_api.tool_capabilities import ToolCapabilityStore
 
 AuthHeader = Annotated[str | None, Header()]
@@ -232,7 +233,12 @@ def build_services(
     agents = AgentService(
         db, registry, ModelCatalog(settings.catalog_file), audit, knowledge, capabilities
     )
-    supervisor = Supervisor(settings, db)
+    # D16F F2 (AR-1118-16): one shared runtime per tenant, or (default) one per agent version
+    supervisor = (
+        TenantHostSupervisor(settings, db)
+        if settings.runtime_topology == "per-tenant"
+        else Supervisor(settings, db)
+    )
     authority = ReviewAuthority(db)
     return Services(
         settings=settings,

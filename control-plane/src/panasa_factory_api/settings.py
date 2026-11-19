@@ -57,6 +57,11 @@ ENV_ENVIRONMENT_SCOPE: Final = "PANASA_FACTORY_ENVIRONMENT_SCOPE"
 # D16F-C3/C4: the persistent account directory and revocation list (gated migration 0026).
 # Identity-provider mode only; unset keeps the earlier refusal (no directory, no start).
 ENV_ACCOUNT_DIRECTORY: Final = "PANASA_FACTORY_ACCOUNT_DIRECTORY"
+# D16F F2 (AR-1118-16): how agent versions are hosted. "per-agent" (the default, unchanged
+# local supervision: one runtime process per agent version) or "per-tenant" (one shared
+# runtime per tenant, provisioned separately from deployment; agents are published into it).
+ENV_RUNTIME_TOPOLOGY: Final = "PANASA_FACTORY_RUNTIME_TOPOLOGY"
+RUNTIME_TOPOLOGIES: Final = ("per-agent", "per-tenant")
 ACCOUNT_DIRECTORIES: Final = ("postgres",)
 IDP_KEYS: Final = (
     ENV_ACCOUNT_DIRECTORY,
@@ -270,6 +275,7 @@ class FactorySettings:
     auth_mode: str = "local"
     cognito: CognitoSettings | None = None
     account_directory: str | None = None
+    runtime_topology: str = "per-agent"
 
     @property
     def accounts_database(self) -> Path:
@@ -340,6 +346,9 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         raise SettingsError(str(error)) from None
     cognito = load_cognito_settings(env, Path(data)) if mode == "cognito" else None
     directory = env.get(ENV_ACCOUNT_DIRECTORY) or None
+    topology = env.get(ENV_RUNTIME_TOPOLOGY) or "per-agent"
+    if topology not in RUNTIME_TOPOLOGIES:
+        raise SettingsError(f"invalid_or_missing:{ENV_RUNTIME_TOPOLOGY}")
     if directory is not None and directory not in ACCOUNT_DIRECTORIES:
         raise SettingsError(f"invalid_or_missing:{ENV_ACCOUNT_DIRECTORY}")
     return FactorySettings(
@@ -360,4 +369,5 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         auth_mode=mode,
         cognito=cognito,
         account_directory=directory,
+        runtime_topology=topology,
     )

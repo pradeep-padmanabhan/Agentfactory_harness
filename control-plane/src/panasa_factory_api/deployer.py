@@ -305,7 +305,9 @@ class Deployer:
                     handle = self._supervisor.handle(tenant, pin.agent_id, pin.version)
                     if handle is None:
                         raise DeployFailedError("VALIDATING", "pinned_specialist_not_running")
-                    endpoints.append((f"{pin.agent_id}@{pin.version}", handle.url))
+                    # an ORIGIN: on a shared tenant runtime the delegation is routed by its
+                    # exact audience pin (D16F F2); per agent it is the specialist's process
+                    endpoints.append((f"{pin.agent_id}@{pin.version}", handle.origin))
             approved, orchestrator_artifacts = self._approved_orchestrators(
                 db, tenant, agent_id, version
             )
@@ -547,6 +549,9 @@ class Deployer:
                         (tenant,),
                     ).fetchall()
                 )
+        # D16F F2: a shared tenant runtime is provisioned (or adopted) before any agent is
+        # published into it again; per-agent supervision has nothing to provision.
+        self._supervisor.prepare_tenants(self._settings.database.tenants())
         restarted = 0
         # Specialists (standard) first, so orchestrator endpoints are live when they start.
         ordered = sorted(runtimes, key=lambda r: self._role(r[0], r[1]) == "orchestrator")

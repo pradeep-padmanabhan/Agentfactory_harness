@@ -79,14 +79,14 @@ Every legacy section below must be reviewed. `Owner / Status / Parity test` are 
 | 6925 | Section 48 — Missing UI Features: Settings, Navigation, Admin Pages | TBD | NOT REVIEWED | TBD |
 | 6986 | Section 49 — Agent Edit, Quick Edit, and Clone | TBD | NOT REVIEWED | TBD |
 | 7042 | Section 50 — Bugs Found During TS-01 Testing | TBD | NOT REVIEWED | TBD |
-| 7058 | Section 51 — Generic Agent Runtime Architecture | runtime-core (config) | CONTRACT DEFINED — pinned Definition Artifact replaces runtime registry reads (D3); legacy registry adapter pending (DT-20). Per-agent ECS task topology (§51.5) superseded for Panasa non-production only by AR-1118-8 (shared Harness runtime); enterprise topology unchanged | `packages/runtime-core/tests/unit/config/`, `tests/contract/test_definition_sources.py` |
+| 7058 | Section 51 — Generic Agent Runtime Architecture | runtime-core (config) | CONTRACT DEFINED — pinned Definition Artifact replaces runtime registry reads (D3); legacy registry adapter pending (DT-20). Per-agent ECS task topology (§51.5) superseded for Panasa non-production only by AR-1118-8; implemented locally by F2, AR-1118-17: one shared runtime per tenant, `modules/tenant_runtime`, the per-agent path kept as the `per-agent` topology (shared Harness runtime); enterprise topology unchanged | `packages/runtime-core/tests/unit/config/`, `tests/contract/test_definition_sources.py` |
 | 7129 | Section 52 — Deployment Package Generator | TBD | NOT REVIEWED | TBD |
 | 7168 | Section 53 — Real Pipeline & Deployment Status Fixes | TBD | NOT REVIEWED | TBD |
 | 7220 | Section 54 — Model Provider Architecture | runtime-core (config); LiteLLM adapter (Phase 5) | PARTIAL — the three legacy providers (`bedrock`, `azure_openai`, `self_hosted`) preserved in `ModelProvider`; OpenAI and Google listed in §54 are not supported by legacy code and are candidates requiring a decision (`00` §10) | `packages/runtime-core/tests/unit/config/` (provider validation) |
 | 7264 | Section 55 — UI Fixes Pending (Sprint 2 Batch) | TBD | NOT REVIEWED | TBD |
 | 7281 | Section 56 — Agent API Integration Panel (DEP-UI-03) | TBD | NOT REVIEWED | TBD |
 | 7480 | Section 57 — API Key Security Rules (R60–R63) | TBD | NOT REVIEWED | TBD |
-| 7512 | Section 58 — Terraform File Structure (Current — v5) | TBD | NOT REVIEWED — per-agent compute files superseded for Panasa non-production only (AR-1118-8); legacy behaviour retained and documented, not deleted | TBD |
+| 7512 | Section 58 — Terraform File Structure (Current — v5) | TBD | NOT REVIEWED — per-agent compute files superseded for Panasa non-production only (AR-1118-8; implemented locally by F2, AR-1118-17: one shared runtime per tenant, `modules/tenant_runtime`, the per-agent path kept as the `per-agent` topology); legacy behaviour retained and documented, not deleted | TBD |
 | 7536 | Section 59 — Production Deployment Gaps (To Fix Before Real AWS Deploy) | TBD | NOT REVIEWED | TBD |
 | 7591 | Section 60 — Pending UI Fixes — Full Consolidated List | TBD | NOT REVIEWED | TBD |
 | 7611 | Section 61 — Full Audit Trail | runtime-core (contract) | CONTRACT DEFINED — runtime event types only; writer/storage pending (Observability) | `packages/runtime-core/tests/legacy_parity/test_audit_event_types.py` |

@@ -1,3 +1,7 @@
+# SUPERSEDED for Panasa non-production (D16F F2, D16F-C1, AR-1118-16): modules/tenant_runtime
+# (one shared runtime per tenant) replaces it there. Kept, unchanged and documented, as the
+# alternative per-agent topology; the customer-hosted topology is not changed by D16F-C1.
+#
 # One agent's runtime service (D16E G1/G5). This is the ONLY thing created per agent version:
 # an ECS service from the shared runtime image, its two roles, its log group and its service
 # discovery record. It reads the shared network (network_lookup) and the shared platform

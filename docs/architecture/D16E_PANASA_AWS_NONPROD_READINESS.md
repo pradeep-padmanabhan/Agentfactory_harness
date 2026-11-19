@@ -236,3 +236,15 @@ Local verification of the final tree (code-tree digest `b1411a72…`, 1,294 file
 These results are local only. They do not validate real AWS IAM, KMS boundaries, S3 Object Lock compliance or customer VPC isolation.
 
 New gaps found: F-E2 (file-based secrets vs ECS environment injection), F-E3 (no AWS deployer for agent runtimes), F-E4 (loopback-only listeners), and the Factory's local-only start-up (`ensure_local`). **AWS deployment remains blocked**; the platform is not yet ready for a deployment approval review.
+
+---
+
+## 11. Status after D16F F2 — shared runtime per tenant (2026-11-19)
+
+Implementation and verification: `D16F_F2_IMPLEMENTATION_REPORT.md`. Decision AR-1118-16; record AR-1118-17; review items D16F-F2-R1..R5 (`DECISIONS_AND_CONFLICTS.md`).
+
+- Panasa non-production target topology: one shared Harness runtime per tenant (`modules/tenant_runtime`, `environments/nonprod/tenant-runtime`), provisioned at tenant onboarding. Deploying an agent publishes a verified version to that runtime and never creates compute. `modules/agent_runtime` is kept and marked superseded for Panasa non-production only. The customer-hosted topology is unchanged.
+- Local verification (code-tree digest `191a2dca…`, 1,320 files, same tree for both runs): full gate **ALL GATES PASSED (including tracing-on)**; AWS Emulator suite 517 passed, 12 skipped, 0 failed; 10 stacks validate; 28 mocked `terraform test` runs pass; locks consistent; persistent databases unchanged; no migration applied.
+- One gate attempt and one emulator attempt failed for environmental reasons. Both are preserved with root causes.
+- **New AWS blocker D16F-F2-R3:** the publication transport from the Factory to tenant runtime tasks and the delivery of per-agent files across tasks are not implemented for AWS (locally: loopback and a shared filesystem).
+- **AWS deployment remains blocked.** K-1, K-2, C-1, PV-K1, H-6, O1, DB-A, container vulnerability approvals and real AWS security validation remain separately gated.

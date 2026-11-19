@@ -122,10 +122,17 @@ class RuntimeHandle:
     version: int
     port: int
     data_dir: Path
+    path: str = ""
+    """D16F F2: the agent's route prefix on a shared tenant runtime (empty per agent)."""
+
+    @property
+    def origin(self) -> str:
+        """The runtime process's bare origin (delegation endpoints are origins)."""
+        return f"http://127.0.0.1:{self.port}"
 
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
+        return self.origin + self.path
 
     def agent_token(self) -> str:
         """The runtime's local service credential (resume after a HITL decision)."""
@@ -277,6 +284,14 @@ class Supervisor:
     def data_dir(self, tenant_id: str, agent_id: str, version: int) -> Path:
         return self._settings.runtimes_dir / tenant_id / agent_id / f"v{version}"
 
+    def _handle(self, tenant_id: str, agent_id: str, version: int, port: int) -> RuntimeHandle:
+        """Every handle is built here (the shared tenant topology adds a route prefix)."""
+        return RuntimeHandle(agent_id, version, port, self.data_dir(tenant_id, agent_id, version))
+
+    def prepare_tenants(self, tenants: list[str]) -> None:
+        """Per-agent supervision has no tenant runtime to provision."""
+        del tenants
+
     def handle(self, tenant_id: str, agent_id: str, version: int) -> RuntimeHandle | None:
         with self._db.connect(tenant_id) as db:
             row = db.execute(
@@ -284,7 +299,7 @@ class Supervisor:
                 "version = ? AND status = 'running'",
                 (tenant_id, agent_id, version),
             ).fetchone()
-        return None if row is None else RuntimeHandle(agent_id, version, int(row[0]), Path(row[1]))
+        return None if row is None else self._handle(tenant_id, agent_id, version, int(row[0]))
 
     def running(self, tenant_id: str) -> list[RuntimeHandle]:
         with self._db.connect(tenant_id) as db:
@@ -293,18 +308,11 @@ class Supervisor:
                 "status = 'running' ORDER BY agent_id, version",
                 (tenant_id,),
             ).fetchall()
-        return [RuntimeHandle(r[0], int(r[1]), int(r[2]), Path(r[3])) for r in rows]
+        return [self._handle(tenant_id, r[0], int(r[1]), int(r[2])) for r in rows]
 
     def _prepare(self, spec: RuntimeSpec) -> Path:
         data = self.data_dir(spec.tenant_id, spec.agent_id, spec.version)
-        definitions = data / "definitions"
-        if definitions.exists():
-            shutil.rmtree(definitions)  # rewritten from the Factory's immutable versions
-        for document in spec.artifacts:
-            artifact = json.loads(document)
-            target = definitions / artifact["tenant_id"] / artifact["agent_id"]
-            target.mkdir(parents=True, exist_ok=True)
-            (target / f"{artifact['version']}.json").write_text(document, encoding="utf-8")
+        self._write_definitions(data / "definitions", spec.artifacts)
         shutil.copyfile(self._settings.catalog_file, data / "catalog.json")
         runtime_principal.ensure_key(data)
         operator_assertion.write_trust(self._assertions, data)  # D-1: public keys only
@@ -312,6 +320,16 @@ class Supervisor:
             if not (data / name).exists():
                 (data / name).write_text(_token(), encoding="utf-8")
         return data
+
+    def _write_definitions(self, definitions: Path, artifacts: tuple[str, ...]) -> None:
+        """Rewritten from the Factory's immutable versions (the runtime is stopped)."""
+        if definitions.exists():
+            shutil.rmtree(definitions)
+        for document in artifacts:
+            artifact = json.loads(document)
+            target = definitions / artifact["tenant_id"] / artifact["agent_id"]
+            target.mkdir(parents=True, exist_ok=True)
+            (target / f"{artifact['version']}.json").write_text(document, encoding="utf-8")
 
     def _env(self, spec: RuntimeSpec, data: Path, port: int) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items() if k.upper() in _KEEP_ENV}
@@ -457,7 +475,9 @@ class Supervisor:
         if stored != (fingerprint or spec_fingerprint(spec, self._settings.engine)):
             return False
         try:
-            ready = ready_document(f"http://127.0.0.1:{port}")
+            ready = ready_document(
+                self._handle(spec.tenant_id, spec.agent_id, spec.version, port).url
+            )
         except (OSError, urllib.error.URLError, ValueError):
             return False
         return ready is not None and (

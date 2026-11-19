@@ -1,4 +1,6 @@
-"""``python -m panasa_runtime_api``: one runtime process for ONE pinned agent version.
+"""``python -m panasa_runtime_api``: one runtime process for ONE pinned agent version, or
+(``PANASA_RUNTIME_MODE=tenant-host``, D16F F2) the shared runtime of ONE tenant serving many
+of its agents (``tenant_host``). Any other mode value is refused.
 
 Environment only (I-9). Binds to loopback by default (``PANASA_RUNTIME_HOST``). F-E4 (D16-E,
 approved 2026-11-17): exactly ``0.0.0.0`` (the task's network namespace) is accepted only
@@ -19,6 +21,7 @@ from agent_harness.errors import HarnessStartupError
 
 from panasa_runtime_api.app import create_app
 from panasa_runtime_api.composition import compose_runtime
+from panasa_runtime_api.tenant_host import ENV_MODE, TENANT_HOST, TenantHostApp, TenantRuntimeHost
 
 ENV_HOST: Final = "PANASA_RUNTIME_HOST"
 ENV_PORT: Final = "PANASA_RUNTIME_PORT"
@@ -83,13 +86,20 @@ async def serve(env: dict[str, str]) -> int:
     except (KeyError, ValueError):
         print("refused: runtime_port_required", file=sys.stderr)
         return EXIT_REFUSED
+    interval = float(env.get(ENV_RECOVERY_INTERVAL, "15"))
+    mode = env.get(ENV_MODE, "")
+    app: Any
     try:
-        composition = await compose_runtime(env)
+        if mode == TENANT_HOST:
+            # D16F F2 (AR-1118-16): one shared runtime for ONE tenant, many agents.
+            app = TenantHostApp(TenantRuntimeHost.from_env(env), recovery_interval=interval)
+        elif mode == "":
+            app = create_app(await compose_runtime(env), recovery_interval=interval)
+        else:
+            raise HarnessStartupError(["runtime_mode_invalid"])
     except HarnessStartupError as error:
         print("refused: " + ",".join(error.reasons), file=sys.stderr)
         return EXIT_REFUSED
-    interval = float(env.get(ENV_RECOVERY_INTERVAL, "15"))
-    app = create_app(composition, recovery_interval=interval)
     config = uvicorn.Config(
         app, host=host, port=port, log_level="warning", access_log=False, lifespan="on"
     )

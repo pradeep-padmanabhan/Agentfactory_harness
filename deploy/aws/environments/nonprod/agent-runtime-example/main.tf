@@ -1,3 +1,6 @@
+# SUPERSEDED for Panasa non-production (D16F F2, D16F-C1, AR-1118-16): use ../tenant-runtime
+# (one shared runtime per tenant). Kept, unchanged, as the documented per-agent topology.
+#
 # Example per-agent stack (D16E G5): what the Factory's deployment step would generate for ONE
 # agent version. It creates only that agent's runtime service and roles, and reuses the shared
 # network, cluster, database, keys and repository published by the network and platform

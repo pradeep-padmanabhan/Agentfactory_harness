@@ -1,8 +1,11 @@
 # The shared platform for one environment (D16E G1). Applied by the workload apply role after
 # the network and security-keys stacks. Creates the things every agent shares (keys, database,
 # cluster, image repositories, console ingress, sign-in, alarms) and the two platform services
-# (control plane, Decision Authority). Agents are NOT created here: each agent version is its
-# own small stack using modules/agent_runtime (see ../agent-runtime-example).
+# (control plane, Decision Authority). Agents are NOT created here. D16F F2 (AR-1118-16):
+# each TENANT gets one shared runtime at onboarding (modules/tenant_runtime, see
+# ../tenant-runtime); agent versions are published into it and never get their own service.
+# The per-agent stack (modules/agent_runtime, ../agent-runtime-example) is SUPERSEDED for
+# Panasa non-production and kept, documented, as the alternative topology.
 #
 # Not yet deployable end to end (recorded in D16E_IMPLEMENTATION_REPORT.md): the services read
 # keys/certificates/trust documents from files (F-E2) and the control plane has no AWS
@@ -26,6 +29,38 @@ module "database" {
   database_security_group_id = module.network.database_security_group_id
   rds_kms_key_arn            = module.keys.key_arns["rds"]
   secrets_kms_key_arn        = module.keys.key_arns["secrets"]
+  # D16F F2: one runtime login PER TENANT (row-level security unchanged); a tenant runtime
+  # never holds another tenant's credential. The shared "runtime" container stays for the
+  # superseded per-agent topology.
+  database_logins = concat(
+    ["migration", "factory", "runtime", "decision_authority", "record_relay", "operations", "backup"],
+    [for t in var.synthetic_tenants : "runtime-${t}"],
+  )
+}
+
+# D16F F2: each tenant runtime's control credential (Factory -> runtime publication channel).
+# The value is written by the operator, never by Terraform (no secret in state).
+resource "aws_secretsmanager_secret" "tenant_runtime_control" {
+  for_each                = toset(var.synthetic_tenants)
+  name                    = "panasa/${var.environment}/tenants/${each.value}/runtime-control"
+  description             = "Control credential of tenant ${each.value}'s shared runtime (value written by the operator)"
+  kms_key_id              = module.keys.key_arns["secrets"]
+  recovery_window_in_days = 30
+  tags                    = { "panasa:tenant" = each.value }
+}
+
+# Tenant-scoped identifiers each tenant runtime stack reads (modules/tenant_runtime). Non-secret.
+resource "aws_ssm_parameter" "tenant" {
+  for_each = merge([
+    for t in var.synthetic_tenants : {
+      "${t}/runtime_db_secret_arn"      = local.db_logins["runtime-${t}"]
+      "${t}/runtime_control_secret_arn" = aws_secretsmanager_secret.tenant_runtime_control[t].arn
+    }
+  ]...)
+  name        = "/panasa/${var.environment}/tenants/${each.key}"
+  description = "Owned by the platform stack; read-only for the tenant runtime stack"
+  type        = "String"
+  value       = each.value
 }
 
 module "cluster" {
@@ -102,10 +137,13 @@ module "control_plane" {
     PANASA_DB_PORT                   = tostring(module.database.port)
     PANASA_DB_SSLMODE                = "verify-full"
     PANASA_DB_PASSWORD_FILE          = "/dev/shm/panasa-secrets/db_password"
+    PANASA_FACTORY_RUNTIME_TOPOLOGY  = "per-tenant" # D16F F2, AR-1118-16
   }
-  secret_files = { # D16F-C2: delivered to tmpfs by the start-up step, never env-injected
-    db_password = { arn = local.db_logins["factory"] }
-  }
+  secret_files = merge( # D16F-C2: delivered to tmpfs by the start-up step, never env-injected
+    { db_password = { arn = local.db_logins["factory"] } },
+    # D16F F2: the publication channel to each tenant's shared runtime
+    { for t in var.synthetic_tenants : "tenant-${t}-runtime-control" => { arn = aws_secretsmanager_secret.tenant_runtime_control[t].arn } },
+  )
   task_policy_json = jsonencode({
     Version = "2012-10-17"
     Statement = [

@@ -1,0 +1,25 @@
+environments/nonprod/agent-runtime-example/ validate: Success! The configuration is valid.  
+
+environments/nonprod/cicd-logging/ validate: Success! The configuration is valid.  
+
+environments/nonprod/cicd-workload/ validate: Success! The configuration is valid.  
+
+environments/nonprod/logging/ validate: Success! The configuration is valid.  
+
+environments/nonprod/network/ validate: Success! The configuration is valid.  
+
+environments/nonprod/platform/ validate: Success! The configuration is valid.  
+
+environments/nonprod/security-keys/ validate: Success! The configuration is valid.  
+
+environments/nonprod/security-trust/ validate: Success! The configuration is valid.  
+
+environments/nonprod/state/ validate: Success! The configuration is valid.  
+
+environments/nonprod/tenant-runtime/ validate: Success! The configuration is valid.  
+
+modules/agent_runtime/ test: Success! 3 passed, 0 failed.
+modules/audit_bucket/ test: Success! 2 passed, 0 failed.
+modules/ecs_service/ test: Success! 12 passed, 0 failed.
+modules/network/ test: Success! 4 passed, 0 failed.
+modules/tenant_runtime/ test: Success! 7 passed, 0 failed.

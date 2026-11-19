@@ -1,0 +1,55 @@
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 40%]
+........................................................................ [ 54%]
+.............sss..............ss........................................ [ 68%]
+.......................F................................................ [ 81%]
+......................sssssss........................................... [ 95%]
+.........................                                                [100%]
+================================== FAILURES ===================================
+_________________ test_main_with_moto_never_prints_the_value __________________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/Temp/pytest-of-panasa156user/pytest-0/test_main_with_moto_never_prin0')
+capsys = <_pytest.capture.CaptureFixture object at 0x0000018559B837A0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000018559B81C70>
+
+    def test_main_with_moto_never_prints_the_value(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moto import mock_aws
+    
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+        monkeypatch.setenv("AWS_SESSION_TOKEN", "testing")
+        with mock_aws():
+            import boto3
+    
+            created = boto3.client("secretsmanager", region_name=REGION).create_secret(
+                Name="panasa/nonprod/db", SecretString=json.dumps({"password": SECRET})
+            )
+            arn = created["ARN"]
+            env = {
+                "AWS_REGION": REGION,
+                "PANASA_SECRET_MANIFEST": json.dumps(
+                    {
+                        "root": posix(tmp_path),
+                        "files": [{"name": "db_password", "arn": arn, "json_key": "password"}],
+                    }
+                ),
+            }
+            monkeypatch.setattr(
+                secret_files,
+                "deliver",
+                _deliver_with(no_root_check),
+            )
+>           assert secret_files.main([], env) == 0
+E           assert 2 == 0
+E            +  where 2 = <function main at 0x0000018550D2D8A0>([], {'AWS_REGION': 'eu-west-2', 'PANASA_SECRET_MANIFEST': '{"root": "/Users/panasa156user/AppData/Local/Temp/pytest-of-pan...d", "arn": "arn:aws:secretsmanager:eu-west-2:123456789012:secret:panasa/nonprod/db-UONikf", "json_key": "password"}]}'})
+E            +    where <function main at 0x0000018550D2D8A0> = secret_files.main
+
+tests\test_secret_files.py:319: AssertionError
+---------------------------- Captured stderr call -----------------------------
+secret_delivery_refused:secret_root_not_creatable
+=========================== short test summary info ===========================
+FAILED tests/test_secret_files.py::test_main_with_moto_never_prints_the_value
+1 failed, 516 passed, 12 skipped in 631.17s (0:10:31)
