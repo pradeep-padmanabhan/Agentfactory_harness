@@ -65,6 +65,8 @@ class _BudgetedPool:
         self._pool = pool
         self._timeout = timeout
         self.waiting = 0
+        self.exhausted = 0
+        """Callers refused because the budget stayed full (monitoring, AR-1120-1)."""
 
     def acquire(self) -> _Acquire:
         return _Acquire(self)
@@ -74,6 +76,7 @@ class _BudgetedPool:
         try:
             return await self._pool.acquire(timeout=self._timeout)
         except TimeoutError:
+            self.exhausted += 1
             raise PoolExhaustedError("connection_budget_exhausted") from None
         finally:
             self.waiting -= 1
@@ -137,16 +140,19 @@ class ResolvedTenantPools:
             return self._pools[tenant_id]
 
     def stats(self) -> dict[str, dict[str, int | None]]:
-        """Per resolved tenant: connections open, idle, in use, waiting callers (``None``
-        without a budget) and the maximum. Counts only; never connection details."""
+        """Per resolved tenant: connections open, idle, in use, waiting callers and callers
+        refused by the budget (``None`` without a budget), and the maximum. Counts only;
+        never connection details."""
         out: dict[str, dict[str, int | None]] = {}
         for tenant, pool in sorted(self._pools.items()):
             size, idle = pool.get_size(), pool.get_idle_size()
+            budgeted = isinstance(pool, _BudgetedPool)
             out[tenant] = {
                 "open": size,
                 "idle": idle,
                 "in_use": size - idle,
-                "waiting": pool.waiting if isinstance(pool, _BudgetedPool) else None,
+                "waiting": pool.waiting if budgeted else None,
+                "exhausted": pool.exhausted if budgeted else None,
                 "max": pool.get_max_size(),
             }
         return out

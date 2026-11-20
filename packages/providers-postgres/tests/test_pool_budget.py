@@ -64,7 +64,7 @@ async def test_the_budget_caps_connections_and_fails_fast(database: ProvisionedD
         assert clock() - started < 5
         assert await _server_sessions(database) == 2  # never a third connection
         stats = pools.stats()[TENANT]
-        assert stats == {"open": 2, "idle": 0, "in_use": 2, "waiting": 0, "max": 2}
+        assert stats == {"open": 2, "idle": 0, "in_use": 2, "waiting": 0, "exhausted": 1, "max": 2}
         waiter = asyncio.create_task(_take(pool))
         await asyncio.sleep(0.05)
         assert pools.stats()[TENANT]["waiting"] == 1  # a caller is waiting (backpressure)

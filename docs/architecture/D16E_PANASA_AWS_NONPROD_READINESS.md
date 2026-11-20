@@ -262,3 +262,27 @@ Record AR-1119-1; report `D16F_F2_IMPLEMENTATION_REPORT.md` §8.
   - Cluster sizing per environment remains open (F5).
 - **D16F-F2-R3 design proposed** (`D16F_F2_R3_ARTIFACT_DELIVERY_DESIGN.md`): content-addressed, write-once S3 artifact store and a pull-based reconciler in each tenant runtime using its own task identity. The activation authority is unchanged. It needs decisions D-R3-1..6, and it remains an AWS blocker until it is approved and implemented.
 - Local verification results: see the report §8.5. **AWS deployment remains blocked**; the gates listed in §11 are unchanged.
+
+---
+
+## 13. Status after R3 local implementation (2026-11-20, local only)
+
+Decisions AR-1120-1 (F2 follow-up accepted; D-R3-1..6), record AR-1120-2, report `D16F_R3_IMPLEMENTATION_REPORT.md`.
+
+- **Pull delivery implemented locally:**
+  - a content-addressed, write-once artifact store (local file store; S3 store with tenant KMS keys and GOVERNANCE Object Lock prepared and emulator-tested);
+  - authoritative desired versions in PostgreSQL (gated 0027, disposable databases only, optimistic concurrency, append-only history);
+  - a tenant runtime that pulls, verifies and activates through the unchanged Harness path.
+- The Factory can no longer push in this mode. Publishing never activates, and a version no longer desired stops serving while its artifact stays stored.
+- The 503 `runtime_busy` conditions are in place: `Retry-After`, bounded-retry guidance, and the `exhausted` and `rejected_busy` counters.
+- **Still blocking AWS:**
+  - Factory-to-S3 wiring needs a boundary exception decision (D16F-R3-R1);
+  - runtime S3 retrieval (F5, D16F-R3-R2);
+  - Terraform for the artifact bucket and keys (D16F-R3-R3);
+  - real AWS validation of IAM, KMS, Object Lock and VPC endpoints;
+  - F5 capacity and load testing;
+  - container HIGH vulnerabilities;
+  - ClamAV operational integration;
+  - CI/CD activation and security scanning;
+  - K-1, K-2, C-1, PV-K1, H-6, O1 and DB-A.
+- **AWS deployment and customer VPC deployment remain blocked.** Local verification results: report §7.

@@ -312,14 +312,19 @@ class Supervisor:
 
     def _prepare(self, spec: RuntimeSpec) -> Path:
         data = self.data_dir(spec.tenant_id, spec.agent_id, spec.version)
-        self._write_definitions(data / "definitions", spec.artifacts)
-        shutil.copyfile(self._settings.catalog_file, data / "catalog.json")
+        self._write_inputs(data, spec)
         runtime_principal.ensure_key(data)
         operator_assertion.write_trust(self._assertions, data)  # D-1: public keys only
         for name in ("developer_token", "operator_token"):
             if not (data / name).exists():
                 (data / name).write_text(_token(), encoding="utf-8")
         return data
+
+    def _write_inputs(self, data: Path, spec: RuntimeSpec) -> None:
+        """The version's definitions and model catalog (D16F-F2-R3: an artifact-store
+        deployer publishes them instead and the runtime pulls them)."""
+        self._write_definitions(data / "definitions", spec.artifacts)
+        shutil.copyfile(self._settings.catalog_file, data / "catalog.json")
 
     def _write_definitions(self, definitions: Path, artifacts: tuple[str, ...]) -> None:
         """Rewritten from the Factory's immutable versions (the runtime is stopped)."""

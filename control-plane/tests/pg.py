@@ -63,6 +63,8 @@ def role_password(role: str) -> str:
 class FactoryDatabase:
     root: Path
     name: str = field(default_factory=lambda: "panasa_f_" + secrets.token_hex(6))
+    activate: frozenset[str] = frozenset()
+    """GATED migrations to activate on this DISPOSABLE database (e.g. 0027 for R3)."""
 
     @property
     def credentials(self) -> Path:
@@ -104,7 +106,7 @@ class FactoryDatabase:
             await db.close()
         migrator = await connect(admin("panasa_migrator", self.name), application_name="test")
         try:
-            await migrate(migrator)
+            await migrate(migrator, activate=set(self.activate))
         finally:
             await migrator.close()
         provisioner = await connect(admin("panasa_provisioner", self.name), application_name="t")

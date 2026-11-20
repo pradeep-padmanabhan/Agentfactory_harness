@@ -1,6 +1,9 @@
 # D16F-F2-R3 — AWS agent artifact publishing and delivery (DESIGN, for approval)
 
-> Status: **proposal only. Nothing here is implemented, deployed or approved.**
+> Status (2026-11-20): **accepted in principle** (AR-1120-1). Decisions D-R3-1..6 are recorded in
+> `DECISIONS_AND_CONFLICTS.md`. Note that D-R3-5 chose **PostgreSQL** (not DynamoDB) for desired
+> versions. Implemented **locally only** (AR-1120-2, `D16F_R3_IMPLEMENTATION_REPORT.md`); nothing
+> is deployed. The text below is the original proposal, kept for the record.
 > Scope: replace F2's local loopback control call and shared agent directory with a mechanism
 > that works when the Factory and each tenant runtime are separate ECS tasks.
 > Unchanged and out of scope: the customer-hosted topology, the client-owned Git/CI-CD

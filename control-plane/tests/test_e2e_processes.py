@@ -21,6 +21,7 @@ ACTIVATION = {"PANASA_ORCHESTRATOR_TEST_ACTIVATION": "enabled-incomplete"}
 
 
 TOPOLOGY = "PANASA_FACTORY_RUNTIME_TOPOLOGY"
+DELIVERY = "PANASA_FACTORY_ARTIFACT_DELIVERY"
 
 
 @pytest.fixture(
@@ -30,13 +31,17 @@ TOPOLOGY = "PANASA_FACTORY_RUNTIME_TOPOLOGY"
         # D16F F2 (AR-1118-16): the same lifecycle on ONE shared runtime per tenant
         ("local", "per-tenant"),
         ("langgraph", "per-tenant"),
+        # D16F-F2-R3 (AR-1120-1): the shared runtime PULLS published versions (artifact store
+        # + authoritative desired versions in PostgreSQL); the Factory never pushes
+        ("local", "per-tenant", "artifact-store"),
     ],
-    ids=lambda p: f"{p[0]}-{p[1]}",
+    ids=lambda p: "-".join(p),
 )
 async def f(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Factory]:
-    engine, topology = request.param
+    engine, topology, *delivery = request.param
+    extra = {DELIVERY: delivery[0]} if delivery else {}
     factory = await make_factory(
-        tmp_path, PANASA_ENGINE=engine, **{TOPOLOGY: topology}, **ACTIVATION
+        tmp_path, PANASA_ENGINE=engine, **{TOPOLOGY: topology}, **ACTIVATION, **extra
     )
     yield factory
     await asyncio.to_thread(factory.services.supervisor.stop_all)
@@ -501,7 +506,10 @@ async def test_restart_adopts_runtimes_and_recovers_a_crashed_one(
     agent = await _standard(f, "Durable")
     assert (await _deploy(f, agent))["status"] == "ACTIVE"
     engine = f.services.settings.engine
-    topology = {TOPOLOGY: f.services.settings.runtime_topology}
+    topology = {
+        TOPOLOGY: f.services.settings.runtime_topology,
+        DELIVERY: f.services.settings.artifact_delivery,
+    }
     restarted = await make_factory(tmp_path, PANASA_ENGINE=engine, **topology, **ACTIVATION)
     outcome = await asyncio.to_thread(restarted.services.deployer.restore)
     assert outcome["restarted_runtimes"] >= 1

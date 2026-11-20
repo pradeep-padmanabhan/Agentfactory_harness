@@ -13,6 +13,16 @@ apart on purpose:
   publishes it to the tenant runtime through its authenticated control channel. A tenant
   runtime that is not provisioned refuses the deployment (``tenant_runtime_not_provisioned``).
 
+**Artifact-store delivery** (``PANASA_FACTORY_ARTIFACT_DELIVERY=artifact-store``, D16F-F2-R3,
+AR-1120-1): the Factory never pushes a version into the runtime. Deploying writes the immutable
+artifacts (the version and any pinned specialists) and the model catalog to the
+content-addressed store, then records the version as desired ``active`` in PostgreSQL (gated
+migration 0027) with optimistic concurrency (a stale update fails ``publication_stale`` and
+changes nothing). The tenant runtime, provisioned in ``reconcile`` delivery, pulls, verifies and
+activates it, and reports what it observed; the deployer waits for that report. Stopping a
+version records it as desired ``inactive``. The version's directory still receives the local
+credentials (the existing local secret delivery), never its definitions or catalog.
+
 The Factory still never imports Harness code or opens runtime stores; the shared runtime
 composes and verifies every agent itself. Handles keep their per-agent shape (a route prefix
 on the tenant's origin), so every proxy, retention and resume path is unchanged."""
@@ -30,6 +40,18 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
+
+from panasa_providers_postgres.publications import (
+    PgPublicationStore,
+    PublicationError,
+    StalePublicationError,
+)
+from panasa_runtime_core.config.artifact_store import (
+    ArtifactStoreError,
+    FileArtifactStore,
+    bytes_digest,
+    digest_of,
+)
 
 from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.settings import TEST_ACTIVATION_VALUE, FactorySettings
@@ -55,6 +77,8 @@ TRUST_FILE: Final = "trust.json"
 ENDPOINTS_FILE: Final = "specialist_endpoints.json"
 DELEGATION_KEY_FILE: Final = "delegation_key.pem"
 MAX_REPLY_BYTES: Final = 256 * 1024
+PUBLISHER: Final = "factory-deployer"
+RECONCILE_SECONDS: Final = "0.5"  # local: the tenant runtime's pull interval
 # The tenant runtime's start-up contract (``panasa_runtime_api.tenant_host``; pinned by a
 # runtime test). Literal names: the Factory never imports runtime or Harness code.
 ENV_MODE: Final = "PANASA_RUNTIME_MODE"
@@ -103,6 +127,11 @@ class TenantHostSupervisor(Supervisor):
     def __init__(self, settings: FactorySettings, db: PgBridge) -> None:
         super().__init__(settings, db)
         self._hosts: dict[str, subprocess.Popen[bytes]] = {}
+        self._artifact_store: FileArtifactStore | None = None
+        if settings.artifact_delivery == "artifact-store" and settings.artifact_store_dir:
+            settings.artifact_store_dir.mkdir(parents=True, exist_ok=True)
+            self._artifact_store = FileArtifactStore(settings.artifact_store_dir)
+        self._publications = PgPublicationStore(db.pools)
 
     # --- handles -------------------------------------------------------------------------
 
@@ -181,6 +210,11 @@ class TenantHostSupervisor(Supervisor):
         )
         if self._settings.run_timeout_seconds:
             env["PANASA_RUN_TIMEOUT_SECONDS"] = self._settings.run_timeout_seconds
+        if self._artifact_store is not None:  # D16F-F2-R3: the runtime pulls
+            env["PANASA_TENANT_DELIVERY"] = "reconcile"
+            env["PANASA_ARTIFACT_STORE"] = "file"
+            env["PANASA_ARTIFACT_STORE_DIR"] = str(self._settings.artifact_store_dir)
+            env["PANASA_TENANT_RECONCILE_SECONDS"] = RECONCILE_SECONDS
         if self._settings.orchestrator_test_activation:
             # H-6: deployment environment only; the host passes it to orchestrator
             # compositions only, which still refuse in production.
@@ -192,8 +226,14 @@ class TenantHostSupervisor(Supervisor):
         python = self._settings.runtime_python
         if python is None:
             raise RuntimeStartError("runtime_python_not_configured")
+        if self._artifact_store is not None and not self._publications_activated(tenant_id):
+            raise RuntimeStartError("publications_not_activated")  # gated migration 0027
         existing = self.host(tenant_id)
         if existing is not None:
+            if self._delivery_of(existing) != self._expected_delivery:
+                # never adopt a runtime fed another way (a pull runtime must not be pushed to,
+                # and a control runtime would never pull): re-provision it explicitly
+                raise RuntimeStartError("tenant_runtime_delivery_mismatch")
             return existing
         folder = self._host_dir(tenant_id)
         folder.mkdir(parents=True, exist_ok=True)
@@ -252,6 +292,38 @@ class TenantHostSupervisor(Supervisor):
 
     # --- agent deployment into the tenant runtime -----------------------------------------
 
+    @property
+    def _expected_delivery(self) -> str:
+        return "reconcile" if self._artifact_store is not None else "control"
+
+    def _delivery_of(self, host: TenantHost) -> str | None:
+        try:
+            status, resources = _request(
+                host.origin + "/control/resources",
+                "GET",
+                self._control_token(host.tenant_id),
+                timeout=5,
+            )
+        except (OSError, urllib.error.URLError, ValueError):
+            return None
+        if status != 200 or not isinstance(resources, dict):
+            return None
+        delivery = resources.get("delivery")
+        return delivery if isinstance(delivery, str) else None
+
+    def _publications_activated(self, tenant_id: str) -> bool:
+        with self._db.connect(tenant_id) as db:
+            row = db.execute("SELECT to_regclass('panasa.agent_publications')").fetchone()
+        return row is not None and row[0] is not None
+
+    def _write_inputs(self, data: Path, spec: RuntimeSpec) -> None:
+        if self._artifact_store is None:
+            super()._write_inputs(data, spec)
+            return
+        # artifact-store delivery: definitions and catalog are published, never written here;
+        # the directory only receives the local credentials
+        data.mkdir(parents=True, exist_ok=True)
+
     def _write_definitions(self, definitions: Path, artifacts: tuple[str, ...]) -> None:
         """The agent may be serving from these files: write each atomically, then remove
         files no longer part of the spec (never an empty directory in between)."""
@@ -299,6 +371,23 @@ class TenantHostSupervisor(Supervisor):
         self._approve_pins(spec)
         data = self._prepare(spec)
         self._agent_files(spec, data)
+        if self._artifact_store is not None:
+            self._publish(spec)
+        else:
+            self._push(host, spec)
+        self._check_ready(handle, spec)
+        (data / SPEC_FILE).write_text(fingerprint, encoding="utf-8")
+        with self._db.transaction(spec.tenant_id) as db:
+            db.execute(
+                "INSERT INTO runtimes VALUES (?, ?, ?, ?, ?, 'running', ?) ON CONFLICT "
+                "(tenant_id, agent_id, version) DO UPDATE SET port = excluded.port, data_dir = "
+                "excluded.data_dir, status = excluded.status, pid = excluded.pid",
+                (spec.tenant_id, spec.agent_id, spec.version, host.port, str(data), host.pid),
+            )
+        return handle
+
+    def _push(self, host: TenantHost, spec: RuntimeSpec) -> None:
+        """Control-channel delivery (F2)."""
         try:
             status, reply = _request(
                 f"{host.origin}/control/agents/{spec.agent_id}/versions/{spec.version}",
@@ -315,16 +404,83 @@ class TenantHostSupervisor(Supervisor):
             reasons = reply.get("detail", {}).get("reasons") if isinstance(reply, dict) else None
             first = reasons[0] if isinstance(reasons, list) and reasons else "activation_refused"
             raise RuntimeStartError(f"activation_refused:{first}"[:128])
-        self._check_ready(handle, spec)
-        (data / SPEC_FILE).write_text(fingerprint, encoding="utf-8")
-        with self._db.transaction(spec.tenant_id) as db:
-            db.execute(
-                "INSERT INTO runtimes VALUES (?, ?, ?, ?, ?, 'running', ?) ON CONFLICT "
-                "(tenant_id, agent_id, version) DO UPDATE SET port = excluded.port, data_dir = "
-                "excluded.data_dir, status = excluded.status, pid = excluded.pid",
-                (spec.tenant_id, spec.agent_id, spec.version, host.port, str(data), host.pid),
+
+    def _publish(self, spec: RuntimeSpec) -> None:
+        """Artifact-store delivery (D16F-F2-R3): store the immutable inputs, record the version
+        as desired ``active`` (optimistic concurrency), then wait for the tenant runtime's own
+        report that it pulled, verified and is serving it."""
+        store, tenant = self._artifact_store, spec.tenant_id
+        if store is None:
+            raise RuntimeStartError("artifact_store_not_configured")
+        catalog = self._settings.catalog_file.read_bytes()
+        try:
+            for document in spec.artifacts:
+                artifact = json.loads(document)
+                if artifact.get("tenant_id") != tenant:
+                    raise RuntimeStartError("artifact_tenant_mismatch")
+                self._db.run(
+                    store.put(
+                        tenant,
+                        "artifacts",
+                        digest_of(str(artifact["definition_hash"])),
+                        document.encode("utf-8"),
+                    )
+                )
+            self._db.run(store.put(tenant, "catalogs", bytes_digest(catalog), catalog))
+        except ArtifactStoreError as failed:
+            raise RuntimeStartError(f"artifact_store:{failed.reason}") from None
+        approved = sorted(spec.approved_orchestrators)
+        try:
+            row = self._db.run(self._publications.get(tenant, spec.agent_id, spec.version))
+            if row is None:
+                row = self._db.run(
+                    self._publications.publish(
+                        tenant,
+                        spec.agent_id,
+                        spec.version,
+                        definition_hash=spec.definition_hash,
+                        catalog_hash=f"sha256:{bytes_digest(catalog)}",
+                        role=spec.role,
+                        approved_orchestrators=approved,
+                        actor=PUBLISHER,
+                        reason="deploy",
+                    )
+                )
+            elif row.definition_hash != spec.definition_hash:
+                raise RuntimeStartError("publication_conflict")
+            elif row.desired != "active" or list(row.approved_orchestrators) != approved:
+                row = self._db.run(
+                    self._publications.change(
+                        tenant,
+                        spec.agent_id,
+                        spec.version,
+                        expected_generation=row.generation,
+                        desired="active",
+                        approved_orchestrators=approved,
+                        actor=PUBLISHER,
+                        reason="deploy",
+                    )
+                )
+        except StalePublicationError:
+            raise RuntimeStartError("publication_stale") from None
+        except PublicationError as failed:
+            raise RuntimeStartError(f"publication:{failed.reason}") from None
+        self._await_observed(spec, row.generation, "serving")
+
+    def _await_observed(self, spec: RuntimeSpec, generation: int, state: str) -> None:
+        deadline = time.monotonic() + READY_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            observed = self._db.run(
+                self._publications.observed(spec.tenant_id, spec.agent_id, spec.version)
             )
-        return handle
+            if observed is not None and observed.generation >= generation:
+                if observed.state == state:
+                    return
+                if observed.state == "refused":
+                    reason = observed.reason or "activation_refused"
+                    raise RuntimeStartError(f"activation_refused:{reason}"[:128])
+            time.sleep(0.2)
+        raise RuntimeStartError("publication_not_observed")
 
     def _check_ready(self, handle: RuntimeHandle, spec: RuntimeSpec) -> None:
         try:
@@ -342,7 +498,9 @@ class TenantHostSupervisor(Supervisor):
 
     def stop(self, tenant_id: str, agent_id: str, version: int) -> None:
         """Deactivate ONE agent version in the tenant runtime (the others keep serving)."""
-        host = self.host(tenant_id)
+        if self._artifact_store is not None:
+            self._unpublish(tenant_id, agent_id, version)
+        host = None if self._artifact_store is not None else self.host(tenant_id)
         if host is not None:
             with contextlib.suppress(OSError, urllib.error.URLError, ValueError):
                 _request(
@@ -356,6 +514,32 @@ class TenantHostSupervisor(Supervisor):
                 "version = ?",
                 (tenant_id, agent_id, version),
             )
+
+    def _unpublish(self, tenant_id: str, agent_id: str, version: int) -> None:
+        """Record the version as desired ``inactive`` (a stale read is retried once with the
+        fresh generation); the runtime retires it on its next pass."""
+        spec = RuntimeSpec(tenant_id, agent_id, version, "standard", (), "sha256:" + "0" * 64)
+        for _ in range(2):
+            row = self._db.run(self._publications.get(tenant_id, agent_id, version))
+            if row is None or row.desired == "inactive":
+                return
+            try:
+                row = self._db.run(
+                    self._publications.change(
+                        tenant_id,
+                        agent_id,
+                        version,
+                        expected_generation=row.generation,
+                        desired="inactive",
+                        actor=PUBLISHER,
+                        reason="retire",
+                    )
+                )
+            except StalePublicationError:
+                continue
+            with contextlib.suppress(RuntimeStartError):
+                self._await_observed(spec, row.generation, "inactive")
+            return
 
     def instances(self, tenant_id: str) -> dict[tuple[str, int], str]:
         """``(agent, version) -> instance id`` of every activation (changes on recompose)."""

@@ -62,6 +62,13 @@ ENV_ACCOUNT_DIRECTORY: Final = "PANASA_FACTORY_ACCOUNT_DIRECTORY"
 # runtime per tenant, provisioned separately from deployment; agents are published into it).
 ENV_RUNTIME_TOPOLOGY: Final = "PANASA_FACTORY_RUNTIME_TOPOLOGY"
 RUNTIME_TOPOLOGIES: Final = ("per-agent", "per-tenant")
+# D16F-F2-R3 (AR-1120-1): how a published version reaches the shared tenant runtime.
+# "control" (default; F2): the control channel. "artifact-store" (per-tenant only): the
+# Factory writes the immutable artifact to a content-addressed store and the authoritative
+# desired version to PostgreSQL (gated migration 0027); the tenant runtime pulls and verifies.
+ENV_ARTIFACT_DELIVERY: Final = "PANASA_FACTORY_ARTIFACT_DELIVERY"
+ARTIFACT_DELIVERIES: Final = ("control", "artifact-store")
+ENV_ARTIFACT_STORE_DIR: Final = "PANASA_FACTORY_ARTIFACT_STORE_DIR"
 ACCOUNT_DIRECTORIES: Final = ("postgres",)
 IDP_KEYS: Final = (
     ENV_ACCOUNT_DIRECTORY,
@@ -276,6 +283,8 @@ class FactorySettings:
     cognito: CognitoSettings | None = None
     account_directory: str | None = None
     runtime_topology: str = "per-agent"
+    artifact_delivery: str = "control"
+    artifact_store_dir: Path | None = None
 
     @property
     def accounts_database(self) -> Path:
@@ -351,6 +360,12 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         raise SettingsError(f"invalid_or_missing:{ENV_RUNTIME_TOPOLOGY}")
     if directory is not None and directory not in ACCOUNT_DIRECTORIES:
         raise SettingsError(f"invalid_or_missing:{ENV_ACCOUNT_DIRECTORY}")
+    delivery = env.get(ENV_ARTIFACT_DELIVERY) or "control"
+    if delivery not in ARTIFACT_DELIVERIES or (
+        delivery == "artifact-store" and topology != "per-tenant"
+    ):
+        raise SettingsError(f"invalid_or_missing:{ENV_ARTIFACT_DELIVERY}")
+    store_dir = env.get(ENV_ARTIFACT_STORE_DIR)
     return FactorySettings(
         environment=env["RUNTIME_ENVIRONMENT"],
         data_dir=Path(data),
@@ -370,4 +385,10 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
         cognito=cognito,
         account_directory=directory,
         runtime_topology=topology,
+        artifact_delivery=delivery,
+        artifact_store_dir=(
+            (Path(store_dir) if store_dir else Path(data) / "artifact-store")
+            if delivery == "artifact-store"
+            else None
+        ),
     )

@@ -13,7 +13,9 @@ async def call(
     raw: bytes | None = None,
     token: str | None = None,
     headers: dict[str, str] | None = None,
+    response_headers: dict[str, str] | None = None,
 ) -> tuple[int, Any]:
+    """``response_headers``, when given, receives the response headers (lower-cased names)."""
     payload = raw if raw is not None else (b"" if body is None else json.dumps(body).encode())
     header_list = [(b"content-type", b"application/json")]
     header_list.append((b"content-length", str(len(payload)).encode()))
@@ -50,6 +52,9 @@ async def call(
         nonlocal status
         if message["type"] == "http.response.start":
             status = message["status"]
+            if response_headers is not None:
+                for name, value in message.get("headers", []):
+                    response_headers[name.decode().lower()] = value.decode()
         elif message["type"] == "http.response.body":
             chunks.append(message.get("body", b""))
 

@@ -128,7 +128,9 @@ async def make_factory(root: Path, **extra: str) -> Factory:
     it reuses the same database (durable state), never a new one."""
     database = DATABASES_BY_ROOT.get(root)
     if database is None:
-        database = FactoryDatabase(root)
+        pull = extra.get("PANASA_FACTORY_ARTIFACT_DELIVERY") == "artifact-store"
+        # D16F-F2-R3: artifact-store delivery needs gated 0027 (disposable database only)
+        database = FactoryDatabase(root, activate=frozenset({"agent_publications"} if pull else ()))
         await database.create()
         DATABASES_BY_ROOT[root] = database
     services = build_services(factory_env(root, **database.env(), **extra))

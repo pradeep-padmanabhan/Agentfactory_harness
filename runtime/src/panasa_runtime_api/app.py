@@ -110,6 +110,7 @@ def _fixed(status: int, detail: str) -> JSONResponse:
 
 
 RUNTIME_BUSY: Final = "runtime_busy"
+RETRY_AFTER_SECONDS: Final = "1"
 
 
 def _connection_budget_exhausted(error: BaseException) -> bool:
@@ -312,7 +313,14 @@ def create_app(
         if isinstance(error, CheckpointError | LookupError):
             return _fixed(404, NOT_FOUND)
         if isinstance(error, DependencyUnavailableError) and _connection_budget_exhausted(error):
-            return _fixed(503, RUNTIME_BUSY)  # backpressure: retry later, nothing executed
+            # backpressure before execution (nothing ran): retry later. AR-1120-1: callers
+            # retry a bounded number of times, and only idempotent operations (or operations
+            # covered by an idempotency contract) are retried automatically.
+            return JSONResponse(
+                {"detail": RUNTIME_BUSY},
+                status_code=503,
+                headers={"Retry-After": RETRY_AFTER_SECONDS},
+            )
         return _fixed(500, "Agent execution failed")
 
     # --- health -------------------------------------------------------------------------

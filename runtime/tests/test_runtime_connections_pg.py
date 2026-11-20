@@ -318,14 +318,19 @@ async def test_exhausting_the_tenant_budget_fails_fast_and_recovers(
             await pool.acquire()
         clock = asyncio.get_running_loop().time
         started = clock()
-        status, body = await call(app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token)
+        seen: dict[str, str] = {}
+        status, body = await call(
+            app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token, response_headers=seen
+        )
         assert (status, body) == (503, {"detail": "runtime_busy"})  # not a hang, not a 500
+        assert seen["retry-after"] == "1"  # AR-1120-1: callers back off, bounded retries
         assert clock() - started < 10
         assert await server_connections(world) == 1  # the budget held: no extra connection
     finally:
         await pool.release(held)
     assert await chat(app, "payments", 1, token) == 200
-    assert (await _resources(app))["database"]["waiting"] == 0
+    database = (await _resources(app))["database"]
+    assert database["waiting"] == 0 and database["exhausted"] >= 1  # monitored
     await app.host.close()
     assert await settle(world, 0) == 0
 

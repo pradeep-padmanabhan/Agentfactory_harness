@@ -116,6 +116,18 @@ DEFAULT_DB_MAX_CONNECTIONS: Final = 10
 MAX_DB_CONNECTIONS: Final = 100
 DEFAULT_DB_ACQUIRE_TIMEOUT: Final = 5.0
 MAX_DB_ACQUIRE_TIMEOUT: Final = 60.0
+# D16F-F2-R3 (AR-1120-1): how agent versions reach this runtime.
+#   control   (default; local F2): the Factory publishes through the control channel.
+#   reconcile: this runtime PULLS: desired versions from PostgreSQL (gated migration 0027),
+#              artifacts from the artifact store, verified against the exact pin; the control
+#              channel's PUT/DELETE are disabled (the Factory never pushes).
+ENV_DELIVERY: Final = "PANASA_TENANT_DELIVERY"
+DELIVERY_MODES: Final = ("control", "reconcile")
+ENV_ARTIFACT_STORE: Final = "PANASA_ARTIFACT_STORE"
+ENV_ARTIFACT_STORE_DIR: Final = "PANASA_ARTIFACT_STORE_DIR"
+ENV_RECONCILE_SECONDS: Final = "PANASA_TENANT_RECONCILE_SECONDS"
+DEFAULT_RECONCILE_SECONDS: Final = 5.0
+RETRY_AFTER_SECONDS: Final = "1"
 
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
@@ -234,6 +246,8 @@ class TenantRuntimeHost:
         limits: HostLimits,
         compose: Callable[..., Awaitable[RuntimeComposition]] = compose_runtime,
         pools: Any = None,
+        delivery: str = "control",
+        reconcile_seconds: float = DEFAULT_RECONCILE_SECONDS,
     ) -> None:
         """``pools``: the tenant's pool set, OWNED by this host (closed by ``close``) and lent
         to every composition. ``None`` with SQLite stores."""
@@ -253,6 +267,11 @@ class TenantRuntimeHost:
         self._lock = asyncio.Lock()
         self._inflight = 0
         self._draining: set[asyncio.Task[None]] = set()
+        self.delivery = delivery
+        self.reconcile_seconds = reconcile_seconds
+        self.reconciler: Any = None  # TenantReconciler in "reconcile" delivery (from_env)
+        self.last_reconcile: dict[str, Any] | None = None
+        self.rejected_busy = 0
         self.control = self._control_app()
 
     # --- construction ----------------------------------------------------------------------
@@ -294,6 +313,29 @@ class TenantRuntimeHost:
             backend = store_backend(env)
         except ValueError:
             reasons.append("tenant_host_store_backend_invalid")
+        delivery = env.get(ENV_DELIVERY) or "control"
+        store_dir = env.get(ENV_ARTIFACT_STORE_DIR, "")
+        reconcile_seconds = DEFAULT_RECONCILE_SECONDS
+        if delivery not in DELIVERY_MODES:
+            reasons.append("tenant_host_delivery_invalid")
+        elif delivery == "reconcile":
+            if backend != "postgres":  # D-R3-5: the desired state is PostgreSQL only
+                reasons.append("tenant_host_reconcile_requires_postgres")
+            store = env.get(ENV_ARTIFACT_STORE) or "file"
+            if store == "s3":  # the AWS store is prepared but not wired (F5)
+                reasons.append("tenant_host_artifact_store_not_available")
+            elif store != "file":
+                reasons.append("tenant_host_artifact_store_invalid")
+            elif not store_dir or not Path(store_dir).is_dir():
+                reasons.append("tenant_host_artifact_store_missing")
+            try:
+                reconcile_seconds = float(
+                    env.get(ENV_RECONCILE_SECONDS) or DEFAULT_RECONCILE_SECONDS
+                )
+            except ValueError:
+                reconcile_seconds = -1.0
+            if not 0.1 <= reconcile_seconds <= 300:
+                reasons.append("tenant_host_reconcile_interval_invalid")
         if reasons or root is None or limits is None:
             raise HarnessStartupError(sorted(set(reasons)))
         pools = None
@@ -313,9 +355,13 @@ class TenantRuntimeHost:
             ENV_ROOT,
             ENV_DB_MAX_CONNECTIONS,
             ENV_DB_ACQUIRE_TIMEOUT,
+            ENV_DELIVERY,
+            ENV_ARTIFACT_STORE,
+            ENV_ARTIFACT_STORE_DIR,
+            ENV_RECONCILE_SECONDS,
             *DEFAULT_LIMITS,
         }
-        return cls(
+        host = cls(
             {k: v for k, v in env.items() if k not in excluded},
             tenant_id=tenant,
             root=root.resolve(),
@@ -323,7 +369,19 @@ class TenantRuntimeHost:
             limits=limits,
             compose=compose,
             pools=pools,
+            delivery=delivery,
+            reconcile_seconds=reconcile_seconds,
         )
+        if delivery == "reconcile":
+            from panasa_providers_postgres.publications import PgPublicationStore
+            from panasa_runtime_core.config.artifact_store import FileArtifactStore
+
+            from panasa_runtime_api.reconciler import TenantReconciler
+
+            host.reconciler = TenantReconciler(
+                host, PgPublicationStore(host._lent), FileArtifactStore(Path(store_dir))
+            )
+        return host
 
     # --- activations -------------------------------------------------------------------------
 
@@ -490,6 +548,25 @@ class TenantRuntimeHost:
             with contextlib.suppress(Exception):
                 await self.pools.close()
 
+    async def reconcile(self) -> dict[str, Any] | None:
+        """One pull pass ("reconcile" delivery); never raises. The summary (labels and reason
+        codes only) is kept for ``GET /control/resources``."""
+        if self.reconciler is None:
+            return None
+        try:
+            result = await self.reconciler.reconcile_once()
+            summary: dict[str, Any] = {
+                "activated": result.activated,
+                "retired": result.retired,
+                "refused": result.refused,
+                "serving": len(self._active),
+                "error": result.error,
+            }
+        except Exception:
+            summary = {"error": "reconcile_failed"}
+        self.last_reconcile = summary
+        return summary
+
     def resources(self) -> dict[str, Any]:
         """Counts only: no connection details, nothing about another tenant."""
         database: dict[str, Any] | None = None
@@ -498,13 +575,16 @@ class TenantRuntimeHost:
             database = {
                 "budget": self.limits.db_max_connections,
                 "acquire_timeout_seconds": self.limits.db_acquire_timeout,
-                **(stats or {"open": 0, "idle": 0, "in_use": 0, "waiting": 0}),
+                **(stats or {"open": 0, "idle": 0, "in_use": 0, "waiting": 0, "exhausted": 0}),
             }
         return {
             "tenant_id": self.tenant_id,
             "agents": len(self._active),
             "draining": len(self._draining),
             "inflight": self._inflight,
+            "rejected_busy": self.rejected_busy,
+            "delivery": self.delivery,
+            "last_reconcile": self.last_reconcile,
             "limits": {
                 "max_agents": self.limits.max_agents,
                 "max_inflight": self.limits.max_inflight,
@@ -545,6 +625,10 @@ class TenantRuntimeHost:
             openapi_url=None,
         )
         unauthorized = JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        # D-R3-2: in "reconcile" delivery the runtime pulls; the Factory never pushes.
+        disabled = JSONResponse(
+            {"detail": {"reasons": ["control_channel_disabled"]}}, status_code=409
+        )
 
         @app.get("/control/agents")
         async def agents(authorization: str | None = Header(default=None)) -> Any:
@@ -570,6 +654,8 @@ class TenantRuntimeHost:
         ) -> Any:
             if not self._authorised(authorization):
                 return unauthorized
+            if self.delivery == "reconcile":
+                return disabled
             try:
                 activation, outcome = await self.activate(agent_id, version, body)
             except ActivationRefusedError as refused:
@@ -584,6 +670,8 @@ class TenantRuntimeHost:
         ) -> Any:
             if not self._authorised(authorization):
                 return unauthorized
+            if self.delivery == "reconcile":
+                return disabled
             if not await self.deactivate(agent_id, version):
                 return JSONResponse({"detail": "Not found"}, status_code=404)
             return {"agent_id": agent_id, "version": version, "deactivated": True}
@@ -591,7 +679,9 @@ class TenantRuntimeHost:
         return app
 
 
-async def _json(send: Send, status: int, body: Any) -> None:
+async def _json(
+    send: Send, status: int, body: Any, headers: tuple[tuple[bytes, bytes], ...] = ()
+) -> None:
     raw = json.dumps(body).encode("utf-8")
     await send(
         {
@@ -600,6 +690,7 @@ async def _json(send: Send, status: int, body: Any) -> None:
             "headers": [
                 (b"content-type", b"application/json"),
                 (b"content-length", str(len(raw)).encode()),
+                *headers,
             ],
         }
     )
@@ -647,6 +738,7 @@ class TenantHostApp:
         self.host = host
         self._interval = recovery_interval
         self._sweeper: asyncio.Task[None] | None = None
+        self._reconciling: asyncio.Task[None] | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -703,7 +795,13 @@ class TenantHostApp:
             host._inflight >= host.limits.max_inflight
             or activation.inflight >= host.limits.max_agent_inflight
         ):
-            await _json(send, 429, {"detail": "runtime_busy"})
+            host.rejected_busy += 1
+            await _json(
+                send,
+                429,
+                {"detail": "runtime_busy"},
+                ((b"retry-after", RETRY_AFTER_SECONDS.encode()),),
+            )
             return
         host._inflight += 1
         activation.inflight += 1
@@ -743,12 +841,20 @@ class TenantHostApp:
             if message["type"] == "lifespan.startup":
                 if self._interval:
                     self._sweeper = asyncio.get_running_loop().create_task(self._sweep_loop())
+                if self.host.reconciler is not None:
+                    # restart / recovery: the active set is rebuilt from the desired state
+                    # (no Factory involvement), then kept in step every interval
+                    await self.host.reconcile()
+                    self._reconciling = asyncio.get_running_loop().create_task(
+                        self._reconcile_loop()
+                    )
                 await send({"type": "lifespan.startup.complete"})
             elif message["type"] == "lifespan.shutdown":
-                if self._sweeper is not None:
-                    self._sweeper.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await self._sweeper
+                for task in (self._sweeper, self._reconciling):
+                    if task is not None:
+                        task.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await task
                 await self.host.close()
                 await send({"type": "lifespan.shutdown.complete"})
                 return
@@ -759,6 +865,11 @@ class TenantHostApp:
             with contextlib.suppress(Exception):
                 await self.host.sweep()
             await asyncio.sleep(self._interval)
+
+    async def _reconcile_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.host.reconcile_seconds)
+            await self.host.reconcile()
 
 
 def new_control_token() -> str:

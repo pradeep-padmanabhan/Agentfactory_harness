@@ -151,6 +151,13 @@ GATED: Final[dict[int, tuple[str, str]]] = {
         "factory_account_directory",
         "391be4cca74718d7e562dd0b200210ebe2b855355a37f2b305fe56aa9dd1bb8d",
     ),
+    # 0027 (D16F-F2-R3, D-R3-5, AR-1120-1, 2026-11-20): authoritative desired agent versions
+    # for the shared tenant runtime's pull reconciliation. Approved for LOCAL implementation
+    # only; never applied by a routine run or to a persistent database without approval.
+    27: (
+        "agent_publications",
+        "a87b428b44cffcb09a0241bff43f6ee86485dd81af1737634382a908816460f0",
+    ),
 }
 
 

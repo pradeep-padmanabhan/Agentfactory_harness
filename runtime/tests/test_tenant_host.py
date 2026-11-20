@@ -320,10 +320,12 @@ async def test_agent_and_concurrency_limits_refuse_without_queueing(tmp_path: Pa
     assert activation is not None
     activation.inflight = 1  # one request already in flight for this agent
     token = _token(env, "payments")
-    assert await call(app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token) == (
-        429,
-        {"detail": "runtime_busy"},
-    )
+    seen: dict[str, str] = {}
+    assert await call(
+        app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token, response_headers=seen
+    ) == (429, {"detail": "runtime_busy"})
+    assert seen["retry-after"] == "1"  # AR-1120-1: back off before retrying
+    assert app.host.resources()["rejected_busy"] == 1  # monitored
     activation.inflight = 0
     assert (await call(app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token))[0] == 200
 
@@ -502,3 +504,32 @@ async def test_sqlite_hosts_have_no_pool_and_report_no_database(tmp_path: Path) 
     status, body = await call(app, "GET", "/control/resources", token=CONTROL)
     assert status == 200 and body["database"] is None and body["agents"] == 0
     assert (await call(app, "GET", "/control/resources", token="x" * 48))[0] == 401
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"PANASA_TENANT_DELIVERY": "push"}, "tenant_host_delivery_invalid"),
+        # D-R3-5: the authoritative desired state is PostgreSQL only
+        ({"PANASA_TENANT_DELIVERY": "reconcile"}, "tenant_host_reconcile_requires_postgres"),
+        (
+            {"PANASA_TENANT_DELIVERY": "reconcile", "PANASA_ARTIFACT_STORE": "s3"},
+            "tenant_host_artifact_store_not_available",
+        ),
+        (
+            {"PANASA_TENANT_DELIVERY": "reconcile", "PANASA_ARTIFACT_STORE": "ftp"},
+            "tenant_host_artifact_store_invalid",
+        ),
+        ({"PANASA_TENANT_DELIVERY": "reconcile"}, "tenant_host_artifact_store_missing"),
+        (
+            {"PANASA_TENANT_DELIVERY": "reconcile", "PANASA_TENANT_RECONCILE_SECONDS": "0"},
+            "tenant_host_reconcile_interval_invalid",
+        ),
+    ],
+)
+def test_an_incomplete_reconcile_configuration_is_refused(
+    tmp_path: Path, change: dict[str, str], reason: str
+) -> None:
+    with pytest.raises(HarnessStartupError) as refused:
+        TenantRuntimeHost.from_env(_env(tmp_path, "tenant-a", **change))
+    assert reason in refused.value.reasons
