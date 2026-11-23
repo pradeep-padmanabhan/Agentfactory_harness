@@ -441,3 +441,60 @@ def test_d16f_each_tenant_has_its_own_runtime_login_and_control_credential() -> 
     # control values are written by the operator, never generated into Terraform state
     assert "aws_secretsmanager_secret_version" not in platform
     assert "random_password" not in platform
+
+
+# --- D16F-R3 (AR-1120-1/2, AR-1123-1): the non-production artifact store --------------------------
+
+
+def test_d16f_r3_artifact_bucket_is_governance_locked_with_one_key_per_tenant() -> None:
+    module = (MODULES / "artifact_store" / "main.tf").read_text("utf-8")
+    assert "object_lock_enabled = true" in module and "force_destroy       = false" in module
+    assert re.search(r'mode\s*=\s*"GOVERNANCE"', module)  # D-R3-4; COMPLIANCE is separate
+    assert "COMPLIANCE" not in module.split("# Object Lock protects")[1]
+    assert re.search(
+        r'resource "aws_kms_key" "tenant" \{\s*for_each\s*=\s*toset\(var\.tenants\)', module
+    )
+    assert '"kms:EncryptionContext:panasa-tenant" = each.value' in module  # D-R3-3
+    assert "s3:if-none-match" in module  # write once
+    assert "aws:SourceVpce" in module  # through the gateway endpoint only
+
+
+def test_d16f_r3_terraform_policies_cover_the_adapters_iam_policies() -> None:
+    """The Terraform task policies and bucket policy carry every action the adapter's
+    ``iam_policies`` allows or denies (the adapter is the reference)."""
+    from datetime import timedelta
+
+    from panasa_providers_aws.artifact_store import ArtifactLocation, iam_policies
+
+    module = (MODULES / "artifact_store" / "main.tf").read_text("utf-8")
+    policies = iam_policies(
+        ArtifactLocation(
+            "panasa-nonprod-artifacts-111111111111",
+            "111111111111",
+            "synthetic-a",
+            "arn:aws:kms:eu-west-2:111111111111:key/a",
+            timedelta(days=30),
+        )
+    )
+    for document in policies.values():
+        for statement in document["Statement"]:
+            actions = statement["Action"]
+            for action in actions if isinstance(actions, list) else [actions]:
+                assert f'"{action}"' in module, action
+
+
+def test_d16f_r3_pull_delivery_stays_off_until_f5() -> None:
+    platform = (ENVS / "platform" / "main.tf").read_text("utf-8")
+    variables = (ENVS / "platform" / "variables.tf").read_text("utf-8")
+    assert re.search(
+        r'variable "artifact_delivery" \{[^}]*default\s*=\s*"control"', variables, re.S
+    )
+    factory_env = platform.split('module "control_plane"')[1].split("secret_files")[0]
+    assert 'var.artifact_delivery == "artifact-store" ? {' in factory_env
+    assert 'PANASA_FACTORY_ARTIFACT_STORE        = "s3"' in factory_env
+    # the publisher permissions are a separate resource (no cycle with the service)
+    assert 'resource "aws_iam_role_policy" "factory_artifact_publisher"' in platform
+    tenant = (MODULES / "tenant_runtime" / "main.tf").read_text("utf-8")
+    assert re.search(r'variable "artifact_delivery" \{.*?default\s*=\s*"control"', tenant, re.S)
+    stack = (ENVS / "tenant-runtime" / "main.tf").read_text("utf-8")
+    assert re.search(r'variable "artifact_delivery" \{.*?default\s*=\s*"control"', stack, re.S)

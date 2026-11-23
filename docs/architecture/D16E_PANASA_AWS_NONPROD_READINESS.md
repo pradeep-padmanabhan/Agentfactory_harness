@@ -286,3 +286,25 @@ Decisions AR-1120-1 (F2 follow-up accepted; D-R3-1..6), record AR-1120-2, report
   - CI/CD activation and security scanning;
   - K-1, K-2, C-1, PV-K1, H-6, O1 and DB-A.
 - **AWS deployment and customer VPC deployment remain blocked.** Local verification results: report §7.
+
+---
+
+## 14. Status after R3 completion (2026-11-23, local only)
+
+Decisions AR-1123-1, record AR-1123-2, report `D16F_R3_IMPLEMENTATION_REPORT.md` §8.
+
+- The Factory's S3 artifact publisher is wired under the approved narrow boundary exception: one module, one providers-aws module, and one store per tenant with its own KMS key.
+- Mocked Terraform now exists and is not applied:
+  - the non-production artifact bucket (GOVERNANCE Object Lock, versioning, TLS only, gateway-endpoint only, write-once, tenant key only, break-glass-only retention controls);
+  - one KMS key per tenant;
+  - publisher and runtime task policies;
+  - the pull switches in the platform and tenant-runtime stacks.
+- Both switches **default to `control`** and must stay there until F5 wires the runtime's S3 retrieval.
+- **Still blocking AWS:**
+  - F5 (runtime AWS composition, including S3 retrieval, and capacity/load testing);
+  - real AWS validation of IAM, KMS, `ExpectedBucketOwner`, Object Lock and VPC endpoints, plus per-tenant KMS cost and quota validation;
+  - container HIGH vulnerabilities;
+  - ClamAV operational integration;
+  - CI/CD activation and security scanning;
+  - K-1, K-2, C-1, PV-K1, H-6, O1 and DB-A.
+- **AWS deployment and customer VPC deployment remain blocked.**

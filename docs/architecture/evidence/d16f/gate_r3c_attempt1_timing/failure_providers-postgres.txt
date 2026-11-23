@@ -1,0 +1,31 @@
+........................................................................ [ 10%]
+........................................................................ [ 21%]
+........................................................................ [ 32%]
+........................................................................ [ 43%]
+........................................................................ [ 54%]
+........................................................................ [ 65%]
+........................................................................ [ 76%]
+........................................................................ [ 87%]
+......F................................................................. [ 98%]
+.........                                                                [100%]
+================================== FAILURES ===================================
+__ test_takeover_transfers_ownership_only_after_expiry_and_never_increments ___
+
+pools = <panasa_providers_postgres.pools.ResolvedTenantPools object at 0x000002343AADE660>
+
+    async def test_takeover_transfers_ownership_only_after_expiry_and_never_increments(
+        pools: ResolvedTenantPools,
+    ) -> None:
+        journal = PgToolJournal(pools)
+        call = make_call("c-take", "pay", amount="5")
+        op = _op("run-take", call)
+        owner = await journal.begin_operation(CTX, "run-take", call, op, 0.3)
+        assert owner is not None
+>       assert await journal.takeover(CTX, "run-take", call, op, 30) is None  # lease active
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert AttemptLease(attempt=1, lease_until=2026-11-23T09:30:14.809826+00:00) is None
+
+tests\test_tool_idempotency.py:159: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_tool_idempotency.py::test_takeover_transfers_ownership_only_after_expiry_and_never_increments
+1 failed, 656 passed in 435.17s (0:07:15)

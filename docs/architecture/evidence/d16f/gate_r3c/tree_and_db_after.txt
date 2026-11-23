@@ -1,0 +1,6 @@
+after gate + emulator:
+02cfd5dd9cf0c6e414c53e20aace28cdc9b765556dd434e057e371565d8e308e files=1337
+7d423b4485262725183ab9514aad0cd62b52bc4c
+databases: ['panasa', 'panasa_devact_0019', 'postgres']
+panasa: migrations=0 (last=None) tables=0 rows=0 fingerprint=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+panasa_devact_0019: migrations=23 (last=23) tables=55 rows=89 fingerprint=5cead44ca8bc3336f0364cec189b035ddc48dd72a7940361fab4f373e73e2052

@@ -1,8 +1,10 @@
 """D16F-F2-R3 (D-R3-1..6, AR-1120-1): the AWS artifact store for published agent artifacts.
-PREPARED, NOT WIRED: nothing composes it yet (the Factory may not import this package without
-an approved boundary exception, and the runtime's AWS composition is F5), no bucket exists,
-and it has been exercised only against in-process emulation (moto) and the local AWS Emulator.
-It never contacts AWS by itself; the caller supplies the S3 client.
+Publisher side wired into the Factory under the approved narrow boundary exception (D16F-R3-R1,
+AR-1123-1: the Factory's ``artifact_publisher`` module may import this module only, through
+``platform_store``). The runtime's retrieval is part of its AWS composition (F5) and is not
+wired. No bucket exists (Terraform ``modules/artifact_store`` is prepared, not applied), and
+this module has been exercised only against in-process emulation (moto) and the local AWS
+Emulator. It never contacts AWS by itself; the caller supplies the S3 client.
 
 Same shape as ``panasa_runtime_core.config.artifact_store.ArtifactStore`` (the packages share
 no code here: the slim install has no Runtime Core, D16F-C7), so the key rule is a copy
@@ -256,6 +258,13 @@ class S3ArtifactStore:
         return bytes(raw)
 
 
+def platform_store(location: ArtifactLocation, region: str) -> S3ArtifactStore:
+    """The store a platform service (the Factory publisher, D16F-R3-R1 / AR-1123-1) uses: an
+    S3 client with the task role's credentials only (no static keys, profiles or endpoint
+    override), bound to ONE tenant's location."""
+    return S3ArtifactStore(_sdk.platform_client("s3", region), location)
+
+
 def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
     """Least-privilege policy documents for ONE tenant's prefix and key (to be attached by
     customer/platform Terraform; validated against real IAM only in the separately approved
@@ -351,4 +360,5 @@ __all__ = [
     "encryption_context",
     "iam_policies",
     "object_key",
+    "platform_store",
 ]

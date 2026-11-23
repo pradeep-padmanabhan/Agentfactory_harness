@@ -119,3 +119,61 @@ only to disposable test databases; no persistent migration.
 
 These results are local only. They do not validate real AWS IAM, KMS, `ExpectedBucketOwner`,
 Object Lock compliance, VPC endpoints or customer VPC isolation.
+
+## 8. R3 completion: S3 publisher wiring and Terraform (2026-11-23, local only)
+
+Decisions AR-1123-1 (narrow boundary exception; complete R3 locally; JSON-value idempotency
+accepted). Record AR-1123-2. Base commit `7d423b4`.
+
+### 8.1 Factory S3 publisher
+
+- `control-plane/src/panasa_factory_api/artifact_publisher.py` is the **second and last** approved
+  importer of providers-aws in the Factory, and imports `panasa_providers_aws.artifact_store`
+  only. `tests/test_boundaries.py` lists exactly two exceptions, and
+  `test_artifact_publisher.py` asserts the complete importer map.
+- Configuration: `PANASA_FACTORY_ARTIFACT_STORE` is `file` (default) or `s3`. `s3` is refused
+  unless delivery is `artifact-store` and the bucket, owner account, region, tenant-to-key map
+  and retention (1–3650 days, default 30) are all set.
+- Each tenant gets its own `S3ArtifactStore`, bound to its prefix and key and built lazily through
+  `platform_store` (task-role credentials only, no endpoint override). A tenant without a key is
+  refused, and AWS errors become core reason codes. If the slim providers-aws isn't installed,
+  the Factory refuses to start.
+- A tenant runtime provisioned for an `s3` publisher is told `PANASA_ARTIFACT_STORE=s3`, and it
+  refuses (`tenant_host_artifact_store_not_available`) until F5 wires retrieval. That is
+  intentional and fail closed.
+
+### 8.2 Terraform (mocked tests only; nothing applied)
+
+| Component | What it enforces |
+|---|---|
+| `modules/artifact_store` (new) | One bucket per environment and account, with Object Lock **GOVERNANCE** (30 days by default; COMPLIANCE needs a separate decision), versioning, owner-enforced ownership, all public access blocked and TLS only. One **rotating KMS key per tenant**, usable only via S3, only with that tenant's encryption context and only by the publisher and that tenant's runtime (matched by role-name pattern, because runtime roles are created later). The bucket policy refuses writes outside tenant prefixes, non-write-once writes, writes not encrypted with that prefix's tenant key, publisher or runtime access outside the S3 gateway endpoint, and any weakening of retention by anyone but break-glass. It also produces publisher and per-tenant runtime task policies |
+| `environments/nonprod/platform` | Creates the module and attaches the publisher policy to the control-plane task role as a **separate** resource (acyclic). It publishes `platform/artifact_bucket` and `tenants/<t>/artifact_kms_key_arn`. The Factory's S3 settings appear only with `artifact_delivery = "artifact-store"` (default **`control`**) |
+| `modules/tenant_runtime`, `environments/nonprod/tenant-runtime` | `artifact_delivery = "reconcile"` reads this tenant's key and the bucket, grants read-only access to its own prefix and key (never write, delete, list or bypass) and sets the pull environment. Default **`control`**. The delivery keys can't be overridden through `environment_variables` |
+
+Both switches stay `control` until F5 wires the runtime's S3 retrieval.
+
+### 8.3 Results (before the gate)
+
+| Suite | Result |
+|---|---|
+| `modules/artifact_store` `terraform test` (new) | 5 passed |
+| `modules/tenant_runtime` `terraform test` | 13 passed (+3) |
+| platform and tenant-runtime stacks `terraform validate` | valid |
+| providers-aws `test_artifact_store.py` (+ `platform_store` on moto) | 10 passed |
+| providers-aws `test_iac_nonprod.py` (+3: bucket, policy sync with `iam_policies`, switches default off) | 34 passed |
+| control-plane `test_artifact_publisher.py` (new), `test_boundaries.py`, `test_artifact_delivery.py` | 18 passed |
+
+### 8.4 Final verification (same code tree)
+
+Code tree `02cfd5dd9cf0c6e414c53e20aace28cdc9b765556dd434e057e371565d8e308e` (1,337 files, base 7d423b4) before the gate and again after the gate and emulator. Evidence: `evidence/d16f/gate_r3c/`, `evidence/d16f/emulator_r3c/`.
+
+| Check | Result |
+|---|---|
+| Gate attempt 1 | **Failed (preserved)**: one providers-postgres lease-takeover timing test (`test_takeover_transfers_ownership_only_after_expiry_and_never_increments`) failed. Its 0.3 s lease expired early under full-suite load. This change does not touch providers-postgres. The test passes 6/6 in isolation. Root cause is in `gate_r3c_attempt1_timing/ROOT_CAUSE.md`. The test was not modified. |
+| Gate rerun (unchanged tree) | **ALL GATES PASSED (including tracing-on)**:<br>• runtime-core 1615<br>• rag-engine 65<br>• agent-harness 638 (+3 skipped)<br>• model-gateway 109<br>• providers-local 107<br>• providers-aws 511 (+31 skipped)<br>• langgraph-adapter 42<br>• runtime 258<br>• decision-authority 312<br>• control-plane 362 (+1 skipped)<br>• providers-postgres 657<br>• harness-on-langgraph 641<br>• tracing-on: 332 failures, all explained by refusals (0 unexplained) |
+| AWS Emulator suite | 529 passed, 13 skipped. Of the skips, the new one is `platform_store`, which needs the real platform client and is skipped on the emulator by design. |
+| Lock files | All 11 projects pass `uv lock --check --offline`. The control-plane lock is unchanged. |
+| Terraform | All 10 nonprod stacks pass `validate`. Module tests: `artifact_store` 5/5 and `tenant_runtime` 13/13 (mocked providers, no apply). |
+| Persistent databases | Unchanged:<br>• `panasa`: empty<br>• `panasa_devact_0019`: 23 migrations, 55 tables, 89 rows, fingerprint `5cead44c…2052` |
+
+Not validated here: real AWS IAM, KMS key-policy boundaries, S3 Object Lock Governance enforcement and customer VPC isolation. The emulator and the mocked Terraform tests check the generated policy shape only. No migration was applied (0024–0027 remain gated), no AWS pipeline was activated and no real credentials were used.

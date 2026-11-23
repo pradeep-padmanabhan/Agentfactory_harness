@@ -27,7 +27,8 @@ dependencies = [
 [project.optional-dependencies]
 # D16F-C7 (AR-1118-15): the AWS non-production image only. The SLIM providers-aws (AWS SDK,
 # no Harness) for the separate container start-up step (secret delivery to tmpfs, then exec of
-# this service); the service process itself never loads it.
+# this service). Inside the service process only the two approved boundary exceptions load it:
+# Cognito sign-out (AR-1118-15) and the artifact publisher (AR-1123-1).
 aws = ["panasa-providers-aws==0.3.11"]
 
 [dependency-groups]

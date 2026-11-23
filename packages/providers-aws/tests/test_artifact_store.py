@@ -259,3 +259,27 @@ def test_policies_are_least_privilege_for_one_tenant() -> None:
         publisher["Condition"]["StringEquals"]["s3:x-amz-server-side-encryption-aws-kms-key-id"]
         == key
     )
+
+
+@pytest.mark.skipif(
+    selected_backend() == "emulator",
+    reason="the platform client has no endpoint override by design (task role only)",
+)
+async def test_the_platform_store_the_factory_uses_publishes_with_the_task_role(
+    world: World,
+) -> None:
+    """D16F-R3-R1 (AR-1123-1): ``platform_store`` is the ONE entry point the Factory's
+    publisher module may use: a task-role S3 client bound to one tenant's location."""
+    from panasa_providers_aws import _sdk as sdk
+    from panasa_providers_aws.artifact_store import platform_store
+
+    assert "s3" in sdk.PLATFORM_SERVICES
+    with pytest.raises(PermissionError):
+        sdk.platform_client("dynamodb", "eu-west-2")  # still an explicit allow-list
+    store = platform_store(ArtifactLocation(BUCKET, OWNER, A, world.keys[A]), "eu-west-2")
+    raw, digest, pin = _artifact()
+    await store.put(A, "artifacts", digest, raw)
+    fetched = await world.store(A).get(A, "artifacts", digest)
+    assert core_store.verify_published(fetched, pin).definition_hash == pin.definition_hash
+    with pytest.raises(ArtifactStoreError, match="tenant_mismatch"):
+        await store.put(B, "artifacts", digest, raw)

@@ -15,6 +15,7 @@ module "tenant" {
   runtime_image_digest = var.runtime_image_digest
   health_check_command = var.health_check_command
   limits               = var.limits
+  artifact_delivery    = var.artifact_delivery # D16F-R3: "control" until F5
   task_policy_json = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -61,4 +62,10 @@ variable "model_arns" {
 
 output "service_name" {
   value = module.tenant.service_name
+}
+
+variable "artifact_delivery" {
+  description = "control (default) or reconcile (pull from the artifact bucket; needs F5 runtime S3 wiring)"
+  type        = string
+  default     = "control"
 }

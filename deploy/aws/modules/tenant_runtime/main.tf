@@ -55,10 +55,12 @@ variable "environment_variables" {
         "AGENT_ID", "AGENT_DEFINITION_VERSION", "AGENT_DEFINITION_HASH", "PANASA_AGENT_ID",
         "PANASA_AGENT_PIN", "PANASA_LOCAL_DATA_DIR", "PANASA_DELEGATION_TRUST_FILES",
         "PANASA_APPROVED_ORCHESTRATORS", "PANASA_SPECIALIST_ENDPOINTS", "TENANT_ID",
-        "PANASA_TENANT_ID", "PANASA_RUNTIME_MODE",
+        "PANASA_TENANT_ID", "PANASA_RUNTIME_MODE", "PANASA_TENANT_DELIVERY",
+        "PANASA_ARTIFACT_STORE", "PANASA_ARTIFACT_STORE_DIR", "PANASA_ARTIFACT_BUCKET",
+        "PANASA_ARTIFACT_BUCKET_OWNER", "PANASA_ARTIFACT_KMS_KEY_ARN",
       ], k)
     ])
-    error_message = "A tenant runtime is never pinned to an agent, and its tenant and mode are set by this module only."
+    error_message = "A tenant runtime is never pinned to an agent, and its tenant, mode and delivery are set by this module only."
   }
 }
 
@@ -86,6 +88,21 @@ variable "limits" {
       var.limits.db_acquire_timeout_seconds > 0 && var.limits.db_acquire_timeout_seconds <= 60
     )
     error_message = "Limits are within max_agents 1-256, max_inflight 1-1024, max_agent_inflight 1-256, db_max_connections 1-100 (whole), db_acquire_timeout_seconds (0, 60]."
+  }
+}
+
+variable "artifact_delivery" {
+  description = <<-EOT
+    D16F-R3 (AR-1120-2, AR-1123-1): "control" (default; F2 control channel) or "reconcile" (this
+    runtime pulls its tenant's published artifacts from the artifact bucket with read-only
+    access to its own prefix and key). The runtime refuses S3 retrieval until F5 wires it, so
+    keep "control" until then.
+  EOT
+  type        = string
+  default     = "control"
+  validation {
+    condition     = contains(["control", "reconcile"], var.artifact_delivery)
+    error_message = "artifact_delivery must be control or reconcile."
   }
 }
 
@@ -129,11 +146,15 @@ module "network" {
 locals {
   platform_root = "/panasa/${var.environment}/platform"
   tenant_root   = "/panasa/${var.environment}/tenants/${var.tenant_id}"
-  platform_keys = toset([
+  pull          = var.artifact_delivery == "reconcile"
+  platform_keys = toset(concat([
     "cluster_arn", "runtime_repository_arn", "runtime_repository_url", "logs_kms_key_arn",
     "secrets_kms_key_arn", "permissions_boundary_arn", "db_endpoint",
-  ])
-  tenant_keys = toset(["runtime_db_secret_arn", "runtime_control_secret_arn"])
+  ], local.pull ? ["artifact_bucket"] : []))
+  tenant_keys = toset(concat(
+    ["runtime_db_secret_arn", "runtime_control_secret_arn"],
+    local.pull ? ["artifact_kms_key_arn"] : [],
+  ))
 }
 
 data "aws_ssm_parameter" "platform" {
@@ -149,6 +170,39 @@ data "aws_ssm_parameter" "tenant" {
 locals {
   p = { for k, v in data.aws_ssm_parameter.platform : k => nonsensitive(v.value) }
   t = { for k, v in data.aws_ssm_parameter.tenant : k => nonsensitive(v.value) }
+  # D16F-R3: read-only access to THIS tenant's artifacts and key (mirrors
+  # modules/artifact_store runtime_task_policy_json); never write, delete, list or bypass.
+  artifact_bucket = try(local.p["artifact_bucket"], "")
+  artifact_key    = try(local.t["artifact_kms_key_arn"], "")
+  artifact_statements = [for s in [
+    {
+      Sid      = "ReadOwnTenantArtifacts"
+      Effect   = "Allow"
+      Action   = ["s3:GetObject", "s3:GetObjectVersion"]
+      Resource = "arn:aws:s3:::${local.artifact_bucket}/tenants/${var.tenant_id}/*"
+    },
+    {
+      Sid       = "DecryptWithOwnTenantKey"
+      Effect    = "Allow"
+      Action    = ["kms:Decrypt"]
+      Resource  = local.artifact_key
+      Condition = { StringEquals = { "kms:EncryptionContext:panasa-tenant" = var.tenant_id } }
+    },
+  ] : s if local.pull]
+  task_policy = (var.task_policy_json == null && !local.pull) ? null : jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      var.task_policy_json == null ? [] : jsondecode(var.task_policy_json).Statement,
+      local.artifact_statements,
+    )
+  })
+  artifact_env = { for k, v in {
+    PANASA_TENANT_DELIVERY       = "reconcile"
+    PANASA_ARTIFACT_STORE        = "s3"
+    PANASA_ARTIFACT_BUCKET       = local.artifact_bucket
+    PANASA_ARTIFACT_BUCKET_OWNER = try(element(split(":", local.artifact_key), 4), "")
+    PANASA_ARTIFACT_KMS_KEY_ARN  = local.artifact_key
+  } : k => v if local.pull }
 }
 
 module "service" {
@@ -166,10 +220,10 @@ module "service" {
   permissions_boundary_arn = local.p["permissions_boundary_arn"]
   logs_kms_key_arn         = local.p["logs_kms_key_arn"]
   secrets_kms_key_arn      = local.p["secrets_kms_key_arn"]
-  task_policy_json         = var.task_policy_json
+  task_policy_json         = local.task_policy
   orchestrator_test_window = var.orchestrator_test_window
   health_check_command     = var.health_check_command
-  environment_variables = merge(var.environment_variables, {
+  environment_variables = merge(var.environment_variables, local.artifact_env, {
     RUNTIME_ENVIRONMENT                      = "test"
     PANASA_RUNTIME_MODE                      = "tenant-host"
     TENANT_ID                                = var.tenant_id
@@ -206,4 +260,9 @@ output "environment_names" {
 output "credential_parameters" {
   description = "The tenant-scoped parameters this service's credentials come from (names only)"
   value       = sort([for k, d in data.aws_ssm_parameter.tenant : d.name])
+}
+
+output "task_policy_json" {
+  description = "The service's task policy (this tenant's own permissions; artifact read in reconcile mode)"
+  value       = local.task_policy
 }

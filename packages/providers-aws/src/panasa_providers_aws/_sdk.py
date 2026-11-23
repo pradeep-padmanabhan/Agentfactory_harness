@@ -114,10 +114,11 @@ def acceptance_client_for_profile(service: str, profile: str | None, region: str
 
 # --- platform services (D16F-C2/C4) ----------------------------------------------------
 
-PLATFORM_SERVICES: Final = frozenset({"secretsmanager", "cognito-idp"})
+PLATFORM_SERVICES: Final = frozenset({"secretsmanager", "cognito-idp", "s3"})
 """Client allow-list for the platform adapters: service-specific secret delivery at start-up
-(``secret_files``, task role, named ARNs only) and identity-provider global sign-out
-(``cognito_sign_out``). Any other service is refused."""
+(``secret_files``, task role, named ARNs only), identity-provider global sign-out
+(``cognito_sign_out``) and the Factory's artifact publishing (``artifact_store``, D16F-R3-R1,
+AR-1123-1: one tenant prefix and key per store). Any other service is refused."""
 
 
 def platform_client(service: str, region: str) -> Any:

@@ -55,6 +55,7 @@ resource "aws_ssm_parameter" "tenant" {
     for t in var.synthetic_tenants : {
       "${t}/runtime_db_secret_arn"      = local.db_logins["runtime-${t}"]
       "${t}/runtime_control_secret_arn" = aws_secretsmanager_secret.tenant_runtime_control[t].arn
+      "${t}/artifact_kms_key_arn"       = module.artifact_store.tenant_kms_key_arns[t]
     }
   ]...)
   name        = "/panasa/${var.environment}/tenants/${each.key}"
@@ -122,7 +123,7 @@ module "control_plane" {
   logs_kms_key_arn         = module.keys.key_arns["logs"]
   secrets_kms_key_arn      = module.keys.key_arns["secrets"]
   health_check_command     = var.health_check_commands["control-plane"]
-  environment_variables = {
+  environment_variables = merge({
     RUNTIME_ENVIRONMENT              = "test"
     PANASA_FACTORY_AUTH              = "cognito"
     PANASA_FACTORY_ACCOUNT_DIRECTORY = "postgres" # D16F-C3/C4 (gated migration 0026)
@@ -138,7 +139,16 @@ module "control_plane" {
     PANASA_DB_SSLMODE                = "verify-full"
     PANASA_DB_PASSWORD_FILE          = "/dev/shm/panasa-secrets/db_password"
     PANASA_FACTORY_RUNTIME_TOPOLOGY  = "per-tenant" # D16F F2, AR-1118-16
-  }
+    }, var.artifact_delivery == "artifact-store" ? {
+    # D16F-R3-R1 (AR-1123-1): publish to the artifact bucket with each tenant's own key.
+    # Enable only after F5 wires the tenant runtimes' S3 retrieval (they refuse it until then).
+    PANASA_FACTORY_ARTIFACT_DELIVERY     = "artifact-store"
+    PANASA_FACTORY_ARTIFACT_STORE        = "s3"
+    PANASA_FACTORY_ARTIFACT_BUCKET       = module.artifact_store.bucket_name
+    PANASA_FACTORY_ARTIFACT_BUCKET_OWNER = var.account_id
+    PANASA_FACTORY_ARTIFACT_REGION       = var.region
+    PANASA_FACTORY_ARTIFACT_KMS_KEYS     = jsonencode(module.artifact_store.tenant_kms_key_arns)
+  } : {})
   secret_files = merge( # D16F-C2: delivered to tmpfs by the start-up step, never env-injected
     { db_password = { arn = local.db_logins["factory"] } },
     # D16F F2: the publication channel to each tenant's shared runtime
@@ -215,6 +225,27 @@ module "clamav_mirror" {
   scanner_role_arn       = "arn:aws:iam::${var.account_id}:role/panasa-${var.environment}-clamav-scanner-task"
 }
 
+# D16F-R3 (AR-1120-1/2, AR-1123-1): published agent artifacts, one KMS key per tenant. Role
+# names are deterministic, so neither the keys nor the bucket reference the services (no cycle).
+module "artifact_store" {
+  source                   = "../../../modules/artifact_store"
+  environment              = var.environment
+  tenants                  = var.synthetic_tenants
+  publisher_role_name      = "panasa-${var.environment}-control-plane-task"
+  runtime_role_name_prefix = "panasa-${var.environment}-rt-tenant-"
+  key_admin_role_arns      = var.key_admin_role_arns
+  break_glass_role_arn     = var.break_glass_role_arn
+  s3_gateway_endpoint_id   = module.network.s3_endpoint_id
+}
+
+# The Factory's publisher permissions (a separate resource: the control plane's own policy
+# never references the artifact store, so the graph stays acyclic).
+resource "aws_iam_role_policy" "factory_artifact_publisher" {
+  name   = "artifact-publisher"
+  role   = element(split("/", module.control_plane.task_role_arn), 1)
+  policy = module.artifact_store.publisher_task_policy_json
+}
+
 module "observability" {
   source                   = "../../../modules/observability"
   environment              = var.environment
@@ -237,6 +268,7 @@ locals {
     runtime_db_secret_arn    = local.db_logins["runtime"]
     db_endpoint              = module.database.endpoint
     alarm_topic_arn          = module.observability.alarm_topic_arn
+    artifact_bucket          = module.artifact_store.bucket_name
   }
 }
 

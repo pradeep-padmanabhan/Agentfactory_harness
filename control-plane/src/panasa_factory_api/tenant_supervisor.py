@@ -47,12 +47,13 @@ from panasa_providers_postgres.publications import (
     StalePublicationError,
 )
 from panasa_runtime_core.config.artifact_store import (
+    ArtifactStore,
     ArtifactStoreError,
-    FileArtifactStore,
     bytes_digest,
     digest_of,
 )
 
+from panasa_factory_api.artifact_publisher import artifact_store_for
 from panasa_factory_api.pgdb import PgBridge
 from panasa_factory_api.settings import TEST_ACTIVATION_VALUE, FactorySettings
 from panasa_factory_api.supervisor import (
@@ -127,10 +128,8 @@ class TenantHostSupervisor(Supervisor):
     def __init__(self, settings: FactorySettings, db: PgBridge) -> None:
         super().__init__(settings, db)
         self._hosts: dict[str, subprocess.Popen[bytes]] = {}
-        self._artifact_store: FileArtifactStore | None = None
-        if settings.artifact_delivery == "artifact-store" and settings.artifact_store_dir:
-            settings.artifact_store_dir.mkdir(parents=True, exist_ok=True)
-            self._artifact_store = FileArtifactStore(settings.artifact_store_dir)
+        # file (local) or the tenant-scoped S3 publisher (D16F-R3-R1, AR-1123-1)
+        self._artifact_store: ArtifactStore | None = artifact_store_for(settings)
         self._publications = PgPublicationStore(db.pools)
 
     # --- handles -------------------------------------------------------------------------
@@ -212,8 +211,9 @@ class TenantHostSupervisor(Supervisor):
             env["PANASA_RUN_TIMEOUT_SECONDS"] = self._settings.run_timeout_seconds
         if self._artifact_store is not None:  # D16F-F2-R3: the runtime pulls
             env["PANASA_TENANT_DELIVERY"] = "reconcile"
-            env["PANASA_ARTIFACT_STORE"] = "file"
-            env["PANASA_ARTIFACT_STORE_DIR"] = str(self._settings.artifact_store_dir)
+            env["PANASA_ARTIFACT_STORE"] = self._settings.artifact_store
+            if self._settings.artifact_store == "file":
+                env["PANASA_ARTIFACT_STORE_DIR"] = str(self._settings.artifact_store_dir)
             env["PANASA_TENANT_RECONCILE_SECONDS"] = RECONCILE_SECONDS
         if self._settings.orchestrator_test_activation:
             # H-6: deployment environment only; the host passes it to orchestrator

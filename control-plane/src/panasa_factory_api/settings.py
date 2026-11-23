@@ -10,6 +10,7 @@ G3 (D16-E): ``PANASA_FACTORY_AUTH`` selects the authentication mode:
   deployer, loopback CORS) is still LOCAL-only in this change: lifting that gate for an AWS
   deployment target is a separate decision (see the G3 design note)."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
@@ -69,6 +70,16 @@ RUNTIME_TOPOLOGIES: Final = ("per-agent", "per-tenant")
 ENV_ARTIFACT_DELIVERY: Final = "PANASA_FACTORY_ARTIFACT_DELIVERY"
 ARTIFACT_DELIVERIES: Final = ("control", "artifact-store")
 ENV_ARTIFACT_STORE_DIR: Final = "PANASA_FACTORY_ARTIFACT_STORE_DIR"
+# D16F-R3-R1 (AR-1123-1): where artifact-store delivery publishes. "file" (default; local) or
+# "s3" (Panasa non-production artifact bucket, one tenant-scoped KMS key per tenant; the
+# Factory's ``artifact_publisher`` module is the one approved importer of the AWS store).
+ENV_ARTIFACT_STORE: Final = "PANASA_FACTORY_ARTIFACT_STORE"
+ARTIFACT_STORES: Final = ("file", "s3")
+ENV_ARTIFACT_BUCKET: Final = "PANASA_FACTORY_ARTIFACT_BUCKET"
+ENV_ARTIFACT_BUCKET_OWNER: Final = "PANASA_FACTORY_ARTIFACT_BUCKET_OWNER"
+ENV_ARTIFACT_REGION: Final = "PANASA_FACTORY_ARTIFACT_REGION"
+ENV_ARTIFACT_KMS_KEYS: Final = "PANASA_FACTORY_ARTIFACT_KMS_KEYS"
+ENV_ARTIFACT_RETENTION_DAYS: Final = "PANASA_FACTORY_ARTIFACT_RETENTION_DAYS"
 ACCOUNT_DIRECTORIES: Final = ("postgres",)
 IDP_KEYS: Final = (
     ENV_ACCOUNT_DIRECTORY,
@@ -219,6 +230,51 @@ def database_limits(env: Mapping[str, str]) -> DatabaseLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class ArtifactS3Settings:
+    """The non-production artifact bucket and each tenant's own KMS key (D-R3-3). Values come
+    from the platform stack (Terraform outputs); nothing defaults to an account or key."""
+
+    bucket: str
+    owner_account_id: str
+    region: str
+    kms_keys: tuple[tuple[str, str], ...]
+    retention_days: int = 30
+
+    def key_for(self, tenant_id: str) -> str | None:
+        return dict(self.kms_keys).get(tenant_id)
+
+
+def load_artifact_s3_settings(env: Mapping[str, str]) -> ArtifactS3Settings:
+    problems = [
+        k
+        for k in (ENV_ARTIFACT_BUCKET, ENV_ARTIFACT_BUCKET_OWNER, ENV_ARTIFACT_REGION)
+        if not env.get(k)
+    ]
+    try:
+        keys = json.loads(env.get(ENV_ARTIFACT_KMS_KEYS) or "")
+    except ValueError:
+        keys = None
+    if (
+        not isinstance(keys, dict)
+        or not keys
+        or not all(isinstance(k, str) and isinstance(v, str) and v for k, v in keys.items())
+    ):
+        problems.append(ENV_ARTIFACT_KMS_KEYS)
+    retention = env.get(ENV_ARTIFACT_RETENTION_DAYS) or "30"
+    if not retention.isdigit() or not 1 <= int(retention) <= 3650:
+        problems.append(ENV_ARTIFACT_RETENTION_DAYS)
+    if problems or not isinstance(keys, dict):
+        raise SettingsError("invalid_or_missing:" + ",".join(problems))
+    return ArtifactS3Settings(
+        bucket=env[ENV_ARTIFACT_BUCKET],
+        owner_account_id=env[ENV_ARTIFACT_BUCKET_OWNER],
+        region=env[ENV_ARTIFACT_REGION],
+        kms_keys=tuple(sorted(keys.items())),
+        retention_days=int(retention),
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class FactoryDatabaseSettings:
     """The shared PostgreSQL endpoint plus per-tenant credentials (D16-C decision 1).
 
@@ -285,6 +341,8 @@ class FactorySettings:
     runtime_topology: str = "per-agent"
     artifact_delivery: str = "control"
     artifact_store_dir: Path | None = None
+    artifact_store: str = "file"
+    artifact_s3: ArtifactS3Settings | None = None
 
     @property
     def accounts_database(self) -> Path:
@@ -366,6 +424,10 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
     ):
         raise SettingsError(f"invalid_or_missing:{ENV_ARTIFACT_DELIVERY}")
     store_dir = env.get(ENV_ARTIFACT_STORE_DIR)
+    store = env.get(ENV_ARTIFACT_STORE) or "file"
+    if store not in ARTIFACT_STORES or (store == "s3" and delivery != "artifact-store"):
+        raise SettingsError(f"invalid_or_missing:{ENV_ARTIFACT_STORE}")
+    artifact_s3 = load_artifact_s3_settings(env) if store == "s3" else None
     return FactorySettings(
         environment=env["RUNTIME_ENVIRONMENT"],
         data_dir=Path(data),
@@ -391,4 +453,6 @@ def load_settings(env: Mapping[str, str]) -> FactorySettings:
             if delivery == "artifact-store"
             else None
         ),
+        artifact_store=store,
+        artifact_s3=artifact_s3,
     )

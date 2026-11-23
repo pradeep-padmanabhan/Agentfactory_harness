@@ -188,3 +188,72 @@ run "a_tag_is_never_deployed" {
   }
   expect_failures = [var.runtime_image_digest]
 }
+
+# --- D16F-R3 (AR-1120-2, AR-1123-1): pull delivery -----------------------------------------------
+
+run "control_delivery_reads_no_artifact_parameters_and_grants_no_artifact_access" {
+  command = plan
+
+  assert {
+    condition = length(setintersection(toset(output.environment_names), toset([
+      "PANASA_TENANT_DELIVERY", "PANASA_ARTIFACT_STORE", "PANASA_ARTIFACT_BUCKET",
+    ]))) == 0
+    error_message = "Control delivery (default) sets no artifact configuration."
+  }
+  assert {
+    condition     = length(output.credential_parameters) == 2
+    error_message = "Only the database and control credentials are read by default."
+  }
+}
+
+run "reconcile_delivery_reads_only_its_own_tenants_artifacts_and_key" {
+  command = plan
+  variables {
+    artifact_delivery = "reconcile"
+  }
+  override_data {
+    target = data.aws_ssm_parameter.platform["artifact_bucket"]
+    values = { value = "panasa-nonprod-artifacts-111111111111" }
+  }
+  override_data {
+    target = data.aws_ssm_parameter.tenant["artifact_kms_key_arn"]
+    values = { value = "arn:aws:kms:eu-west-2:111111111111:key/synthetic-a-artifacts" }
+  }
+
+  assert {
+    condition = alltrue([
+      for k in ["PANASA_TENANT_DELIVERY", "PANASA_ARTIFACT_STORE", "PANASA_ARTIFACT_BUCKET", "PANASA_ARTIFACT_KMS_KEY_ARN"] :
+      contains(output.environment_names, k)
+    ])
+    error_message = "Pull delivery configuration reaches the runtime."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Resource
+      if s.Sid == "ReadOwnTenantArtifacts"
+    ]) == "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+    error_message = "Read access is limited to THIS tenant's prefix."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Condition.StringEquals["kms:EncryptionContext:panasa-tenant"]
+      if s.Sid == "DecryptWithOwnTenantKey"
+    ]) == "synthetic-a"
+    error_message = "Decrypt only with this tenant's encryption context."
+  }
+  assert {
+    condition = length(setintersection(
+      toset(flatten([for s in jsondecode(output.task_policy_json).Statement : s.Action])),
+      toset(["s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:BypassGovernanceRetention"])
+    )) == 0
+    error_message = "A runtime can never write, delete, list or bypass retention."
+  }
+}
+
+run "delivery_cannot_be_overridden_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { PANASA_TENANT_DELIVERY = "reconcile" }
+  }
+  expect_failures = [var.environment_variables]
+}

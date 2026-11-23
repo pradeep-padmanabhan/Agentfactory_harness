@@ -1,0 +1,16 @@
+runner: token 4d09e90f; started 2026-11-23T08:33:32+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 7.88s
+rag-engine: 65 passed in 14.97s
+agent-harness: 638 passed, 3 skipped in 12.63s
+model-gateway: 109 passed in 4.69s
+providers-local: 107 passed in 11.30s
+providers-aws: 511 passed, 31 skipped in 72.06s (0:01:12)
+langgraph-adapter: 42 passed in 6.45s
+runtime: 258 passed in 1874.49s (0:31:14)
+decision-authority: 312 passed in 90.26s (0:01:30)
+control-plane: 362 passed, 1 skipped in 864.92s (0:14:24)
+providers-postgres: 1 failed, 656 passed in 435.17s (0:07:15)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (packages/providers-postgres)
+exit=1

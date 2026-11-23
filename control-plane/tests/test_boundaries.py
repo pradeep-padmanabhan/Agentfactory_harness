@@ -29,7 +29,14 @@ FORBIDDEN = (
 
 # AR-1118-15 (D16F-C7/C4): the single approved exception, one module in one file. The Factory
 # still never imports boto3/botocore directly or any other providers-aws module.
-ALLOWED_EXCEPTIONS = frozenset({("aws_identity.py", "panasa_providers_aws.cognito_sign_out")})
+# AR-1123-1 (D16F-R3-R1): the second approved exception, the artifact publisher, which may
+# import the AWS artifact store module and nothing else from that package.
+ALLOWED_EXCEPTIONS = frozenset(
+    {
+        ("aws_identity.py", "panasa_providers_aws.cognito_sign_out"),
+        ("artifact_publisher.py", "panasa_providers_aws.artifact_store"),
+    }
+)
 
 
 def test_factory_imports_no_execution_provider_or_cloud_code() -> None:

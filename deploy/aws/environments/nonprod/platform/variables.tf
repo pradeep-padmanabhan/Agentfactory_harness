@@ -47,3 +47,17 @@ variable "synthetic_tenants" {
 variable "break_glass_role_arn" {
   type = string
 }
+
+variable "artifact_delivery" {
+  description = <<-EOT
+    How the Factory delivers agent versions to the tenant runtimes (D16F-R3, AR-1123-1):
+    "control" (F2 control channel) or "artifact-store" (publish to the artifact bucket; the
+    tenant runtimes pull). Keep "control" until F5 wires the runtimes' S3 retrieval.
+  EOT
+  type        = string
+  default     = "control"
+  validation {
+    condition     = contains(["control", "artifact-store"], var.artifact_delivery)
+    error_message = "artifact_delivery must be control or artifact-store."
+  }
+}
