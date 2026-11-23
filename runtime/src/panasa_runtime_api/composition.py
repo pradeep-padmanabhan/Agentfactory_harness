@@ -302,8 +302,16 @@ def _read_endpoints(path: str) -> dict[str, str]:
     return document
 
 
-async def compose_runtime(env: Mapping[str, str], *, pools: Any = None) -> RuntimeComposition:
+async def compose_runtime(
+    env: Mapping[str, str], *, pools: Any = None, activation: Any = None
+) -> RuntimeComposition:
     """Raises ``HarnessStartupError`` (reason codes only) when the Harness refuses.
+
+    ``activation`` (D16F F5-D2, AR-1123-7): the customer-signed activation path supplied by the
+    shared tenant runtime (``aws_delivery.signed_activation``). With it, pin-only loading is
+    off for this composition and the Harness verifies the signed activation at start-up and its
+    status on every run. Orchestrators are refused in that mode: their activation stays the
+    H-6 controlled test activation, which is separately gated.
 
     PostgreSQL (D16F-F2-R4/R5): the whole composition uses ONE tenant pool set. ``pools`` lends
     one owned by the caller (the shared tenant runtime's budgeted pool; never closed here);
@@ -323,8 +331,10 @@ async def compose_runtime(env: Mapping[str, str], *, pools: Any = None) -> Runti
     if artifact is not None and artifact.definition.role == "orchestrator" and recover_standard:
         raise HarnessStartupError([NOT_APPLICABLE])
     if artifact is not None and artifact.definition.role == "orchestrator":
+        if activation is not None:
+            raise HarnessStartupError(["signed_activation_orchestrator_not_supported"])
         return await _orchestrator(merged, artifact, pools)
-    return await _standard(merged, pools)
+    return await _standard(merged, pools, activation)
 
 
 async def _release(owned: Any) -> None:
@@ -333,8 +343,10 @@ async def _release(owned: Any) -> None:
             await owned.close()
 
 
-async def _standard(env: dict[str, str], pools: Any) -> RuntimeComposition:
-    runner = await LocalRunner.start(env, pools=pools)  # owns its pool unless lent
+async def _standard(env: dict[str, str], pools: Any, activation: Any = None) -> RuntimeComposition:
+    runner = await LocalRunner.start(
+        env, pools=pools, activation=activation
+    )  # owns its pool unless lent
     try:
         composition = await _standard_composition(env, runner)
     except BaseException:

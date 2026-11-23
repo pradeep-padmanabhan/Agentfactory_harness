@@ -225,3 +225,46 @@ def test_bundle_holds_no_trusted_runtime_objects(anchors: str) -> None:
         bundle.activation_status,
     ):
         assert not is_trusted_runtime_object(value)
+
+
+# --- D16F F5-D2 (AR-1123-7): the signed activation path on its own --------------------------
+
+
+def test_signed_activation_is_the_real_adapter_with_public_anchors_only(anchors: str) -> None:
+    from agent_harness.signing import AsymmetricSignatureVerifier
+
+    from panasa_providers_aws.factory import signed_activation
+
+    env = {
+        "RUNTIME_ENVIRONMENT": "test",
+        "AWS_REGION": "eu-west-2",
+        "PANASA_AWS_ACTIVATIONS_TABLE": "customer-activations",
+        "PANASA_TRUST_ANCHORS_FILE": anchors,
+    }
+    parts = signed_activation(env)
+    assert isinstance(parts.status, DynamoDbActivationStatus)
+    assert parts.source is parts.status
+    assert isinstance(parts.verifier, AsymmetricSignatureVerifier)
+    assert not hasattr(parts, "signer") and not hasattr(parts.status, "sign")
+
+
+@pytest.mark.parametrize(
+    ("drop", "code"),
+    [
+        ("PANASA_AWS_ACTIVATIONS_TABLE", "missing:PANASA_AWS_ACTIVATIONS_TABLE"),
+        ("PANASA_TRUST_ANCHORS_FILE", "missing:PANASA_TRUST_ANCHORS_FILE"),
+    ],
+)
+def test_signed_activation_has_no_pin_only_fallback(anchors: str, drop: str, code: str) -> None:
+    from panasa_providers_aws.factory import signed_activation
+
+    env = {
+        "RUNTIME_ENVIRONMENT": "test",
+        "AWS_REGION": "eu-west-2",
+        "PANASA_AWS_ACTIVATIONS_TABLE": "customer-activations",
+        "PANASA_TRUST_ANCHORS_FILE": anchors,
+    }
+    del env[drop]
+    with pytest.raises(ProviderConfigurationError) as refused:
+        signed_activation(env)
+    assert code in refused.value.reasons

@@ -242,7 +242,12 @@ def test_policies_are_least_privilege_for_one_tenant() -> None:
         for a in [s["Action"]]
         for a in (a if isinstance(a, list) else [a])
     }
-    assert runtime_actions == {"s3:GetObject", "s3:GetObjectVersion", "kms:Decrypt"}
+    bucket_reads = {
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketVersioning",
+        "s3:GetEncryptionConfiguration",
+    }
+    assert runtime_actions == {"s3:GetObject", "s3:GetObjectVersion", "kms:Decrypt"} | bucket_reads
     assert {"s3:PutObject", "s3:ListBucket", "s3:DeleteObjectVersion"} <= denied("runtime")
     for role in ("publisher", "runtime"):
         s3_statements = [s for s in allowed(role) if s["Sid"].endswith("Artifacts")]
@@ -254,6 +259,16 @@ def test_policies_are_least_privilege_for_one_tenant() -> None:
             for s in kms
         )
         assert {"s3:BypassGovernanceRetention", "s3:DeleteObjectVersion"} <= denied(role)
+    for role in ("publisher", "runtime"):  # preflight's reads: this bucket only, read-only
+        settings = [s for s in allowed(role) if s["Sid"] == "ReadBucketSafetySettings"]
+        assert len(settings) == 1 and settings[0]["Resource"] == f"arn:aws:s3:::{BUCKET}"
+        assert set(settings[0]["Action"]) == bucket_reads
+    # an upload-only condition key never guards a GET (it would never match on real S3)
+    for statement in allowed("publisher"):
+        if "s3:x-amz-server-side-encryption" in statement.get("Condition", {}).get(
+            "StringEquals", {}
+        ):
+            assert set(statement["Action"]) == {"s3:PutObject", "s3:PutObjectRetention"}
     publisher = allowed("publisher")[0]
     assert (
         publisher["Condition"]["StringEquals"]["s3:x-amz-server-side-encryption-aws-kms-key-id"]
@@ -283,3 +298,48 @@ async def test_the_platform_store_the_factory_uses_publishes_with_the_task_role(
     assert core_store.verify_published(fetched, pin).definition_hash == pin.definition_hash
     with pytest.raises(ArtifactStoreError, match="tenant_mismatch"):
         await store.put(B, "artifacts", digest, raw)
+
+
+# --- D16F F5 (AR-1123-7): the tenant runtime's read-only store -----------------------------
+
+
+async def test_the_runtime_store_reads_verified_bytes_and_cannot_publish(
+    world: World, settings: Any
+) -> None:
+    from panasa_providers_aws.artifact_store import ReadOnlyArtifactStore, runtime_store
+
+    raw, digest, _ = _artifact()
+    world.store(A).put_sync(A, "artifacts", digest, raw)
+    location = ArtifactLocation(BUCKET, OWNER, A, world.keys[A])
+    reader = runtime_store(location, settings)
+    assert isinstance(reader, ReadOnlyArtifactStore)
+    assert not hasattr(reader, "put") and not hasattr(reader, "put_sync")
+    reader.preflight()
+    assert await reader.get(A, "artifacts", digest) == raw
+    with pytest.raises(ArtifactStoreError, match="tenant_mismatch"):
+        await reader.get(B, "artifacts", digest)  # never another tenant's prefix
+
+
+def test_the_runtime_store_refuses_an_endpoint_override_in_production() -> None:
+    from panasa_runtime_core.registry import RuntimeEnvironment
+
+    from panasa_providers_aws.artifact_store import runtime_store
+    from panasa_providers_aws.settings import AwsProviderSettings
+
+    production = AwsProviderSettings(
+        environment=RuntimeEnvironment.PRODUCTION,
+        region="eu-west-2",
+        tables={},
+        run_payload_bucket=None,
+        alerts_topic_arn=None,
+        invalidation_topic_arn=None,
+        rate_limit_redis_url=None,
+        trust_anchors_file=None,
+        endpoint_url="http://127.0.0.1:4566",
+        subject_key_rotation_max_days=90,
+        orphan_min_age_seconds=3600,
+        orphan_sweep_interval_hours=24,
+    )
+    location = ArtifactLocation(BUCKET, OWNER, A, f"arn:aws:kms:eu-west-2:{OWNER}:key/k")
+    with pytest.raises(ArtifactStoreError, match="endpoint_override_forbidden_in_production"):
+        runtime_store(location, production)

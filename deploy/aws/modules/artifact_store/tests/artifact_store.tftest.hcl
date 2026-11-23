@@ -139,10 +139,14 @@ run "task_policies_are_least_privilege" {
   assert {
     condition = alltrue([
       for t, doc in output.runtime_task_policy_json : alltrue([
-        for s in jsondecode(doc).Statement : s.Effect == "Deny" || s.Resource == "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/${t}/*" || startswith(s.Resource, "arn:aws:kms:")
+        for s in jsondecode(doc).Statement : s.Effect == "Deny" || s.Resource == "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/${t}/*" || startswith(s.Resource, "arn:aws:kms:") || (
+          # D16F F5: preflight's read of THIS bucket's lock, versioning and encryption settings
+          s.Sid == "ReadBucketSafetySettings" && s.Resource == "arn:aws:s3:::panasa-nonprod-artifacts-111111111111" &&
+          toset(s.Action) == toset(["s3:GetBucketObjectLockConfiguration", "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration"])
+        )
       ])
     ])
-    error_message = "A runtime reads only its own tenant prefix."
+    error_message = "A runtime reads only its own tenant prefix (plus the bucket's safety settings)."
   }
   assert {
     condition = alltrue([
@@ -159,6 +163,20 @@ run "task_policies_are_least_privilege" {
       "s3:BypassGovernanceRetention"
     )
     error_message = "The publisher can never bypass governance retention."
+  }
+  assert {
+    condition = alltrue([
+      for s in jsondecode(output.publisher_task_policy_json).Statement :
+      !contains(flatten([s.Action]), "s3:GetObject") || !can(s.Condition.StringEquals["s3:x-amz-server-side-encryption"])
+    ])
+    error_message = "An upload-only condition key never guards the publisher's GET (it would never match)."
+  }
+  assert {
+    condition = alltrue([
+      for doc in concat([output.publisher_task_policy_json], values(output.runtime_task_policy_json)) :
+      length([for s in jsondecode(doc).Statement : s if s.Sid == "ReadBucketSafetySettings"]) == 1
+    ])
+    error_message = "Publisher and runtimes can read the bucket settings their preflight checks."
   }
 }
 

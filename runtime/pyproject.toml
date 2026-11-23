@@ -28,13 +28,20 @@ dependencies = [
 langgraph = ["panasa-langgraph-adapter==0.3.0"]
 # PANASA_KB_BACKEND=postgres (D16): the production database knowledge index.
 postgres = ["panasa-providers-local[postgres]==0.11.2"]
+# D16F F5 (AR-1123-7): the shared tenant runtime's AWS pieces (read-only S3 artifact retrieval,
+# customer-signed activation). Loaded only by panasa_runtime_api.aws_delivery, lazily, when the
+# host is configured for them. Brings boto3/botocore into the image: the container scan and
+# any vulnerability acceptance stay with the separately gated process.
+aws = ["panasa-providers-aws[runtime]==0.3.11"]
 
 [dependency-groups]
 dev = [
+    "panasa-runtime-api[aws]",  # D16F F5: the S3 retrieval and signed-activation tests
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
     "mypy==2.4.0",
     "ruff==0.16.10",
+    "moto==5.2.2",  # D16F F5: in-process S3/KMS/DynamoDB emulation (never contacts AWS)
 ]
 
 [tool.uv]
@@ -59,6 +66,7 @@ constraint-dependencies = [
     "colorama==0.4.6",
     "h11==0.16.0",
     "idna==3.20",
+    "markupsafe==3.0.3",  # dev only (moto -> werkzeug); same as the providers-aws lock
     "pydantic==2.14.1",
     "pydantic-core==2.50.1",
     "sniffio==1.3.1",

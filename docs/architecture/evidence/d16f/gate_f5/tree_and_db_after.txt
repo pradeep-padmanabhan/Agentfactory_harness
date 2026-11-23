@@ -1,0 +1,7 @@
+== code tree digest after gate and emulator
+2c4cec6b06fc91f349dee0936fd329ffc39efa0fabe739dd779b149a5348a8f2 files=1340
+997bce925c11488ba1b7de68ca6e45ec6f95cbdf
+== persistent databases after
+databases: ['panasa', 'panasa_devact_0019', 'postgres']
+panasa: migrations=0 (last=None) tables=0 rows=0 fingerprint=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+panasa_devact_0019: migrations=23 (last=23) tables=55 rows=89 fingerprint=5cead44ca8bc3336f0364cec189b035ddc48dd72a7940361fab4f373e73e2052

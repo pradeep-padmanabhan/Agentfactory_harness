@@ -6,7 +6,13 @@ no emulator needs to be running beforehand.
 
 Writes OUT_DIR/pytest.txt, OUT_DIR/junit.xml and OUT_DIR/compatibility_matrix.json. Refuses to
 run if real AWS credential variables are set in the calling environment (they are removed for
-the tests anyway; refusing makes the operator notice). Exit code = pytest's."""
+the tests anyway; refusing makes the operator notice).
+
+D16F F5 (AR-1123-7): then runs the runtime's publish-to-execution suite
+(``runtime/tests/test_tenant_s3_signed_pg.py``: S3 retrieval, customer-signed activation, a
+real disposable PostgreSQL database, so the local PostgreSQL must be up; ``PANASA_PG_PORT`` as
+for the gate) against the emulator, writing OUT_DIR/runtime_pytest.txt and
+OUT_DIR/runtime_junit.xml. Exit code = the first non-zero pytest exit code."""
 
 import os
 import shutil
@@ -41,7 +47,17 @@ def main() -> int:
         result = subprocess.run(command, cwd=PACKAGE, env=env, stdout=log, stderr=subprocess.STDOUT)
     tail = (out / "pytest.txt").read_text(encoding="utf-8").strip().splitlines()[-1:]
     print(f"emulator suite: {tail[0] if tail else '(no output)'} -> {out}")
-    return result.returncode
+    runtime = [
+        uv, "run", "--offline", "pytest", "-q", "-p", "no:cacheprovider", "-rfEs",
+        f"--junitxml={out / 'runtime_junit.xml'}", "tests/test_tenant_s3_signed_pg.py",
+    ]  # fmt: skip
+    with (out / "runtime_pytest.txt").open("w", encoding="utf-8") as log:
+        second = subprocess.run(
+            runtime, cwd=ROOT / "runtime", env=env, stdout=log, stderr=subprocess.STDOUT
+        )
+    tail = (out / "runtime_pytest.txt").read_text(encoding="utf-8").strip().splitlines()[-1:]
+    print(f"runtime F5 suite: {tail[0] if tail else '(no output)'} -> {out}")
+    return result.returncode or second.returncode
 
 
 if __name__ == "__main__":

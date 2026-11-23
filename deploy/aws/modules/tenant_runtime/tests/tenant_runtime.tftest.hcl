@@ -248,6 +248,21 @@ run "reconcile_delivery_reads_only_its_own_tenants_artifacts_and_key" {
     )) == 0
     error_message = "A runtime can never write, delete, list or bypass retention."
   }
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Resource
+      if s.Sid == "ReadArtifactBucketSafetySettings"
+    ]) == "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+    error_message = "The start-up preflight can read THIS bucket's lock, versioning and encryption settings."
+  }
+}
+
+run "activation_cannot_be_overridden_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { PANASA_TENANT_ACTIVATION = "signed" }
+  }
+  expect_failures = [var.environment_variables]
 }
 
 run "delivery_cannot_be_overridden_through_the_environment" {

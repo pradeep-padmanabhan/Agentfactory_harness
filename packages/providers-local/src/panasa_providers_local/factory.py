@@ -157,7 +157,11 @@ def build_local_providers(env: Mapping[str, str], pools: Any = None) -> LocalPro
     )
 
 
-def bundle_of(providers: LocalProviders) -> ProviderBundle:
+def bundle_of(providers: LocalProviders, activation: Any = None) -> ProviderBundle:
+    """``activation`` (D16F F5-D2, AR-1123-7): an object with ``source``, ``status`` and
+    ``verifier`` (the customer-signed activation path, e.g.
+    ``panasa_providers_aws.factory.SignedActivation``). ``None``: no activation source, so the
+    Harness uses pin-only loading where it is explicitly permitted (development/test only)."""
     capabilities: dict[CapabilityName, object] = {
         CapabilityName.STATE: providers.state,
         CapabilityName.HITL: providers.hitl,
@@ -188,15 +192,19 @@ def bundle_of(providers: LocalProviders) -> ProviderBundle:
         not_production_ready=frozenset(
             {"definition_source", "key_store", "audit", "payload_store", "alerts"}
         ),
+        activation_source=None if activation is None else activation.source,
+        activation_status=None if activation is None else activation.status,
+        verifier=None if activation is None else activation.verifier,
     )
 
 
 class LocalProviderFactory:
     """Harness ``ProviderFactory``. ``last`` exposes the providers it built (runner, tests)."""
 
-    def __init__(self, pools: Any = None) -> None:
+    def __init__(self, pools: Any = None, activation: Any = None) -> None:
         self.last: LocalProviders | None = None
         self._pools = pools
+        self._activation = activation
 
     @property
     def family(self) -> str:
@@ -204,4 +212,4 @@ class LocalProviderFactory:
 
     def build(self, env: Mapping[str, str]) -> ProviderBundle:
         self.last = build_local_providers(env, self._pools)
-        return bundle_of(self.last)
+        return bundle_of(self.last, self._activation)

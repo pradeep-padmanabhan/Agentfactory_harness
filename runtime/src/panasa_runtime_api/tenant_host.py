@@ -62,7 +62,7 @@ from panasa_providers_local.delegation import decode_call
 from panasa_providers_local.stores import store_backend, tenant_pools
 from pydantic import BaseModel, ConfigDict, Field
 
-from panasa_runtime_api import __version__
+from panasa_runtime_api import __version__, aws_delivery
 from panasa_runtime_api.app import MAX_BODY_BYTES, create_app
 from panasa_runtime_api.composition import (
     ENV_APPROVED_ORCHESTRATORS,
@@ -248,6 +248,7 @@ class TenantRuntimeHost:
         pools: Any = None,
         delivery: str = "control",
         reconcile_seconds: float = DEFAULT_RECONCILE_SECONDS,
+        activation: Any = None,
     ) -> None:
         """``pools``: the tenant's pool set, OWNED by this host (closed by ``close``) and lent
         to every composition. ``None`` with SQLite stores."""
@@ -269,6 +270,9 @@ class TenantRuntimeHost:
         self._draining: set[asyncio.Task[None]] = set()
         self.delivery = delivery
         self.reconcile_seconds = reconcile_seconds
+        self.activation = activation
+        """D16F F5-D2: the customer-signed activation path lent to every composition (``None``:
+        pin-only where the Harness permits it, i.e. development/test only)."""
         self.reconciler: Any = None  # TenantReconciler in "reconcile" delivery (from_env)
         self.last_reconcile: dict[str, Any] | None = None
         self.rejected_busy = 0
@@ -322,8 +326,10 @@ class TenantRuntimeHost:
             if backend != "postgres":  # D-R3-5: the desired state is PostgreSQL only
                 reasons.append("tenant_host_reconcile_requires_postgres")
             store = env.get(ENV_ARTIFACT_STORE) or "file"
-            if store == "s3":  # the AWS store is prepared but not wired (F5)
-                reasons.append("tenant_host_artifact_store_not_available")
+            if store == "s3":  # D16F F5-D1: read-only, tenant prefix and key (aws_delivery)
+                if store_dir:
+                    reasons.append("tenant_host_artifact_store_ambiguous")
+                reasons.extend(aws_delivery.s3_configuration_problems(env))
             elif store != "file":
                 reasons.append("tenant_host_artifact_store_invalid")
             elif not store_dir or not Path(store_dir).is_dir():
@@ -336,8 +342,38 @@ class TenantRuntimeHost:
                 reconcile_seconds = -1.0
             if not 0.1 <= reconcile_seconds <= 300:
                 reasons.append("tenant_host_reconcile_interval_invalid")
+        store = env.get(ENV_ARTIFACT_STORE) or "file"
+        if delivery != "reconcile" and (
+            env.get(ENV_ARTIFACT_STORE) or any(env.get(n) for n in aws_delivery.S3_VARIABLES)
+        ):  # no silent half-configuration: artifact settings only with pull delivery
+            reasons.append("tenant_host_artifact_store_without_reconcile")
+        try:
+            activation_mode = aws_delivery.activation_mode(env)
+        except ValueError as invalid:
+            reasons.append(str(invalid))
+            activation_mode = "pin-only"
+        if activation_mode == "pin-only" and any(
+            env.get(n) for n in aws_delivery.SIGNED_VARIABLES
+        ):  # signed-activation settings without the signed mode: refuse, never ignore
+            reasons.append("tenant_host_signed_activation_settings_without_mode")
         if reasons or root is None or limits is None:
             raise HarnessStartupError(sorted(set(reasons)))
+        activation = None
+        if activation_mode == "signed":
+            try:
+                activation = aws_delivery.signed_activation(env)
+            except ValueError as refused:
+                raise HarnessStartupError([str(refused)]) from None
+        artifacts: Any = None
+        if delivery == "reconcile" and store == "s3":
+            from panasa_runtime_core.config.artifact_store import ArtifactStoreError
+
+            try:  # preflight NOW: an unsafe or unreachable bucket refuses the host
+                artifacts = aws_delivery.s3_artifact_store(env, tenant)
+            except ArtifactStoreError as refused:
+                raise HarnessStartupError(
+                    [f"tenant_host_artifact_store:{refused.reason}"]
+                ) from None
         pools = None
         if backend == "postgres":
             try:  # lazy: no connection until the first agent needs one
@@ -359,6 +395,7 @@ class TenantRuntimeHost:
             ENV_ARTIFACT_STORE,
             ENV_ARTIFACT_STORE_DIR,
             ENV_RECONCILE_SECONDS,
+            *aws_delivery.HOST_ONLY,
             *DEFAULT_LIMITS,
         }
         host = cls(
@@ -371,6 +408,7 @@ class TenantRuntimeHost:
             pools=pools,
             delivery=delivery,
             reconcile_seconds=reconcile_seconds,
+            activation=activation,
         )
         if delivery == "reconcile":
             from panasa_providers_postgres.publications import PgPublicationStore
@@ -379,7 +417,9 @@ class TenantRuntimeHost:
             from panasa_runtime_api.reconciler import TenantReconciler
 
             host.reconciler = TenantReconciler(
-                host, PgPublicationStore(host._lent), FileArtifactStore(Path(store_dir))
+                host,
+                PgPublicationStore(host._lent),
+                artifacts if artifacts is not None else FileArtifactStore(Path(store_dir)),
             )
         return host
 
@@ -465,11 +505,12 @@ class TenantRuntimeHost:
             if existing is None and len(self._active) >= self.limits.max_agents:
                 raise ActivationRefusedError(["tenant_runtime_agent_limit"], status=429)
             try:
-                composition = await (
-                    self._compose(env, pools=self._lent)
-                    if self._lent is not None
-                    else self._compose(env)
-                )
+                extra: dict[str, Any] = {}
+                if self._lent is not None:
+                    extra["pools"] = self._lent
+                if self.activation is not None:
+                    extra["activation"] = self.activation
+                composition = await self._compose(env, **extra)
             except HarnessStartupError as refused:
                 raise ActivationRefusedError(sorted(set(refused.reasons))) from None
             except Exception:

@@ -14,6 +14,7 @@ contacts the Panasa Factory.
 import os
 import stat
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -149,3 +150,34 @@ class AwsProviderFactory:
             },
             not_production_ready=frozenset(pending),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class SignedActivation:
+    """The customer-signed activation path for a runtime that composes its other providers
+    elsewhere (D16F F5-D2, AR-1123-7: the shared tenant runtime). ``source`` and ``status`` are
+    the same DynamoDB adapter; ``verifier`` holds the customer's PUBLIC trust anchors only.
+    Nothing here can sign: the signing key stays with the customer's approval system."""
+
+    source: Any
+    status: Any
+    verifier: AsymmetricSignatureVerifier
+
+
+def signed_activation(env: Mapping[str, str]) -> SignedActivation:
+    """Build the signed activation path from the deployment environment, with the same
+    validation as ``AwsProviderFactory`` (trust-anchor file permissions and ECDSA P-256 in
+    production, no endpoint override in production). Refuses (codes only) unless BOTH the
+    activation table and the trust anchors are configured: there is no pin-only fallback."""
+    settings = load_aws_settings(env)
+    verifier = _verifier(settings)
+    table = settings.tables.get("activations")
+    missing = []
+    if table is None:
+        missing.append("missing:PANASA_AWS_ACTIVATIONS_TABLE")
+    if verifier is None:
+        missing.append(f"missing:{ENV_TRUST_ANCHORS_FILE}")
+    if missing or table is None or verifier is None:
+        raise ProviderConfigurationError(missing)
+    adapter = DynamoDbActivationStatus(_sdk.client("dynamodb", settings), table, verifier)
+    return SignedActivation(source=adapter, status=adapter, verifier=verifier)

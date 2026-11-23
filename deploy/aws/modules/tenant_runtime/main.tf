@@ -58,9 +58,10 @@ variable "environment_variables" {
         "PANASA_TENANT_ID", "PANASA_RUNTIME_MODE", "PANASA_TENANT_DELIVERY",
         "PANASA_ARTIFACT_STORE", "PANASA_ARTIFACT_STORE_DIR", "PANASA_ARTIFACT_BUCKET",
         "PANASA_ARTIFACT_BUCKET_OWNER", "PANASA_ARTIFACT_KMS_KEY_ARN",
+        "PANASA_TENANT_ACTIVATION", "PANASA_AWS_ACTIVATIONS_TABLE", "PANASA_TRUST_ANCHORS_FILE",
       ], k)
     ])
-    error_message = "A tenant runtime is never pinned to an agent, and its tenant, mode and delivery are set by this module only."
+    error_message = "A tenant runtime is never pinned to an agent, and its tenant, mode, delivery and activation are set by this module only."
   }
 }
 
@@ -95,8 +96,9 @@ variable "artifact_delivery" {
   description = <<-EOT
     D16F-R3 (AR-1120-2, AR-1123-1): "control" (default; F2 control channel) or "reconcile" (this
     runtime pulls its tenant's published artifacts from the artifact bucket with read-only
-    access to its own prefix and key). The runtime refuses S3 retrieval until F5 wires it, so
-    keep "control" until then.
+    access to its own prefix and key). The runtime supports S3 retrieval since F5 (AR-1123-7,
+    local and emulator evidence only); keep "control" in every real environment until the
+    separately gated real-AWS validation.
   EOT
   type        = string
   default     = "control"
@@ -175,6 +177,13 @@ locals {
   artifact_bucket = try(local.p["artifact_bucket"], "")
   artifact_key    = try(local.t["artifact_kms_key_arn"], "")
   artifact_statements = [for s in [
+    {
+      # the runtime's start-up preflight (Object Lock, versioning, SSE-KMS): read-only
+      Sid      = "ReadArtifactBucketSafetySettings"
+      Effect   = "Allow"
+      Action   = ["s3:GetBucketObjectLockConfiguration", "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration"]
+      Resource = "arn:aws:s3:::${local.artifact_bucket}"
+    },
     {
       Sid      = "ReadOwnTenantArtifacts"
       Effect   = "Allow"

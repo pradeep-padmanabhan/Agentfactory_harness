@@ -285,6 +285,18 @@ output "tenant_kms_key_arns" {
   value       = { for t in var.tenants : t => aws_kms_key.tenant[t].arn }
 }
 
+locals {
+  # preflight (publisher and runtime) reads these bucket settings: read-only, this bucket only
+  # (D16F F5 finding: missing in R3, so every first publish or pull would have been denied)
+  bucket_settings_statement = {
+    Sid       = "ReadBucketSafetySettings"
+    Effect    = "Allow"
+    Action    = ["s3:GetBucketObjectLockConfiguration", "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration"]
+    Resource  = local.bucket_arn
+    Condition = { StringEquals = { "s3:ResourceAccount" = local.account } }
+  }
+}
+
 # Least-privilege task policies (attach to the task roles). Mirror
 # panasa_providers_aws.artifact_store.iam_policies(...) per tenant.
 output "publisher_task_policy_json" {
@@ -293,14 +305,24 @@ output "publisher_task_policy_json" {
     Statement = concat(
       [
         {
+          # GetObject is NOT here: the encryption condition key exists only on uploads, so a
+          # GET under this statement would never match (D16F F5 finding)
           Sid      = "PublishTenantArtifacts"
           Effect   = "Allow"
-          Action   = ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"]
+          Action   = ["s3:PutObject", "s3:PutObjectRetention"]
           Resource = values(local.prefixes)
           Condition = {
             StringEquals = { "s3:x-amz-server-side-encryption" = "aws:kms", "s3:ResourceAccount" = local.account }
           }
         },
+        {
+          Sid       = "ReadOwnPublishedArtifacts" # the write-once idempotency check
+          Effect    = "Allow"
+          Action    = "s3:GetObject"
+          Resource  = values(local.prefixes)
+          Condition = { StringEquals = { "s3:ResourceAccount" = local.account } }
+        },
+        local.bucket_settings_statement,
         {
           Sid      = "NeverWeakenImmutability"
           Effect   = "Deny"
@@ -327,6 +349,7 @@ output "runtime_task_policy_json" {
     for t in var.tenants : t => jsonencode({
       Version = "2012-10-17"
       Statement = [
+        local.bucket_settings_statement,
         {
           Sid       = "ReadTenantArtifacts"
           Effect    = "Allow"

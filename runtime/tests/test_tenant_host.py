@@ -512,10 +512,24 @@ async def test_sqlite_hosts_have_no_pool_and_report_no_database(tmp_path: Path) 
         ({"PANASA_TENANT_DELIVERY": "push"}, "tenant_host_delivery_invalid"),
         # D-R3-5: the authoritative desired state is PostgreSQL only
         ({"PANASA_TENANT_DELIVERY": "reconcile"}, "tenant_host_reconcile_requires_postgres"),
+        # D16F F5-D1 (AR-1123-7) replaced "tenant_host_artifact_store_not_available": S3 is now
+        # accepted, but never without its bucket, owner, tenant key and region
         (
             {"PANASA_TENANT_DELIVERY": "reconcile", "PANASA_ARTIFACT_STORE": "s3"},
-            "tenant_host_artifact_store_not_available",
+            "tenant_host_missing:PANASA_ARTIFACT_BUCKET",
         ),
+        (
+            {"PANASA_TENANT_DELIVERY": "reconcile", "PANASA_ARTIFACT_STORE": "s3"},
+            "tenant_host_missing:PANASA_ARTIFACT_KMS_KEY_ARN",
+        ),
+        # artifact or signed-activation settings are refused, never ignored, out of their mode
+        ({"PANASA_ARTIFACT_STORE": "s3"}, "tenant_host_artifact_store_without_reconcile"),
+        ({"PANASA_ARTIFACT_BUCKET": "b-1"}, "tenant_host_artifact_store_without_reconcile"),
+        (
+            {"PANASA_TRUST_ANCHORS_FILE": "anchors.json"},
+            "tenant_host_signed_activation_settings_without_mode",
+        ),
+        ({"PANASA_TENANT_ACTIVATION": "maybe"}, "tenant_host_activation_invalid"),
         (
             {"PANASA_TENANT_DELIVERY": "reconcile", "PANASA_ARTIFACT_STORE": "ftp"},
             "tenant_host_artifact_store_invalid",

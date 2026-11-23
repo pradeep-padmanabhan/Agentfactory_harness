@@ -248,13 +248,20 @@ class LocalRunner:
         *,
         clock: Callable[[], datetime] | None = None,
         pools: Any = None,
+        activation: Any = None,
     ) -> "LocalRunner":
         """``pools``: a tenant pool set LENT by the caller (who closes it). Without one, on
         PostgreSQL the runner opens ONE pool set, used by every store, the tree-spend ledger
         and the recovery check, owned by the returned runner (D16F-F2-R4). It is opened only
         after the start-up preconditions (their refusals keep precedence) and closed again if
-        anything later fails."""
+        anything later fails.
+
+        ``activation`` (D16F F5-D2): the customer-signed activation path (``bundle_of``). When
+        given, pin-only loading is switched OFF for this runner, whatever the environment
+        says, so a missing or invalid signed activation can never fall back to pin-only."""
         merged = runner_environment(env)
+        if activation is not None:
+            merged["PANASA_ALLOW_PIN_ONLY"] = "false"
         await _standard_recovery_preconditions(merged, pools)
         settings = load_local_settings(merged)
         owned = None
@@ -262,7 +269,7 @@ class LocalRunner:
             owned = pools = tenant_pools(merged)
         try:
             gateway, ledger = build_model_gateway(settings, merged, pools)
-            factory = LocalProviderFactory(pools)
+            factory = LocalProviderFactory(pools, activation)
             composed = await compose_harness(
                 merged,
                 factory,

@@ -135,3 +135,21 @@ def test_engine_selection_defaults_to_the_offline_test_engine(monkeypatch: Any) 
     monkeypatch.setattr(builtins, "__import__", without_adapter)
     with pytest.raises(ProviderConfigurationError, match="missing:panasa-langgraph-adapter"):
         local_engine_factory({"PANASA_ENGINE": "langgraph"})
+
+
+def test_a_supplied_signed_activation_path_is_registered_as_is(data_dir: Path) -> None:
+    """D16F F5-D2 (AR-1123-7): the caller's customer-signed activation path replaces the
+    absent activation source; without one nothing changes (pin-only where permitted)."""
+
+    class Parts:
+        source = object()
+        status = object()
+        verifier = object()
+
+    parts = Parts()
+    bundle = LocalProviderFactory(activation=parts).build(local_env(data_dir))
+    assert bundle.activation_source is parts.source
+    assert bundle.activation_status is parts.status
+    assert bundle.verifier is parts.verifier
+    plain = LocalProviderFactory().build(local_env(data_dir))
+    assert (plain.activation_source, plain.activation_status, plain.verifier) == (None, None, None)

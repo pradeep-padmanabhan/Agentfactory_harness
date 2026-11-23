@@ -1,10 +1,11 @@
 """D16F-F2-R3 (D-R3-1..6, AR-1120-1): the AWS artifact store for published agent artifacts.
 Publisher side wired into the Factory under the approved narrow boundary exception (D16F-R3-R1,
 AR-1123-1: the Factory's ``artifact_publisher`` module may import this module only, through
-``platform_store``). The runtime's retrieval is part of its AWS composition (F5) and is not
-wired. No bucket exists (Terraform ``modules/artifact_store`` is prepared, not applied), and
-this module has been exercised only against in-process emulation (moto) and the local AWS
-Emulator. It never contacts AWS by itself; the caller supplies the S3 client.
+``platform_store``). The tenant runtime retrieves through ``runtime_store`` (read-only; D16F F5,
+AR-1123-7: the runtime's ``aws_delivery`` module may import this module). No bucket exists
+(Terraform ``modules/artifact_store`` is prepared, not applied), and this module has been
+exercised only against in-process emulation (moto) and the local AWS Emulator. It never
+contacts AWS by itself; the caller supplies the S3 client.
 
 Same shape as ``panasa_runtime_core.config.artifact_store.ArtifactStore`` (the packages share
 no code here: the slim install has no Runtime Core, D16F-C7), so the key rule is a copy
@@ -41,9 +42,14 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from panasa_providers_aws import _sdk
+
+if TYPE_CHECKING:  # the slim install (no Harness, D16F-C7) must import this module
+    from collections.abc import Mapping
+
+    from panasa_providers_aws.settings import AwsProviderSettings
 
 Kind = Literal["artifacts", "catalogs"]
 KINDS: Final[tuple[Kind, ...]] = ("artifacts", "catalogs")
@@ -265,6 +271,47 @@ def platform_store(location: ArtifactLocation, region: str) -> S3ArtifactStore:
     return S3ArtifactStore(_sdk.platform_client("s3", region), location)
 
 
+class ReadOnlyArtifactStore:
+    """The tenant RUNTIME's view (D16F F5, AR-1123-7): ``get`` only. Publishing is never
+    possible through it, whatever the runtime's IAM policy says (defence in depth)."""
+
+    production_ready = False  # real-AWS validation outstanding (separately gated)
+
+    def __init__(self, store: S3ArtifactStore) -> None:
+        self._store = store
+        self.location = store.location
+
+    def preflight(self) -> None:
+        self._store.preflight()
+
+    async def get(self, tenant_id: str, kind: Kind, digest: str) -> bytes:
+        return await self._store.get(tenant_id, kind, digest)
+
+    def get_sync(self, tenant_id: str, kind: Kind, digest: str) -> bytes:
+        return self._store.get_sync(tenant_id, kind, digest)
+
+
+def runtime_store(
+    location: ArtifactLocation, settings: "AwsProviderSettings"
+) -> ReadOnlyArtifactStore:
+    """The store a tenant runtime retrieves from (D16F F5, AR-1123-7): read-only, bound to ONE
+    tenant's location, client built from the validated provider settings (task role; the
+    endpoint override is accepted only outside production, as for every other adapter)."""
+    if settings.environment.value == "production" and settings.endpoint_url is not None:
+        raise ArtifactStoreError("endpoint_override_forbidden_in_production")
+    return ReadOnlyArtifactStore(S3ArtifactStore(_sdk.client("s3", settings), location))
+
+
+def runtime_store_from_env(
+    location: ArtifactLocation, env: "Mapping[str, str]"
+) -> ReadOnlyArtifactStore:
+    """``runtime_store`` with the provider settings validated from the deployment environment
+    (needs the ``runtime`` extra; raises ``ProviderConfigurationError`` with codes only)."""
+    from panasa_providers_aws.settings import load_aws_settings
+
+    return runtime_store(location, load_aws_settings(env))
+
+
 def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
     """Least-privilege policy documents for ONE tenant's prefix and key (to be attached by
     customer/platform Terraform; validated against real IAM only in the separately approved
@@ -275,7 +322,9 @@ def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
       Explicitly denied: deleting versions, bypassing governance retention, changing bucket
       or lock configuration.
     * ``runtime``: GET under the tenant prefix and Decrypt with the tenant's key and context.
-      No PUT, no DELETE, no LIST."""
+      No PUT, no DELETE, no LIST.
+
+    Both read the bucket's Object Lock, versioning and encryption settings (``preflight``)."""
     bucket = f"arn:aws:s3:::{location.bucket}"
     prefix = f"{bucket}/tenants/{location.tenant_id}/*"
     context = {f"kms:EncryptionContext:{CONTEXT_KEY}": location.tenant_id}
@@ -295,6 +344,19 @@ def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
         ],
         "Resource": [bucket, f"{bucket}/*"],
     }
+    # ``preflight`` (publisher and runtime) reads these bucket settings; read-only, this bucket
+    # only (D16F F5 finding: missing in R3, every first publish or pull would be denied).
+    bucket_settings = {
+        "Sid": "ReadBucketSafetySettings",
+        "Effect": "Allow",
+        "Action": [
+            "s3:GetBucketObjectLockConfiguration",
+            "s3:GetBucketVersioning",
+            "s3:GetEncryptionConfiguration",
+        ],
+        "Resource": bucket,
+        "Condition": {"StringEquals": {"s3:ResourceAccount": location.owner_account_id}},
+    }
     return {
         "publisher": {
             "Version": "2012-10-17",
@@ -302,7 +364,9 @@ def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
                 {
                     "Sid": "PublishTenantArtifacts",
                     "Effect": "Allow",
-                    "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
+                    # GetObject is NOT here: the encryption condition keys exist only on
+                    # uploads, so a GET under this statement would never match (D16F F5 finding)
+                    "Action": ["s3:PutObject", "s3:PutObjectRetention"],
                     "Resource": prefix,
                     "Condition": {
                         "StringEquals": {
@@ -314,6 +378,16 @@ def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
                         }
                     },
                 },
+                {
+                    "Sid": "ReadOwnPublishedArtifacts",  # the write-once idempotency check
+                    "Effect": "Allow",
+                    "Action": "s3:GetObject",
+                    "Resource": prefix,
+                    "Condition": {
+                        "StringEquals": {"s3:ResourceAccount": location.owner_account_id}
+                    },
+                },
+                bucket_settings,
                 {
                     "Sid": "EncryptWithTenantKey",
                     "Effect": "Allow",
@@ -336,6 +410,7 @@ def iam_policies(location: ArtifactLocation) -> dict[str, dict[str, Any]]:
                         "StringEquals": {"s3:ResourceAccount": location.owner_account_id}
                     },
                 },
+                bucket_settings,
                 {
                     "Sid": "DecryptWithTenantKey",
                     "Effect": "Allow",

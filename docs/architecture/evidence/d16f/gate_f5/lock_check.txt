@@ -1,0 +1,11 @@
+packages/runtime-core: Resolved 19 packages in 1ms
+packages/rag-engine: Resolved 20 packages in 1ms
+packages/agent-harness: Resolved 23 packages in 1ms
+packages/model-gateway: Resolved 24 packages in 3ms
+packages/providers-local: Resolved 36 packages in 6ms
+packages/providers-aws: Resolved 42 packages in 3ms
+packages/langgraph-adapter: Resolved 60 packages in 2ms
+runtime: Resolved 80 packages in 8ms
+decision-authority: Resolved 41 packages in 3ms
+control-plane: Resolved 42 packages in 3ms
+packages/providers-postgres: Resolved 27 packages in 3ms
