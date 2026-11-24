@@ -56,6 +56,8 @@ resource "aws_ssm_parameter" "tenant" {
       "${t}/runtime_db_secret_arn"      = local.db_logins["runtime-${t}"]
       "${t}/runtime_control_secret_arn" = aws_secretsmanager_secret.tenant_runtime_control[t].arn
       "${t}/artifact_kms_key_arn"       = module.artifact_store.tenant_kms_key_arns[t]
+      # D16F F6: where the tenant runtime's start-up step reads its activation trust anchors
+      "${t}/activation_anchors_secret_arn" = aws_secretsmanager_secret.tenant_activation_anchors[t].arn
     }
   ]...)
   name        = "/panasa/${var.environment}/tenants/${each.key}"
@@ -269,6 +271,7 @@ locals {
     db_endpoint              = module.database.endpoint
     alarm_topic_arn          = module.observability.alarm_topic_arn
     artifact_bucket          = module.artifact_store.bucket_name
+    activation_table_arn     = aws_dynamodb_table.activations.arn # D16F F6
   }
 }
 

@@ -23,6 +23,7 @@ NOT proven (separately gated real-AWS validation): IAM and KMS key-policy ENFORC
 fail-closed behaviour), Object Lock compliance semantics, VPC endpoints, customer VPC
 isolation."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -264,8 +265,12 @@ class Tenant:
             "PANASA_ARTIFACT_KMS_KEY_ARN": account.tenant_keys[tenant],
             "PANASA_TENANT_ACTIVATION": "signed",
             "PANASA_AWS_ACTIVATIONS_TABLE": TABLE,
-            "PANASA_TRUST_ANCHORS_FILE": account.anchors_file(),
         }
+        anchors = account.anchors_file()
+        settings["PANASA_TRUST_ANCHORS_FILE"] = anchors
+        settings["PANASA_TRUST_ANCHORS_SHA256"] = hashlib.sha256(
+            Path(anchors).read_bytes()
+        ).hexdigest()
         settings.update(extra)  # the test's own change wins
         self.env = _env(tmp / tenant, tenant, **settings)
         self.app = TenantHostApp(TenantRuntimeHost.from_env(self.env), recovery_interval=None)

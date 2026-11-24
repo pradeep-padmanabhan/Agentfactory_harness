@@ -59,6 +59,7 @@ variable "environment_variables" {
         "PANASA_ARTIFACT_STORE", "PANASA_ARTIFACT_STORE_DIR", "PANASA_ARTIFACT_BUCKET",
         "PANASA_ARTIFACT_BUCKET_OWNER", "PANASA_ARTIFACT_KMS_KEY_ARN",
         "PANASA_TENANT_ACTIVATION", "PANASA_AWS_ACTIVATIONS_TABLE", "PANASA_TRUST_ANCHORS_FILE",
+        "PANASA_TRUST_ANCHORS_SHA256",
       ], k)
     ])
     error_message = "A tenant runtime is never pinned to an agent, and its tenant, mode, delivery and activation are set by this module only."
@@ -108,6 +109,20 @@ variable "artifact_delivery" {
   }
 }
 
+variable "activation_anchor_sha256" {
+  description = <<-EOT
+    D16F F6 (AR-1124-1, F6-D1): SHA-256 (64 lowercase hex) of the exact activation trust-anchor
+    document the deployer approved for this tenant. The runtime refuses to start unless the
+    document delivered from the customer's secret matches it, so changing trust needs both the
+    customer's trust publisher (the document) and the deployer (this pin).
+  EOT
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9a-f]{64}$", var.activation_anchor_sha256))
+    error_message = "activation_anchor_sha256 must be 64 lowercase hex characters."
+  }
+}
+
 variable "task_policy_json" {
   description = "This tenant's own permissions only (its signing key, its tool secrets, its model ARNs)"
   type        = string
@@ -151,10 +166,10 @@ locals {
   pull          = var.artifact_delivery == "reconcile"
   platform_keys = toset(concat([
     "cluster_arn", "runtime_repository_arn", "runtime_repository_url", "logs_kms_key_arn",
-    "secrets_kms_key_arn", "permissions_boundary_arn", "db_endpoint",
+    "secrets_kms_key_arn", "permissions_boundary_arn", "db_endpoint", "activation_table_arn",
   ], local.pull ? ["artifact_bucket"] : []))
   tenant_keys = toset(concat(
-    ["runtime_db_secret_arn", "runtime_control_secret_arn"],
+    ["runtime_db_secret_arn", "runtime_control_secret_arn", "activation_anchors_secret_arn"],
     local.pull ? ["artifact_kms_key_arn"] : [],
   ))
 }
@@ -198,13 +213,30 @@ locals {
       Condition = { StringEquals = { "kms:EncryptionContext:panasa-tenant" = var.tenant_id } }
     },
   ] : s if local.pull]
-  task_policy = (var.task_policy_json == null && !local.pull) ? null : jsonencode({
+  # D16F F6: signed activation is ALWAYS on (no variable turns it off): read-only, strongly
+  # consistent GetItem on THIS tenant's partition of the activation table only.
+  activation_table = local.p["activation_table_arn"]
+  activation_statements = [{
+    Sid       = "ReadOwnTenantActivations"
+    Effect    = "Allow"
+    Action    = ["dynamodb:GetItem"]
+    Resource  = local.activation_table
+    Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["TENANT#${var.tenant_id}#AGENT#*"] } }
+  }]
+  task_policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(
       var.task_policy_json == null ? [] : jsondecode(var.task_policy_json).Statement,
       local.artifact_statements,
+      local.activation_statements,
     )
   })
+  activation_env = {
+    PANASA_TENANT_ACTIVATION     = "signed"
+    PANASA_AWS_ACTIVATIONS_TABLE = element(split("/", local.activation_table), 1)
+    PANASA_TRUST_ANCHORS_FILE    = "/dev/shm/panasa-secrets/activation_anchors"
+    PANASA_TRUST_ANCHORS_SHA256  = var.activation_anchor_sha256
+  }
   artifact_env = { for k, v in {
     PANASA_TENANT_DELIVERY       = "reconcile"
     PANASA_ARTIFACT_STORE        = "s3"
@@ -232,7 +264,7 @@ module "service" {
   task_policy_json         = local.task_policy
   orchestrator_test_window = var.orchestrator_test_window
   health_check_command     = var.health_check_command
-  environment_variables = merge(var.environment_variables, local.artifact_env, {
+  environment_variables = merge(var.environment_variables, local.artifact_env, local.activation_env, {
     RUNTIME_ENVIRONMENT                      = "test"
     PANASA_RUNTIME_MODE                      = "tenant-host"
     TENANT_ID                                = var.tenant_id
@@ -250,6 +282,8 @@ module "service" {
   secret_files = { # D16F-C2: THIS tenant's own credentials only
     db_password   = { arn = local.t["runtime_db_secret_arn"] }
     control_token = { arn = local.t["runtime_control_secret_arn"] }
+    # D16F F6: the customer's PUBLIC activation trust anchors (digest pinned above)
+    activation_anchors = { arn = local.t["activation_anchors_secret_arn"] }
   }
   tags = merge(var.tags, { "panasa:tenant" = var.tenant_id, "panasa:runtime" = "shared-tenant" })
 }
@@ -272,6 +306,6 @@ output "credential_parameters" {
 }
 
 output "task_policy_json" {
-  description = "The service's task policy (this tenant's own permissions; artifact read in reconcile mode)"
+  description = "The service's task policy (this tenant's own permissions; activation read always, artifact read in reconcile mode)"
   value       = local.task_policy
 }

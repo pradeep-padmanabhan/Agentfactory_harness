@@ -498,3 +498,51 @@ def test_d16f_r3_pull_delivery_stays_off_until_f5() -> None:
     assert re.search(r'variable "artifact_delivery" \{.*?default\s*=\s*"control"', tenant, re.S)
     stack = (ENVS / "tenant-runtime" / "main.tf").read_text("utf-8")
     assert re.search(r'variable "artifact_delivery" \{.*?default\s*=\s*"control"', stack, re.S)
+
+
+# --- D16F F6 (AR-1123-9, AR-1124-1): signed activation in AWS non-production ----------------
+
+
+def test_d16f_f6_activation_records_are_written_only_by_the_customer_approval_system() -> None:
+    activation = (ENVS / "platform" / "activation.tf").read_text("utf-8")
+    table_policy = activation.split('resource "aws_dynamodb_resource_policy" "activations"')[1]
+    table_policy = table_policy.split("resource ")[0]
+    assert '"Deny"' in table_policy and 'Principal = "*"' in table_policy
+    for action in ("PutItem", "UpdateItem", "DeleteItem", "BatchWriteItem"):
+        assert f'"dynamodb:{action}"' in table_policy, action
+    assert (
+        '"aws:PrincipalArn" = [var.activation_writer_role_arn, var.break_glass_role_arn]'
+        in table_policy
+    )
+    assert (
+        "point_in_time_recovery" in activation
+        and "deletion_protection_enabled = true" in activation
+    )
+
+
+def test_d16f_f6_the_anchor_document_is_changed_only_by_the_customer_trust_publisher() -> None:
+    activation = (ENVS / "platform" / "activation.tf").read_text("utf-8")
+    policy = activation.split('resource "aws_secretsmanager_secret_policy"')[1]
+    value_rule = policy.split("PolicyAndLifecycleOnlyByBreakGlass")[0]
+    for action in ("PutSecretValue", "UpdateSecret", "UpdateSecretVersionStage", "RotateSecret"):
+        assert f'"secretsmanager:{action}"' in value_rule, action
+    assert (
+        '"aws:PrincipalArn" = [var.trust_publisher_role_arn, var.break_glass_role_arn]'
+        in value_rule
+    )
+    lifecycle_rule = policy.split("PolicyAndLifecycleOnlyByBreakGlass")[1]
+    for action in ("PutResourcePolicy", "DeleteResourcePolicy", "DeleteSecret"):
+        assert f'"secretsmanager:{action}"' in lifecycle_rule, action
+    assert '"aws:PrincipalArn" = var.break_glass_role_arn' in lifecycle_rule
+    # the document is written by the customer, never generated into Terraform state
+    assert "aws_secretsmanager_secret_version" not in activation
+
+
+def test_d16f_f6_every_tenant_runtime_runs_signed_with_a_pinned_anchor_document() -> None:
+    tenant = (MODULES / "tenant_runtime" / "main.tf").read_text("utf-8")
+    assert 'PANASA_TENANT_ACTIVATION     = "signed"' in tenant
+    assert "PANASA_TRUST_ANCHORS_SHA256  = var.activation_anchor_sha256" in tenant
+    assert 'activation_anchors = { arn = local.t["activation_anchors_secret_arn"] }' in tenant
+    assert '"dynamodb:LeadingKeys" = ["TENANT#${var.tenant_id}#AGENT#*"]' in tenant
+    # no variable can switch signed activation off
+    assert 'variable "activation_mode"' not in tenant and "pin-only" not in tenant

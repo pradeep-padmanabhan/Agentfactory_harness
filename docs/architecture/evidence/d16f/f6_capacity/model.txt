@@ -1,0 +1,63 @@
+## local cluster (max_connections 100), code defaults
+{
+  "inputs": {
+    "command": null,
+    "max_connections": 100,
+    "superuser_reserved": 3,
+    "reserved": 0,
+    "platform_fixed": 6,
+    "operator_reserve": 10,
+    "runtime_budget": 10,
+    "deploy_tasks": 2,
+    "factory_pool": 8,
+    "decision_authority_pool": 10
+  },
+  "per_tenant_steady": 28,
+  "per_tenant_worst_case": 38,
+  "usable_after_reserves": 81,
+  "tenants_steady": 2,
+  "tenants_worst_case": 2,
+  "note": "estimate only; size from MEASURED numbers in an approved environment"
+}
+## db.t4g.medium ESTIMATE (max_connections ~410, NOT measured), RDS reserve 2, defaults
+{
+  "inputs": {
+    "command": null,
+    "max_connections": 410,
+    "superuser_reserved": 3,
+    "reserved": 2,
+    "platform_fixed": 6,
+    "operator_reserve": 10,
+    "runtime_budget": 10,
+    "deploy_tasks": 2,
+    "factory_pool": 8,
+    "decision_authority_pool": 10
+  },
+  "per_tenant_steady": 28,
+  "per_tenant_worst_case": 38,
+  "usable_after_reserves": 389,
+  "tenants_steady": 13,
+  "tenants_worst_case": 10,
+  "note": "estimate only; size from MEASURED numbers in an approved environment"
+}
+## same estimate, reduced tenant runtime budget 5 and Factory pool 4
+{
+  "inputs": {
+    "command": null,
+    "max_connections": 410,
+    "superuser_reserved": 3,
+    "reserved": 2,
+    "platform_fixed": 6,
+    "operator_reserve": 10,
+    "runtime_budget": 5,
+    "deploy_tasks": 2,
+    "factory_pool": 4,
+    "decision_authority_pool": 10
+  },
+  "per_tenant_steady": 19,
+  "per_tenant_worst_case": 24,
+  "usable_after_reserves": 389,
+  "tenants_steady": 20,
+  "tenants_worst_case": 16,
+  "note": "estimate only; size from MEASURED numbers in an approved environment"
+}

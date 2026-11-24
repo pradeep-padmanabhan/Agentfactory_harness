@@ -15,7 +15,9 @@ module "tenant" {
   runtime_image_digest = var.runtime_image_digest
   health_check_command = var.health_check_command
   limits               = var.limits
-  artifact_delivery    = var.artifact_delivery # D16F-R3: "control" until F5
+  artifact_delivery    = var.artifact_delivery # D16F-R3: "control" until real-AWS validation
+  # D16F F6: signed activation is always on; the deployer pins the approved anchor document
+  activation_anchor_sha256 = var.activation_anchor_sha256
   task_policy_json = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -68,4 +70,9 @@ variable "artifact_delivery" {
   description = "control (default) or reconcile (pull from the artifact bucket; needs F5 runtime S3 wiring)"
   type        = string
   default     = "control"
+}
+
+variable "activation_anchor_sha256" {
+  description = "SHA-256 of the approved activation trust-anchor document of this tenant (D16F F6)"
+  type        = string
 }

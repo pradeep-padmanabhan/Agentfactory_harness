@@ -14,6 +14,7 @@ Both are imported lazily, only when the host is configured for them, so a runtim
 extra (local development, the default image configuration) never loads the AWS SDK. Errors are
 reason codes only; values (bucket names, ARNs, paths) are never logged or echoed."""
 
+import hashlib
 import importlib
 import re
 from collections.abc import Mapping
@@ -30,7 +31,14 @@ ENV_ACTIVATION: Final = "PANASA_TENANT_ACTIVATION"
 ACTIVATION_MODES: Final = ("pin-only", "signed")
 """``pin-only`` (default; unchanged behaviour: development/test only, refused in production by
 the Harness) or ``signed`` (every version needs a valid customer-signed activation record)."""
-SIGNED_VARIABLES: Final = ("PANASA_AWS_ACTIVATIONS_TABLE", "PANASA_TRUST_ANCHORS_FILE")
+ENV_ANCHORS_FILE: Final = "PANASA_TRUST_ANCHORS_FILE"
+ENV_ANCHORS_SHA256: Final = "PANASA_TRUST_ANCHORS_SHA256"
+"""F6-D1 (AR-1124-1): the SHA-256 (64 lowercase hex) of the exact trust-anchor document the
+deployer approved. Delivered by Terraform, separately from the document itself (which the
+customer's trust publisher writes), so changing the anchors needs both parties."""
+SIGNED_VARIABLES: Final = ("PANASA_AWS_ACTIVATIONS_TABLE", ENV_ANCHORS_FILE, ENV_ANCHORS_SHA256)
+ECS_METADATA_VARIABLES: Final = ("ECS_CONTAINER_METADATA_URI_V4", "ECS_CONTAINER_METADATA_URI")
+"""Set by ECS in every task container; their presence means the host runs on AWS."""
 AWS_VARIABLES: Final = ("AWS_REGION", "PANASA_AWS_ENDPOINT_URL")
 HOST_ONLY: Final = frozenset({*S3_VARIABLES, ENV_ACTIVATION, *SIGNED_VARIABLES})
 """Consumed by the host, never passed into an agent's composition (the local providers refuse
@@ -103,6 +111,47 @@ def s3_artifact_store(env: Mapping[str, str], tenant_id: str) -> _StoreAdapter:
     return _StoreAdapter(store, errors)
 
 
+def signed_required(env: Mapping[str, str]) -> list[str]:
+    """F6-D2 (AR-1123-9, AR-1124-1): the deployment invariant. Signed activation is MANDATORY
+    (pin-only refused) when the host pulls from S3 or runs under ECS. Two independent triggers,
+    so neither a Terraform default nor a single variable can switch it off. Returns the
+    triggers that apply (empty: local development, pin-only still permitted)."""
+    triggers = []
+    if env.get("PANASA_ARTIFACT_STORE") == "s3":
+        triggers.append("s3_delivery")
+    if any(env.get(n) for n in ECS_METADATA_VARIABLES):
+        triggers.append("ecs")
+    return triggers
+
+
+_SHA256: Final = re.compile(r"^[0-9a-f]{64}$")
+MAX_ANCHOR_BYTES: Final = 64 * 1024
+
+
+def anchor_digest_problems(env: Mapping[str, str], *, required: bool) -> list[str]:
+    """F6-D1: the delivered anchor document must be exactly the approved one. ``required``
+    (the invariant applies): the pinned digest must be present. Codes only; the file is read
+    once and never logged."""
+    pinned = env.get(ENV_ANCHORS_SHA256, "")
+    if not pinned:
+        return ["tenant_host_trust_anchors_digest_missing"] if required else []
+    if not _SHA256.fullmatch(pinned):
+        return ["tenant_host_trust_anchors_digest_invalid"]
+    path = env.get(ENV_ANCHORS_FILE, "")
+    if not path:
+        return [f"tenant_host_missing:{ENV_ANCHORS_FILE}"]
+    try:
+        with open(path, "rb") as handle:
+            document = handle.read(MAX_ANCHOR_BYTES + 1)
+    except OSError:
+        return ["tenant_host_trust_anchors_unreadable"]
+    if len(document) > MAX_ANCHOR_BYTES:
+        return ["tenant_host_trust_anchors_too_large"]
+    if hashlib.sha256(document).hexdigest() != pinned:
+        return ["tenant_host_trust_anchors_digest_mismatch"]
+    return []
+
+
 def activation_mode(env: Mapping[str, str]) -> str:
     mode = env.get(ENV_ACTIVATION) or "pin-only"
     if mode not in ACTIVATION_MODES:
@@ -126,16 +175,21 @@ def signed_activation(env: Mapping[str, str]) -> Any:
             }
         )
     except Exception as exc:
-        reasons = getattr(exc, "reasons", None) or ["signed_activation_unavailable"]
+        reasons = getattr(exc, "reasons", None) or [
+            f"signed_activation_unavailable:{type(exc).__name__}"
+        ]
         raise ValueError(f"tenant_host_{reasons[0]}") from None
 
 
 __all__ = [
     "ACTIVATION_MODES",
     "ENV_ACTIVATION",
+    "ENV_ANCHORS_SHA256",
     "HOST_ONLY",
     "activation_mode",
+    "anchor_digest_problems",
     "s3_artifact_store",
     "s3_configuration_problems",
     "signed_activation",
+    "signed_required",
 ]

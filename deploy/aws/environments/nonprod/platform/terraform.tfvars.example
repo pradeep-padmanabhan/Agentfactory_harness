@@ -14,3 +14,7 @@ health_check_commands = {
   "control-plane"      = ["CMD", "python", "-I", "/opt/panasa/healthcheck.py", "control-plane"]
   "decision-authority" = ["CMD", "python", "-I", "/opt/panasa/healthcheck.py", "decision-authority"]
 }
+
+# D16F F6: the customer's roles for signed activation (synthetic placeholders here)
+activation_writer_role_arn = "arn:aws:iam::111111111111:role/customer-activation-approval"
+trust_publisher_role_arn   = "arn:aws:iam::111111111111:role/customer-trust-publisher"

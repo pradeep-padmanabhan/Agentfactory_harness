@@ -356,6 +356,11 @@ class TenantRuntimeHost:
             env.get(n) for n in aws_delivery.SIGNED_VARIABLES
         ):  # signed-activation settings without the signed mode: refuse, never ignore
             reasons.append("tenant_host_signed_activation_settings_without_mode")
+        required = aws_delivery.signed_required(env)
+        if required and activation_mode != "signed":  # F6-D2: AWS never runs pin-only
+            reasons.append("tenant_host_signed_activation_required")
+        if activation_mode == "signed":  # F6-D1: exactly the approved anchor document
+            reasons.extend(aws_delivery.anchor_digest_problems(env, required=bool(required)))
         if reasons or root is None or limits is None:
             raise HarnessStartupError(sorted(set(reasons)))
         activation = None

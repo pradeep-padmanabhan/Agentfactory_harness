@@ -1,0 +1,45 @@
+{
+  "max_connections": 100,
+  "superuser_reserved_connections": 3,
+  "reserved_connections": 0,
+  "usable_for_ordinary_roles": 97,
+  "client_connections_now": 1,
+  "by_application": [
+    {
+      "application": "-",
+      "user": "-",
+      "backend_type": "autovacuum launcher",
+      "count": 1
+    },
+    {
+      "application": "-",
+      "user": "-",
+      "backend_type": "background writer",
+      "count": 1
+    },
+    {
+      "application": "-",
+      "user": "-",
+      "backend_type": "checkpointer",
+      "count": 1
+    },
+    {
+      "application": "-",
+      "user": "-",
+      "backend_type": "walwriter",
+      "count": 1
+    },
+    {
+      "application": "-",
+      "user": "postgres",
+      "backend_type": "logical replication launcher",
+      "count": 1
+    },
+    {
+      "application": "psql",
+      "user": "postgres",
+      "backend_type": "client backend",
+      "count": 1
+    }
+  ]
+}

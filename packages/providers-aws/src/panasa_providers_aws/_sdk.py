@@ -235,3 +235,30 @@ def bedrock_failure(exc: BaseException) -> tuple[str, bool]:
     if name in _LOST_RESPONSE:
         return "model_timeout", True
     return "model_unavailable", True
+
+
+F6_ACCEPTANCE_SERVICES: Final = frozenset({"s3", "kms", "sts", "dynamodb", "secretsmanager"})
+
+
+def f6_acceptance_client_for_profile(service: str, profile: str, region: str) -> Any:
+    """D16F F6 acceptance only (``tests/test_f6_security_live.py``; F6-D3, AR-1124-1), run by
+    or with the customer against a NAMED non-production account after separate approval: a
+    client for one named credential profile, so the publisher, each tenant runtime, the
+    approval system and an outsider are exercised as separate principals. Never used by a
+    runtime or the Factory. A profile is mandatory (no ambient credentials)."""
+    if service not in F6_ACCEPTANCE_SERVICES:
+        raise ValueError(f"service not allowed for F6 acceptance: {service}")
+    if not profile:
+        raise ValueError("a named credential profile is required for F6 acceptance")
+    import boto3  # the single AWS SDK import
+    from botocore.config import Config
+
+    session = boto3.session.Session(profile_name=profile, region_name=region)
+    return session.client(
+        service,
+        config=Config(
+            connect_timeout=CONNECT_TIMEOUT_SECONDS,
+            read_timeout=READ_TIMEOUT_SECONDS,
+            retries={"max_attempts": MAX_ATTEMPTS, "mode": "standard"},
+        ),
+    )

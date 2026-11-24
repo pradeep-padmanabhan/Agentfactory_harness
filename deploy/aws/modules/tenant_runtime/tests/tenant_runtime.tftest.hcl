@@ -61,11 +61,22 @@ override_data {
   values = { value = "panasa-nonprod-postgres.example.eu-west-2.rds.amazonaws.com" }
 }
 
+override_data {
+  target = data.aws_ssm_parameter.platform["activation_table_arn"]
+  values = { value = "arn:aws:dynamodb:eu-west-2:111111111111:table/panasa-nonprod-activations" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.tenant["activation_anchors_secret_arn"]
+  values = { value = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/activation-trust-anchors-AbCdEf" }
+}
+
 variables {
-  environment          = "nonprod"
-  tenant_id            = "synthetic-a"
-  runtime_image_digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-  health_check_command = ["CMD", "python", "/opt/panasa/healthcheck.py"]
+  activation_anchor_sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
+  environment              = "nonprod"
+  tenant_id                = "synthetic-a"
+  runtime_image_digest     = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  health_check_command     = ["CMD", "python", "/opt/panasa/healthcheck.py"]
 }
 
 run "a_tenant_is_one_shared_service_never_pinned_to_an_agent" {
@@ -94,6 +105,7 @@ run "a_tenant_is_one_shared_service_never_pinned_to_an_agent" {
   }
   assert {
     condition = jsonencode(output.credential_parameters) == jsonencode([
+      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn", # D16F F6
       "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
       "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
     ])
@@ -201,8 +213,12 @@ run "control_delivery_reads_no_artifact_parameters_and_grants_no_artifact_access
     error_message = "Control delivery (default) sets no artifact configuration."
   }
   assert {
-    condition     = length(output.credential_parameters) == 2
-    error_message = "Only the database and control credentials are read by default."
+    condition = jsonencode(output.credential_parameters) == jsonencode([
+      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn", # D16F F6: always
+      "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
+      "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
+    ])
+    error_message = "Only the database and control credentials and the activation anchors are read by default."
   }
 }
 
@@ -269,6 +285,54 @@ run "delivery_cannot_be_overridden_through_the_environment" {
   command = plan
   variables {
     environment_variables = { PANASA_TENANT_DELIVERY = "reconcile" }
+  }
+  expect_failures = [var.environment_variables]
+}
+
+# --- D16F F6 (AR-1124-1): signed activation is always on -----------------------------------
+
+run "signed_activation_is_always_on_with_the_pinned_anchor_document" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for k in ["PANASA_TENANT_ACTIVATION", "PANASA_AWS_ACTIVATIONS_TABLE", "PANASA_TRUST_ANCHORS_FILE", "PANASA_TRUST_ANCHORS_SHA256"] :
+      contains(output.environment_names, k)
+    ])
+    error_message = "Every tenant runtime is configured for signed activation with the pinned anchor digest."
+  }
+  assert {
+    condition     = contains(output.credential_parameters, "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn")
+    error_message = "The anchor document comes from THIS tenant's own secret."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Condition["ForAllValues:StringLike"]["dynamodb:LeadingKeys"]
+      if s.Sid == "ReadOwnTenantActivations"
+    ]) == ["TENANT#synthetic-a#AGENT#*"]
+    error_message = "Activation reads are limited to THIS tenant's partition."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Action
+      if s.Sid == "ReadOwnTenantActivations"
+    ]) == ["dynamodb:GetItem"]
+    error_message = "A runtime only reads activation records; it can never write one."
+  }
+}
+
+run "the_anchor_digest_must_be_a_sha256" {
+  command = plan
+  variables {
+    activation_anchor_sha256 = "not-a-digest"
+  }
+  expect_failures = [var.activation_anchor_sha256]
+}
+
+run "the_anchor_digest_cannot_be_overridden_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { PANASA_TRUST_ANCHORS_SHA256 = "3333333333333333333333333333333333333333333333333333333333333333" }
   }
   expect_failures = [var.environment_variables]
 }
