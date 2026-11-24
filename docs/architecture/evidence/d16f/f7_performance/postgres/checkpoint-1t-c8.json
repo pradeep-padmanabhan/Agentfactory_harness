@@ -1,0 +1,156 @@
+{
+  "scenario": "checkpoint",
+  "config": {
+    "scenario": "checkpoint",
+    "concurrency": 8,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 3.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 1,
+    "targets": 2
+  },
+  "summary": {
+    "measured_seconds": 20.448,
+    "requests": 256,
+    "warmup_requests": 40,
+    "throughput_rps": 12.52,
+    "success_rps": 12.52,
+    "error_rate": 0.0,
+    "statuses": {
+      "202": 256
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 256,
+      "min_ms": 459.29,
+      "p50_ms": 624.47,
+      "p95_ms": 733.64,
+      "p99_ms": 782.88,
+      "max_ms": 823.91,
+      "mean_ms": 628.87
+    },
+    "latency_all": {
+      "count": 256,
+      "min_ms": 459.29,
+      "p50_ms": 624.47,
+      "p95_ms": 733.64,
+      "p99_ms": 782.88,
+      "max_ms": 823.91,
+      "mean_ms": 628.87
+    },
+    "tokens": {
+      "input": 31488,
+      "output": 3072,
+      "cost_usd_mock": 0.140544
+    },
+    "stage_ms_p95": {},
+    "per_target": {
+      "ld7ddbe3-t1/agent-1": {
+        "requests": 128,
+        "ok": 128,
+        "statuses": {
+          "202": 128
+        },
+        "ok_latency": {
+          "count": 128,
+          "min_ms": 459.29,
+          "p50_ms": 630.29,
+          "p95_ms": 722.36,
+          "p99_ms": 767.69,
+          "max_ms": 785.3,
+          "mean_ms": 629.86
+        }
+      },
+      "ld7ddbe3-t1/agent-2": {
+        "requests": 128,
+        "ok": 128,
+        "statuses": {
+          "202": 128
+        },
+        "ok_latency": {
+          "count": 128,
+          "min_ms": 493.21,
+          "p50_ms": 619.37,
+          "p95_ms": 740.9,
+          "p99_ms": 782.88,
+          "max_ms": 823.91,
+          "mean_ms": 627.89
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {
+      "ld7ddbe3-t1": {
+        "inflight": 8,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 4,
+        "db_waiting": 4,
+        "db_exhausted": 0
+      },
+      "ld7ddbe3-t2": {
+        "inflight": 0,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 0,
+        "db_waiting": 0,
+        "db_exhausted": 0
+      },
+      "ld7ddbe3-t3": {
+        "inflight": 0,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 0,
+        "db_waiting": 0,
+        "db_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": 13,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld7ddbe3-t1": 4,
+      "panasa-tenant-runtime-ld7ddbe3-t2": 4,
+      "panasa-tenant-runtime-ld7ddbe3-t3": 4
+    },
+    "pg_ungranted_locks_peak": 1,
+    "processes": {
+      "ld7ddbe3-t3": {
+        "rss_mib_max": 81.6,
+        "rss_mib_first": 81.6,
+        "cpu_seconds_used": 0.03,
+        "cpu_utilisation_one_core": 0.001
+      },
+      "ld7ddbe3-t2": {
+        "rss_mib_max": 82.0,
+        "rss_mib_first": 82.0,
+        "cpu_seconds_used": 0.08,
+        "cpu_utilisation_one_core": 0.004
+      },
+      "ld7ddbe3-t1": {
+        "rss_mib_max": 92.5,
+        "rss_mib_first": 92.4,
+        "cpu_seconds_used": 5.72,
+        "cpu_utilisation_one_core": 0.259
+      }
+    }
+  },
+  "label": "1t-c8"
+}

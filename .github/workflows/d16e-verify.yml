@@ -4,6 +4,9 @@
 # review must (1) replace every `@PIN_REQUIRED` with the reviewed full commit SHA of that
 # action, (2) record the scanner image digests, and (3) add pull_request triggers.
 # No AWS credentials of any kind are used here; this workflow never touches AWS.
+# Least privilege (D16F F7 W6): every job declares its own `permissions:`; none needs more than
+# `contents: read` and none requests `id-token` (no OIDC here). New scanner actions and images
+# use `@PIN_REQUIRED` like the others; trivy reads the repo-root `trivy.yaml`.
 name: d16e-verify
 
 on:
@@ -20,6 +23,8 @@ jobs:
   python:
     name: lint, types, tests (${{ matrix.package }})
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -63,6 +68,8 @@ jobs:
   secrets:
     name: secret scan
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@PIN_REQUIRED
         with:
@@ -71,10 +78,20 @@ jobs:
       - uses: gitleaks/gitleaks-action@PIN_REQUIRED
         env:
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+      # Second, independent secret scanner (beside gitleaks, not replacing it): full history,
+      # VERIFIED findings only (a live credential fails the job). Verification contacts the
+      # credential's own provider: that egress is part of the pipeline-review approval.
+      - name: trufflehog (verified only)
+        uses: trufflesecurity/trufflehog@PIN_REQUIRED
+        with:
+          path: ./
+          extra_args: --results=verified --fail
 
   sast:
     name: SAST (semgrep, bandit)
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@PIN_REQUIRED
         with:
@@ -90,6 +107,8 @@ jobs:
   dependencies:
     name: software composition analysis
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@PIN_REQUIRED
         with:
@@ -104,6 +123,8 @@ jobs:
   terraform:
     name: terraform fmt, validate, test, IaC scan
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@PIN_REQUIRED
         with:
@@ -125,10 +146,21 @@ jobs:
           done
       - name: checkov
         run: pipx run --spec "checkov==3.2.469" checkov -d deploy/aws --framework terraform --quiet --compact
+      # Second IaC/config scanner beside checkov (not replacing it): Terraform, Dockerfiles and
+      # compose files across the repo; HIGH/CRITICAL fail; exclusions in trivy.yaml.
+      - name: trivy config (IaC and container config)
+        uses: aquasecurity/trivy-action@PIN_REQUIRED
+        with:
+          scan-type: config
+          scan-ref: .
+          trivy-config: trivy.yaml
+          exit-code: "1"
 
   images:
     name: build, SBOM, vulnerability scan + gate (${{ matrix.service }})
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     needs: [python, secrets, sast, dependencies]
     strategy:
       fail-fast: false
@@ -141,11 +173,19 @@ jobs:
       - uses: astral-sh/setup-uv@PIN_REQUIRED
         with:
           version: "0.12.3"  # the version every uv.lock requires (>=0.12.3)
-      - name: build (reproducible)
+      # BuildKit with the docker-container driver: required for provenance/SBOM attestations.
+      - uses: docker/setup-buildx-action@PIN_REQUIRED
+      # Provenance (SLSA, mode=max) and a BuildKit SBOM attestation are kept in the OCI layout
+      # (image-oci.tar, uploaded below); the same build is also loaded into the local daemon
+      # for the scans and the gate. Multiple --output entries need buildx >= 0.13 (pipeline
+      # review records the buildx/BuildKit versions).
+      - name: build (reproducible, provenance mode=max, SBOM attestation)
         run: |
-          docker build --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+          docker buildx build --provenance=mode=max --sbom=true \
+            --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             --build-arg VCS_REF="${GITHUB_SHA}" -f "${{ matrix.service }}/Dockerfile" \
-            -t "panasa/${{ matrix.service }}:${GITHUB_SHA}" .
+            --output "type=oci,dest=image-oci.tar" \
+            --output "type=docker,name=panasa/${{ matrix.service }}:${GITHUB_SHA}" .
       - name: SBOM (syft)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:v1.54.1 \
@@ -167,6 +207,17 @@ jobs:
           if [ -f "${register}" ]; then set -- "$@" --exceptions "${register}"; fi
           uv run --frozen --project packages/providers-aws \
             python -m panasa_providers_aws.vuln_gate "$@" | tee gate.json
+      # Secondary image scanner BESIDE grype (grype + the signed-exception gate above remain the
+      # gate of record). Its full HIGH/CRITICAL report is kept for cross-checking; any CRITICAL
+      # fails, which matches the gate's own rule (CRITICAL always fails, never excepted).
+      - name: secondary image scan (trivy; report + CRITICAL check)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${PWD}:/work" -w /work aquasec/trivy@PIN_REQUIRED image \
+            --scanners vuln --severity HIGH,CRITICAL --format json --output trivy-image.json \
+            --exit-code 0 "panasa/${{ matrix.service }}:${GITHUB_SHA}"
+          jq -e '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length == 0' \
+            trivy-image.json
       - uses: actions/upload-artifact@PIN_REQUIRED
         if: always()
         with:
@@ -175,3 +226,5 @@ jobs:
             sbom.spdx.json
             grype.json
             gate.json
+            trivy-image.json
+            image-oci.tar

@@ -112,4 +112,8 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test-only exemption (D16F F7 W6): S101 - pytest assertions are the test idiom.
+"tests/**" = ["S101"]

@@ -71,7 +71,7 @@ ENV_SPECIALIST_ENDPOINTS: Final = "PANASA_SPECIALIST_ENDPOINTS"
 # PostgreSQL database with gated migration 0024 activated; anything else (production, SQLite,
 # a persistent database, an orchestrator role, an unrecognised value) is REFUSED at start-up:
 # it never silently does nothing (``panasa_providers_local.standard_recovery``).
-OPERATOR_TOKEN_FILE: Final = "operator_token"
+OPERATOR_TOKEN_FILE: Final = "operator_token"  # noqa: S105 - a file name, not a credential
 KEYED_KIND: Final = "tool_outcome_unknown_keyed"
 DELEGATION_KEY_FILE: Final = "delegation_key.pem"
 
@@ -176,8 +176,8 @@ class RuntimeComposition:
             try:
                 if await identities.read(context, run_id) is None:
                     continue
-            except Exception:
-                continue  # unreadable now: the next sweep tries again
+            except Exception:  # noqa: S112 - unreadable now: the next sweep tries again
+                continue
             try:
                 await self.loop.recover(run_id, context)
             except (ResumeRefusedError, PanasaRuntimeError, LookupError):
@@ -443,7 +443,7 @@ async def _orchestrator_composition(
         for ref in refs:
             try:
                 await registry.approve(tenant, ref.agent_id, ref.version)
-            except Exception:  # an unavailable pin stays unapproved: refused at delegation
+            except Exception:  # noqa: S112 - an unavailable pin stays unapproved (refused)
                 continue
     orchestrator = await LocalOrchestrator.start_test(
         env,

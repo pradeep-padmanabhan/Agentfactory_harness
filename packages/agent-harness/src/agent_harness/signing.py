@@ -11,7 +11,7 @@ Signature encodings (as produced by customer KMS/HSM signers):
 
 import json
 from collections.abc import Iterable, Mapping
-from typing import Any, Final, NoReturn
+from typing import TYPE_CHECKING, Any, Final, NoReturn
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -20,6 +20,9 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from panasa_runtime_core.config import SignatureAlgorithm
 
 from agent_harness.errors import TrustAnchorError
+
+if TYPE_CHECKING:
+    from agent_harness.trust_revocation import RevocationGuard
 
 MAX_ANCHORS: Final = 64
 _PUBLIC_PEM_HEADER: Final = b"-----BEGIN PUBLIC KEY-----"
@@ -100,9 +103,10 @@ class TrustAnchor(_Immutable):
 class AsymmetricSignatureVerifier(_Immutable):
     """Production-grade ``SignatureVerifier`` over customer trust anchors."""
 
-    __slots__ = ("_anchors", "_revoked")
+    __slots__ = ("_anchors", "_revocations", "_revoked")
     _anchors: Mapping[str, TrustAnchor]
     _revoked: frozenset[str]
+    _revocations: "RevocationGuard | None"
 
     def __init__(self, anchors: Iterable[TrustAnchor], revoked_key_ids: Iterable[str] = ()) -> None:
         """``revoked_key_ids`` (Phase 4A.5-1): compromised or retired customer keys. They are
@@ -124,6 +128,47 @@ class AsymmetricSignatureVerifier(_Immutable):
             raise TrustAnchorError("too_many_trust_anchors")
         object.__setattr__(self, "_anchors", dict(by_id))
         object.__setattr__(self, "_revoked", revoked)
+        object.__setattr__(self, "_revocations", None)
+
+    def bind_revocations(self, guard: "RevocationGuard") -> "AsymmetricSignatureVerifier":
+        """D16F F7-D3: a verifier over the SAME anchors that also consults ``guard`` (runtime
+        revocations, one-way). The guard can only REMOVE trust: a key it revokes, or every key
+        while its revocation information is stale, is no longer trusted. Nothing here adds an
+        anchor or an algorithm. Binding twice is refused."""
+        if self._revocations is not None:
+            raise TrustAnchorError("revocations_already_bound")
+        bound = object.__new__(AsymmetricSignatureVerifier)
+        object.__setattr__(bound, "_anchors", self._anchors)
+        object.__setattr__(bound, "_revoked", self._revoked)
+        object.__setattr__(bound, "_revocations", guard)
+        return bound
+
+    def revocation_denial(self, key_id: str) -> str | None:
+        """Why ``key_id`` is not trusted because of revocation (``None``: not revoked).
+        ``trust_key_revoked`` (anchor document or runtime revocation) or
+        ``trust_revocation_stale`` (runtime revocation information missing or too old)."""
+        if key_id in self._revoked:
+            return "trust_key_revoked"
+        guard = self._revocations
+        if guard is None:
+            return None
+        return guard.denial(key_id)
+
+    def trusts_for_revocation_documents(self, key_id: str, algorithm: SignatureAlgorithm) -> bool:
+        """Trust for SIGNING REVOCATION DOCUMENTS: the anchors minus every revoked key, but
+        NOT blocked by staleness (otherwise a stale host could never become fresh again)."""
+        anchor = self._anchors.get(key_id)
+        if anchor is None or anchor.algorithm is not algorithm:
+            return False
+        guard = self._revocations
+        return guard is None or not guard.is_revoked(key_id)
+
+    async def verify_revocation_document(
+        self, key_id: str, algorithm: SignatureAlgorithm, payload: bytes, signature: bytes
+    ) -> bool:
+        if not self.trusts_for_revocation_documents(key_id, algorithm):
+            return False
+        return self._anchors[key_id].verify(payload, signature)
 
     @property
     def revoked_key_ids(self) -> frozenset[str]:
@@ -131,7 +176,11 @@ class AsymmetricSignatureVerifier(_Immutable):
 
     def key_algorithms(self) -> dict[str, SignatureAlgorithm]:
         """Trusted key ids and their single allowed algorithm (no key material)."""
-        return {key_id: anchor.algorithm for key_id, anchor in self._anchors.items()}
+        return {
+            key_id: anchor.algorithm
+            for key_id, anchor in self._anchors.items()
+            if self.revocation_denial(key_id) is None
+        }
 
     @property
     def is_production_grade(self) -> bool:
@@ -139,20 +188,24 @@ class AsymmetricSignatureVerifier(_Immutable):
 
     def trusts(self, key_id: str, algorithm: SignatureAlgorithm) -> bool:
         anchor = self._anchors.get(key_id)
-        return anchor is not None and anchor.algorithm is algorithm
+        return (
+            anchor is not None
+            and anchor.algorithm is algorithm
+            and self.revocation_denial(key_id) is None
+        )
 
     async def verify(
         self, key_id: str, algorithm: SignatureAlgorithm, payload: bytes, signature: bytes
     ) -> bool:
-        anchor = self._anchors.get(key_id)
-        if anchor is None or anchor.algorithm is not algorithm:
+        if not self.trusts(key_id, algorithm):
             return False
-        return anchor.verify(payload, signature)
+        return self._anchors[key_id].verify(payload, signature)
 
     def __repr__(self) -> str:
         return (
             f"AsymmetricSignatureVerifier(key_ids={sorted(self._anchors)!r}, "
-            f"revoked={sorted(self._revoked)!r})"
+            f"revoked={sorted(self._revoked)!r}, "
+            f"runtime_revocations={self._revocations is not None})"
         )
 
 

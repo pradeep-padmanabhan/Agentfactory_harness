@@ -878,7 +878,8 @@ def _hitl(cfg: Mapping[str, Any], c: _Collector) -> dict[str, Any] | None:
         ):
             c.problem("conflict:hitl", "hitl.timeout_hours")
     primary = review if review is not None else queue
-    assert primary is not None
+    if primary is None:  # explicit: survives python -O
+        raise AssertionError("internal invariant violated: primary is not None")
     timeout: Any = 24
     for candidate in (
         (review or {}).get("approval_timeout_hours"),
@@ -927,7 +928,8 @@ def _orchestration(
         return None
     if not has_orchestration:
         return None
-    assert orch is not None
+    if orch is None:  # explicit: survives python -O
+        raise AssertionError("internal invariant violated: orch is not None")
     return {
         "sub_agents": [
             {
@@ -974,7 +976,8 @@ def _skills(
 
 def _limits(cfg: Mapping[str, Any]) -> dict[str, Any]:
     advanced = cfg.get("model_advanced") if isinstance(cfg.get("model_advanced"), Mapping) else {}
-    assert isinstance(advanced, Mapping)
+    if not isinstance(advanced, Mapping):  # explicit: survives python -O
+        raise AssertionError("internal invariant violated: isinstance(advanced, Mapping)")
     return {
         "rate_limit_rpm": cfg.get("rate_limit_rpm"),
         "rate_limit_rpd": cfg.get("rate_limit_rpd"),

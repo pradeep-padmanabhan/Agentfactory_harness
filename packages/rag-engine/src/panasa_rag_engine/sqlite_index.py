@@ -193,13 +193,14 @@ class SqliteKnowledgeIndex:
                 ),
             )
         kb = self.get_kb(tenant_id, kb_id)
-        assert kb is not None
+        if kb is None:  # explicit: survives python -O
+            raise AssertionError("knowledge base just written is not readable")
         return kb
 
     def get_kb(self, tenant_id: str, kb_id: str) -> KnowledgeBase | None:
         with self._db() as db:
             row = db.execute(
-                f"SELECT {self._KB_COLUMNS} FROM knowledge_bases WHERE tenant_id = ? AND "
+                f"SELECT {self._KB_COLUMNS} FROM knowledge_bases WHERE tenant_id = ? AND "  # noqa: S608 - _KB_COLUMNS is a class constant
                 "kb_id = ? AND status != 'DELETED'",
                 (tenant_id, kb_id),
             ).fetchone()
@@ -208,7 +209,7 @@ class SqliteKnowledgeIndex:
     def list_kbs(self, tenant_id: str) -> list[KnowledgeBase]:
         with self._db() as db:
             rows = db.execute(
-                f"SELECT {self._KB_COLUMNS} FROM knowledge_bases WHERE tenant_id = ? AND "
+                f"SELECT {self._KB_COLUMNS} FROM knowledge_bases WHERE tenant_id = ? AND "  # noqa: S608 - _KB_COLUMNS is a class constant
                 "status != 'DELETED' ORDER BY name, kb_id",
                 (tenant_id,),
             ).fetchall()
@@ -320,7 +321,7 @@ class SqliteKnowledgeIndex:
     def get_document(self, tenant_id: str, document_id: str) -> Document | None:
         with self._db() as db:
             row = db.execute(
-                f"SELECT {self._DOC_COLUMNS} FROM documents WHERE tenant_id = ? AND "
+                f"SELECT {self._DOC_COLUMNS} FROM documents WHERE tenant_id = ? AND "  # noqa: S608 - _DOC_COLUMNS is a class constant
                 "document_id = ? AND status != 'DELETED'",
                 (tenant_id, document_id),
             ).fetchone()
@@ -329,7 +330,7 @@ class SqliteKnowledgeIndex:
     def documents(self, tenant_id: str, kb_id: str) -> list[Document]:
         with self._db() as db:
             rows = db.execute(
-                f"SELECT {self._DOC_COLUMNS} FROM documents WHERE tenant_id = ? AND kb_id = ? "
+                f"SELECT {self._DOC_COLUMNS} FROM documents WHERE tenant_id = ? AND kb_id = ? "  # noqa: S608 - _DOC_COLUMNS is a class constant
                 "AND status != 'DELETED' ORDER BY title, document_id",
                 (tenant_id, kb_id),
             ).fetchall()
@@ -402,7 +403,8 @@ class SqliteKnowledgeIndex:
                 if row is None or row[0] != kb_id:
                     raise LookupError("unknown document")
         document = self.get_document(tenant_id, document_id)
-        assert document is not None
+        if document is None:  # explicit: survives python -O
+            raise AssertionError("document just written is not readable")
         return document
 
     def reject_document(self, tenant_id: str, document_id: str, code: str) -> None:
@@ -482,7 +484,8 @@ class SqliteKnowledgeIndex:
             )
             self._set_acl(db, tenant_id, document_id, access)
         document = self.get_document(tenant_id, document_id)
-        assert document is not None
+        if document is None:  # explicit: survives python -O
+            raise AssertionError("document just written is not readable")
         return document
 
     @staticmethod
@@ -534,7 +537,7 @@ class SqliteKnowledgeIndex:
         clause, params = _filter(requester, kb_id)
         with self._db() as db:
             rows = db.execute(
-                "SELECT c.chunk_ref FROM chunk_fts f JOIN chunks c ON c.id = f.rowid JOIN "
+                "SELECT c.chunk_ref FROM chunk_fts f JOIN chunks c ON c.id = f.rowid JOIN "  # noqa: S608 - clause from _filter: fixed SQL, "?" placeholders
                 f"documents d ON {clause} WHERE chunk_fts MATCH ? ORDER BY bm25(chunk_fts), "
                 "c.chunk_ref LIMIT ?",
                 (*params, query, limit),
@@ -549,7 +552,7 @@ class SqliteKnowledgeIndex:
         scored: list[tuple[float, str]] = []
         with self._db() as db:
             for ref, blob in db.execute(
-                f"SELECT c.chunk_ref, c.vector FROM chunks c JOIN documents d ON {clause}",
+                f"SELECT c.chunk_ref, c.vector FROM chunks c JOIN documents d ON {clause}",  # noqa: S608 - clause from _filter: fixed SQL, "?" placeholders
                 params,
             ):
                 vector = _unpack(blob)
@@ -570,7 +573,7 @@ class SqliteKnowledgeIndex:
         marks = ",".join("?" * len(refs))
         with self._db() as db:
             rows = db.execute(
-                "SELECT c.chunk_ref, c.kb_id, c.document_id, d.title, c.ordinal, c.section, "
+                "SELECT c.chunk_ref, c.kb_id, c.document_id, d.title, c.ordinal, c.section, "  # noqa: S608 - _filter clause and "?" marks only; values bound
                 f"c.content FROM chunks c JOIN documents d ON {clause} WHERE c.chunk_ref IN "
                 f"({marks})",
                 (*params, *refs),

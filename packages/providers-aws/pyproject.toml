@@ -75,4 +75,16 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# D16F F7 (AR-1124-5): security lint rules (S) in source; test-only exceptions
+"tests/**" = [
+    "S101",  # pytest assertions
+    "S103",  # deliberately permissive file modes prove they are refused
+    "S105",  # fake test secrets for moto / the emulator
+    "S108",  # tmpfs paths asserted as values, never opened
+    "S310",  # loopback / configured live-suite URLs only
+    "S603",  # fixed argv subprocesses (pytest re-run, emulator)
+    "S607",  # the emulator and pytest launched from PATH in tests
+]

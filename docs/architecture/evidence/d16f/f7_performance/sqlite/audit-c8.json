@@ -1,0 +1,137 @@
+{
+  "scenario": "audit",
+  "config": {
+    "scenario": "audit",
+    "concurrency": 8,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 3.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "sqlite"
+    ],
+    "tenants": 1,
+    "targets": 2
+  },
+  "summary": {
+    "measured_seconds": 20.51,
+    "requests": 217,
+    "warmup_requests": 42,
+    "throughput_rps": 10.58,
+    "success_rps": 10.58,
+    "error_rate": 0.0,
+    "statuses": {
+      "200": 217
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 217,
+      "min_ms": 380.53,
+      "p50_ms": 717.92,
+      "p95_ms": 1054.71,
+      "p99_ms": 1126.46,
+      "max_ms": 1222.53,
+      "mean_ms": 734.84
+    },
+    "latency_all": {
+      "count": 217,
+      "min_ms": 380.53,
+      "p50_ms": 717.92,
+      "p95_ms": 1054.71,
+      "p99_ms": 1126.46,
+      "max_ms": 1222.53,
+      "mean_ms": 734.84
+    },
+    "tokens": {
+      "input": 26691,
+      "output": 1953,
+      "cost_usd_mock": 0.109368
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.12,
+      "context_controls": 0.0,
+      "input_controls": 0.17,
+      "memory": 0.01,
+      "model": 126.04,
+      "output_controls": 0.16,
+      "retrieval": 0.01
+    },
+    "per_target": {
+      "load-t1/agent-1": {
+        "requests": 108,
+        "ok": 108,
+        "statuses": {
+          "200": 108
+        },
+        "ok_latency": {
+          "count": 108,
+          "min_ms": 426.18,
+          "p50_ms": 712.71,
+          "p95_ms": 1063.53,
+          "p99_ms": 1148.49,
+          "max_ms": 1222.53,
+          "mean_ms": 736.27
+        }
+      },
+      "load-t1/agent-2": {
+        "requests": 109,
+        "ok": 109,
+        "statuses": {
+          "200": 109
+        },
+        "ok_latency": {
+          "count": 109,
+          "min_ms": 380.53,
+          "p50_ms": 722.07,
+          "p95_ms": 1019.97,
+          "p99_ms": 1092.45,
+          "max_ms": 1126.46,
+          "mean_ms": 733.42
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {
+      "load-t1": {
+        "inflight": 8,
+        "rejected_busy": 206,
+        "db_open": 0,
+        "db_in_use": 0,
+        "db_waiting": 0,
+        "db_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": null,
+    "pg_by_application_peak": {},
+    "pg_ungranted_locks_peak": 0,
+    "processes": {
+      "load-t1": {
+        "rss_mib_max": 90.2,
+        "rss_mib_first": 88.5,
+        "cpu_seconds_used": 23.16,
+        "cpu_utilisation_one_core": 1.058
+      }
+    }
+  },
+  "audit": {
+    "events_written": 259,
+    "wall_seconds": 23.51,
+    "events_per_second": 11.02,
+    "events_per_ok_request": 1.0
+  },
+  "label": "c8"
+}

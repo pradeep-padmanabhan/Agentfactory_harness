@@ -867,9 +867,11 @@ class RoutingCondition(CoreModel):
             return v if self.case_sensitive else v.casefold()
 
         if self.op == "one_of":
-            assert isinstance(self.value, tuple)
+            if not isinstance(self.value, tuple):  # explicit: survives python -O
+                raise AssertionError("internal invariant violated: isinstance(self.value, tuple)")
             return text.strip() in {norm(v) for v in self.value}
-        assert isinstance(self.value, str)
+        if not isinstance(self.value, str):  # explicit: survives python -O
+            raise AssertionError("internal invariant violated: isinstance(self.value, str)")
         value = norm(self.value)
         if self.op == "contains":
             return value in text
@@ -1177,7 +1179,8 @@ class AgentDefinition(CoreModel):
         if (self.role is AgentRole.ORCHESTRATOR) != orchestrating:
             raise ValueError("role_orchestration_mismatch")
         if orchestrating:
-            assert self.capabilities.orchestration is not None
+            if self.capabilities.orchestration is None:  # explicit: survives python -O
+                raise AssertionError("internal invariant violated: orchestration is None")
             if self.agent_id in self.capabilities.orchestration.agent_ids:
                 raise ValueError("an orchestrator cannot delegate to itself")
         return self

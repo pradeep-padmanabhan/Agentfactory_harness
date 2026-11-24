@@ -1,0 +1,27 @@
+# Trivy configuration (D16F F7 W6). Read by the INACTIVE CI workflows
+# (.github/workflows/d16e-verify.yml: `trivy config`) and usable locally once the Trivy binary
+# and its databases are approved and cached (docs/security/TOOLCHAIN_NETWORK_APPROVALS.md).
+# Thresholds here may only be tightened by pipeline review, never relaxed.
+severity:
+  - HIGH
+  - CRITICAL
+exit-code: 1
+
+scan:
+  # Config mode: IaC/container misconfiguration. `secret` takes effect when this file drives
+  # `trivy fs`; gitleaks and trufflehog remain the secret scanners of record.
+  scanners:
+    - misconfig
+    - secret
+  skip-dirs:
+    - legacy-reference
+    - "**/.venv"
+    - "**/node_modules"
+
+misconfiguration:
+  scanners:
+    - terraform
+    - dockerfile
+    - kubernetes
+    - cloudformation
+    - helm

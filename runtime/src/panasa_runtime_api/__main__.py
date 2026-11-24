@@ -31,7 +31,7 @@ LOOPBACK: Final = frozenset({"127.0.0.1", "::1", "localhost"})
 EXIT_REFUSED: Final = 3
 ENV_LISTEN_SCOPE: Final = "PANASA_LISTEN_SCOPE"
 ENV_DEPLOYMENT_TARGET: Final = "PANASA_DEPLOYMENT_TARGET"
-ALL_INTERFACES: Final = "0.0.0.0"  # F-E4: only under the conditions in listen_host
+ALL_INTERFACES: Final = "0.0.0.0"  # noqa: S104 - F-E4: only under the conditions in listen_host
 TASK_NETWORK: Final = "task-network"
 
 

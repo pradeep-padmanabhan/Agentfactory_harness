@@ -57,7 +57,9 @@ resource "aws_ssm_parameter" "tenant" {
       "${t}/runtime_control_secret_arn" = aws_secretsmanager_secret.tenant_runtime_control[t].arn
       "${t}/artifact_kms_key_arn"       = module.artifact_store.tenant_kms_key_arns[t]
       # D16F F6: where the tenant runtime's start-up step reads its activation trust anchors
-      "${t}/activation_anchors_secret_arn" = aws_secretsmanager_secret.tenant_activation_anchors[t].arn
+      "${t}/activation_anchors_secret_arn" = module.activation_trust.anchors_secret_arns[t]
+      # D16F F7-D3: the customer-signed revocation document the runtime polls
+      "${t}/activation_revocations_secret_arn" = module.activation_trust.revocations_secret_arns[t]
     }
   ]...)
   name        = "/panasa/${var.environment}/tenants/${each.key}"
@@ -75,6 +77,8 @@ module "ecr" {
   source      = "../../../modules/ecr"
   environment = var.environment
   kms_key_arn = module.keys.key_arns["ecr"]
+  # D16F F7-D2 L3: only the pipeline (and break-glass) writes images
+  push_principal_arns = concat(var.deployment_pipeline_role_arns, [var.break_glass_role_arn])
 }
 
 module "ingress" {
@@ -271,7 +275,9 @@ locals {
     db_endpoint              = module.database.endpoint
     alarm_topic_arn          = module.observability.alarm_topic_arn
     artifact_bucket          = module.artifact_store.bucket_name
-    activation_table_arn     = aws_dynamodb_table.activations.arn # D16F F6
+    activation_table_arn     = module.activation_trust.table_arn # D16F F6
+    # D16F F7-D1: "none" = the AWS-managed key (SSM values cannot be empty)
+    activation_table_kms_key_arn = coalesce(module.activation_trust.table_kms_key_arn, "none")
   }
 }
 

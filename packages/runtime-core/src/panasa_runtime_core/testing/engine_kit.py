@@ -565,7 +565,7 @@ async def check_engine_resume_identity_bound(make_engine: EngineFactory) -> None
 
 async def check_engine_errors_are_safe(make_engine: EngineFactory) -> None:
     h = Harness(make_engine)
-    secret = "SENTINEL-step-internal-detail"
+    secret = "SENTINEL-step-internal-detail"  # noqa: S105 - sentinel value proving it is never exposed
 
     async def boom(ctx: StepContext, state: RunState) -> StepResult:
         raise RuntimeError(secret)

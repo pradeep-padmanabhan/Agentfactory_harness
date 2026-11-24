@@ -256,8 +256,8 @@ Runner = Callable[[Path, list[str]], "subprocess.CompletedProcess[str]"]
 
 def local_sigtool_runner(directory: Path, args: list[str]) -> "subprocess.CompletedProcess[str]":
     """Run ``sigtool`` (from the pinned ClamAV release) in ``directory``; argv, never a shell."""
-    return subprocess.run(
-        ["sigtool", *args],
+    return subprocess.run(  # noqa: S603 - fixed argv list, never a shell
+        ["sigtool", *args],  # noqa: S607 - the pinned ClamAV release's sigtool on PATH
         cwd=directory,
         capture_output=True,
         text=True,
@@ -780,7 +780,7 @@ class CommandFetcher:
 
     def fetch(self, destination: Path) -> None:
         try:
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603 - configured argv list, never a shell
                 self._argv, capture_output=True, timeout=self._timeout, check=False
             )
         except (OSError, subprocess.SubprocessError) as exc:

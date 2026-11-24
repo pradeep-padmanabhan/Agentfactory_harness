@@ -151,11 +151,10 @@ async def serve(env: dict[str, str]) -> int:
         runtime, owns their retention (the runtime holds no DELETE after 0019)."""
         beats = 0
         while True:
-            try:
+            # the database is unavailable: retried on the next beat
+            with contextlib.suppress(Exception):
                 async with tenant_tx(pools, tenant) as db:
                     await db.fetchval("SELECT panasa.decision_authority_heartbeat()")
-            except Exception:  # the database is unavailable: retried on the next beat
-                pass
             if beats % PRUNE_EVERY_BEATS == 0:
                 with contextlib.suppress(Exception):  # retention: never blocks serving
                     await prune_expired_nonces(pools, tenant, None)

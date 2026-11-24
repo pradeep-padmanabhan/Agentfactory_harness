@@ -1,0 +1,16 @@
+# project: packages/rag-engine (AFTER: S enabled as a gate in pyproject select)
+# command: .venv/Scripts/ruff check src tests  (gate scope, project config incl. per-file-ignores)
+All checks passed!
+# exit: 0
+
+# command: ruff check --select S --statistics src tests (S rules only, honouring noqa + per-file-ignores)
+# exit: 0
+
+# remaining reasoned suppressions in src (noqa: S...)
+  src/panasa_rag_engine/sqlite_index.py:203:                f"SELECT {self._KB_COLUMNS} FROM knowledge_bases WHERE tenant_id = ? AND "  # noqa: S608 - _KB_COLUMNS is a class constant
+  src/panasa_rag_engine/sqlite_index.py:212:                f"SELECT {self._KB_COLUMNS} FROM knowledge_bases WHERE tenant_id = ? AND "  # noqa: S608 - _KB_COLUMNS is a class constant
+  src/panasa_rag_engine/sqlite_index.py:324:                f"SELECT {self._DOC_COLUMNS} FROM documents WHERE tenant_id = ? AND "  # noqa: S608 - _DOC_COLUMNS is a class constant
+  src/panasa_rag_engine/sqlite_index.py:333:                f"SELECT {self._DOC_COLUMNS} FROM documents WHERE tenant_id = ? AND kb_id = ? "  # noqa: S608 - _DOC_COLUMNS is a class constant
+  src/panasa_rag_engine/sqlite_index.py:540:                "SELECT c.chunk_ref FROM chunk_fts f JOIN chunks c ON c.id = f.rowid JOIN "  # noqa: S608 - clause from _filter: fixed SQL, "?" placeholders
+  src/panasa_rag_engine/sqlite_index.py:555:                f"SELECT c.chunk_ref, c.vector FROM chunks c JOIN documents d ON {clause}",  # noqa: S608 - clause from _filter: fixed SQL, "?" placeholders
+  src/panasa_rag_engine/sqlite_index.py:576:                "SELECT c.chunk_ref, c.kb_id, c.document_id, d.title, c.ordinal, c.section, "  # noqa: S608 - _filter clause and "?" marks only; values bound

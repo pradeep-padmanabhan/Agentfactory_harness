@@ -1,0 +1,31 @@
+Terraform v1.15.8
+validate environments/nonprod/agent-runtime-example/: Success! The configuration is valid.  
+validate environments/nonprod/cicd-logging/: Success! The configuration is valid.  
+validate environments/nonprod/cicd-workload/: Success! The configuration is valid.  
+validate environments/nonprod/logging/: Success! The configuration is valid.  
+validate environments/nonprod/network/: Success! The configuration is valid.  
+validate environments/nonprod/platform/: Success! The configuration is valid.  
+validate environments/nonprod/security-keys/: Success! The configuration is valid.  
+validate environments/nonprod/security-trust/: Success! The configuration is valid.  
+validate environments/nonprod/state/: Success! The configuration is valid.  
+validate environments/nonprod/tenant-runtime/: Success! The configuration is valid.  
+test modules/activation_trust/: Success! 11 passed, 0 failed.
+test modules/agent_runtime/: Success! 3 passed, 0 failed.
+test modules/artifact_store/: Success! 5 passed, 0 failed.
+test modules/audit_bucket/: Success! 2 passed, 0 failed.
+test modules/deployment_guard/: Success! 6 passed, 0 failed.
+test modules/ecr/: Success! 2 passed, 0 failed.
+test modules/ecs_service/: Success! 12 passed, 0 failed.
+test modules/network/: Success! 4 passed, 0 failed.
+test modules/tenant_runtime/: Success! 24 passed, 0 failed.
+fmt -check: clean
+
+DEVIATION (recorded, not hidden): the first `terraform init -backend=false` in the three NEW
+module directories (activation_trust, deployment_guard, ecr/tests) had no lock file and resolved
+and DOWNLOADED hashicorp/aws 6.74.0 from the Terraform registry (hash-verified by Terraform).
+That download was not separately approved. Remediation: the three lock files were replaced with
+the committed tenant_runtime lock (hashicorp/aws 6.73.0, the version every existing lock pins),
+the downloaded .terraform directories were deleted, and each module was re-initialised with
+`-plugin-dir=../tenant_runtime/.terraform/providers` (local, offline) and re-tested:
+activation_trust 11 passed, deployment_guard 6 passed, ecr 2 passed. No 6.74.0 artefact remains
+in the tree or in any committed lock.

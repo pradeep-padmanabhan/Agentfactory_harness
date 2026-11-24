@@ -1,0 +1,15 @@
+# D16F F7 evaluation ONLY (not a release build): the F6 local runtime image plus EXACTLY the F7
+# final-stage step that writes the image profile (runtime/Dockerfile, F7-D2 L1). Used because the
+# full rebuild needs network access to fetch the locked wheels (attempt 1 log), which is not
+# approved for F7. The dependency set is unchanged (all locks consistent), so this image serves
+# to check the profile file and to rescan offline; it does NOT contain the F7 Python code.
+FROM panasa/agent-runtime:f6-local
+USER 0:0
+ARG PANASA_IMAGE_PROFILE=aws
+RUN case "${PANASA_IMAGE_PROFILE}" in aws|local) ;; \
+      *) echo "PANASA_IMAGE_PROFILE must be aws or local" >&2; exit 1 ;; esac \
+    && mkdir -p /etc/panasa \
+    && printf '%s\n' "${PANASA_IMAGE_PROFILE}" > /etc/panasa/image-profile \
+    && chmod 0444 /etc/panasa/image-profile && chmod 0555 /etc/panasa
+LABEL io.panasa.image-profile="${PANASA_IMAGE_PROFILE}"
+USER 10001:10001

@@ -177,7 +177,8 @@ class PgTrustFloorReader:
     async def state(self, tenant_id: str, environment: str) -> FloorState:
         async with tenant_tx(self._pools, tenant_id) as db:
             row = await db.fetchrow("SELECT * FROM panasa.trust_floor_state($1)", environment)
-        assert row is not None
+        if row is None:  # explicit: survives python -O
+            raise AssertionError("trust floor query returned no row")
         return FloorState(
             int(row["floor_version"]),
             row["document_digest"],
@@ -199,7 +200,8 @@ class PgTrustUpdater:
             row = await connection.fetchrow("SELECT * FROM panasa.trust_updater_view()")
         finally:
             await connection.close()
-        assert row is not None
+        if row is None:  # explicit: survives python -O
+            raise AssertionError("trust floor query returned no row")
         if (row["tenant_id"], row["environment"]) != (tenant_id, environment):
             raise PermissionError("outside the trust-update principal's scope")
         return FloorState(

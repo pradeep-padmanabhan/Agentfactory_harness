@@ -1,0 +1,59 @@
+# project: packages/langgraph-adapter
+# command: .venv/Scripts/ruff check --select S --statistics (report mode, ruff 0.16.10)
+50	S101	assert
+Found 50 errors.
+# exit: 1
+
+# detail: ruff check --select S --output-format concise
+tests\test_controls.py:59:5: S101 Use of `assert` detected
+tests\test_controls.py:74:5: S101 Use of `assert` detected
+tests\test_controls.py:75:5: S101 Use of `assert` detected
+tests\test_controls.py:78:5: S101 Use of `assert` detected
+tests\test_controls.py:82:5: S101 Use of `assert` detected
+tests\test_controls.py:84:9: S101 Use of `assert` detected
+tests\test_controls.py:85:5: S101 Use of `assert` detected
+tests\test_controls.py:156:5: S101 Use of `assert` detected
+tests\test_controls.py:178:9: S101 Use of `assert` detected
+tests\test_controls.py:188:17: S101 Use of `assert` detected
+tests\test_controls.py:199:5: S101 Use of `assert` detected
+tests\test_controls.py:201:9: S101 Use of `assert` detected
+tests\test_controls.py:227:5: S101 Use of `assert` detected
+tests\test_controls.py:229:9: S101 Use of `assert` detected
+tests\test_controls.py:230:9: S101 Use of `assert` detected
+tests\test_controls.py:232:9: S101 Use of `assert` detected
+tests\test_controls.py:234:9: S101 Use of `assert` detected
+tests\test_controls.py:252:5: S101 Use of `assert` detected
+tests\test_controls.py:254:5: S101 Use of `assert` detected
+tests\test_engine_kit.py:18:5: S101 Use of `assert` detected
+tests\test_engine_kit.py:22:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:55:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:59:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:65:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:66:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:68:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:69:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:70:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:71:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:77:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:78:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:80:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:83:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:84:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:88:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:55:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:57:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:58:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:59:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:60:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:61:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:62:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:70:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:71:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:91:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:92:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:93:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:106:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:107:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:108:5: S101 Use of `assert` detected
+Found 50 errors.
+# exit: 1

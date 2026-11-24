@@ -60,6 +60,13 @@ variable "environment_variables" {
         "PANASA_ARTIFACT_BUCKET_OWNER", "PANASA_ARTIFACT_KMS_KEY_ARN",
         "PANASA_TENANT_ACTIVATION", "PANASA_AWS_ACTIVATIONS_TABLE", "PANASA_TRUST_ANCHORS_FILE",
         "PANASA_TRUST_ANCHORS_SHA256",
+        # D16F F7 (AR-1124-5): revocation settings, and the variables ECS injects (they are
+        # signed-mode triggers; the configuration may not blank or fake them)
+        "PANASA_TRUST_REVOCATIONS_ARN", "PANASA_TRUST_REVOCATION_POLL_SECONDS",
+        "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS", "PANASA_TRUST_REVOCATION_MIN_SEQUENCE",
+        "PANASA_ALLOW_PIN_ONLY", "AWS_EXECUTION_ENV", "ECS_CONTAINER_METADATA_URI",
+        "ECS_CONTAINER_METADATA_URI_V4", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
       ], k)
     ])
     error_message = "A tenant runtime is never pinned to an agent, and its tenant, mode, delivery and activation are set by this module only."
@@ -123,6 +130,31 @@ variable "activation_anchor_sha256" {
   }
 }
 
+variable "revocation" {
+  description = <<-EOT
+    D16F F7-D3 (AR-1124-5): runtime revocation of customer signing keys. The runtime polls the
+    tenant's customer-signed revocation document every poll_seconds and refuses every run once
+    no valid document has been applied for max_stale_seconds (approved limits: poll 30-900 s,
+    stale 120-3600 s and at least two polls). min_sequence is the deployer-pinned floor: raise it
+    after an emergency revocation so that no restart can apply an older document.
+  EOT
+  type = object({
+    poll_seconds      = optional(number, 60)
+    max_stale_seconds = optional(number, 900)
+    min_sequence      = optional(number, 0)
+  })
+  default = {}
+  validation {
+    condition = (
+      var.revocation.poll_seconds >= 30 && var.revocation.poll_seconds <= 900 &&
+      var.revocation.max_stale_seconds >= 120 && var.revocation.max_stale_seconds <= 3600 &&
+      var.revocation.max_stale_seconds >= 2 * var.revocation.poll_seconds &&
+      var.revocation.min_sequence >= 0 && floor(var.revocation.min_sequence) == var.revocation.min_sequence
+    )
+    error_message = "Revocation settings are outside the approved limits (poll 30-900 s, stale 120-3600 s and >= 2 polls, min_sequence a whole number >= 0)."
+  }
+}
+
 variable "task_policy_json" {
   description = "This tenant's own permissions only (its signing key, its tool secrets, its model ARNs)"
   type        = string
@@ -167,12 +199,18 @@ locals {
   platform_keys = toset(concat([
     "cluster_arn", "runtime_repository_arn", "runtime_repository_url", "logs_kms_key_arn",
     "secrets_kms_key_arn", "permissions_boundary_arn", "db_endpoint", "activation_table_arn",
+    "activation_table_kms_key_arn", "alarm_topic_arn",
   ], local.pull ? ["artifact_bucket"] : []))
   tenant_keys = toset(concat(
-    ["runtime_db_secret_arn", "runtime_control_secret_arn", "activation_anchors_secret_arn"],
+    [
+      "runtime_db_secret_arn", "runtime_control_secret_arn", "activation_anchors_secret_arn",
+      "activation_revocations_secret_arn", # D16F F7-D3
+    ],
     local.pull ? ["artifact_kms_key_arn"] : [],
   ))
 }
+
+data "aws_region" "current" {}
 
 data "aws_ssm_parameter" "platform" {
   for_each = local.platform_keys
@@ -215,14 +253,34 @@ locals {
   ] : s if local.pull]
   # D16F F6: signed activation is ALWAYS on (no variable turns it off): read-only, strongly
   # consistent GetItem on THIS tenant's partition of the activation table only.
-  activation_table = local.p["activation_table_arn"]
-  activation_statements = [{
-    Sid       = "ReadOwnTenantActivations"
-    Effect    = "Allow"
-    Action    = ["dynamodb:GetItem"]
-    Resource  = local.activation_table
-    Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["TENANT#${var.tenant_id}#AGENT#*"] } }
-  }]
+  activation_table     = local.p["activation_table_arn"]
+  activation_table_key = local.p["activation_table_kms_key_arn"] # "none": the AWS-managed key
+  activation_statements = concat(
+    [
+      {
+        Sid       = "ReadOwnTenantActivations"
+        Effect    = "Allow"
+        Action    = ["dynamodb:GetItem"]
+        Resource  = local.activation_table
+        Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["TENANT#${var.tenant_id}#AGENT#*"] } }
+      },
+      {
+        # D16F F7-D3: the running host re-reads ITS OWN tenant's revocation document
+        Sid      = "ReadOwnTenantRevocations"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = local.t["activation_revocations_secret_arn"]
+      },
+    ],
+    local.activation_table_key == "none" ? [] : [{
+      # F7-D1: a customer-managed activation-table key, usable only through DynamoDB
+      Sid       = "DecryptActivationTableThroughDynamoDb"
+      Effect    = "Allow"
+      Action    = ["kms:Decrypt"]
+      Resource  = local.activation_table_key
+      Condition = { StringEquals = { "kms:ViaService" = "dynamodb.${data.aws_region.current.region}.amazonaws.com" } }
+    }],
+  )
   task_policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(
@@ -236,6 +294,11 @@ locals {
     PANASA_AWS_ACTIVATIONS_TABLE = element(split("/", local.activation_table), 1)
     PANASA_TRUST_ANCHORS_FILE    = "/dev/shm/panasa-secrets/activation_anchors"
     PANASA_TRUST_ANCHORS_SHA256  = var.activation_anchor_sha256
+    # D16F F7-D3: runtime revocation (mandatory in signed mode)
+    PANASA_TRUST_REVOCATIONS_ARN              = local.t["activation_revocations_secret_arn"]
+    PANASA_TRUST_REVOCATION_POLL_SECONDS      = tostring(var.revocation.poll_seconds)
+    PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS = tostring(var.revocation.max_stale_seconds)
+    PANASA_TRUST_REVOCATION_MIN_SEQUENCE      = tostring(var.revocation.min_sequence)
   }
   artifact_env = { for k, v in {
     PANASA_TENANT_DELIVERY       = "reconcile"
@@ -286,6 +349,60 @@ module "service" {
     activation_anchors = { arn = local.t["activation_anchors_secret_arn"] }
   }
   tags = merge(var.tags, { "panasa:tenant" = var.tenant_id, "panasa:runtime" = "shared-tenant" })
+}
+
+# --- D16F F7-D2 L4: detective alarms on the runtime's own start-up and revocation lines ------
+
+resource "aws_cloudwatch_log_metric_filter" "unsigned_start" {
+  name           = "panasa-${var.environment}-rt-tenant-${var.tenant_id}-unsigned-start"
+  log_group_name = module.service.log_group_name
+  pattern        = "{ ($.event = \"tenant_host.activation_mode\") && ($.mode != \"signed\") }"
+  metric_transformation {
+    name      = "UnsignedStart"
+    namespace = "Panasa/TenantRuntime"
+    value     = "1"
+    unit      = "Count"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "unsigned_start" {
+  alarm_name          = "panasa-${var.environment}-rt-tenant-${var.tenant_id}-unsigned-start"
+  alarm_description   = "A tenant runtime in AWS started without signed activation (must never happen: signed activation is mandatory)"
+  namespace           = "Panasa/TenantRuntime"
+  metric_name         = "UnsignedStart"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [local.p["alarm_topic_arn"]]
+}
+
+resource "aws_cloudwatch_log_metric_filter" "revocation_poll_failed" {
+  name           = "panasa-${var.environment}-rt-tenant-${var.tenant_id}-revocation-poll-failed"
+  log_group_name = module.service.log_group_name
+  pattern        = "{ $.event = \"trust.revocation_poll.failed\" }"
+  metric_transformation {
+    name      = "RevocationPollFailed"
+    namespace = "Panasa/TenantRuntime"
+    value     = "1"
+    unit      = "Count"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "revocation_poll_failed" {
+  alarm_name          = "panasa-${var.environment}-rt-tenant-${var.tenant_id}-revocation-poll-failed"
+  alarm_description   = "The runtime cannot read or apply its revocation document; it will refuse every run once the stale bound passes"
+  namespace           = "Panasa/TenantRuntime"
+  metric_name         = "RevocationPollFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 2
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [local.p["alarm_topic_arn"]]
 }
 
 output "service_name" {

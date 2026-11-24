@@ -50,4 +50,13 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test-only exemptions (D16F F7 W6):
+#   S101 - pytest assertions are the test idiom;
+#   S105 - canary strings named SECRET* that tests prove are never leaked (not credentials);
+#   S311 - seeded random.Random for deterministic test ordering (no security use);
+#   S603 - import-boundary probes start fresh interpreters with a fixed argv
+#          ([sys.executable, "-c", <test-owned probe>]).
+"tests/**" = ["S101", "S105", "S311", "S603"]

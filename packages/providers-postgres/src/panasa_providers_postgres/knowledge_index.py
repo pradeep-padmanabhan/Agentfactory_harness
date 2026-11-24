@@ -197,7 +197,7 @@ class PgKnowledgeIndex:
         kb_id = KB_ID_PREFIX + secrets.token_hex(8)
         async with self._tx(self._admin(tenant_id)) as db:
             row = await db.fetchrow(
-                "INSERT INTO panasa.knowledge_bases (tenant_id, kb_id, name, status, "
+                "INSERT INTO panasa.knowledge_bases (tenant_id, kb_id, name, status, "  # noqa: S608 - interpolates module constants only; values bound
                 "embedding_model, embedding_version, embedding_dimension, embedding_semantic, "
                 "chunk_chars, overlap_chars, allowed_agents) VALUES ($1, $2, $3, 'READY', $4, "
                 f"$5, $6, $7, $8, $9, $10) RETURNING {_KB_COLUMNS}",
@@ -217,7 +217,7 @@ class PgKnowledgeIndex:
     async def get_kb(self, tenant_id: str, kb_id: str) -> KnowledgeBase | None:
         async with self._tx(self._admin(tenant_id)) as db:
             row = await db.fetchrow(
-                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "
+                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
                 "kb_id = $2 AND status <> 'DELETED'",
                 tenant_id,
                 kb_id,
@@ -227,7 +227,7 @@ class PgKnowledgeIndex:
     async def list_kbs(self, tenant_id: str) -> list[KnowledgeBase]:
         async with self._tx(self._admin(tenant_id)) as db:
             rows = await db.fetch(
-                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "
+                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
                 "status <> 'DELETED' ORDER BY name, kb_id",
                 tenant_id,
             )
@@ -249,7 +249,7 @@ class PgKnowledgeIndex:
     ) -> KnowledgeBase | None:
         async with self._tx(self._admin(tenant_id)) as db:
             row = await db.fetchrow(
-                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "
+                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
                 "kb_id = $2 AND status <> 'DELETED' FOR UPDATE",
                 tenant_id,
                 kb_id,
@@ -260,7 +260,7 @@ class PgKnowledgeIndex:
             if current.embedding.compatible(embedding) and current.chunking == chunking:
                 return current
             row = await db.fetchrow(
-                "UPDATE panasa.knowledge_bases SET status = 'REINDEX_REQUIRED', "
+                "UPDATE panasa.knowledge_bases SET status = 'REINDEX_REQUIRED', "  # noqa: S608 - interpolates module constants only; values bound
                 "embedding_model = $3, embedding_version = $4, embedding_dimension = $5, "
                 "embedding_semantic = $6, chunk_chars = $7, overlap_chars = $8, "
                 "config_version = config_version + 1, updated_at = now() WHERE tenant_id = $1 "
@@ -317,7 +317,7 @@ class PgKnowledgeIndex:
     async def get_document(self, tenant_id: str, document_id: str) -> Document | None:
         async with self._tx(self._admin(tenant_id)) as db:
             row = await db.fetchrow(
-                f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "
+                f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
                 "document_id = $2 AND status <> 'DELETED'",
                 tenant_id,
                 document_id,
@@ -327,7 +327,7 @@ class PgKnowledgeIndex:
     async def documents(self, tenant_id: str, kb_id: str) -> list[Document]:
         async with self._tx(self._admin(tenant_id)) as db:
             rows = await db.fetch(
-                f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "
+                f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
                 "kb_id = $2 AND status <> 'DELETED' ORDER BY title, document_id",
                 tenant_id,
                 kb_id,
@@ -364,7 +364,7 @@ class PgKnowledgeIndex:
             if document_id is None:
                 document_id = DOCUMENT_ID_PREFIX + secrets.token_hex(8)
                 row = await db.fetchrow(
-                    "INSERT INTO panasa.kb_documents (tenant_id, document_id, kb_id, title, "
+                    "INSERT INTO panasa.kb_documents (tenant_id, document_id, kb_id, title, "  # noqa: S608 - interpolates module constants only; values bound
                     "media_type, status, sha256, size_bytes, acl_principals, acl_scopes) VALUES "
                     f"($1, $2, $3, $4, $5, 'SCANNING', $6, $7, $8, $9) RETURNING {_DOC_COLUMNS}",
                     tenant_id,
@@ -379,7 +379,7 @@ class PgKnowledgeIndex:
                 )
             else:
                 row = await db.fetchrow(
-                    f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "
+                    f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
                     "document_id = $2 AND status <> 'DELETED'",
                     tenant_id,
                     document_id,
@@ -476,7 +476,7 @@ class PgKnowledgeIndex:
                         locked["object_key"],
                     )
                 row = await db.fetchrow(
-                    "UPDATE panasa.kb_documents SET version = $3, title = $4, media_type = $5, "
+                    "UPDATE panasa.kb_documents SET version = $3, title = $4, media_type = $5, "  # noqa: S608 - interpolates module constants only; values bound
                     "status = 'ACTIVE', sha256 = $6, size_bytes = $7, chunk_count = $8, "
                     "acl_principals = $9, acl_scopes = $10, error_code = NULL, object_key = $11, "
                     "updated_at = now() WHERE tenant_id = $1 AND document_id = $2 "
@@ -610,7 +610,7 @@ class PgKnowledgeIndex:
             return []
         async with self._tx(self._requester(requester)) as db:
             rows = await db.fetch(
-                "SELECT c.chunk_ref FROM panasa.kb_chunks c, "
+                "SELECT c.chunk_ref FROM panasa.kb_chunks c, "  # noqa: S608 - interpolates module constants only; values bound
                 "to_tsquery('english'::regconfig, $5) q "
                 f"WHERE {_VISIBLE} AND c.content_tsv @@ q "
                 "ORDER BY ts_rank(c.content_tsv, q) DESC, c.chunk_ref LIMIT $6",
@@ -627,7 +627,7 @@ class PgKnowledgeIndex:
         so this is cosine similarity). Rows of another dimension are never compared."""
         async with self._tx(self._requester(requester)) as db:
             rows = await db.fetch(
-                "SELECT c.chunk_ref, -(c.embedding <#> $5::extensions.vector) AS score "
+                "SELECT c.chunk_ref, -(c.embedding <#> $5::extensions.vector) AS score "  # noqa: S608 - interpolates module constants only; values bound
                 f"FROM panasa.kb_chunks c WHERE {_VISIBLE} AND c.embedding_dimension = $6 "
                 "ORDER BY c.embedding <#> $5::extensions.vector, c.chunk_ref LIMIT $7",
                 *self._visibility(requester, kb_id),
@@ -644,7 +644,7 @@ class PgKnowledgeIndex:
             return {}
         async with self._tx(self._requester(requester)) as db:
             rows = await db.fetch(
-                "SELECT c.chunk_ref, c.kb_id, c.document_id, c.title, c.ordinal, c.section, "
+                "SELECT c.chunk_ref, c.kb_id, c.document_id, c.title, c.ordinal, c.section, "  # noqa: S608 - interpolates module constants only; values bound
                 f"c.content FROM panasa.kb_chunks c WHERE {_VISIBLE} AND "
                 "c.chunk_ref = ANY($5::text[])",
                 *self._visibility(requester, kb_id),
@@ -667,7 +667,7 @@ class PgKnowledgeIndex:
             return set()
         async with self._tx(self._requester(requester)) as db:
             rows = await db.fetch(
-                f"SELECT c.chunk_ref FROM panasa.kb_chunks c WHERE {_VISIBLE} AND "
+                f"SELECT c.chunk_ref FROM panasa.kb_chunks c WHERE {_VISIBLE} AND "  # noqa: S608 - interpolates module constants only; values bound
                 "c.chunk_ref = ANY($5::text[])",
                 *self._visibility(requester, kb_id),
                 list(refs),

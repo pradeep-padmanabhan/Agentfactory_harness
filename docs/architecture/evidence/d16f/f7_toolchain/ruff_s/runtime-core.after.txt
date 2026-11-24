@@ -1,0 +1,15 @@
+# project: packages/runtime-core (AFTER: S enabled as a gate in pyproject select)
+# command: .venv/Scripts/ruff check src tests  (gate scope, project config incl. per-file-ignores)
+All checks passed!
+# exit: 0
+
+# command: ruff check --select S --statistics src tests (S rules only, honouring noqa + per-file-ignores)
+# exit: 0
+
+# remaining reasoned suppressions in src (noqa: S...)
+  src/panasa_runtime_core/telemetry/basic.py:139:        except Exception:  # noqa: S110 - telemetry never breaks the caller
+  src/panasa_runtime_core/testing/engine_kit.py:568:    secret = "SENTINEL-step-internal-detail"  # noqa: S105 - sentinel value proving it is never exposed
+  src/panasa_runtime_core/testing/kits.py:128:    except Exception:  # noqa: S110 - refusal is an accepted outcome of this contract check
+  src/panasa_runtime_core/testing/kits.py:185:        except Exception:  # noqa: S110 - refusal is the expected outcome (cross-tenant)
+  src/panasa_runtime_core/testing/kits.py:225:        except Exception:  # noqa: S112 - refusal is the expected outcome (cross-tenant)
+  src/panasa_runtime_core/testing/kits.py:531:        except Exception:  # noqa: S112 - refusal is the expected outcome (cross-tenant)

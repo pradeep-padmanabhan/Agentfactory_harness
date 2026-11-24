@@ -23,6 +23,7 @@ NOT proven (separately gated real-AWS validation): IAM and KMS key-policy ENFORC
 fail-closed behaviour), Object Lock compliance semantics, VPC endpoints, customer VPC
 isolation."""
 
+import base64
 import hashlib
 import importlib.util
 import json
@@ -30,7 +31,7 @@ import os
 import stat
 import sys
 from collections.abc import AsyncIterator, Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,7 @@ REGION = "eu-west-2"
 BUCKET = "panasa-nonprod-artifacts"
 TABLE = "customer-activations"
 CUSTOMER_KEY = "customer-p256-2026a"
+SECOND_CUSTOMER_KEY = "customer-p256-2026b"  # F7-D3: the customer's other trusted key
 A, B = TENANT, "tenant-b"  # PgWorld provisions logins for ONE tenant per database
 CATALOG = json.dumps(example_catalog()).encode()
 CATALOG_HASH = "sha256:" + bytes_digest(CATALOG)
@@ -135,6 +137,8 @@ class Account:
         self.s3 = _sdk.client("s3", self.settings)
         self.kms = _sdk.client("kms", self.settings)
         self.dynamodb = _sdk.client("dynamodb", self.settings)
+        self.secrets = _sdk.client("secretsmanager", self.settings)
+        self.revocation_arns: dict[str, str] = {}
         self.owner = _sdk.client("sts", self.settings).get_caller_identity()["Account"]
         self.tenant_keys = {t: self.kms.create_key()["KeyMetadata"]["Arn"] for t in (A, B)}
         self.s3.create_bucket(
@@ -193,6 +197,50 @@ class Account:
         os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
         return str(path)
 
+    def publish_revocations(
+        self,
+        tenant: str,
+        sequence: int,
+        revoked: list[str],
+        key_id: str = CUSTOMER_KEY,
+    ) -> str:
+        """The CUSTOMER trust publisher signs (with its KMS key, never a key the runtime or
+        the Factory holds) and publishes the tenant's revocation document (F7-D3)."""
+        payload = json.dumps(
+            {
+                "format": "panasa.trust-revocations/v1",
+                "tenant_id": tenant,
+                "sequence": sequence,
+                "issued_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "expires_at": None,
+                "revoked_key_ids": revoked,
+            }
+        ).encode()
+        signature = self.kms.sign(
+            KeyId=self.signing_keys[key_id],
+            Message=payload,
+            MessageType="RAW",
+            SigningAlgorithm="ECDSA_SHA_256",
+        )["Signature"]
+        document = json.dumps(
+            {
+                "payload_b64": base64.b64encode(payload).decode(),
+                "key_id": key_id,
+                "algorithm": "ECDSA_P256_SHA256",
+                "signature_b64": base64.b64encode(signature).decode(),
+            }
+        )
+        if tenant in self.revocation_arns:
+            self.secrets.put_secret_value(
+                SecretId=self.revocation_arns[tenant], SecretString=document
+            )
+        else:
+            created = self.secrets.create_secret(
+                Name=f"panasa/{tenant}/trust-revocations", SecretString=document
+            )
+            self.revocation_arns[tenant] = str(created["ARN"])
+        return self.revocation_arns[tenant]
+
     def store(self, tenant: str) -> S3ArtifactStore:
         """The PUBLISHER's store (what the Factory's artifact_publisher builds)."""
         location = ArtifactLocation(BUCKET, self.owner, tenant, self.tenant_keys[tenant])
@@ -233,6 +281,8 @@ async def account(aws: str | None, tmp_path: Path) -> Account:
     acct = Account(aws, tmp_path)
     acct.signing_key(CUSTOMER_KEY)
     await acct.trust(CUSTOMER_KEY)
+    acct.signing_key(SECOND_CUSTOMER_KEY)
+    await acct.trust(SECOND_CUSTOMER_KEY)
     return acct
 
 
@@ -271,6 +321,9 @@ class Tenant:
         settings["PANASA_TRUST_ANCHORS_SHA256"] = hashlib.sha256(
             Path(anchors).read_bytes()
         ).hexdigest()
+        if tenant not in account.revocation_arns:  # F7-D3: nothing revoked yet (sequence 0)
+            account.publish_revocations(tenant, 0, [])
+        settings["PANASA_TRUST_REVOCATIONS_ARN"] = account.revocation_arns[tenant]
         settings.update(extra)  # the test's own change wins
         self.env = _env(tmp / tenant, tenant, **settings)
         self.app = TenantHostApp(TenantRuntimeHost.from_env(self.env), recovery_interval=None)
@@ -323,6 +376,8 @@ class Tenant:
         return (await call(self.app, "POST", path, body=CHAT, token=token))[0]
 
     async def reconcile(self) -> dict[str, Any]:
+        # what the host's lifespan does before reconciling and every poll interval (F7-D3)
+        await self.app.host.poll_revocations()
         summary = await self.app.host.reconcile()
         assert summary is not None
         return summary
@@ -642,3 +697,68 @@ async def test_an_orchestrator_is_refused_in_signed_mode(
             {"RUNTIME_ENVIRONMENT": "development"}, activation=tenant.app.host.activation
         )
     assert refused.value.reasons == ("signed_activation_orchestrator_not_supported",)
+
+
+# --- F7-D3: one-way runtime revocation of the customer's signing key -----------------------
+
+
+async def test_revoking_the_signing_key_stops_new_execution_without_a_redeploy(
+    tenant: Tenant, account: Account
+) -> None:
+    """The customer publishes a signed revocation document naming its compromised key: the
+    running host applies it on the next poll and refuses new execution (503), with no
+    redeploy and no change to the activation record. An older document cannot undo it."""
+    artifact = artifact_of("kyc")
+    await tenant.publish(artifact)
+    await account.approve(artifact)
+    await tenant.reconcile()
+    assert await tenant.chat("kyc") == 200
+    original = account.secrets.get_secret_value(SecretId=account.revocation_arns[A])
+    account.publish_revocations(A, 1, [CUSTOMER_KEY])
+    assert await tenant.app.host.poll_revocations() == "applied"
+    assert await tenant.chat("kyc") == 503
+    # restoring the older document version: it was signed by the now-revoked key
+    account.secrets.put_secret_value(
+        SecretId=account.revocation_arns[A], SecretString=original["SecretString"]
+    )
+    assert await tenant.app.host.poll_revocations() == "revocation_signature_invalid"
+    # an older sequence, even freshly signed by a still-trusted key, is refused
+    account.publish_revocations(A, 0, [], key_id=SECOND_CUSTOMER_KEY)
+    assert await tenant.app.host.poll_revocations() == "revocation_sequence_rollback"
+    assert await tenant.chat("kyc") == 503
+    assert tenant.app.host.resources()["trust_revocation"]["revoked_key_ids"] == [CUSTOMER_KEY]
+
+
+async def test_without_a_valid_revocation_document_nothing_runs(
+    tmp_path: Path, world: PgWorld, account: Account
+) -> None:
+    """Missing or invalid revocation information is handled safely: the host starts, but
+    reports not ready and refuses every run until a valid document is applied."""
+    account.publish_revocations(A, 0, [])
+    t = Tenant(tmp_path, world, account)
+    try:
+        artifact = artifact_of("kyc")
+        await t.publish(artifact)
+        await account.approve(artifact)
+        account.secrets.put_secret_value(SecretId=account.revocation_arns[A], SecretString="{}")
+        assert await t.app.host.poll_revocations() == "revocation_document_malformed"
+        assert t.app.host.revocation_stale
+        assert (await call(t.app, "GET", "/ready"))[0] == 503
+        await t.app.host.reconcile()  # activation re-verification refuses (stale)
+        assert await t.chat("kyc") in (404, 503)
+        account.publish_revocations(A, 1, [])
+        await t.reconcile()
+        assert await t.chat("kyc") == 200
+    finally:
+        await t.close()
+
+
+async def test_a_revocation_document_for_another_tenant_is_refused(
+    tenant: Tenant, account: Account
+) -> None:
+    arn_b = account.publish_revocations(B, 5, [CUSTOMER_KEY])
+    account.secrets.put_secret_value(
+        SecretId=account.revocation_arns[A],
+        SecretString=account.secrets.get_secret_value(SecretId=arn_b)["SecretString"],
+    )
+    assert await tenant.app.host.poll_revocations() == "revocation_tenant_mismatch"

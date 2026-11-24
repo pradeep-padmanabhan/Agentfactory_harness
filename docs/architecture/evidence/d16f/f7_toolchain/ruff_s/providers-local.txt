@@ -1,0 +1,197 @@
+# project: packages/providers-local
+# command: .venv/Scripts/ruff check --select S --statistics (report mode, ruff 0.16.10)
+176	S101	assert
+  7	S608	hardcoded-sql-expression
+  1	S603	subprocess-without-shell-equals-true
+  1	S310	suspicious-url-open-usage
+Found 185 errors.
+# exit: 1
+
+# detail: ruff check --select S --output-format concise
+src\panasa_providers_local\delegation.py:176:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\delegation.py:183:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\delegation.py:188:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\hitl.py:113:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\hitl.py:127:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\hitl.py:159:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\hitl.py:192:21: S608 Possible SQL injection vector through string-based query construction
+src\panasa_providers_local\http_delegation.py:69:19: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+tests\test_cli_decide_backend.py:24:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:102:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:106:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:117:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:119:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:130:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:283:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:284:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:288:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:292:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:296:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:299:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:307:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:309:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:310:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:311:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:312:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:321:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:322:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:324:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:333:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:335:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:354:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:356:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:359:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:369:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:371:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:381:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:382:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:383:5: S101 Use of `assert` detected
+tests\test_delegation_local.py:384:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:28:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:33:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:40:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:45:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:52:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:57:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:59:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:60:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:64:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:66:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:74:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:83:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:87:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:88:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:100:17: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:110:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:111:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:124:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:125:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:151:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:152:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:153:5: S101 Use of `assert` detected
+tests\test_factory_and_isolation.py:155:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:68:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:69:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:70:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:71:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:72:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:73:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:74:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:94:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:100:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:106:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:107:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:108:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:109:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:110:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:117:5: S101 Use of `assert` detected
+tests\test_factory_principal.py:120:5: S101 Use of `assert` detected
+tests\test_kits.py:99:5: S101 Use of `assert` detected
+tests\test_kits.py:101:5: S101 Use of `assert` detected
+tests\test_kits.py:102:5: S101 Use of `assert` detected
+tests\test_kits.py:123:9: S101 Use of `assert` detected
+tests\test_kits.py:124:9: S101 Use of `assert` detected
+tests\test_kits.py:125:5: S101 Use of `assert` detected
+tests\test_kits.py:150:5: S101 Use of `assert` detected
+tests\test_kits.py:152:5: S101 Use of `assert` detected
+tests\test_kits.py:155:5: S101 Use of `assert` detected
+tests\test_kits.py:178:5: S101 Use of `assert` detected
+tests\test_kits.py:179:5: S101 Use of `assert` detected
+tests\test_kits.py:181:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:55:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:56:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:58:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:61:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:67:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:68:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:69:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:70:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:76:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:77:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:80:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:81:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:84:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:85:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:89:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:97:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:98:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:100:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:101:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:107:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:114:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:116:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:117:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:123:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:124:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:125:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:133:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:134:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:135:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:141:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:143:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:144:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:158:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:164:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:168:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:198:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:199:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:201:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:203:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:204:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:210:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:211:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:229:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:231:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:232:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:233:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:235:5: S101 Use of `assert` detected
+tests\test_local_mock_e2e.py:236:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:74:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:76:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:77:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:84:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:86:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:87:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:89:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:90:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:99:9: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:106:5: S101 Use of `assert` detected
+tests\test_operator_assertion_verifier.py:130:5: S101 Use of `assert` detected
+tests\test_orchestration_local.py:64:5: S101 Use of `assert` detected
+tests\test_orchestration_local.py:69:5: S101 Use of `assert` detected
+tests\test_orchestration_local.py:70:5: S101 Use of `assert` detected
+tests\test_orchestration_local.py:72:5: S101 Use of `assert` detected
+tests\test_orchestration_local.py:74:5: S101 Use of `assert` detected
+tests\test_orchestration_local.py:75:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:47:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:49:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:50:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:52:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:53:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:54:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:57:9: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:62:9: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:63:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:71:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:72:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:98:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:99:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:100:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:101:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:107:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:108:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:129:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:130:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:131:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:137:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:138:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:139:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:140:5: S101 Use of `assert` detected
+tests\test_orchestrator_local_mock.py:147:5: S101 Use of `assert` detected
+tests\test_rag_backend.py:14:5: S101 Use of `assert` detected
+tests\test_rag_backend.py:16:5: S101 Use of `assert` detected
+tests\test_rag_backend.py:35:14: S603 `subprocess` call: check for execution of untrusted input
+tests\test_rag_backend.py:36:5: S101 Use of `assert` detected
+tests\test_rag_backend.py:37:5: S101 Use of `assert` detected
+Found 185 errors.
+# exit: 1

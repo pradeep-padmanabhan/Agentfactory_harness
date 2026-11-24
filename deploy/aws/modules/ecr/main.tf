@@ -25,6 +25,21 @@ variable "kms_key_arn" {
   type = string
 }
 
+variable "push_principal_arns" {
+  description = <<-EOT
+    D16F F7-D2 L3 (AR-1124-5): the ONLY principals allowed to write images or change a
+    repository (the deployment pipeline role(s) and break-glass). Everyone else is denied by
+    the repository policy, so no development image can replace a release image. Mandatory.
+  EOT
+  type        = list(string)
+  validation {
+    condition = length(var.push_principal_arns) >= 1 && alltrue([
+      for a in var.push_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", a))
+    ])
+    error_message = "push_principal_arns needs at least one IAM role ARN (the pipeline)."
+  }
+}
+
 variable "keep_images" {
   type    = number
   default = 20
@@ -62,6 +77,29 @@ resource "aws_ecr_lifecycle_policy" "this" {
       action       = { type = "expire" }
     }]
   })
+}
+
+resource "aws_ecr_repository_policy" "this" {
+  for_each   = aws_ecr_repository.this
+  repository = each.value.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "OnlyThePipelineWritesImages"
+      Effect    = "Deny"
+      Principal = "*"
+      Action = [
+        "ecr:PutImage", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload",
+        "ecr:BatchDeleteImage", "ecr:SetRepositoryPolicy", "ecr:DeleteRepositoryPolicy",
+        "ecr:PutImageTagMutability", "ecr:PutLifecyclePolicy", "ecr:DeleteRepository",
+      ]
+      Condition = { ArnNotLike = { "aws:PrincipalArn" = var.push_principal_arns } }
+    }]
+  })
+}
+
+output "repository_policies" {
+  value = { for k, p in aws_ecr_repository_policy.this : k => p.policy }
 }
 
 output "repository_arns" {

@@ -1,122 +1,107 @@
-# D16F F6 (AR-1123-9, AR-1124-1): customer-signed activation for the tenant runtimes, which in
-# AWS non-production run ONLY in signed mode (the runtime refuses pin-only under ECS or S3
-# delivery; modules/tenant_runtime always sets signed).
+# D16F F6/F7 (AR-1124-1, AR-1124-5): customer-signed activation for the tenant runtimes, which
+# in AWS non-production run ONLY in signed mode (the AWS release image and the runtime's start-up
+# invariant refuse pin-only; modules/tenant_runtime always sets signed) and poll a
+# customer-signed revocation document. The resources live in modules/activation_trust (F7); the
+# moved blocks below keep the F6 addresses (nothing has been applied anywhere).
 #
-# * The activation table: signed activation records. Written ONLY by the customer's approval
-#   system (its own role, holding the customer's KMS signing key, K-1); everyone else is denied
-#   every write by the table's resource policy, the Factory and the runtimes included. Tenant
-#   runtimes read their own tenant's partition only (modules/tenant_runtime).
-# * One trust-anchor document per tenant (the customer's PUBLIC verification keys) in Secrets
-#   Manager, delivered to the tenant task by the start-up step (secret_files). Its VALUE is
-#   written only by the customer's trust-publisher role, never by Terraform (nothing in state).
-#   The resource policy denies every value-changing and policy-changing action to every other
-#   principal, the deployer included, so the deployer (who pins the document's SHA-256 in the
-#   tenant runtime) and the publisher (who writes the document) must BOTH act to change trust.
-#   Changing the secret's own policy or metadata after creation therefore needs break-glass.
+# F7-D2 L3: deployments only through the pipeline are MANDATORY here (modules/deployment_guard
+# and the image repositories' push policy in main.tf).
 #
-# Prepared and tested with mocked providers only; nothing applied. Real IAM evaluation of these
-# policies is part of the separately gated real-AWS validation.
+# Prepared and tested with mocked providers only; nothing applied. Real IAM/KMS evaluation is
+# part of the separately gated real-AWS validation.
 
 variable "activation_writer_role_arn" {
   description = "The customer approval system's role (writes signed activation records)"
   type        = string
-  validation {
-    condition     = can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", var.activation_writer_role_arn))
-    error_message = "activation_writer_role_arn must be an IAM role ARN."
-  }
 }
 
 variable "trust_publisher_role_arn" {
-  description = "The customer's trust-publisher role (writes the activation trust-anchor documents)"
+  description = "The customer's trust-publisher role (writes the anchor and revocation documents)"
   type        = string
-  validation {
-    condition     = can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", var.trust_publisher_role_arn))
-    error_message = "trust_publisher_role_arn must be an IAM role ARN."
-  }
 }
 
-resource "aws_dynamodb_table" "activations" {
-  name                        = "panasa-${var.environment}-activations"
-  billing_mode                = "PAY_PER_REQUEST"
-  hash_key                    = "PK"
-  range_key                   = "SK"
-  deletion_protection_enabled = true
-
-  attribute {
-    name = "PK"
-    type = "S"
-  }
-  attribute {
-    name = "SK"
-    type = "S"
-  }
-  point_in_time_recovery {
-    enabled = true
-  }
-  # Signed records, not secrets: the AWS-managed DynamoDB key (the platform's customer-managed
-  # keys are each bound to one other service via kms:ViaService). Open for review.
-  server_side_encryption {
-    enabled = true
-  }
-  tags = { "panasa:purpose" = "activation-records" }
+variable "decommissioned_tenants" {
+  description = "Tenants being decommissioned (documents retained until break-glass removal; see docs/operations/TRUST_ROTATION_AND_REVOCATION.md)"
+  type        = list(string)
+  default     = []
 }
 
-resource "aws_dynamodb_resource_policy" "activations" {
-  resource_arn = aws_dynamodb_table.activations.arn
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid       = "OnlyTheCustomerApprovalSystemWrites"
-      Effect    = "Deny"
-      Principal = "*"
-      Action = [
-        "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
-        "dynamodb:BatchWriteItem", "dynamodb:ConditionCheckItem",
-      ]
-      Resource  = aws_dynamodb_table.activations.arn
-      Condition = { ArnNotEquals = { "aws:PrincipalArn" = [var.activation_writer_role_arn, var.break_glass_role_arn] } }
-    }]
+variable "activation_table_encryption" {
+  description = <<-EOT
+    F7-D1 (AR-1124-5). Default: the AWS-managed DynamoDB key (approved for Panasa
+    non-production). Enterprise: supply kms_key_arn or create_key = true, and set
+    require_customer_managed_keys = true to refuse any plan without a customer-managed key.
+  EOT
+  type = object({
+    kms_key_arn                   = optional(string)
+    create_key                    = optional(bool, false)
+    require_customer_managed_keys = optional(bool, false)
   })
+  default = {}
 }
 
-resource "aws_secretsmanager_secret" "tenant_activation_anchors" {
-  for_each                = toset(var.synthetic_tenants)
-  name                    = "panasa/${var.environment}/tenants/${each.value}/activation-trust-anchors"
-  description             = "Tenant ${each.value}'s activation trust anchors (PUBLIC keys; value written by the customer trust publisher)"
-  kms_key_id              = module.keys.key_arns["secrets"]
-  recovery_window_in_days = 30
-  tags                    = { "panasa:tenant" = each.value, "panasa:purpose" = "activation-trust-anchors" }
+variable "break_glass_max_session_seconds" {
+  type    = number
+  default = 3600
 }
 
-resource "aws_secretsmanager_secret_policy" "tenant_activation_anchors" {
-  for_each   = aws_secretsmanager_secret.tenant_activation_anchors
-  secret_arn = each.value.arn
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "OnlyTheCustomerTrustPublisherChangesTheDocument"
-        Effect    = "Deny"
-        Principal = "*"
-        Action = [
-          "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret",
-          "secretsmanager:UpdateSecretVersionStage", "secretsmanager:RotateSecret",
-          "secretsmanager:CancelRotateSecret",
-        ]
-        Resource  = "*"
-        Condition = { ArnNotEquals = { "aws:PrincipalArn" = [var.trust_publisher_role_arn, var.break_glass_role_arn] } }
-      },
-      {
-        Sid       = "PolicyAndLifecycleOnlyByBreakGlass"
-        Effect    = "Deny"
-        Principal = "*"
-        Action = [
-          "secretsmanager:PutResourcePolicy", "secretsmanager:DeleteResourcePolicy",
-          "secretsmanager:DeleteSecret", "secretsmanager:RestoreSecret",
-        ]
-        Resource  = "*"
-        Condition = { ArnNotEquals = { "aws:PrincipalArn" = var.break_glass_role_arn } }
-      },
-    ]
-  })
+variable "deployment_pipeline_role_arns" {
+  description = "F7-D2 L3: the ONLY principals that change task definitions/services, push images or pass runtime roles (mandatory)"
+  type        = list(string)
+}
+
+variable "deployment_guarded_role_names" {
+  description = "F7-D2 L3: every other role in the account that could otherwise deploy; the guard policy is attached to each (mandatory)"
+  type        = list(string)
+}
+
+module "activation_trust" {
+  source                          = "../../../modules/activation_trust"
+  environment                     = var.environment
+  tenants                         = var.synthetic_tenants
+  decommissioned_tenants          = var.decommissioned_tenants
+  secrets_kms_key_arn             = module.keys.key_arns["secrets"]
+  activation_writer_role_arn      = var.activation_writer_role_arn
+  trust_publisher_role_arn        = var.trust_publisher_role_arn
+  break_glass_role_arn            = var.break_glass_role_arn
+  break_glass_max_session_seconds = var.break_glass_max_session_seconds
+  alarm_topic_arn                 = module.observability.alarm_topic_arn
+  activation_table_kms_key_arn    = var.activation_table_encryption.kms_key_arn
+  create_activation_table_key     = var.activation_table_encryption.create_key
+  require_customer_managed_keys   = var.activation_table_encryption.require_customer_managed_keys
+  key_admin_role_arns             = var.key_admin_role_arns
+  tenant_runtime_role_arn_pattern = "arn:aws:iam::${var.account_id}:role/panasa-${var.environment}-rt-tenant-*"
+}
+
+module "deployment_guard" {
+  source               = "../../../modules/deployment_guard"
+  environment          = var.environment
+  pipeline_role_arns   = var.deployment_pipeline_role_arns
+  break_glass_role_arn = var.break_glass_role_arn
+  guarded_role_names   = var.deployment_guarded_role_names
+  protected_task_role_arn_patterns = [
+    "arn:aws:iam::${var.account_id}:role/panasa-${var.environment}-*",
+  ]
+  ecr_repository_arns = values(module.ecr.repository_arns)
+  alarm_topic_arn     = module.observability.alarm_topic_arn
+}
+
+moved {
+  from = aws_dynamodb_table.activations
+  to   = module.activation_trust.aws_dynamodb_table.activations
+}
+
+moved {
+  from = aws_dynamodb_resource_policy.activations
+  to   = module.activation_trust.aws_dynamodb_resource_policy.activations
+}
+
+moved {
+  from = aws_secretsmanager_secret.tenant_activation_anchors
+  to   = module.activation_trust.aws_secretsmanager_secret.tenant_activation_anchors
+}
+
+moved {
+  from = aws_secretsmanager_secret_policy.tenant_activation_anchors
+  to   = module.activation_trust.aws_secretsmanager_secret_policy.tenant_activation_anchors
 }

@@ -1,0 +1,8 @@
+== F7 evaluation image (f7-eval-profile): total 215 | Critical=0  High=61  Medium=71  Low=17  Negligible=50  Unknown=16
+   fixed version available: Critical=0  High=2  Medium=7  Low=1  Negligible=1  Unknown=0
+   artifact types: {'deb': 207, 'binary': 8}
+== F6 image (f6-local): total 215 | Critical=0  High=61  Medium=71  Low=17  Negligible=50  Unknown=16
+   fixed version available: Critical=0  High=2  Medium=7  Low=1  Negligible=1  Unknown=0
+   artifact types: {'deb': 207, 'binary': 8}
+added: []
+removed: []

@@ -1,0 +1,7 @@
+# project: control-plane
+# command: .venv/Scripts/ruff check --select S --statistics (report mode, ruff 0.16.10)
+# exit: 0
+
+# detail: ruff check --select S --output-format concise
+All checks passed!
+# exit: 0

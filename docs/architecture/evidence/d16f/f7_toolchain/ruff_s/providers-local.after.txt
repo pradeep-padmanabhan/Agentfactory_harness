@@ -1,0 +1,17 @@
+# project: packages/providers-local (AFTER: S enabled as a gate in pyproject select)
+# command: .venv/Scripts/ruff check src tests  (gate scope, project config incl. per-file-ignores)
+All checks passed!
+# exit: 0
+
+# command: ruff check --select S --statistics src tests (S rules only, honouring noqa + per-file-ignores)
+# exit: 0
+
+# remaining reasoned suppressions in src (noqa: S...)
+  src/panasa_providers_local/delegation.py:176:                    f"SELECT origin, result FROM delegation_ledger WHERE {where}",  # noqa: S608 - {where} is a fixed column list; values bound
+  src/panasa_providers_local/delegation.py:184:                    f"SELECT began_at FROM delegation_began WHERE {where}",  # noqa: S608 - {where} is a fixed column list; values bound
+  src/panasa_providers_local/delegation.py:190:                    f"UPDATE delegation_ledger SET result = ? WHERE {where}",  # noqa: S608 - {where} is a fixed column list; values bound
+  src/panasa_providers_local/hitl.py:113:                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ? AND tenant_id = ? "  # noqa: S608 - _COLUMNS is a class constant
+  src/panasa_providers_local/hitl.py:127:                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ? AND tenant_id = ? "  # noqa: S608 - _COLUMNS is a class constant
+  src/panasa_providers_local/hitl.py:159:                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ?",  # noqa: S608 - _COLUMNS is a class constant
+  src/panasa_providers_local/hitl.py:193:                    f"SELECT {self._COLUMNS}, run_id, tool_name, requested_at FROM reviews "  # noqa: S608 - _COLUMNS is a class constant
+  src/panasa_providers_local/http_delegation.py:70:        request = urllib.request.Request(  # noqa: S310 - scheme fixed to http by loopback_url

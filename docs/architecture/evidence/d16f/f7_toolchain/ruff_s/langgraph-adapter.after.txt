@@ -1,0 +1,9 @@
+# project: packages/langgraph-adapter (AFTER: S enabled as a gate in pyproject select)
+# command: .venv/Scripts/ruff check src tests  (gate scope, project config incl. per-file-ignores)
+All checks passed!
+# exit: 0
+
+# command: ruff check --select S --statistics src tests (S rules only, honouring noqa + per-file-ignores)
+# exit: 0
+
+# remaining reasoned suppressions in src (noqa: S...)

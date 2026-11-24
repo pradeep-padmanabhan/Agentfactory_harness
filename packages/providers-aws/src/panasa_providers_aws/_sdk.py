@@ -237,7 +237,10 @@ def bedrock_failure(exc: BaseException) -> tuple[str, bool]:
     return "model_unavailable", True
 
 
-F6_ACCEPTANCE_SERVICES: Final = frozenset({"s3", "kms", "sts", "dynamodb", "secretsmanager"})
+# ``logs`` is used read-only, by F7 W5 criterion 10 (the ECS override probe's start-up log).
+F6_ACCEPTANCE_SERVICES: Final = frozenset(
+    {"s3", "kms", "sts", "dynamodb", "secretsmanager", "logs"}
+)
 
 
 def f6_acceptance_client_for_profile(service: str, profile: str, region: str) -> Any:

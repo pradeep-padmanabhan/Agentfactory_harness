@@ -151,7 +151,7 @@ class ModelGatewayService:
         self._tree = tree_ledger
         self._local_test_only = local_test_only
         self._sleep = sleep
-        self._rng = rng or random.Random()
+        self._rng = rng or random.Random()  # noqa: S311 - retry jitter only, not security
         self._estimates: OrderedDict[str, int] = OrderedDict()
 
     @property

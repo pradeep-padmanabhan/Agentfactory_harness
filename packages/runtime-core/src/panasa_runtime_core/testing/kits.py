@@ -125,7 +125,7 @@ async def check_hitl_unknown_review_never_approved(
 ) -> None:
     try:
         decision = await provider.get_decision("review-does-not-exist", ctx)
-    except Exception:
+    except Exception:  # noqa: S110 - refusal is an accepted outcome of this contract check
         pass  # refusing is acceptable
     else:
         if decision.status is ReviewStatus.APPROVED:
@@ -182,7 +182,7 @@ async def check_hitl_cross_tenant_refused(
     for other in others:
         try:
             decision = await provider.get_decision(review.review_id, other)
-        except Exception:
+        except Exception:  # noqa: S110 - refusal is the expected outcome (cross-tenant)
             pass
         else:
             raise ContractViolationError(
@@ -222,7 +222,7 @@ async def check_state_cross_tenant_refused(
     for other in others:
         try:
             await provider.load(checkpoint.run_id, other)
-        except Exception:
+        except Exception:  # noqa: S112 - refusal is the expected outcome (cross-tenant)
             continue
         raise ContractViolationError(
             f"tenant {other.tenant_id}/agent {other.agent_id} loaded another tenant's checkpoint"
@@ -528,7 +528,7 @@ async def check_rag_scoped_to_tenant_agent_and_kb(
     for other in others:
         try:
             leaked = await provider.retrieve(RAGQuery(knowledge_base=kb, query="q"), other)
-        except Exception:
+        except Exception:  # noqa: S112 - refusal is the expected outcome (cross-tenant)
             continue
         if own_refs & {c.source_ref for c in leaked.chunks}:
             raise ContractViolationError("chunks leaked across tenant or agent")

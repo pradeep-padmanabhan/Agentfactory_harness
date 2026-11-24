@@ -196,6 +196,8 @@ class TenantHostSupervisor(Supervisor):
                 ENV_ROOT: str(self._settings.runtimes_dir / tenant_id),
                 ENV_CONTROL_TOKEN_FILE: str(self._host_dir(tenant_id) / CONTROL_TOKEN_FILE),
                 "PANASA_ALLOW_PIN_ONLY": "true",
+                # D16F F7-D2: the tenant host needs the mode explicitly (local supervision only)
+                "PANASA_TENANT_ACTIVATION": "pin-only",
                 "PANASA_ENGINE": self._settings.engine,
                 "PANASA_RUNTIME_PORT": str(port),
                 "PANASA_RECOVERY_INTERVAL_SECONDS": "2",

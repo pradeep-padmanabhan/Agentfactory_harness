@@ -1,0 +1,115 @@
+{
+  "scenario": "rag",
+  "config": {
+    "scenario": "rag",
+    "concurrency": 8,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 3.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "sqlite"
+    ],
+    "tenants": 1,
+    "targets": 1
+  },
+  "summary": {
+    "measured_seconds": 20.753,
+    "requests": 149,
+    "warmup_requests": 25,
+    "throughput_rps": 7.18,
+    "success_rps": 7.18,
+    "error_rate": 0.0,
+    "statuses": {
+      "200": 149
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 149,
+      "min_ms": 605.5,
+      "p50_ms": 1062.39,
+      "p95_ms": 1506.95,
+      "p99_ms": 1633.58,
+      "max_ms": 1746.77,
+      "mean_ms": 1072.05
+    },
+    "latency_all": {
+      "count": 149,
+      "min_ms": 605.5,
+      "p50_ms": 1062.39,
+      "p95_ms": 1506.95,
+      "p99_ms": 1633.58,
+      "max_ms": 1746.77,
+      "mean_ms": 1072.05
+    },
+    "tokens": {
+      "input": 37399,
+      "output": 1490,
+      "cost_usd_mock": 0.134547
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.12,
+      "context_controls": 0.47,
+      "input_controls": 0.17,
+      "memory": 0.01,
+      "model": 63.51,
+      "output_controls": 0.15,
+      "retrieval": 73.03
+    },
+    "per_target": {
+      "load-t1/rag-agent": {
+        "requests": 149,
+        "ok": 149,
+        "statuses": {
+          "200": 149
+        },
+        "ok_latency": {
+          "count": 149,
+          "min_ms": 605.5,
+          "p50_ms": 1062.39,
+          "p95_ms": 1506.95,
+          "p99_ms": 1633.58,
+          "max_ms": 1746.77,
+          "mean_ms": 1072.05
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {
+      "load-t1": {
+        "inflight": 8,
+        "rejected_busy": 206,
+        "db_open": 0,
+        "db_in_use": 0,
+        "db_waiting": 0,
+        "db_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": null,
+    "pg_by_application_peak": {},
+    "pg_ungranted_locks_peak": 0,
+    "processes": {
+      "load-t1": {
+        "rss_mib_max": 89.2,
+        "rss_mib_first": 88.3,
+        "cpu_seconds_used": 14.66,
+        "cpu_utilisation_one_core": 0.63
+      }
+    }
+  },
+  "label": "c8"
+}

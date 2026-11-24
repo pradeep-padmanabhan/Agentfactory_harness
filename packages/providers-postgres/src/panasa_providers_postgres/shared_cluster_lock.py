@@ -36,7 +36,7 @@ from panasa_providers_postgres.settings import DatabaseSettings
 
 LOCK_KEY: Final = 0x50414E4153415445 & 0x7FFF_FFFF_FFFF_FFFF  # "PANASATE"
 KEY_ENV: Final = "PANASA_SHARED_CLUSTER_LOCK_KEY"  # tests of this module only
-TOKEN_ENV: Final = "PANASA_SHARED_CLUSTER_LOCK_TOKEN"
+TOKEN_ENV: Final = "PANASA_SHARED_CLUSTER_LOCK_TOKEN"  # noqa: S105 - environment variable NAME, not a secret
 CHECK_SECONDS: Final = 2.0
 REACQUIRE_SECONDS: Final = 180.0
 APP_PREFIX: Final = "panasa-cluster-lock:"
@@ -143,7 +143,8 @@ async def _keep(connection: Any, settings: DatabaseSettings, name: str) -> Any:
         try:
             await connection.fetchval("SELECT 1")
             continue
-        except Exception:  # the connection (and with it the lock) is gone
+        # the connection (and with it the lock) is gone: reacquired below
+        except Exception:  # noqa: S110 - handled by the reacquire loop below
             pass
         deadline = asyncio.get_running_loop().time() + REACQUIRE_SECONDS
         while True:

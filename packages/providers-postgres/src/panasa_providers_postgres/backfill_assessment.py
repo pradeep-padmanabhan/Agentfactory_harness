@@ -235,7 +235,7 @@ async def assess_tenant(connection: Any, tenant: str) -> TenantAssessment:
         )
         missing = "agent_version IS NULL" if has_versions else "true"
         rows = await connection.fetch(
-            "SELECT item_id, agent_id, kind, run_id, call_id, review_id, tool_name, resolution "
+            "SELECT item_id, agent_id, kind, run_id, call_id, review_id, tool_name, resolution "  # noqa: S608 - {missing} is one of two fixed SQL literals
             f"FROM panasa.reconciliation_items WHERE tenant_id = $1 AND {missing} "
             "ORDER BY agent_id, item_id",
             tenant,

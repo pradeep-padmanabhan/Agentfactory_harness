@@ -209,7 +209,7 @@ class TreeSpendLedger:
     ) -> bool:
         with self._db() as db:
             cursor = db.execute(
-                f"UPDATE tree_attempts SET state = ?, actual_usd = ?, updated_at = ? "
+                f"UPDATE tree_attempts SET state = ?, actual_usd = ?, updated_at = ? "  # noqa: S608 - only "?" placeholders interpolated; values bound
                 f"WHERE attempt_id = ? AND state IN ({','.join('?' * len(allowed))})",
                 (to, actual, time.time(), attempt_id, *allowed),
             )

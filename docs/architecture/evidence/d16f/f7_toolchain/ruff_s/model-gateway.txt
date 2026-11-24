@@ -1,0 +1,160 @@
+# project: packages/model-gateway
+# command: .venv/Scripts/ruff check --select S --statistics (report mode, ruff 0.16.10)
+142	S101	assert
+  2	S608	hardcoded-sql-expression
+  1	S106	hardcoded-password-func-arg
+  1	S603	subprocess-without-shell-equals-true
+  1	S311	suspicious-non-cryptographic-random-usage
+Found 147 errors.
+# exit: 1
+
+# detail: ruff check --select S --output-format concise
+src\panasa_model_gateway\ledger.py:148:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_model_gateway\service.py:154:28: S311 Standard pseudo-random generators are not suitable for cryptographic purposes
+src\panasa_model_gateway\tree_ledger.py:212:17: S608 Possible SQL injection vector through string-based query construction
+tests\test_catalog.py:21:5: S101 Use of `assert` detected
+tests\test_catalog.py:28:5: S101 Use of `assert` detected
+tests\test_catalog.py:33:5: S101 Use of `assert` detected
+tests\test_catalog.py:37:5: S101 Use of `assert` detected
+tests\test_catalog.py:38:5: S101 Use of `assert` detected
+tests\test_catalog.py:38:64: S106 Possible hardcoded password assigned to argument: "secret"
+tests\test_catalog.py:43:5: S101 Use of `assert` detected
+tests\test_catalog.py:58:5: S101 Use of `assert` detected
+tests\test_catalog.py:70:5: S101 Use of `assert` detected
+tests\test_catalog.py:76:5: S101 Use of `assert` detected
+tests\test_catalog.py:83:9: S101 Use of `assert` detected
+tests\test_catalog.py:85:5: S101 Use of `assert` detected
+tests\test_catalog.py:86:5: S101 Use of `assert` detected
+tests\test_conversation.py:32:5: S101 Use of `assert` detected
+tests\test_conversation.py:34:5: S101 Use of `assert` detected
+tests\test_conversation.py:35:5: S101 Use of `assert` detected
+tests\test_conversation.py:54:5: S101 Use of `assert` detected
+tests\test_conversation.py:72:5: S101 Use of `assert` detected
+tests\test_conversation.py:73:5: S101 Use of `assert` detected
+tests\test_conversation.py:74:5: S101 Use of `assert` detected
+tests\test_conversation.py:75:5: S101 Use of `assert` detected
+tests\test_conversation.py:93:5: S101 Use of `assert` detected
+tests\test_conversation.py:121:5: S101 Use of `assert` detected
+tests\test_conversation.py:122:5: S101 Use of `assert` detected
+tests\test_conversation.py:123:5: S101 Use of `assert` detected
+tests\test_conversation.py:124:5: S101 Use of `assert` detected
+tests\test_conversation.py:125:5: S101 Use of `assert` detected
+tests\test_conversation.py:131:5: S101 Use of `assert` detected
+tests\test_conversation.py:132:5: S101 Use of `assert` detected
+tests\test_conversation.py:137:5: S101 Use of `assert` detected
+tests\test_conversation.py:138:5: S101 Use of `assert` detected
+tests\test_conversation.py:146:5: S101 Use of `assert` detected
+tests\test_conversation.py:147:5: S101 Use of `assert` detected
+tests\test_kit_and_isolation.py:49:5: S101 Use of `assert` detected
+tests\test_kit_and_isolation.py:62:17: S101 Use of `assert` detected
+tests\test_kit_and_isolation.py:68:5: S101 Use of `assert` detected
+tests\test_ledger.py:24:5: S101 Use of `assert` detected
+tests\test_ledger.py:27:5: S101 Use of `assert` detected
+tests\test_ledger.py:28:5: S101 Use of `assert` detected
+tests\test_ledger.py:29:5: S101 Use of `assert` detected
+tests\test_ledger.py:37:5: S101 Use of `assert` detected
+tests\test_ledger.py:38:5: S101 Use of `assert` detected
+tests\test_ledger.py:39:5: S101 Use of `assert` detected
+tests\test_ledger.py:43:5: S101 Use of `assert` detected
+tests\test_ledger.py:44:5: S101 Use of `assert` detected
+tests\test_ledger.py:45:5: S101 Use of `assert` detected
+tests\test_ledger.py:53:5: S101 Use of `assert` detected
+tests\test_ledger.py:54:5: S101 Use of `assert` detected
+tests\test_ledger.py:56:5: S101 Use of `assert` detected
+tests\test_ledger.py:70:5: S101 Use of `assert` detected
+tests\test_service.py:39:5: S101 Use of `assert` detected
+tests\test_service.py:40:5: S101 Use of `assert` detected
+tests\test_service.py:64:5: S101 Use of `assert` detected
+tests\test_service.py:65:5: S101 Use of `assert` detected
+tests\test_service.py:66:5: S101 Use of `assert` detected
+tests\test_service.py:69:5: S101 Use of `assert` detected
+tests\test_service.py:76:5: S101 Use of `assert` detected
+tests\test_service.py:77:5: S101 Use of `assert` detected
+tests\test_service.py:78:5: S101 Use of `assert` detected
+tests\test_service.py:87:5: S101 Use of `assert` detected
+tests\test_service.py:98:5: S101 Use of `assert` detected
+tests\test_service.py:99:5: S101 Use of `assert` detected
+tests\test_service.py:106:5: S101 Use of `assert` detected
+tests\test_service.py:107:5: S101 Use of `assert` detected
+tests\test_service.py:127:5: S101 Use of `assert` detected
+tests\test_service.py:137:5: S101 Use of `assert` detected
+tests\test_service.py:140:5: S101 Use of `assert` detected
+tests\test_service.py:149:5: S101 Use of `assert` detected
+tests\test_service.py:150:5: S101 Use of `assert` detected
+tests\test_service.py:152:5: S101 Use of `assert` detected
+tests\test_service.py:160:5: S101 Use of `assert` detected
+tests\test_service.py:181:5: S101 Use of `assert` detected
+tests\test_service.py:191:5: S101 Use of `assert` detected
+tests\test_service.py:215:5: S101 Use of `assert` detected
+tests\test_service.py:222:5: S101 Use of `assert` detected
+tests\test_service.py:223:5: S101 Use of `assert` detected
+tests\test_service.py:230:5: S101 Use of `assert` detected
+tests\test_service.py:253:5: S101 Use of `assert` detected
+tests\test_service.py:272:5: S101 Use of `assert` detected
+tests\test_service.py:273:5: S101 Use of `assert` detected
+tests\test_service.py:275:5: S101 Use of `assert` detected
+tests\test_service.py:283:5: S101 Use of `assert` detected
+tests\test_service.py:287:5: S101 Use of `assert` detected
+tests\test_service.py:298:5: S101 Use of `assert` detected
+tests\test_service.py:305:5: S101 Use of `assert` detected
+tests\test_service.py:322:5: S101 Use of `assert` detected
+tests\test_service.py:324:5: S101 Use of `assert` detected
+tests\test_service.py:325:5: S101 Use of `assert` detected
+tests\test_service.py:338:5: S101 Use of `assert` detected
+tests\test_service.py:350:5: S101 Use of `assert` detected
+tests\test_service.py:368:5: S101 Use of `assert` detected
+tests\test_service.py:380:5: S101 Use of `assert` detected
+tests\test_service.py:382:5: S101 Use of `assert` detected
+tests\test_service.py:390:5: S101 Use of `assert` detected
+tests\test_service.py:391:5: S101 Use of `assert` detected
+tests\test_service.py:401:5: S101 Use of `assert` detected
+tests\test_service.py:408:5: S101 Use of `assert` detected
+tests\test_service.py:410:5: S101 Use of `assert` detected
+tests\test_service.py:411:5: S101 Use of `assert` detected
+tests\test_service.py:422:5: S101 Use of `assert` detected
+tests\test_service.py:425:5: S101 Use of `assert` detected
+tests\test_service.py:436:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:56:9: S101 Use of `assert` detected
+tests\test_tree_ledger.py:68:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:78:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:80:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:81:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:85:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:86:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:87:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:88:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:89:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:90:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:91:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:92:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:104:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:105:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:122:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:146:9: S603 `subprocess` call: check for execution of untrusted input
+tests\test_tree_ledger.py:155:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:156:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:157:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:165:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:173:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:176:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:184:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:187:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:194:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:195:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:203:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:214:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:215:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:216:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:217:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:218:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:226:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:228:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:229:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:240:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:256:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:269:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:270:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:271:5: S101 Use of `assert` detected
+tests\test_tree_ledger.py:304:5: S101 Use of `assert` detected
+Found 147 errors.
+# exit: 1

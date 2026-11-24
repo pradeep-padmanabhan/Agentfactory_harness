@@ -1,0 +1,12 @@
+# project: packages/model-gateway (AFTER: S enabled as a gate in pyproject select)
+# command: .venv/Scripts/ruff check src tests  (gate scope, project config incl. per-file-ignores)
+All checks passed!
+# exit: 0
+
+# command: ruff check --select S --statistics src tests (S rules only, honouring noqa + per-file-ignores)
+# exit: 0
+
+# remaining reasoned suppressions in src (noqa: S...)
+  src/panasa_model_gateway/ledger.py:148:                f"UPDATE attempts SET state = ?, actual_usd = ?, updated_at = ? "  # noqa: S608 - only "?" placeholders interpolated; values bound
+  src/panasa_model_gateway/service.py:154:        self._rng = rng or random.Random()  # noqa: S311 - retry jitter only, not security
+  src/panasa_model_gateway/tree_ledger.py:212:                f"UPDATE tree_attempts SET state = ?, actual_usd = ?, updated_at = ? "  # noqa: S608 - only "?" placeholders interpolated; values bound

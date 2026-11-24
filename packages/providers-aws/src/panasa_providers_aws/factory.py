@@ -12,6 +12,7 @@ contacts the Panasa Factory.
 """
 
 import os
+import re
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -164,11 +165,15 @@ class SignedActivation:
     verifier: AsymmetricSignatureVerifier
 
 
-def signed_activation(env: Mapping[str, str]) -> SignedActivation:
+def signed_activation(env: Mapping[str, str], revocations: Any = None) -> SignedActivation:
     """Build the signed activation path from the deployment environment, with the same
     validation as ``AwsProviderFactory`` (trust-anchor file permissions and ECDSA P-256 in
     production, no endpoint override in production). Refuses (codes only) unless BOTH the
-    activation table and the trust anchors are configured: there is no pin-only fallback."""
+    activation table and the trust anchors are configured: there is no pin-only fallback.
+
+    ``revocations`` (D16F F7-D3): the host's ``RevocationState``. When given, the verifier
+    used by the status adapter AND lent to the Harness is bound to it, so a key revoked at
+    run time (or every key while revocation information is stale) is refused everywhere."""
     settings = load_aws_settings(env)
     verifier = _verifier(settings)
     table = settings.tables.get("activations")
@@ -179,5 +184,66 @@ def signed_activation(env: Mapping[str, str]) -> SignedActivation:
         missing.append(f"missing:{ENV_TRUST_ANCHORS_FILE}")
     if missing or table is None or verifier is None:
         raise ProviderConfigurationError(missing)
+    if revocations is not None:
+        verifier = verifier.bind_revocations(revocations)
     adapter = DynamoDbActivationStatus(_sdk.client("dynamodb", settings), table, verifier)
     return SignedActivation(source=adapter, status=adapter, verifier=verifier)
+
+
+ENV_REVOCATIONS_ARN: Final = "PANASA_TRUST_REVOCATIONS_ARN"
+MAX_REVOCATION_DOCUMENT_BYTES: Final = 64 * 1024
+_SECRET_ARN: Final = re.compile(
+    r"^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]{1,512}$"
+)
+
+
+class RevocationSourceError(Exception):
+    """The revocation document could not be read. ``reason`` is a code (no content)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class SecretRevocationSource:
+    """D16F F7-D3: reads the tenant's customer-signed revocation document from its own
+    Secrets Manager secret with the task role (written only by the customer trust publisher;
+    the secret policy is in Terraform). The bytes are AUTHENTICATED by the Harness
+    (``agent_harness.trust_revocation``), never trusted because of where they came from."""
+
+    def __init__(self, client: Any, secret_arn: str) -> None:
+        self._client = client
+        self._arn = secret_arn
+
+    async def read(self) -> bytes:
+        try:
+            response = await _sdk.call(self._client.get_secret_value, SecretId=self._arn)
+        except Exception as exc:
+            code = _sdk.error_code(exc)
+            if code == "ResourceNotFoundException":
+                raise RevocationSourceError("revocation_document_missing") from None
+            if code in ("AccessDeniedException", "AccessDenied"):
+                raise RevocationSourceError("revocation_source_denied") from None
+            if code in _sdk.THROTTLING_CODES:
+                raise RevocationSourceError("revocation_source_throttled") from None
+            raise RevocationSourceError("revocation_source_unavailable") from None
+        if "SecretString" in response:
+            raw = str(response["SecretString"]).encode("utf-8")
+        elif "SecretBinary" in response:
+            raw = bytes(response["SecretBinary"])
+        else:
+            raise RevocationSourceError("revocation_document_missing")
+        if len(raw) > MAX_REVOCATION_DOCUMENT_BYTES:
+            raise RevocationSourceError("revocation_document_too_large")
+        return raw
+
+
+def revocation_source(env: Mapping[str, str]) -> SecretRevocationSource:
+    """The revocation document source from the deployment environment (codes only)."""
+    arn = env.get(ENV_REVOCATIONS_ARN, "")
+    if not arn:
+        raise ProviderConfigurationError([f"missing:{ENV_REVOCATIONS_ARN}"])
+    if not _SECRET_ARN.fullmatch(arn):
+        raise ProviderConfigurationError([f"invalid:{ENV_REVOCATIONS_ARN}"])
+    settings = load_aws_settings(env)
+    return SecretRevocationSource(_sdk.client("secretsmanager", settings), arn)

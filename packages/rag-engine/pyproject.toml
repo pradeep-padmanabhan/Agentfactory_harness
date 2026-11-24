@@ -51,4 +51,10 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test-only exemptions (D16F F7 W6):
+#   S101 - pytest assertions are the test idiom;
+#   S105 - canary strings named SECRET that tests prove are never leaked (not credentials).
+"tests/**" = ["S101", "S105"]

@@ -143,7 +143,7 @@ class PgPublicationStore:
         pins = _pins(approved_orchestrators)
         async with tenant_tx(self._pools, tenant_id) as db:
             row = await db.fetchrow(
-                f"INSERT INTO panasa.agent_publications ({_COLUMNS.replace(', changed_at', '')})"
+                f"INSERT INTO panasa.agent_publications ({_COLUMNS.replace(', changed_at', '')})"  # noqa: S608 - _COLUMNS is a module constant; values bound
                 " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, $9, $9) "
                 f"ON CONFLICT (tenant_id, agent_id, version) DO NOTHING RETURNING {_COLUMNS}",
                 tenant_id,
@@ -198,7 +198,7 @@ class PgPublicationStore:
             new_desired = before.desired if desired is None else desired
             new_pins = list(before.approved_orchestrators) if pins is None else pins
             row = await db.fetchrow(
-                "UPDATE panasa.agent_publications SET desired = $5, approved_orchestrators = $6, "
+                "UPDATE panasa.agent_publications SET desired = $5, approved_orchestrators = $6, "  # noqa: S608 - _COLUMNS is a module constant; values bound
                 "generation = generation + 1, changed_by = $7 WHERE tenant_id = $1 AND "
                 "agent_id = $2 AND version = $3 AND generation = $4 "
                 f"RETURNING {_COLUMNS}",
@@ -273,7 +273,7 @@ class PgPublicationStore:
         active ones and retires the rest)."""
         async with tenant_tx(self._pools, tenant_id) as db:
             rows = await db.fetch(
-                f"SELECT {_COLUMNS} FROM panasa.agent_publications WHERE tenant_id = $1 "
+                f"SELECT {_COLUMNS} FROM panasa.agent_publications WHERE tenant_id = $1 "  # noqa: S608 - _COLUMNS is a module constant; values bound
                 "ORDER BY agent_id, version",
                 tenant_id,
             )
@@ -316,7 +316,7 @@ class PgPublicationStore:
         db: Any, tenant_id: str, agent_id: str, version: int, *, lock: bool = False
     ) -> Publication | None:
         row = await db.fetchrow(
-            f"SELECT {_COLUMNS} FROM panasa.agent_publications WHERE tenant_id = $1 AND "
+            f"SELECT {_COLUMNS} FROM panasa.agent_publications WHERE tenant_id = $1 AND "  # noqa: S608 - _COLUMNS is a module constant; values bound
             "agent_id = $2 AND version = $3" + (" FOR UPDATE" if lock else ""),
             tenant_id,
             agent_id,

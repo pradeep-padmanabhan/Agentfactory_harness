@@ -503,13 +503,28 @@ def test_d16f_r3_pull_delivery_stays_off_until_f5() -> None:
 # --- D16F F6 (AR-1123-9, AR-1124-1): signed activation in AWS non-production ----------------
 
 
+def _activation_trust() -> str:
+    """F7 (AR-1124-5) moved the F6 activation resources from the platform stack's
+    activation.tf into modules/activation_trust (moved blocks keep the addresses); the actions
+    now live in named lists that the policies reference. Same assertions, new location."""
+    stack = (ENVS / "platform" / "activation.tf").read_text("utf-8")
+    assert 'source                          = "../../../modules/activation_trust"' in stack
+    return (MODULES / "activation_trust" / "main.tf").read_text("utf-8")
+
+
+def _block(text: str, start: str) -> str:
+    return text.split(start)[1].split("\n  ]")[0]
+
+
 def test_d16f_f6_activation_records_are_written_only_by_the_customer_approval_system() -> None:
-    activation = (ENVS / "platform" / "activation.tf").read_text("utf-8")
+    activation = _activation_trust()
     table_policy = activation.split('resource "aws_dynamodb_resource_policy" "activations"')[1]
     table_policy = table_policy.split("resource ")[0]
     assert '"Deny"' in table_policy and 'Principal = "*"' in table_policy
+    assert "Action    = local.table_write_actions" in table_policy
+    actions = _block(activation, "table_write_actions = [")
     for action in ("PutItem", "UpdateItem", "DeleteItem", "BatchWriteItem"):
-        assert f'"dynamodb:{action}"' in table_policy, action
+        assert f'"dynamodb:{action}"' in actions, action
     assert (
         '"aws:PrincipalArn" = [var.activation_writer_role_arn, var.break_glass_role_arn]'
         in table_policy
@@ -521,18 +536,28 @@ def test_d16f_f6_activation_records_are_written_only_by_the_customer_approval_sy
 
 
 def test_d16f_f6_the_anchor_document_is_changed_only_by_the_customer_trust_publisher() -> None:
-    activation = (ENVS / "platform" / "activation.tf").read_text("utf-8")
-    policy = activation.split('resource "aws_secretsmanager_secret_policy"')[1]
+    activation = _activation_trust()
+    anchors = activation.split(
+        'resource "aws_secretsmanager_secret_policy" "tenant_activation_anchors"'
+    )[1]
+    assert "policy     = local.secret_policy" in anchors.split("resource ")[0]
+    policy = activation.split("secret_policy = jsonencode(")[1]
     value_rule = policy.split("PolicyAndLifecycleOnlyByBreakGlass")[0]
+    assert "Action    = local.secret_write_actions" in value_rule
     for action in ("PutSecretValue", "UpdateSecret", "UpdateSecretVersionStage", "RotateSecret"):
-        assert f'"secretsmanager:{action}"' in value_rule, action
+        assert f'"secretsmanager:{action}"' in _block(activation, "secret_write_actions = ["), (
+            action
+        )
     assert (
         '"aws:PrincipalArn" = [var.trust_publisher_role_arn, var.break_glass_role_arn]'
         in value_rule
     )
     lifecycle_rule = policy.split("PolicyAndLifecycleOnlyByBreakGlass")[1]
+    assert "Action    = local.secret_lifecycle_actions" in lifecycle_rule
     for action in ("PutResourcePolicy", "DeleteResourcePolicy", "DeleteSecret"):
-        assert f'"secretsmanager:{action}"' in lifecycle_rule, action
+        assert f'"secretsmanager:{action}"' in _block(activation, "secret_lifecycle_actions = ["), (
+            action
+        )
     assert '"aws:PrincipalArn" = var.break_glass_role_arn' in lifecycle_rule
     # the document is written by the customer, never generated into Terraform state
     assert "aws_secretsmanager_secret_version" not in activation
@@ -546,3 +571,30 @@ def test_d16f_f6_every_tenant_runtime_runs_signed_with_a_pinned_anchor_document(
     assert '"dynamodb:LeadingKeys" = ["TENANT#${var.tenant_id}#AGENT#*"]' in tenant
     # no variable can switch signed activation off
     assert 'variable "activation_mode"' not in tenant and "pin-only" not in tenant
+
+
+# --- D16F F7 (AR-1124-5) --------------------------------------------------------------------
+
+
+def test_d16f_f7_the_deployment_guard_is_mandatory_in_the_platform_stack() -> None:
+    """F7-D2 L3: task-definition, service, image and role-passing changes only through the
+    pipeline. The guard has no switch (no count, no enabled flag) and its inputs are required."""
+    stack = (ENVS / "platform" / "activation.tf").read_text("utf-8")
+    guard = stack.split('module "deployment_guard"')[1].split("\n}")[0]
+    assert not re.search(r"^\s*(count|for_each|enabled)\s*=", guard, re.M)
+    for name in ("deployment_pipeline_role_arns", "deployment_guarded_role_names"):
+        block = stack.split(f'variable "{name}"')[1].split("\n}")[0]
+        assert "default" not in block, name
+    ecr = (ENVS / "platform" / "main.tf").read_text("utf-8").split('module "ecr"')[1]
+    assert "push_principal_arns = concat(var.deployment_pipeline_role_arns" in ecr.split("\n}")[0]
+
+
+def test_d16f_f7_every_tenant_runtime_polls_its_own_revocation_document() -> None:
+    tenant = (MODULES / "tenant_runtime" / "main.tf").read_text("utf-8")
+    assert (
+        'PANASA_TRUST_REVOCATIONS_ARN              = local.t["activation_revocations_secret_arn"]'
+        in tenant
+    )
+    assert '"activation_revocations_secret_arn", # D16F F7-D3' in tenant
+    stack = (ENVS / "platform" / "main.tf").read_text("utf-8")
+    assert "module.activation_trust.revocations_secret_arns[t]" in stack

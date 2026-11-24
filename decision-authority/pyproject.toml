@@ -92,4 +92,15 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test-only exemptions (D16F F7 W6):
+#   S101 - pytest assertions are the test idiom;
+#   S104 - tests pass bind-all addresses to prove the proxy REFUSES them;
+#   S603 - tests start fresh interpreters with a fixed argv ([sys.executable, ...]).
+"tests/**" = ["S101", "S104", "S603"]
+# Historical record (run once 2026-11-08, kept unchanged as the reviewed procedure; local-only
+# operator script, never shipped): fixed docker/pg argv, in-container /tmp path, asserts as
+# procedure checkpoints. Not modified so the evidence stays reproducible.
+"scripts/isolated_dev_activation.py" = ["S101", "S108", "S603", "S607"]

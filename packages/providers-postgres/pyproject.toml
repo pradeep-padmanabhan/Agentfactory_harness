@@ -79,4 +79,14 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test-only exemptions (D16F F7 W6). None of these applies to src/.
+#   S101 - pytest assertions are the test idiom;
+#   S105/S106 - fake fixture passwords for disposable local test databases;
+#   S505 - deliberately undersized RSA keys proving the JWKS validator REJECTS them;
+#   S603/S607 - tests start fixed argvs ([sys.executable, ...], docker compose, git ls-files);
+#   S608 - tests build verification SQL from test-owned table/role names (never input) to
+#          probe privileges and isolation.
+"tests/**" = ["S101", "S105", "S106", "S505", "S603", "S607", "S608"]

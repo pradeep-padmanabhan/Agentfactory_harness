@@ -58,7 +58,7 @@ class GuaranteedAuditSink:
         try:
             await self._primary.write(event)
             return
-        except Exception:
+        except Exception:  # noqa: S110 - falls through to the guaranteed outbox below
             pass
         try:
             await self._outbox.enqueue(event)

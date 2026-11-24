@@ -61,6 +61,8 @@ def _env(tmp: Path, tenant: str, **extra: str) -> dict[str, str]:
         "TENANT_ID": tenant,
         ENV_ROOT: str(root),
         ENV_CONTROL_TOKEN_FILE: str(token),
+        # F7-D2 (AR-1124-5): the activation mode is explicit; local development is pin-only
+        "PANASA_TENANT_ACTIVATION": "pin-only",
     }
     env.update(extra)
     return env

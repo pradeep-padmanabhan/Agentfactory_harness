@@ -1,0 +1,15 @@
+#6 unpacking to docker.io/panasa/agent-runtime:f7-eval-profile
+#6 unpacking to docker.io/panasa/agent-runtime:f7-eval-profile 0.2s done
+#6 DONE 0.5s
+exit=0
+--- invalid profile build:
+#5 [2/2] RUN case "prod" in aws|local) ;;       *) echo "PANASA_IMAGE_PROFILE must be aws or local" >&2; exit 1 ;; esac     && mkdir -p /etc/panasa     && printf '%s\n' "prod" > /etc/panasa/image-profile     && chmod 0444 /etc/panasa/image-profile && chmod 0555 /etc/panasa
+#5 0.091 PANASA_IMAGE_PROFILE must be aws or local
+--- profile file in image:
+uid=10001(panasa) gid=10001(panasa) groups=10001(panasa)
+aws
+dr-xr-xr-x 2 root root 4096 Nov 24 13:06 /etc/panasa
+-r--r--r-- 1 root root    4 Nov 24 13:06 /etc/panasa/image-profile
+sh: 1: cannot create /etc/panasa/image-profile: Permission denied
+write refused (expected)
+id=sha256:ca03aae801053881b5ec79952f504e2e5cee358999e6a97aac95e28e54cbeb9a label=aws

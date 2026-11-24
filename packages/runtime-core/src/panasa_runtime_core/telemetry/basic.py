@@ -136,6 +136,6 @@ class _BasicSpan:
                     record["error_code"] = exc.code.value
                 # Exception message, args and traceback are never logged.
                 self._provider._emit(logging.ERROR, record)
-        except Exception:
+        except Exception:  # noqa: S110 - telemetry never breaks the caller
             pass
         return False  # never suppress the caller's exception

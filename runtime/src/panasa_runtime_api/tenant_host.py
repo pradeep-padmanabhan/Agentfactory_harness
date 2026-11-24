@@ -49,6 +49,7 @@ import hmac
 import json
 import re
 import secrets
+import sys
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping
 from dataclasses import dataclass, field
@@ -76,7 +77,7 @@ from panasa_runtime_api.composition import (
 ENV_MODE: Final = "PANASA_RUNTIME_MODE"
 TENANT_HOST: Final = "tenant-host"
 ENV_ROOT: Final = "PANASA_TENANT_RUNTIME_ROOT"
-ENV_CONTROL_TOKEN_FILE: Final = "PANASA_TENANT_CONTROL_TOKEN_FILE"
+ENV_CONTROL_TOKEN_FILE: Final = "PANASA_TENANT_CONTROL_TOKEN_FILE"  # noqa: S105 - a variable name
 ENV_MAX_AGENTS: Final = "PANASA_TENANT_MAX_AGENTS"
 ENV_MAX_INFLIGHT: Final = "PANASA_TENANT_MAX_INFLIGHT"
 ENV_MAX_AGENT_INFLIGHT: Final = "PANASA_TENANT_MAX_AGENT_INFLIGHT"
@@ -249,6 +250,9 @@ class TenantRuntimeHost:
         delivery: str = "control",
         reconcile_seconds: float = DEFAULT_RECONCILE_SECONDS,
         activation: Any = None,
+        revocations: Any = None,
+        revocation_source: Any = None,
+        revocation_poll_seconds: float = 60.0,
     ) -> None:
         """``pools``: the tenant's pool set, OWNED by this host (closed by ``close``) and lent
         to every composition. ``None`` with SQLite stores."""
@@ -273,6 +277,11 @@ class TenantRuntimeHost:
         self.activation = activation
         """D16F F5-D2: the customer-signed activation path lent to every composition (``None``:
         pin-only where the Harness permits it, i.e. development/test only)."""
+        self.revocations = revocations
+        """D16F F7-D3: the host's ``RevocationState`` (signed mode only), shared by every
+        agent through the bound verifier. Stale => every run is refused (503)."""
+        self.revocation_source = revocation_source
+        self.revocation_poll_seconds = revocation_poll_seconds
         self.reconciler: Any = None  # TenantReconciler in "reconcile" delivery (from_env)
         self.last_reconcile: dict[str, Any] | None = None
         self.rejected_busy = 0
@@ -347,27 +356,45 @@ class TenantRuntimeHost:
             env.get(ENV_ARTIFACT_STORE) or any(env.get(n) for n in aws_delivery.S3_VARIABLES)
         ):  # no silent half-configuration: artifact settings only with pull delivery
             reasons.append("tenant_host_artifact_store_without_reconcile")
-        try:
+        try:  # F7-D2: the mode is explicit (no implicit pin-only)
             activation_mode = aws_delivery.activation_mode(env)
         except ValueError as invalid:
             reasons.append(str(invalid))
-            activation_mode = "pin-only"
+            activation_mode = "pin-only"  # only for the checks below; start-up is refused
         if activation_mode == "pin-only" and any(
-            env.get(n) for n in aws_delivery.SIGNED_VARIABLES
+            env.get(n) for n in (*aws_delivery.SIGNED_VARIABLES, *aws_delivery.REVOCATION_VARIABLES)
         ):  # signed-activation settings without the signed mode: refuse, never ignore
             reasons.append("tenant_host_signed_activation_settings_without_mode")
-        required = aws_delivery.signed_required(env)
-        if required and activation_mode != "signed":  # F6-D2: AWS never runs pin-only
+        profile = None
+        try:  # F7-D2 L1: the AWS release image refuses pin-only whatever the environment says
+            profile = aws_delivery.image_profile()
+        except ValueError as invalid:
+            reasons.append(str(invalid))
+        required = aws_delivery.signed_required(env, profile)
+        if required and activation_mode != "signed":  # F6-D2 / F7-D2: AWS never runs pin-only
             reasons.append("tenant_host_signed_activation_required")
+        poll_seconds, max_stale, min_sequence = 60.0, 900.0, 0
         if activation_mode == "signed":  # F6-D1: exactly the approved anchor document
             reasons.extend(aws_delivery.anchor_digest_problems(env, required=bool(required)))
+            poll_seconds, max_stale, min_sequence, problems = aws_delivery.revocation_settings(env)
+            reasons.extend(problems)  # F7-D3: runtime revocation is mandatory in signed mode
         if reasons or root is None or limits is None:
+            _log("tenant_host.start_refused", reasons=sorted(set(reasons)), triggers=required)
             raise HarnessStartupError(sorted(set(reasons)))
         activation = None
+        revocations = None
+        revocation_source = None
         if activation_mode == "signed":
+            from agent_harness.trust_revocation import RevocationState
+
+            revocations = RevocationState(
+                tenant, min_sequence=min_sequence, max_stale_seconds=max_stale
+            )
             try:
-                activation = aws_delivery.signed_activation(env)
+                activation = aws_delivery.signed_activation(env, revocations)
+                revocation_source = aws_delivery.revocation_source(env)
             except ValueError as refused:
+                _log("tenant_host.start_refused", reasons=[str(refused)], triggers=required)
                 raise HarnessStartupError([str(refused)]) from None
         artifacts: Any = None
         if delivery == "reconcile" and store == "s3":
@@ -414,6 +441,18 @@ class TenantRuntimeHost:
             delivery=delivery,
             reconcile_seconds=reconcile_seconds,
             activation=activation,
+            revocations=revocations,
+            revocation_source=revocation_source,
+            revocation_poll_seconds=poll_seconds,
+        )
+        # F7-D2 L4: one structured start-up line (no values, no paths); an alarm in the
+        # deployment watches for mode=pin-only in AWS log groups.
+        _log(
+            "tenant_host.activation_mode",
+            mode=activation_mode,
+            triggers=required,
+            image_profile=profile,
+            runtime_revocation=revocations is not None,
         )
         if delivery == "reconcile":
             from panasa_providers_postgres.publications import PgPublicationStore
@@ -613,6 +652,41 @@ class TenantRuntimeHost:
         self.last_reconcile = summary
         return summary
 
+    @property
+    def revocation_stale(self) -> bool:
+        """F7-D3: signed mode and the revocation information is missing or too old."""
+        return self.revocations is not None and self.revocations.stale
+
+    async def poll_revocations(self) -> str:
+        """Read and apply the customer-signed revocation document once. Returns the outcome
+        code (``applied``, ``unchanged`` or a failure reason). A failure never un-revokes;
+        it only lets staleness advance (``RevocationState``)."""
+        if self.revocations is None or self.revocation_source is None:
+            return "not_configured"
+        from agent_harness.trust_revocation import TrustRevocationError
+
+        try:
+            raw = await self.revocation_source.read()
+        except Exception as exc:
+            reason = getattr(exc, "reason", None) or "revocation_source_unavailable"
+            self.revocations.record_failure(reason)
+            _log("trust.revocation_poll.failed", reason=reason, stale=self.revocations.stale)
+            return reason
+        try:
+            outcome: str = await self.revocations.apply(raw, self.activation.verifier)
+        except TrustRevocationError as refused:
+            _log(
+                "trust.revocation_poll.failed", reason=refused.reason, stale=self.revocations.stale
+            )
+            return refused.reason
+        if outcome == "applied":
+            _log(
+                "trust.revocation_poll.applied",
+                sequence=self.revocations.sequence,
+                revoked=len(self.revocations.revoked),
+            )
+        return outcome
+
     def resources(self) -> dict[str, Any]:
         """Counts only: no connection details, nothing about another tenant."""
         database: dict[str, Any] | None = None
@@ -637,6 +711,7 @@ class TenantRuntimeHost:
                 "max_agent_inflight": self.limits.max_agent_inflight,
             },
             "database": database,
+            "trust_revocation": None if self.revocations is None else self.revocations.snapshot(),
         }
 
     async def sweep(self) -> None:
@@ -785,6 +860,7 @@ class TenantHostApp:
         self._interval = recovery_interval
         self._sweeper: asyncio.Task[None] | None = None
         self._reconciling: asyncio.Task[None] | None = None
+        self._revocation_polling: asyncio.Task[None] | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -800,6 +876,9 @@ class TenantHostApp:
             )
             return
         if path == "/ready":
+            if host.revocation_stale:  # F7-D3: not ready while trust information is stale
+                await _json(send, 503, {"status": "not_ready", "detail": "trust_revocation_stale"})
+                return
             await _json(
                 send,
                 200,
@@ -813,6 +892,16 @@ class TenantHostApp:
             return
         if path.startswith("/control/"):
             await host.control(scope, receive, send)
+            return
+        if host.revocation_stale and (
+            path == "/delegations" or AGENT_ROUTE.fullmatch(path) is not None
+        ):  # F7-D3: no run, resume or delegation while revocation information is stale
+            await _json(
+                send,
+                503,
+                {"detail": "trust_revocation_stale"},
+                ((b"retry-after", RETRY_AFTER_SECONDS.encode()),),
+            )
             return
         if path == "/delegations" and scope.get("method") == "POST":
             await self._delegation(scope, receive, send)
@@ -885,6 +974,13 @@ class TenantHostApp:
         while True:
             message = await receive()
             if message["type"] == "lifespan.startup":
+                if self.host.revocations is not None:
+                    # F7-D3: read the revocation document BEFORE any agent is (re)activated;
+                    # until a valid one is applied every run is refused (fail closed)
+                    await self.host.poll_revocations()
+                    self._revocation_polling = asyncio.get_running_loop().create_task(
+                        self._revocation_loop()
+                    )
                 if self._interval:
                     self._sweeper = asyncio.get_running_loop().create_task(self._sweep_loop())
                 if self.host.reconciler is not None:
@@ -896,7 +992,7 @@ class TenantHostApp:
                     )
                 await send({"type": "lifespan.startup.complete"})
             elif message["type"] == "lifespan.shutdown":
-                for task in (self._sweeper, self._reconciling):
+                for task in (self._sweeper, self._reconciling, self._revocation_polling):
                     if task is not None:
                         task.cancel()
                         with contextlib.suppress(asyncio.CancelledError):
@@ -906,7 +1002,8 @@ class TenantHostApp:
                 return
 
     async def _sweep_loop(self) -> None:
-        assert self._interval
+        if not self._interval:  # explicit (still enforced under python -O)
+            raise AssertionError("sweep loop started without an interval")
         while True:
             with contextlib.suppress(Exception):
                 await self.host.sweep()
@@ -916,6 +1013,18 @@ class TenantHostApp:
         while True:
             await asyncio.sleep(self.host.reconcile_seconds)
             await self.host.reconcile()
+
+    async def _revocation_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.host.revocation_poll_seconds)
+            with contextlib.suppress(Exception):  # poll_revocations records its own failures
+                await self.host.poll_revocations()
+
+
+def _log(event: str, **fields: Any) -> None:
+    """One JSON line on stderr (shipped to the log group). Codes and counts only."""
+    with contextlib.suppress(Exception):
+        print(json.dumps({"event": event, **fields}, sort_keys=True), file=sys.stderr, flush=True)
 
 
 def new_control_token() -> str:

@@ -317,7 +317,7 @@ class PgToolJournal:
                 if inserted is not None:
                     return True
                 owner = await db.fetchval(
-                    f"SELECT claim_token FROM panasa.tool_attempts WHERE {_KEY}",
+                    f"SELECT claim_token FROM panasa.tool_attempts WHERE {_KEY}",  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     tenant,
                     agent,
                     run_id,
@@ -341,7 +341,7 @@ class PgToolJournal:
         async def finish_once() -> None:
             async with tenant_tx(self._pools, tenant) as db:
                 await db.execute(
-                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $5, "
+                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $5, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     f"finished_at = $6 WHERE {_KEY} AND state = 'started'",
                     tenant,
                     agent,
@@ -359,7 +359,8 @@ class PgToolJournal:
         self, db: Any, key: tuple[str, str, str, str], token: str
     ) -> AttemptLease | None:
         row = await db.fetchrow(
-            f"SELECT {_LEASE}, state FROM panasa.tool_attempts WHERE {_KEY}", *key
+            f"SELECT {_LEASE}, state FROM panasa.tool_attempts WHERE {_KEY}",  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+            *key,
         )
         if row is None or row["claim_token"] != token or row["state"] != "started":
             return None
@@ -383,7 +384,7 @@ class PgToolJournal:
         async def once() -> AttemptLease | None:
             async with tenant_tx(self._pools, tenant) as db:
                 row = await db.fetchrow(
-                    "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "
+                    "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     "tool_name, call_digest, claim_token, state, started_at, operation_id, "
                     "idempotency, capability_id, capability_version, attempts, lease_until, "
                     "first_attempt_at, last_attempt_at, initiated_by, initiated_subject, "
@@ -431,7 +432,7 @@ class PgToolJournal:
         async def once() -> AttemptLease | None:
             async with tenant_tx(self._pools, tenant) as db:
                 row = await db.fetchrow(
-                    "UPDATE panasa.tool_attempts SET attempts = $6, "
+                    "UPDATE panasa.tool_attempts SET attempts = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     "lease_until = clock_timestamp() + make_interval(secs => $7), "
                     "last_attempt_at = CASE WHEN $8 THEN clock_timestamp() "
                     f"ELSE last_attempt_at END WHERE {_KEY} AND claim_token = $5 AND "
@@ -476,7 +477,7 @@ class PgToolJournal:
         async def once() -> AttemptLease | None:
             async with tenant_tx(self._pools, tenant) as db:
                 row = await db.fetchrow(
-                    "UPDATE panasa.tool_attempts SET claim_token = $5, "
+                    "UPDATE panasa.tool_attempts SET claim_token = $5, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     "lease_until = clock_timestamp() + make_interval(secs => $8) "
                     f"WHERE {_KEY} AND state = 'started' AND call_digest = $6 AND "
                     "operation_id = $7 AND idempotency IN ('keyed', 'natural') AND "
@@ -508,7 +509,7 @@ class PgToolJournal:
         async def once() -> None:
             async with tenant_tx(self._pools, tenant) as db:
                 await db.execute(
-                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $6, "
+                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     "failure_class = $7, finished_at = clock_timestamp() "
                     f"WHERE {_KEY} AND claim_token = $5 AND state = 'started'",
                     tenant,
@@ -537,7 +538,7 @@ class PgToolJournal:
         async def once() -> bool:
             async with tenant_tx(self._pools, tenant) as db:
                 row = await db.fetchrow(
-                    "UPDATE panasa.tool_attempts SET state = 'unknown', last_failure = $6, "
+                    "UPDATE panasa.tool_attempts SET state = 'unknown', last_failure = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     f"failure_class = 'unknown' WHERE {_KEY} AND claim_token = $5 AND "
                     "state = 'started' RETURNING tool_name, operation_id, idempotency",
                     *key,
@@ -546,7 +547,7 @@ class PgToolJournal:
                 )
                 if row is None:
                     row = await db.fetchrow(
-                        "SELECT tool_name, operation_id, idempotency, state, claim_token "
+                        "SELECT tool_name, operation_id, idempotency, state, claim_token "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                         f"FROM panasa.tool_attempts WHERE {_KEY}",
                         *key,
                     )

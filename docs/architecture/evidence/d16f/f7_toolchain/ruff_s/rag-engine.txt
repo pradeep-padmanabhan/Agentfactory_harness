@@ -1,0 +1,122 @@
+# project: packages/rag-engine
+# command: .venv/Scripts/ruff check --select S --statistics (report mode, ruff 0.16.10)
+96	S101	assert
+ 7	S608	hardcoded-sql-expression
+ 3	S311	suspicious-non-cryptographic-random-usage
+ 2	S310	suspicious-url-open-usage
+ 1	S105	hardcoded-password-string
+Found 109 errors.
+# exit: 1
+
+# detail: ruff check --select S --output-format concise
+evaluation\benchmark.py:67:11: S311 Standard pseudo-random generators are not suitable for cryptographic purposes
+evaluation\benchmark.py:126:11: S311 Standard pseudo-random generators are not suitable for cryptographic purposes
+evaluation\semantic\build_large_corpus.py:99:11: S311 Standard pseudo-random generators are not suitable for cryptographic purposes
+evaluation\semantic\build_v3_heldout.py:183:13: S101 Use of `assert` detected
+evaluation\semantic\fetch_models.py:51:15: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+evaluation\semantic\osv_scan.py:15:15: S310 Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
+src\panasa_rag_engine\sqlite_index.py:196:9: S101 Use of `assert` detected
+src\panasa_rag_engine\sqlite_index.py:202:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_rag_engine\sqlite_index.py:211:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_rag_engine\sqlite_index.py:323:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_rag_engine\sqlite_index.py:332:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_rag_engine\sqlite_index.py:405:9: S101 Use of `assert` detected
+src\panasa_rag_engine\sqlite_index.py:485:9: S101 Use of `assert` detected
+src\panasa_rag_engine\sqlite_index.py:537:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_rag_engine\sqlite_index.py:552:17: S608 Possible SQL injection vector through string-based query construction
+src\panasa_rag_engine\sqlite_index.py:573:17: S608 Possible SQL injection vector through string-based query construction
+tests\fixtures.py:49:10: S105 Possible hardcoded password assigned to: "SECRET"
+tests\test_archive_refusal.py:39:5: S101 Use of `assert` detected
+tests\test_archive_refusal.py:49:5: S101 Use of `assert` detected
+tests\test_archive_refusal.py:52:5: S101 Use of `assert` detected
+tests\test_archive_refusal.py:58:5: S101 Use of `assert` detected
+tests\test_clamd.py:98:5: S101 Use of `assert` detected
+tests\test_clamd.py:99:5: S101 Use of `assert` detected
+tests\test_clamd.py:106:5: S101 Use of `assert` detected
+tests\test_clamd.py:110:5: S101 Use of `assert` detected
+tests\test_clamd.py:111:5: S101 Use of `assert` detected
+tests\test_clamd.py:118:5: S101 Use of `assert` detected
+tests\test_clamd.py:119:5: S101 Use of `assert` detected
+tests\test_clamd.py:126:5: S101 Use of `assert` detected
+tests\test_clamd.py:127:5: S101 Use of `assert` detected
+tests\test_clamd.py:134:5: S101 Use of `assert` detected
+tests\test_clamd.py:135:5: S101 Use of `assert` detected
+tests\test_clamd.py:141:5: S101 Use of `assert` detected
+tests\test_clamd.py:142:5: S101 Use of `assert` detected
+tests\test_clamd.py:148:5: S101 Use of `assert` detected
+tests\test_clamd.py:149:5: S101 Use of `assert` detected
+tests\test_clamd.py:156:5: S101 Use of `assert` detected
+tests\test_clamd.py:185:5: S101 Use of `assert` detected
+tests\test_clamd.py:190:5: S101 Use of `assert` detected
+tests\test_clamd.py:191:5: S101 Use of `assert` detected
+tests\test_clamd.py:192:5: S101 Use of `assert` detected
+tests\test_clamd.py:193:5: S101 Use of `assert` detected
+tests\test_clamd.py:194:5: S101 Use of `assert` detected
+tests\test_clamd.py:209:5: S101 Use of `assert` detected
+tests\test_evaluation.py:46:9: S101 Use of `assert` detected
+tests\test_evaluation.py:47:5: S101 Use of `assert` detected
+tests\test_evaluation.py:48:5: S101 Use of `assert` detected
+tests\test_evaluation.py:54:13: S101 Use of `assert` detected
+tests\test_evaluation.py:60:9: S101 Use of `assert` detected
+tests\test_evaluation.py:61:5: S101 Use of `assert` detected
+tests\test_evaluation.py:65:5: S101 Use of `assert` detected
+tests\test_evaluation.py:66:5: S101 Use of `assert` detected
+tests\test_evaluation.py:67:5: S101 Use of `assert` detected
+tests\test_evaluation.py:72:5: S101 Use of `assert` detected
+tests\test_evaluation.py:75:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:40:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:41:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:42:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:43:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:45:9: S101 Use of `assert` detected
+tests\test_rag_engine.py:46:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:62:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:76:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:78:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:79:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:102:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:103:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:121:9: S101 Use of `assert` detected
+tests\test_rag_engine.py:122:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:134:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:146:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:148:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:149:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:150:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:151:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:152:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:168:9: S101 Use of `assert` detected
+tests\test_rag_engine.py:187:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:188:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:192:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:195:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:199:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:203:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:209:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:214:9: S101 Use of `assert` detected
+tests\test_rag_engine.py:215:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:216:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:233:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:238:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:239:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:247:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:257:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:261:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:262:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:271:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:272:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:273:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:274:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:276:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:286:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:289:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:298:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:303:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:305:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:321:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:322:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:323:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:344:5: S101 Use of `assert` detected
+tests\test_rag_engine.py:345:5: S101 Use of `assert` detected
+Found 109 errors.
+# exit: 1

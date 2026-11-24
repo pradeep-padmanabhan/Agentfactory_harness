@@ -290,10 +290,12 @@ def plan(
     known: dict[int, str | None] = {cursor.sequence: cursor.manifest_digest}
     digests_by_sequence: dict[int, set[str]] = {}
     for batch in candidates:
-        assert batch.manifest is not None and batch.digest is not None
+        if batch.manifest is None or batch.digest is None:  # explicit: survives python -O
+            raise AssertionError("candidate batch without manifest or digest")
         digests_by_sequence.setdefault(batch.manifest.sequence, set()).add(batch.digest)
     for batch in candidates:
-        assert batch.manifest is not None
+        if batch.manifest is None:  # explicit: survives python -O
+            raise AssertionError("candidate batch without manifest")
         seq = batch.manifest.sequence
         if seq < expected_sequence:
             # a replay of an applied (or older) manifest: harmless when identical; the same
@@ -416,7 +418,8 @@ async def deliver(
     stopped: str | None = None
     for batch in batches:
         if batch.verdict == "replay":
-            assert batch.manifest is not None
+            if batch.manifest is None:  # explicit: survives python -O
+                raise AssertionError("replay batch without manifest")
             replays.append(batch.manifest.sequence)
             await _audit(pools, tenant, batch, "replay")
             continue
@@ -426,7 +429,8 @@ async def deliver(
             if batch.verdict == "rejected" and batch.manifest is None:
                 continue  # an unparsable stray file stops nothing that follows in order
             break
-        assert batch.manifest is not None and batch.digest is not None
+        if batch.manifest is None or batch.digest is None:  # explicit: survives python -O
+            raise AssertionError("applied batch without manifest or digest")
         for attempt in range(1, attempts + 1):
             try:
                 result = await relay_fn(pools, tenant, batch, trust=trust, environment=environment)

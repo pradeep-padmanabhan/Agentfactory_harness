@@ -1,0 +1,234 @@
+{
+  "scenario": "audit",
+  "config": {
+    "scenario": "audit",
+    "concurrency": 12,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 3.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 3,
+    "targets": 6
+  },
+  "summary": {
+    "measured_seconds": 20.247,
+    "requests": 613,
+    "warmup_requests": 87,
+    "throughput_rps": 30.28,
+    "success_rps": 30.28,
+    "error_rate": 0.0,
+    "statuses": {
+      "200": 613
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 613,
+      "min_ms": 270.36,
+      "p50_ms": 387.34,
+      "p95_ms": 494.45,
+      "p99_ms": 547.75,
+      "max_ms": 648.24,
+      "mean_ms": 391.84
+    },
+    "latency_all": {
+      "count": 613,
+      "min_ms": 270.36,
+      "p50_ms": 387.34,
+      "p95_ms": 494.45,
+      "p99_ms": 547.75,
+      "max_ms": 648.24,
+      "mean_ms": 391.84
+    },
+    "tokens": {
+      "input": 75399,
+      "output": 5517,
+      "cost_usd_mock": 0.308952
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.11,
+      "context_controls": 0.0,
+      "input_controls": 0.15,
+      "memory": 0.01,
+      "model": 28.2,
+      "output_controls": 0.14,
+      "retrieval": 0.01
+    },
+    "per_target": {
+      "ld7ddbe3-t1/agent-1": {
+        "requests": 96,
+        "ok": 96,
+        "statuses": {
+          "200": 96
+        },
+        "ok_latency": {
+          "count": 96,
+          "min_ms": 314.6,
+          "p50_ms": 409.03,
+          "p95_ms": 506.01,
+          "p99_ms": 648.24,
+          "max_ms": 648.24,
+          "mean_ms": 415.59
+        }
+      },
+      "ld7ddbe3-t1/agent-2": {
+        "requests": 97,
+        "ok": 97,
+        "statuses": {
+          "200": 97
+        },
+        "ok_latency": {
+          "count": 97,
+          "min_ms": 271.16,
+          "p50_ms": 410.88,
+          "p95_ms": 508.62,
+          "p99_ms": 571.48,
+          "max_ms": 571.48,
+          "mean_ms": 412.55
+        }
+      },
+      "ld7ddbe3-t2/agent-1": {
+        "requests": 104,
+        "ok": 104,
+        "statuses": {
+          "200": 104
+        },
+        "ok_latency": {
+          "count": 104,
+          "min_ms": 285.68,
+          "p50_ms": 379.72,
+          "p95_ms": 475.72,
+          "p99_ms": 528.93,
+          "max_ms": 544.46,
+          "mean_ms": 383.89
+        }
+      },
+      "ld7ddbe3-t2/agent-2": {
+        "requests": 105,
+        "ok": 105,
+        "statuses": {
+          "200": 105
+        },
+        "ok_latency": {
+          "count": 105,
+          "min_ms": 270.36,
+          "p50_ms": 382.02,
+          "p95_ms": 479.69,
+          "p99_ms": 523.98,
+          "max_ms": 550.89,
+          "mean_ms": 380.46
+        }
+      },
+      "ld7ddbe3-t3/agent-1": {
+        "requests": 105,
+        "ok": 105,
+        "statuses": {
+          "200": 105
+        },
+        "ok_latency": {
+          "count": 105,
+          "min_ms": 284.31,
+          "p50_ms": 373.07,
+          "p95_ms": 492.19,
+          "p99_ms": 522.36,
+          "max_ms": 558.24,
+          "mean_ms": 382.25
+        }
+      },
+      "ld7ddbe3-t3/agent-2": {
+        "requests": 106,
+        "ok": 106,
+        "statuses": {
+          "200": 106
+        },
+        "ok_latency": {
+          "count": 106,
+          "min_ms": 285.93,
+          "p50_ms": 374.31,
+          "p95_ms": 467.38,
+          "p99_ms": 516.54,
+          "max_ms": 572.26,
+          "mean_ms": 379.98
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {
+      "ld7ddbe3-t1": {
+        "inflight": 4,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 4,
+        "db_waiting": 0,
+        "db_exhausted": 0
+      },
+      "ld7ddbe3-t2": {
+        "inflight": 4,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 4,
+        "db_waiting": 0,
+        "db_exhausted": 0
+      },
+      "ld7ddbe3-t3": {
+        "inflight": 4,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 4,
+        "db_waiting": 1,
+        "db_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": 13,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld7ddbe3-t1": 4,
+      "panasa-tenant-runtime-ld7ddbe3-t2": 4,
+      "panasa-tenant-runtime-ld7ddbe3-t3": 4
+    },
+    "pg_ungranted_locks_peak": 0,
+    "processes": {
+      "ld7ddbe3-t2": {
+        "rss_mib_max": 83.4,
+        "rss_mib_first": 82.4,
+        "cpu_seconds_used": 8.62,
+        "cpu_utilisation_one_core": 0.383
+      },
+      "ld7ddbe3-t1": {
+        "rss_mib_max": 90.3,
+        "rss_mib_first": 90.3,
+        "cpu_seconds_used": 8.75,
+        "cpu_utilisation_one_core": 0.388
+      },
+      "ld7ddbe3-t3": {
+        "rss_mib_max": 83.0,
+        "rss_mib_first": 82.1,
+        "cpu_seconds_used": 9.0,
+        "cpu_utilisation_one_core": 0.399
+      }
+    }
+  },
+  "audit": {
+    "events_written": 700,
+    "wall_seconds": 23.247,
+    "events_per_second": 30.11,
+    "events_per_ok_request": 1.0
+  },
+  "label": "3t-c12"
+}

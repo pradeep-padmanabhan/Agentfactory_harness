@@ -710,7 +710,8 @@ class HarnessExecutionLoop:
                 "refused",
             )
             raise ResumeRefusedError(ResumeRefusalReason.NOT_RECOVERABLE)
-        assert effective is not None
+        if effective is None:  # explicit (still enforced under python -O)
+            raise AssertionError("effective recovery permissions missing")
         # Effective recovery permissions = original ∩ current (F3T-D3): the Core rebuilds the
         # context with exactly that intersection (never a delegation or operator scope), so a
         # recovered run can never exceed either authorisation. The delegable risk is lowered

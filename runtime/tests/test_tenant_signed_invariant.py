@@ -23,6 +23,7 @@ from panasa_runtime_api.tenant_host import TenantRuntimeHost
 from tests.test_tenant_host import _env
 
 ECS = {"ECS_CONTAINER_METADATA_URI_V4": "http://169.254.170.2/v4/task-container"}
+REVOCATIONS_ARN = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/tenant-a/revocations"
 
 
 @pytest.fixture(autouse=True)
@@ -64,6 +65,8 @@ def _signed(tmp: Path, **extra: str) -> dict[str, str]:
         "PANASA_AWS_ACTIVATIONS_TABLE": "customer-activations",
         "PANASA_TRUST_ANCHORS_FILE": path,
         "PANASA_TRUST_ANCHORS_SHA256": digest,
+        # F7-D3: runtime revocation is mandatory in signed mode
+        "PANASA_TRUST_REVOCATIONS_ARN": REVOCATIONS_ARN,
     }
     settings.update(extra)
     return _env(tmp, "tenant-a", **settings)

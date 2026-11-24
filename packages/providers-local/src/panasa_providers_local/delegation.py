@@ -173,19 +173,21 @@ class SqliteDelegationLedger:
         def work() -> DelegationResult | None:
             with self._db.transaction() as db:
                 row = db.execute(
-                    f"SELECT origin, result FROM delegation_ledger WHERE {where}", key
+                    f"SELECT origin, result FROM delegation_ledger WHERE {where}",  # noqa: S608 - {where} is a fixed column list; values bound
+                    key,
                 ).fetchone()
                 if row is None or not hmac.compare_digest(row[0], origin):
                     return None
                 if row[1]:
                     return DelegationResult.model_validate_json(row[1])
                 began = db.execute(
-                    f"SELECT began_at FROM delegation_began WHERE {where}", key
+                    f"SELECT began_at FROM delegation_began WHERE {where}",  # noqa: S608 - {where} is a fixed column list; values bound
+                    key,
                 ).fetchone()
                 if began is None or datetime.fromisoformat(began[0]) >= began_before:
                     return None  # unknown start (pre-draft.13 row) or still inside its lease
                 db.execute(
-                    f"UPDATE delegation_ledger SET result = ? WHERE {where}",
+                    f"UPDATE delegation_ledger SET result = ? WHERE {where}",  # noqa: S608 - {where} is a fixed column list; values bound
                     (result.model_dump_json(), *key),
                 )
                 return result

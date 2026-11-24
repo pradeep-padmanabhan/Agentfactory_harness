@@ -1,0 +1,50 @@
+# project: packages/providers-postgres (AFTER: S enabled as a gate in pyproject select)
+# command: .venv/Scripts/ruff check src tests  (gate scope, project config incl. per-file-ignores)
+All checks passed!
+# exit: 0
+
+# command: ruff check --select S --statistics src tests (S rules only, honouring noqa + per-file-ignores)
+# exit: 0
+
+# remaining reasoned suppressions in src (noqa: S...)
+  src/panasa_providers_postgres/backfill_assessment.py:238:            "SELECT item_id, agent_id, kind, run_id, call_id, review_id, tool_name, resolution "  # noqa: S608 - {missing} is one of two fixed SQL literals
+  src/panasa_providers_postgres/coordination_stores.py:148:                "SELECT request_digest, origin, result::text AS result FROM "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
+  src/panasa_providers_postgres/coordination_stores.py:163:                f"UPDATE panasa.delegation_ledger SET result = $6::jsonb WHERE {_LEDGER_KEY} "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
+  src/panasa_providers_postgres/coordination_stores.py:178:                    "SELECT origin, result::text AS result FROM panasa.delegation_ledger "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
+  src/panasa_providers_postgres/coordination_stores.py:200:                "SELECT origin, began_at, result::text AS result FROM panasa.delegation_ledger "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
+  src/panasa_providers_postgres/coordination_stores.py:211:                f"UPDATE panasa.delegation_ledger SET result = $6::jsonb WHERE {_LEDGER_KEY}",  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
+  src/panasa_providers_postgres/evidence_integrity.py:164:        "SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END AS g, "  # noqa: S608 - acl_sql is a fixed internal catalogue query; oid bound
+  src/panasa_providers_postgres/knowledge_index.py:200:                "INSERT INTO panasa.knowledge_bases (tenant_id, kb_id, name, status, "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:220:                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:230:                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:252:                f"SELECT {_KB_COLUMNS} FROM panasa.knowledge_bases WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:263:                "UPDATE panasa.knowledge_bases SET status = 'REINDEX_REQUIRED', "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:320:                f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:330:                f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:367:                    "INSERT INTO panasa.kb_documents (tenant_id, document_id, kb_id, title, "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:382:                    f"SELECT {_DOC_COLUMNS} FROM panasa.kb_documents WHERE tenant_id = $1 AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:479:                    "UPDATE panasa.kb_documents SET version = $3, title = $4, media_type = $5, "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:613:                "SELECT c.chunk_ref FROM panasa.kb_chunks c, "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:630:                "SELECT c.chunk_ref, -(c.embedding <#> $5::extensions.vector) AS score "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:647:                "SELECT c.chunk_ref, c.kb_id, c.document_id, c.title, c.ordinal, c.section, "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/knowledge_index.py:670:                f"SELECT c.chunk_ref FROM panasa.kb_chunks c WHERE {_VISIBLE} AND "  # noqa: S608 - interpolates module constants only; values bound
+  src/panasa_providers_postgres/operator_identity.py:217:                        "WITH doomed AS (SELECT issuer, nonce FROM "  # noqa: S608 - NONCE_RETENTION_GRACE is a module constant
+  src/panasa_providers_postgres/operator_identity.py:236:                await asyncio.sleep(random.uniform(0.01, 0.05) * (attempt + 1))  # noqa: S311 - retry jitter only, not security
+  src/panasa_providers_postgres/publications.py:146:                f"INSERT INTO panasa.agent_publications ({_COLUMNS.replace(', changed_at', '')})"  # noqa: S608 - _COLUMNS is a module constant; values bound
+  src/panasa_providers_postgres/publications.py:201:                "UPDATE panasa.agent_publications SET desired = $5, approved_orchestrators = $6, "  # noqa: S608 - _COLUMNS is a module constant; values bound
+  src/panasa_providers_postgres/publications.py:276:                f"SELECT {_COLUMNS} FROM panasa.agent_publications WHERE tenant_id = $1 "  # noqa: S608 - _COLUMNS is a module constant; values bound
+  src/panasa_providers_postgres/publications.py:319:            f"SELECT {_COLUMNS} FROM panasa.agent_publications WHERE tenant_id = $1 AND "  # noqa: S608 - _COLUMNS is a module constant; values bound
+  src/panasa_providers_postgres/runtime_stores.py:372:            f"SELECT {_REVIEW_COLUMNS} FROM panasa.reviews WHERE tenant_id = $1 AND "  # noqa: S608 - _REVIEW_COLUMNS constant; {scope} is fixed SQL + $n
+  src/panasa_providers_postgres/runtime_stores.py:549:                f"SELECT {_REVIEW_COLUMNS}, run_id, tool_name, requested_at FROM panasa.reviews "  # noqa: S608 - _REVIEW_COLUMNS constant; {scope} is fixed SQL + $n
+  src/panasa_providers_postgres/runtime_stores.py:580:                    "SELECT run_id FROM panasa.reviews WHERE tenant_id = $1 AND agent_id = $2 "  # noqa: S608 - _REVIEW_COLUMNS constant; {scope} is fixed SQL + $n
+  src/panasa_providers_postgres/shared_cluster_lock.py:39:TOKEN_ENV: Final = "PANASA_SHARED_CLUSTER_LOCK_TOKEN"  # noqa: S105 - environment variable NAME, not a secret
+  src/panasa_providers_postgres/shared_cluster_lock.py:147:        except Exception:  # noqa: S110 - handled by the reacquire loop below
+  src/panasa_providers_postgres/tool_journal.py:320:                    f"SELECT claim_token FROM panasa.tool_attempts WHERE {_KEY}",  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:344:                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $5, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:362:            f"SELECT {_LEASE}, state FROM panasa.tool_attempts WHERE {_KEY}",  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:387:                    "INSERT INTO panasa.tool_attempts (tenant_id, agent_id, run_id, call_id, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:435:                    "UPDATE panasa.tool_attempts SET attempts = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:480:                    "UPDATE panasa.tool_attempts SET claim_token = $5, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:512:                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:541:                    "UPDATE panasa.tool_attempts SET state = 'unknown', last_failure = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
+  src/panasa_providers_postgres/tool_journal.py:550:                        "SELECT tool_name, operation_id, idempotency, state, claim_token "  # noqa: S608 - _KEY/_LEASE are module constants; values bound

@@ -214,7 +214,7 @@ async def prune_expired_nonces(
             try:
                 async with tenant_tx(pools, tenant) as db:
                     row = await db.fetchrow(
-                        "WITH doomed AS (SELECT issuer, nonce FROM "
+                        "WITH doomed AS (SELECT issuer, nonce FROM "  # noqa: S608 - NONCE_RETENTION_GRACE is a module constant
                         "panasa.operator_assertion_nonces WHERE tenant_id = $1 "
                         "AND ($2::text IS NULL OR agent_id = $2) AND expires_at < "
                         "clock_timestamp() - "
@@ -233,7 +233,7 @@ async def prune_expired_nonces(
                     raise
                 # the victim's transaction is gone; the next attempt opens a fresh one after
                 # a short jittered pause, so the two sweepers do not collide again at once
-                await asyncio.sleep(random.uniform(0.01, 0.05) * (attempt + 1))
+                await asyncio.sleep(random.uniform(0.01, 0.05) * (attempt + 1))  # noqa: S311 - retry jitter only, not security
         deleted += int(row["removed"])
         if int(row["found"]) < batch:
             break

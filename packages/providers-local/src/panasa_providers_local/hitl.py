@@ -110,7 +110,7 @@ class SqliteHITLProvider:
         def work() -> ReviewDecision:
             with self._db.transaction() as db:
                 row = db.execute(
-                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ? AND tenant_id = ? "
+                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ? AND tenant_id = ? "  # noqa: S608 - _COLUMNS is a class constant
                     "AND agent_id = ?",
                     (review_id, security_context.tenant_id, security_context.agent_id),
                 ).fetchone()
@@ -124,7 +124,7 @@ class SqliteHITLProvider:
         def work() -> bool:
             with self._db.transaction() as db:
                 row = db.execute(
-                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ? AND tenant_id = ? "
+                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ? AND tenant_id = ? "  # noqa: S608 - _COLUMNS is a class constant
                     "AND agent_id = ?",
                     (review_id, security_context.tenant_id, security_context.agent_id),
                 ).fetchone()
@@ -156,7 +156,8 @@ class SqliteHITLProvider:
         def work() -> bool:
             with self._db.transaction() as db:
                 row = db.execute(
-                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ?", (review_id,)
+                    f"SELECT {self._COLUMNS} FROM reviews WHERE review_id = ?",  # noqa: S608 - _COLUMNS is a class constant
+                    (review_id,),
                 ).fetchone()
                 if row is None or row[6]:
                     return False
@@ -189,7 +190,7 @@ class SqliteHITLProvider:
         def work() -> list[ReviewSummary]:
             with self._db.transaction() as db:
                 rows = db.execute(
-                    f"SELECT {self._COLUMNS}, run_id, tool_name, requested_at FROM reviews "
+                    f"SELECT {self._COLUMNS}, run_id, tool_name, requested_at FROM reviews "  # noqa: S608 - _COLUMNS is a class constant
                     "WHERE tenant_id = ? AND agent_id = ? ORDER BY requested_at",
                     (tenant_id, agent_id),
                 ).fetchall()

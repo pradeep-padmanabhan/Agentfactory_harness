@@ -66,7 +66,8 @@ class HttpDelegationTransport:
         self._timeout = timeout_seconds
 
     def _post(self, origin: str, body: bytes) -> bytes:
-        request = urllib.request.Request(
+        # origin comes only from self._endpoints, each validated by loopback_url (http only)
+        request = urllib.request.Request(  # noqa: S310 - scheme fixed to http by loopback_url
             origin + DELEGATIONS_PATH,
             data=body,
             method="POST",

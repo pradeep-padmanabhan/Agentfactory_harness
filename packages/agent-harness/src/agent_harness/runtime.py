@@ -274,6 +274,14 @@ class HarnessRuntime:
             if self.environment is RuntimeEnvironment.PRODUCTION:
                 await self._refuse_activation(definition, ["activation_required"])
             return
+        # D16F F7-D3: the record's signing key may have been revoked (or the runtime's
+        # revocation information gone stale) AFTER start-up. Checked independently of the
+        # status provider, at every enforcement point that calls this method.
+        if self._deps.verifier is not None:
+            reason = self._deps.verifier.revocation_denial(activation.record.key_id)
+            if reason is not None:
+                await self._refuse_activation(definition, [reason])
+                return
         status = self._deps.activation_status
         if status is not None:
             try:

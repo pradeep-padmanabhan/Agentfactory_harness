@@ -158,11 +158,13 @@ class CapabilityRegistry:
     # --- lifecycle --------------------------------------------------------------------
 
     def _level(self, capability: CapabilityName) -> RequirementLevel:
-        assert self._resolved is not None
+        if self._resolved is None:  # explicit: survives python -O
+            raise AssertionError("internal invariant violated: self._resolved is not None")
         return self._resolved.report.for_capability(capability).level
 
     def _provider_id(self, capability: CapabilityName) -> str:
-        assert self._resolved is not None
+        if self._resolved is None:  # explicit: survives python -O
+            raise AssertionError("internal invariant violated: self._resolved is not None")
         return self._resolved.report.for_capability(capability).provider_id or "unknown"
 
     async def start(self, *, timeout_seconds: float = 30.0) -> ResolvedCapabilities:
@@ -205,7 +207,8 @@ class CapabilityRegistry:
             return self._resolved
 
     async def _start_telemetry(self, timeout_seconds: float) -> None:
-        assert self._resolved is not None
+        if self._resolved is None:  # explicit: survives python -O
+            raise AssertionError("internal invariant violated: self._resolved is not None")
         provider = self._resolved.telemetry
         if provider is self._basic or not has_hook(provider, "start"):
             self._started.append(CapabilityName.TELEMETRY)
@@ -258,7 +261,8 @@ class CapabilityRegistry:
         return None
 
     async def _stop_started(self, timeout_seconds: float) -> list[tuple[str, str]]:
-        assert self._resolved is not None
+        if self._resolved is None:  # explicit: survives python -O
+            raise AssertionError("internal invariant violated: self._resolved is not None")
         telemetry = self._resolved.telemetry
         failures: list[tuple[str, str]] = []
         others = [c for c in reversed(self._started) if c is not CapabilityName.TELEMETRY]

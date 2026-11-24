@@ -18,3 +18,10 @@ health_check_commands = {
 # D16F F6: the customer's roles for signed activation (synthetic placeholders here)
 activation_writer_role_arn = "arn:aws:iam::111111111111:role/customer-activation-approval"
 trust_publisher_role_arn   = "arn:aws:iam::111111111111:role/customer-trust-publisher"
+
+# D16F F7 (AR-1124-5) -- mandatory deployment guard: ONLY these roles change task definitions,
+# services or images, or pass runtime roles; the guard policy is attached to every listed role.
+deployment_pipeline_role_arns = ["arn:aws:iam::111111111111:role/panasa-nonprod-cicd-apply"]
+deployment_guarded_role_names = ["panasa-nonprod-cicd-plan", "operator", "developer"]
+# F7-D1: AWS-managed key by default (approved for non-production). Enterprise example:
+# activation_table_encryption = { create_key = true, require_customer_managed_keys = true }

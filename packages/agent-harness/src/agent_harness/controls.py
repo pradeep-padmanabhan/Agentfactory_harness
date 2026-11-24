@@ -584,7 +584,7 @@ class RunControls:
                 )
             except LookupError:
                 break  # unknown reservation: retrying cannot help
-            except Exception:
+            except Exception:  # noqa: S112 - bounded retry; the final failure is handled below
                 continue
             if type(outcome) is not ReconcileOutcome:
                 await self._contract_violation(reservation_id, usage)

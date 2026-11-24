@@ -10,6 +10,10 @@
 #   reviewers ARE the approval gate. It refuses a plan whose digest differs from the approved
 #   one, applies exactly that plan, then re-plans and fails unless there are no changes.
 # - Images are signed by digest and deployed by digest only (F11); a tag is never deployed.
+#   `sign-images` signs each digest and attests its syft SPDX SBOM (cosign attest);
+#   `verify-images` runs `cosign verify` + `cosign verify-attestation` and `apply` needs it,
+#   so nothing is deployed without both (D16F F7 W6). Every job declares least-privilege
+#   `permissions:`; `id-token: write` only where OIDC federation is used.
 # - Rollback: re-run with the previous approved image digests (the previous version keeps
 #   serving until the new one is healthy, R22), or destroy in non-production.
 # Target customer model (Phase 3): the CUSTOMER's pipeline pulls the generated Terraform and
@@ -80,9 +84,92 @@ jobs:
             ${{ env.STACK_DIR }}/plan.txt
           retention-days: 7
 
-  apply:
+  # Image signing and SBOM attestation by digest (R31/F11, D16F F7 W6). Runs only for the
+  # platform stack, only once an approved plan digest is supplied, and inside the apply
+  # environment (its required reviewers gate it) - BEFORE apply, so that `verify-images` can
+  # prove signature + attestation before anything is deployed.
+  sign-images:
     needs: plan
-    if: ${{ inputs.approved_plan_sha256 != '' }}
+    if: ${{ inputs.approved_plan_sha256 != '' && inputs.stack == 'platform' }}
+    runs-on: ubuntu-24.04
+    environment: nonprod-workload-apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+        with:
+          role-to-assume: ${{ vars.NONPROD_SIGNER_ROLE_ARN }}
+          aws-region: eu-west-2
+      - uses: aws-actions/amazon-ecr-login@PIN_REQUIRED
+      - uses: sigstore/cosign-installer@PIN_REQUIRED
+      - name: every reference to sign is a digest
+        run: |
+          refs="${{ vars.NONPROD_IMAGE_REFERENCES }}"
+          test -n "${refs}" || { echo "no image references to sign: refusing"; exit 1; }
+          for ref in ${refs}; do
+            case "$ref" in *@sha256:*) ;; *) echo "not a digest: $ref"; exit 1;; esac
+          done
+      - name: sign by digest (KMS key)
+        run: |
+          for ref in ${{ vars.NONPROD_IMAGE_REFERENCES }}; do
+            cosign sign --yes --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" "$ref"
+          done
+      # After signing: attest the image's SPDX SBOM (syft) to the same digest with the same key.
+      - name: attest the SBOM (syft SPDX) to each signed digest
+        run: |
+          for ref in ${{ vars.NONPROD_IMAGE_REFERENCES }}; do
+            docker run --rm -v "${HOME}/.docker:/root/.docker:ro" anchore/syft@PIN_REQUIRED \
+              "$ref" -o spdx-json > sbom.spdx.json
+            cosign attest --yes --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" \
+              --type spdxjson --predicate sbom.spdx.json "$ref"
+          done
+      - name: verify every deployed reference is a signed digest
+        run: |
+          for ref in ${{ vars.NONPROD_IMAGE_REFERENCES }}; do
+            case "$ref" in *@sha256:*) ;; *) echo "not a digest: $ref"; exit 1;; esac
+            cosign verify --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" "$ref"
+          done
+
+  # Gate before ANY deploy step: every image reference must be a digest with a valid signature
+  # AND a valid SBOM attestation from the pinned KMS key. A stack that deploys images
+  # (platform, agent-runtime-example) with no references configured is refused (fail closed).
+  verify-images:
+    needs: [plan, sign-images]
+    if: >-
+      ${{ !cancelled() && inputs.approved_plan_sha256 != '' && needs.plan.result == 'success'
+      && (needs.sign-images.result == 'success' || needs.sign-images.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    environment: nonprod-workload-apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+        with:
+          role-to-assume: ${{ vars.NONPROD_SIGNER_ROLE_ARN }}
+          aws-region: eu-west-2
+      - uses: aws-actions/amazon-ecr-login@PIN_REQUIRED
+      - uses: sigstore/cosign-installer@PIN_REQUIRED
+      - name: cosign verify + verify-attestation (digest, signature, SBOM attestation)
+        run: |
+          refs="${{ vars.NONPROD_IMAGE_REFERENCES }}"
+          if [ "${{ inputs.stack }}" != "network" ] && [ -z "${refs}" ]; then
+            echo "stack ${{ inputs.stack }} deploys images but no references are configured"; exit 1
+          fi
+          for ref in ${refs}; do
+            case "$ref" in *@sha256:*) ;; *) echo "not a digest: $ref"; exit 1;; esac
+            cosign verify --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" "$ref"
+            cosign verify-attestation --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" \
+              --type spdxjson "$ref"
+          done
+
+  apply:
+    # Deploys only after verify-images proved signature + SBOM attestation of every digest.
+    needs: [plan, verify-images]
+    if: >-
+      ${{ !cancelled() && inputs.approved_plan_sha256 != '' && needs.plan.result == 'success'
+      && needs.verify-images.result == 'success' }}
     runs-on: ubuntu-24.04
     environment: nonprod-workload-apply # required reviewers = the approval gate
     permissions:
@@ -119,25 +206,3 @@ jobs:
           terraform init -input=false -backend-config=backend.hcl
           terraform apply -input=false plan.bin
           terraform plan -input=false -detailed-exitcode -lock-timeout=5m
-
-  sign-images:
-    # Image signing by digest (R31/F11). Runs only for the platform stack, after apply review.
-    needs: apply
-    if: ${{ inputs.stack == 'platform' }}
-    runs-on: ubuntu-24.04
-    environment: nonprod-workload-apply
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
-        with:
-          role-to-assume: ${{ vars.NONPROD_SIGNER_ROLE_ARN }}
-          aws-region: eu-west-2
-      - uses: sigstore/cosign-installer@PIN_REQUIRED
-      - name: verify every deployed reference is a signed digest
-        run: |
-          for ref in ${{ vars.NONPROD_IMAGE_REFERENCES }}; do
-            case "$ref" in *@sha256:*) ;; *) echo "not a digest: $ref"; exit 1;; esac
-            cosign verify --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" "$ref"
-          done

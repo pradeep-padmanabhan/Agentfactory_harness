@@ -369,7 +369,7 @@ class PgHITLProvider:
     async def _locked(self, db: Any, tenant: str, agent: str, review_id: str) -> Any:
         scope, extra = self._scope(4)
         return await db.fetchrow(
-            f"SELECT {_REVIEW_COLUMNS} FROM panasa.reviews WHERE tenant_id = $1 AND "
+            f"SELECT {_REVIEW_COLUMNS} FROM panasa.reviews WHERE tenant_id = $1 AND "  # noqa: S608 - _REVIEW_COLUMNS constant; {scope} is fixed SQL + $n
             f"agent_id = $2 AND review_id = $3{scope} FOR UPDATE",
             tenant,
             agent,
@@ -546,7 +546,7 @@ class PgHITLProvider:
         scope, extra = self._scope(3)
         async with tenant_tx(self._pools, tenant_id) as db:
             rows = await db.fetch(
-                f"SELECT {_REVIEW_COLUMNS}, run_id, tool_name, requested_at FROM panasa.reviews "
+                f"SELECT {_REVIEW_COLUMNS}, run_id, tool_name, requested_at FROM panasa.reviews "  # noqa: S608 - _REVIEW_COLUMNS constant; {scope} is fixed SQL + $n
                 f"WHERE tenant_id = $1 AND agent_id = $2{scope} ORDER BY requested_at FOR UPDATE",
                 tenant_id,
                 agent_id,
@@ -577,7 +577,7 @@ class PgHITLProvider:
             async with tenant_tx(self._pools, tenant_id) as db:
                 scope, extra = self._scope(4)
                 run_id = await db.fetchval(
-                    "SELECT run_id FROM panasa.reviews WHERE tenant_id = $1 AND agent_id = $2 "
+                    "SELECT run_id FROM panasa.reviews WHERE tenant_id = $1 AND agent_id = $2 "  # noqa: S608 - _REVIEW_COLUMNS constant; {scope} is fixed SQL + $n
                     f"AND review_id = $3{scope}",
                     tenant_id,
                     agent_id,

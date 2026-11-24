@@ -1,0 +1,15 @@
+{
+  "clients_requested": 100,
+  "seconds": 30,
+  "pgbench_exit": 0,
+  "peak_pgbench_connections_seen": 0,
+  "refused": false,
+  "pgbench_summary": [
+    "number of clients: 100",
+    "number of threads: 4",
+    "maximum number of tries: 1",
+    "number of transactions actually processed: 2100994",
+    "number of failed transactions: 0 (0.000%)",
+    "tps = 70093.226593 (without initial connection time)"
+  ]
+}

@@ -18,6 +18,7 @@ import hashlib
 import importlib
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, Final
 
 from panasa_runtime_core.config.artifact_store import ArtifactStoreError, Kind
@@ -29,8 +30,9 @@ S3_VARIABLES: Final = (ENV_BUCKET, ENV_BUCKET_OWNER, ENV_KMS_KEY)
 
 ENV_ACTIVATION: Final = "PANASA_TENANT_ACTIVATION"
 ACTIVATION_MODES: Final = ("pin-only", "signed")
-"""``pin-only`` (default; unchanged behaviour: development/test only, refused in production by
-the Harness) or ``signed`` (every version needs a valid customer-signed activation record)."""
+"""``pin-only`` (development/test only, refused in production by the Harness) or ``signed``
+(every version needs a valid customer-signed activation record). F7-D2 (AR-1124-5): there is
+NO default; the mode must be configured explicitly."""
 ENV_ANCHORS_FILE: Final = "PANASA_TRUST_ANCHORS_FILE"
 ENV_ANCHORS_SHA256: Final = "PANASA_TRUST_ANCHORS_SHA256"
 """F6-D1 (AR-1124-1): the SHA-256 (64 lowercase hex) of the exact trust-anchor document the
@@ -39,8 +41,35 @@ customer's trust publisher writes), so changing the anchors needs both parties."
 SIGNED_VARIABLES: Final = ("PANASA_AWS_ACTIVATIONS_TABLE", ENV_ANCHORS_FILE, ENV_ANCHORS_SHA256)
 ECS_METADATA_VARIABLES: Final = ("ECS_CONTAINER_METADATA_URI_V4", "ECS_CONTAINER_METADATA_URI")
 """Set by ECS in every task container; their presence means the host runs on AWS."""
+ECS_CREDENTIAL_VARIABLES: Final = (
+    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+)
+"""F7-D2 L2: set by ECS for the task role's credentials."""
+ENV_EXECUTION: Final = "AWS_EXECUTION_ENV"
+"""F7-D2 L2: ``AWS_ECS_FARGATE`` / ``AWS_ECS_EC2`` under ECS."""
+IMAGE_PROFILE_FILE: Final = Path("/etc/panasa/image-profile")
+"""F7-D2 L1: written read-only at image build time (``PANASA_IMAGE_PROFILE``); part of the
+digest-pinned, signature-verified image, so no environment setting can change it. ``aws``:
+the release image (pin-only always refused); ``local``: development builds."""
+IMAGE_PROFILES: Final = ("aws", "local")
+
+ENV_REVOCATIONS_ARN: Final = "PANASA_TRUST_REVOCATIONS_ARN"
+ENV_REVOCATION_POLL: Final = "PANASA_TRUST_REVOCATION_POLL_SECONDS"
+ENV_REVOCATION_MAX_STALE: Final = "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS"
+ENV_REVOCATION_MIN_SEQUENCE: Final = "PANASA_TRUST_REVOCATION_MIN_SEQUENCE"
+REVOCATION_VARIABLES: Final = (
+    ENV_REVOCATIONS_ARN,
+    ENV_REVOCATION_POLL,
+    ENV_REVOCATION_MAX_STALE,
+    ENV_REVOCATION_MIN_SEQUENCE,
+)
+"""F7-D3 (AR-1124-5): the customer-signed revocation document (its own secret) and the poll
+settings; the minimum sequence is pinned by the deployer (survives restarts)."""
 AWS_VARIABLES: Final = ("AWS_REGION", "PANASA_AWS_ENDPOINT_URL")
-HOST_ONLY: Final = frozenset({*S3_VARIABLES, ENV_ACTIVATION, *SIGNED_VARIABLES})
+HOST_ONLY: Final = frozenset(
+    {*S3_VARIABLES, ENV_ACTIVATION, *SIGNED_VARIABLES, *REVOCATION_VARIABLES}
+)
 """Consumed by the host, never passed into an agent's composition (the local providers refuse
 AWS infrastructure settings, and an agent has no business with them)."""
 
@@ -111,16 +140,43 @@ def s3_artifact_store(env: Mapping[str, str], tenant_id: str) -> _StoreAdapter:
     return _StoreAdapter(store, errors)
 
 
-def signed_required(env: Mapping[str, str]) -> list[str]:
-    """F6-D2 (AR-1123-9, AR-1124-1): the deployment invariant. Signed activation is MANDATORY
-    (pin-only refused) when the host pulls from S3 or runs under ECS. Two independent triggers,
-    so neither a Terraform default nor a single variable can switch it off. Returns the
-    triggers that apply (empty: local development, pin-only still permitted)."""
+def image_profile(path: Path | None = None) -> str | None:
+    """F7-D2 L1: the build-time image profile, or ``None`` when no profile file exists (a
+    source checkout, e.g. tests). Any other content refuses (``ValueError``)."""
+    target = path if path is not None else IMAGE_PROFILE_FILE
+    try:
+        raw = target.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise ValueError("tenant_host_image_profile_unreadable") from None
+    profile = raw.decode("ascii", "replace").strip()
+    if profile not in IMAGE_PROFILES:
+        raise ValueError("tenant_host_image_profile_invalid")
+    return profile
+
+
+def signed_required(env: Mapping[str, str], profile: str | None = None) -> list[str]:
+    """F6-D2 + F7-D2 (AR-1124-1, AR-1124-5): the deployment invariant. Signed activation is
+    MANDATORY (pin-only refused) when ANY trigger applies:
+
+    * ``image_profile``: the AWS release image (L1), independent of the environment;
+    * ``s3_delivery``: the host pulls artifacts from S3;
+    * ``ecs`` / ``ecs_execution_env`` / ``ecs_container_credentials``: variables ECS injects
+      into every task (L2), so removing one of them is not enough.
+
+    Returns the triggers that apply (empty: local development, pin-only still permitted)."""
     triggers = []
+    if profile == "aws":
+        triggers.append("image_profile")
     if env.get("PANASA_ARTIFACT_STORE") == "s3":
         triggers.append("s3_delivery")
     if any(env.get(n) for n in ECS_METADATA_VARIABLES):
         triggers.append("ecs")
+    if env.get(ENV_EXECUTION, "").startswith("AWS_ECS"):
+        triggers.append("ecs_execution_env")
+    if any(env.get(n) for n in ECS_CREDENTIAL_VARIABLES):
+        triggers.append("ecs_container_credentials")
     return triggers
 
 
@@ -153,27 +209,69 @@ def anchor_digest_problems(env: Mapping[str, str], *, required: bool) -> list[st
 
 
 def activation_mode(env: Mapping[str, str]) -> str:
-    mode = env.get(ENV_ACTIVATION) or "pin-only"
+    """The configured mode. F7-D2: absent or empty refuses (no implicit pin-only)."""
+    mode = env.get(ENV_ACTIVATION)
+    if not mode:
+        raise ValueError("tenant_host_activation_mode_missing")
     if mode not in ACTIVATION_MODES:
         raise ValueError("tenant_host_activation_invalid")
     return mode
 
 
-def signed_activation(env: Mapping[str, str]) -> Any:
-    """The customer-signed activation path (``panasa_providers_aws.factory.SignedActivation``).
-    Raises ``ValueError`` with a reason code; there is no pin-only fallback."""
+def revocation_settings(env: Mapping[str, str]) -> tuple[float, float, int, list[str]]:
+    """``(poll_seconds, max_stale_seconds, min_sequence, problems)`` within the approved
+    limits (``agent_harness.trust_revocation.validate_limits``)."""
+    from agent_harness.trust_revocation import (
+        MAX_STALE_SECONDS_DEFAULT,
+        POLL_SECONDS_DEFAULT,
+        validate_limits,
+    )
+
+    problems: list[str] = []
+    if not env.get(ENV_REVOCATIONS_ARN):
+        problems.append(f"tenant_host_missing:{ENV_REVOCATIONS_ARN}")
+    try:
+        poll = float(env.get(ENV_REVOCATION_POLL) or POLL_SECONDS_DEFAULT)
+        max_stale = float(env.get(ENV_REVOCATION_MAX_STALE) or MAX_STALE_SECONDS_DEFAULT)
+    except ValueError:
+        return 0.0, 0.0, 0, [*problems, "tenant_host_trust_revocation_settings_invalid"]
+    raw_floor = env.get(ENV_REVOCATION_MIN_SEQUENCE) or "0"
+    if not raw_floor.isdigit():
+        return poll, max_stale, 0, [*problems, "tenant_host_trust_revocation_min_sequence_invalid"]
+    problems.extend(f"tenant_host_{p}" for p in validate_limits(poll, max_stale))
+    return poll, max_stale, int(raw_floor), problems
+
+
+def _factory_env(env: Mapping[str, str], names: tuple[str, ...]) -> dict[str, str]:
+    # an empty value is a missing value, never a path
+    return {k: env[k] for k in ("RUNTIME_ENVIRONMENT", *AWS_VARIABLES, *names) if env.get(k)}
+
+
+def revocation_source(env: Mapping[str, str]) -> Any:
+    """F7-D3: the customer-signed revocation document source (``read() -> bytes``)."""
     try:
         factory = importlib.import_module(_FACTORY_MODULE)
     except ImportError:
         raise ValueError("aws_extra_not_installed") from None
     try:
-        return factory.signed_activation(
-            {
-                k: env[k]
-                for k in ("RUNTIME_ENVIRONMENT", *AWS_VARIABLES, *SIGNED_VARIABLES)
-                if env.get(k)  # an empty value is a missing value, never a path
-            }
-        )
+        return factory.revocation_source(_factory_env(env, (ENV_REVOCATIONS_ARN,)))
+    except Exception as exc:
+        reasons = getattr(exc, "reasons", None) or [
+            f"revocation_source_unavailable:{type(exc).__name__}"
+        ]
+        raise ValueError(f"tenant_host_{reasons[0]}") from None
+
+
+def signed_activation(env: Mapping[str, str], revocations: Any = None) -> Any:
+    """The customer-signed activation path (``panasa_providers_aws.factory.SignedActivation``),
+    its verifier bound to ``revocations`` (F7-D3). Raises ``ValueError`` with a reason code;
+    there is no pin-only fallback."""
+    try:
+        factory = importlib.import_module(_FACTORY_MODULE)
+    except ImportError:
+        raise ValueError("aws_extra_not_installed") from None
+    try:
+        return factory.signed_activation(_factory_env(env, SIGNED_VARIABLES), revocations)
     except Exception as exc:
         reasons = getattr(exc, "reasons", None) or [
             f"signed_activation_unavailable:{type(exc).__name__}"
@@ -186,8 +284,13 @@ __all__ = [
     "ENV_ACTIVATION",
     "ENV_ANCHORS_SHA256",
     "HOST_ONLY",
+    "IMAGE_PROFILE_FILE",
+    "REVOCATION_VARIABLES",
     "activation_mode",
     "anchor_digest_problems",
+    "image_profile",
+    "revocation_settings",
+    "revocation_source",
     "s3_artifact_store",
     "s3_configuration_problems",
     "signed_activation",

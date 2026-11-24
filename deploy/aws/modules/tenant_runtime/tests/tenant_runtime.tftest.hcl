@@ -71,6 +71,21 @@ override_data {
   values = { value = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/activation-trust-anchors-AbCdEf" }
 }
 
+override_data {
+  target = data.aws_ssm_parameter.tenant["activation_revocations_secret_arn"]
+  values = { value = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/trust-revocations-AbCdEf" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["activation_table_kms_key_arn"]
+  values = { value = "none" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["alarm_topic_arn"]
+  values = { value = "arn:aws:sns:eu-west-2:111111111111:panasa-nonprod-alarms" }
+}
+
 variables {
   activation_anchor_sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
   environment              = "nonprod"
@@ -105,7 +120,8 @@ run "a_tenant_is_one_shared_service_never_pinned_to_an_agent" {
   }
   assert {
     condition = jsonencode(output.credential_parameters) == jsonencode([
-      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn", # D16F F6
+      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn",     # D16F F6
+      "/panasa/nonprod/tenants/synthetic-a/activation_revocations_secret_arn", # D16F F7-D3
       "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
       "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
     ])
@@ -214,7 +230,8 @@ run "control_delivery_reads_no_artifact_parameters_and_grants_no_artifact_access
   }
   assert {
     condition = jsonencode(output.credential_parameters) == jsonencode([
-      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn", # D16F F6: always
+      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn",     # D16F F6: always
+      "/panasa/nonprod/tenants/synthetic-a/activation_revocations_secret_arn", # D16F F7-D3: always
       "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
       "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
     ])
@@ -335,4 +352,94 @@ run "the_anchor_digest_cannot_be_overridden_through_the_environment" {
     environment_variables = { PANASA_TRUST_ANCHORS_SHA256 = "3333333333333333333333333333333333333333333333333333333333333333" }
   }
   expect_failures = [var.environment_variables]
+}
+
+# --- D16F F7 (AR-1124-5): runtime revocation, explicit triggers, detective alarms ----------
+
+run "runtime_revocation_is_always_configured_and_reads_only_its_own_document" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for k in ["PANASA_TRUST_REVOCATIONS_ARN", "PANASA_TRUST_REVOCATION_POLL_SECONDS", "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS", "PANASA_TRUST_REVOCATION_MIN_SEQUENCE"] :
+      contains(output.environment_names, k)
+    ])
+    error_message = "Every tenant runtime polls its revocation document."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Resource
+      if s.Sid == "ReadOwnTenantRevocations"
+    ]) == "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/trust-revocations-AbCdEf"
+    error_message = "The runtime reads ONLY its own tenant's revocation document."
+  }
+  assert {
+    condition     = length([for s in jsondecode(output.task_policy_json).Statement : s if s.Sid == "DecryptActivationTableThroughDynamoDb"]) == 0
+    error_message = "No KMS grant with the AWS-managed activation-table key."
+  }
+}
+
+run "a_customer_managed_activation_table_key_is_decrypted_only_through_dynamodb" {
+  command = plan
+  override_data {
+    target = data.aws_ssm_parameter.platform["activation_table_kms_key_arn"]
+    values = { value = "arn:aws:kms:eu-west-2:111111111111:key/activation-cmk" }
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(output.task_policy_json).Statement : s.Condition.StringEquals["kms:ViaService"]
+      if s.Sid == "DecryptActivationTableThroughDynamoDb"
+    ]) == "dynamodb.eu-west-2.amazonaws.com"
+    error_message = "The customer-managed key is usable only through DynamoDB."
+  }
+}
+
+run "revocation_settings_outside_the_approved_limits_are_refused" {
+  command = plan
+  variables {
+    revocation = { poll_seconds = 300, max_stale_seconds = 500 }
+  }
+  expect_failures = [var.revocation]
+}
+
+run "the_stale_bound_cannot_exceed_an_hour" {
+  command = plan
+  variables {
+    revocation = { max_stale_seconds = 7200 }
+  }
+  expect_failures = [var.revocation]
+}
+
+run "ecs_injected_variables_cannot_be_faked_or_blanked_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { AWS_EXECUTION_ENV = "" }
+  }
+  expect_failures = [var.environment_variables]
+}
+
+run "pin_only_cannot_be_permitted_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { PANASA_ALLOW_PIN_ONLY = "true" }
+  }
+  expect_failures = [var.environment_variables]
+}
+
+run "an_unsigned_start_and_failing_revocation_polls_raise_alarms" {
+  command = plan
+
+  assert {
+    condition     = strcontains(aws_cloudwatch_log_metric_filter.unsigned_start.pattern, "$.mode != \"signed\"") && strcontains(aws_cloudwatch_log_metric_filter.unsigned_start.pattern, "tenant_host.activation_mode")
+    error_message = "The runtime's start-up line is watched for any mode other than signed."
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.unsigned_start.threshold == 0 && aws_cloudwatch_metric_alarm.unsigned_start.alarm_actions == toset(["arn:aws:sns:eu-west-2:111111111111:panasa-nonprod-alarms"])
+    error_message = "Any unsigned start alarms."
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_log_metric_filter.revocation_poll_failed.pattern, "trust.revocation_poll.failed")
+    error_message = "Failing revocation polls are watched."
+  }
 }

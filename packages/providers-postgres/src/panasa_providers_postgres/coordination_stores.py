@@ -145,7 +145,7 @@ class PgDelegationLedger:
             if inserted is not None:
                 return LedgerBegin(outcome=LedgerOutcome.NEW)
             row = await db.fetchrow(
-                "SELECT request_digest, origin, result::text AS result FROM "
+                "SELECT request_digest, origin, result::text AS result FROM "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
                 f"panasa.delegation_ledger WHERE {_LEDGER_KEY}",
                 *key,
             )
@@ -160,7 +160,7 @@ class PgDelegationLedger:
         key = (tenant_id, *_pin(audience), result.delegation_key)
         async with tenant_tx(self._pools, tenant_id) as db:
             updated = await db.fetchval(
-                f"UPDATE panasa.delegation_ledger SET result = $6::jsonb WHERE {_LEDGER_KEY} "
+                f"UPDATE panasa.delegation_ledger SET result = $6::jsonb WHERE {_LEDGER_KEY} "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
                 "RETURNING 1",
                 *key,
                 result.model_dump_json(),
@@ -175,7 +175,7 @@ class PgDelegationLedger:
         try:
             async with tenant_tx(self._pools, tenant_id) as db:
                 row = await db.fetchrow(
-                    "SELECT origin, result::text AS result FROM panasa.delegation_ledger "
+                    "SELECT origin, result::text AS result FROM panasa.delegation_ledger "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
                     f"WHERE {_LEDGER_KEY}",
                     *key,
                 )
@@ -197,7 +197,7 @@ class PgDelegationLedger:
         key = (tenant_id, *_pin(audience), delegation_key)
         async with tenant_tx(self._pools, tenant_id) as db:
             row = await db.fetchrow(
-                "SELECT origin, began_at, result::text AS result FROM panasa.delegation_ledger "
+                "SELECT origin, began_at, result::text AS result FROM panasa.delegation_ledger "  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
                 f"WHERE {_LEDGER_KEY} FOR UPDATE",
                 *key,
             )
@@ -208,7 +208,7 @@ class PgDelegationLedger:
             if row["began_at"] >= _utc(began_before):
                 return None  # still inside its lease
             await db.execute(
-                f"UPDATE panasa.delegation_ledger SET result = $6::jsonb WHERE {_LEDGER_KEY}",
+                f"UPDATE panasa.delegation_ledger SET result = $6::jsonb WHERE {_LEDGER_KEY}",  # noqa: S608 - _LEDGER_KEY is a fixed WHERE clause; values bound
                 *key,
                 result.model_dump_json(),
             )

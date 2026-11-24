@@ -182,7 +182,8 @@ def make_handler(env: dict[str, str]) -> Handler:
 async def serve(env: dict[str, str]) -> int:
     server = await asyncio.start_server(
         make_handler(env),
-        host=env.get("PANASA_IDP_HOST", "0.0.0.0"),
+        # S104: container listener behind mutual TLS (server_context); overridable by env
+        host=env.get("PANASA_IDP_HOST", "0.0.0.0"),  # noqa: S104 - container bind, mTLS
         port=int(env["PANASA_IDP_PORT"]),
         ssl=server_context(env),
     )

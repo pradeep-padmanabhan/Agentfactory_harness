@@ -161,7 +161,7 @@ async def _acl(
     connection: Any, acl_sql: str, oid: int, owner: str, registered: dict[str, str]
 ) -> tuple[list[tuple[str, str]], list[str]]:
     rows = await connection.fetch(
-        "SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END AS g, "
+        "SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END AS g, "  # noqa: S608 - acl_sql is a fixed internal catalogue query; oid bound
         f"a.privilege_type AS p FROM aclexplode(({acl_sql})) a",
         oid,
     )

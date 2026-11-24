@@ -142,4 +142,18 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# D16F F7 (AR-1124-5): security lint rules (S) in source; test-only exceptions
+"tests/**" = [
+    "S101",  # pytest assertions
+    "S104",  # listen-scope tests assert the all-interfaces refusal
+    "S105",  # fixed test tokens, never real secrets
+    "S106",  # fixed test tokens, never real secrets
+    "S107",  # fixed test tokens, never real secrets
+    "S108",  # tmpfs paths asserted as values
+    "S310",  # loopback URLs only
+    "S603",  # fixed argv subprocesses
+    "S607",  # test helpers launched from PATH
+]

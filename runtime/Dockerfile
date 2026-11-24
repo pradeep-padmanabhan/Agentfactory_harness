@@ -73,6 +73,19 @@ RUN rm -rf /usr/local/lib/python3.12/site-packages/pip \
 COPY --from=builder /opt/venv /opt/venv
 COPY deploy/containers/healthcheck.py /opt/panasa/healthcheck.py
 
+# D16F F7-D2 L1 (AR-1124-5): the image profile. "aws" (DEFAULT: every release image) makes the
+# shared tenant runtime refuse pin-only activation whatever its environment says; "local" is
+# for development builds only (--build-arg PANASA_IMAGE_PROFILE=local). Root-owned and
+# read-only, inside the digest-pinned, signature-verified image: no environment variable,
+# task-definition setting or runtime user can change it.
+ARG PANASA_IMAGE_PROFILE=aws
+RUN case "${PANASA_IMAGE_PROFILE}" in aws|local) ;; \
+      *) echo "PANASA_IMAGE_PROFILE must be aws or local" >&2; exit 1 ;; esac \
+    && mkdir -p /etc/panasa \
+    && printf '%s\n' "${PANASA_IMAGE_PROFILE}" > /etc/panasa/image-profile \
+    && chmod 0444 /etc/panasa/image-profile && chmod 0555 /etc/panasa
+LABEL io.panasa.image-profile="${PANASA_IMAGE_PROFILE}"
+
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
