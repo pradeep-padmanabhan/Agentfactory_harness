@@ -79,7 +79,14 @@ def test_every_policy_template_renders_to_valid_json(path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["apply_workload", "apply_logging", "plan_readonly", "boundary_workload"]
+    "name",
+    [
+        "apply_workload",
+        "apply_logging",
+        "plan_readonly",
+        "boundary_workload",
+        "apply_security_bootstrap",
+    ],
 )
 def test_no_allow_grants_everything(name: str) -> None:
     doc = render(POLICIES / f"{name}.json.tpl")
@@ -590,11 +597,199 @@ def test_d16f_f7_the_deployment_guard_is_mandatory_in_the_platform_stack() -> No
 
 
 def test_d16f_f7_every_tenant_runtime_polls_its_own_revocation_document() -> None:
+    """F7.1 (F71-D1/D1b): the document is read from the customer's revocation LEDGER (the
+    tenant's own prefix); the F7 secret channel is retired and no longer published."""
     tenant = (MODULES / "tenant_runtime" / "main.tf").read_text("utf-8")
-    assert (
-        'PANASA_TRUST_REVOCATIONS_ARN              = local.t["activation_revocations_secret_arn"]'
-        in tenant
-    )
-    assert '"activation_revocations_secret_arn", # D16F F7-D3' in tenant
+    assert "PANASA_TRUST_LEDGER_BUCKET                   = local.ledger_bucket" in tenant
+    assert 'local.p["trust_ledger_bucket_owner"]' in tenant
+    assert '"arn:aws:s3:::${local.ledger_bucket}/revocations/${var.tenant_id}/*"' in tenant
+    assert '"s3:prefix" = "revocations/${var.tenant_id}/"' in tenant
+    assert 'local.t["activation_revocations_secret_arn"]' not in tenant
+    assert '"activation_revocations_secret_arn", # D16F F7-D3' not in tenant
     stack = (ENVS / "platform" / "main.tf").read_text("utf-8")
-    assert "module.activation_trust.revocations_secret_arns[t]" in stack
+    assert "module.activation_trust.revocations_secret_arns[t]" not in stack
+    for name in ("trust_ledger_bucket", "trust_ledger_bucket_owner", "trust_ledger_kms_key_arn"):
+        assert re.search(rf"\b{name}\s*=\s*var\.{name}\b", stack), name
+
+
+# --- D16F F7.1 (AR-1124-9) ------------------------------------------------------------------
+
+
+def test_d16f_f71_workload_pipeline_never_changes_trust_resource_policies() -> None:
+    """F71-D7: the apply role creates the F6/F7 resources on named resources only, and the
+    trust resource/key policies belong to the separate customer security-bootstrap role."""
+    doc = render(POLICIES / "apply_workload.json.tpl")
+    allowed = [s for s in statements(doc, "Allow")]
+    for action in (
+        "dynamodb:CreateTable",
+        "events:PutRule",
+        "logs:PutMetricFilter",
+        "ecr:SetRepositoryPolicy",
+    ):
+        [st] = [s for s in allowed if action in actions(s)]
+        for res in actions(st, "Resource"):
+            assert res != "*" and "panasa" in res, (action, res)
+    every_allowed = {a for s in allowed for a in actions(s)}
+    assert not every_allowed & {
+        "dynamodb:PutResourcePolicy",
+        "secretsmanager:PutResourcePolicy",
+        "dynamodb:DeleteResourcePolicy",
+        "secretsmanager:DeleteResourcePolicy",
+    }
+    assert "kms:PutKeyPolicy" in by_sid(doc, "TrustKeyPoliciesOnlyBySecurityBootstrap")["Action"]
+    bootstrap = render(POLICIES / "apply_security_bootstrap.json.tpl")
+    assert "iam:*" in by_sid(bootstrap, "NoEscalation")["Action"]
+    assert (
+        "secretsmanager:PutSecretValue" in by_sid(bootstrap, "NeverHandlesTrustContent")["Action"]
+    )
+    logging = render(POLICIES / "apply_logging.json.tpl")
+    assert by_sid(logging, "RevocationLedgerOnlyBySecurityBootstrap")["Effect"] == "Deny"
+
+
+def test_d16f_f71_the_revocation_ledger_is_write_once_compliance_and_tenant_scoped() -> None:
+    ledger = (MODULES / "revocation_ledger" / "main.tf").read_text("utf-8")
+    assert 'mode = "COMPLIANCE"' in ledger
+    assert 'Condition = { Null = { "s3:if-none-match" = "true" } }' in ledger
+    assert '"s3:prefix" = "${local.prefix}${t}/"' in ledger
+    assert (
+        '"kms:EncryptionContext:aws:s3:arn" = "${local.bucket_arn}/${local.prefix}${t}/*"' in ledger
+    )
+    assert "bucket_key_enabled = false" in ledger
+    logging = (ENVS / "logging" / "main.tf").read_text("utf-8")
+    assert 'source                   = "../../../modules/revocation_ledger"' in logging
+
+
+# Minimal EventBridge pattern matcher (the subset the deployment guard uses: literal lists,
+# exists, prefix, anything-but wildcard, nested objects and $or). AWS semantics are to be
+# verified live; this checks that the patterns say what the module claims for sample events.
+
+
+def _wildcard(pattern: str, value: str) -> bool:
+    return re.fullmatch(".*".join(re.escape(p) for p in pattern.split("*")), value) is not None
+
+
+def _leaf(rule: Any, value: Any, present: bool) -> bool:
+    if isinstance(rule, dict):
+        if "exists" in rule:
+            return present == rule["exists"]
+        if not present:
+            return False
+        if "prefix" in rule:
+            return isinstance(value, str) and value.startswith(rule["prefix"])
+        if "anything-but" in rule:
+            but = rule["anything-but"]
+            return isinstance(value, str) and not any(_wildcard(w, value) for w in but["wildcard"])
+        raise AssertionError(f"unsupported rule {rule}")
+    return present and value == rule
+
+
+def _matches(pattern: dict[str, Any], event: dict[str, Any]) -> bool:
+    for key, rule in pattern.items():
+        if key == "$or":
+            if not any(_matches(alt, event) for alt in rule):
+                return False
+            continue
+        present = key in event
+        value = event.get(key)
+        if isinstance(rule, dict):
+            if not isinstance(value, dict) or not _matches(rule, value):
+                return False
+            continue
+        values = value if isinstance(value, list) and value else [value]
+        if isinstance(value, list) and not value:
+            present = False
+        if not any(_leaf(r, v, present) for r in rule for v in values):
+            return False
+    return True
+
+
+GUARD_PATTERNS = MODULES / "deployment_guard" / "event_patterns"
+ALLOWED_IDENTITIES = [
+    f"arn:aws:sts::{WORKLOAD}:assumed-role/panasa-nonprod-cicd-apply/*",
+    f"arn:aws:sts::{WORKLOAD}:assumed-role/break-glass/*",
+]
+
+
+def _pattern(name: str) -> dict[str, Any]:
+    text = (GUARD_PATTERNS / f"{name}.json.tftpl").read_text("utf-8")
+    text = text.replace("${allowed_identities}", json.dumps(ALLOWED_IDENTITIES))
+    text = text.replace("${protected_role_name_prefix}", "panasa-nonprod-")
+    assert "${" not in text
+    return json.loads(text)
+
+
+def _event(
+    source: str, name: str, arn: str | None, params: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    identity = {"type": "AssumedRole"} if arn is None else {"arn": arn}
+    return {
+        "source": source,
+        "detail-type": "AWS API Call via CloudTrail",
+        "detail": {"eventName": name, "userIdentity": identity, "requestParameters": params or {}},
+    }
+
+
+PIPELINE = f"arn:aws:sts::{WORKLOAD}:assumed-role/panasa-nonprod-cicd-apply/GitHubActions"
+BREAK_GLASS = f"arn:aws:sts::{WORKLOAD}:assumed-role/break-glass/alice"
+OPERATOR = f"arn:aws:sts::{WORKLOAD}:assumed-role/operator/bob"
+IAM_USER = f"arn:aws:iam::{WORKLOAD}:user/mallory"
+ROOT = f"arn:aws:iam::{WORKLOAD}:root"
+FOREIGN_ROLE = f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-rt-tenant-synthetic-a-task"
+
+
+@pytest.mark.parametrize(
+    ("arn", "expected"),
+    [(PIPELINE, False), (BREAK_GLASS, False), (OPERATOR, True), (IAM_USER, True), (ROOT, True)],
+)
+def test_d16f_f71_deployment_rule_matches_everyone_but_pipeline_and_break_glass(
+    arn: str, expected: bool
+) -> None:
+    pattern = _pattern("deployment_outside_pipeline")
+    for source, name in (
+        ("aws.ecs", "RegisterTaskDefinition"),
+        ("aws.ecs", "ExecuteCommand"),
+        ("aws.ecs", "CreateTaskSet"),
+        ("aws.ecr", "PutImage"),
+        ("aws.scheduler", "CreateSchedule"),
+    ):
+        assert _matches(pattern, _event(source, name, arn)) is expected, (name, arn)
+    assert not _matches(pattern, _event("aws.ecs", "ListServices", OPERATOR))
+    assert "PassRole" not in pattern["detail"]["eventName"]
+
+
+def test_d16f_f71_role_passing_and_overrides_are_detected_from_request_parameters() -> None:
+    pattern = _pattern("role_passing_outside_pipeline")
+    register = {"family": "x", "taskRoleArn": FOREIGN_ROLE}
+    assert _matches(pattern, _event("aws.ecs", "RegisterTaskDefinition", OPERATOR, register))
+    assert _matches(pattern, _event("aws.ecs", "RegisterTaskDefinition", ROOT, register))
+    assert not _matches(pattern, _event("aws.ecs", "RegisterTaskDefinition", PIPELINE, register))
+    assert not _matches(
+        pattern, _event("aws.ecs", "RegisterTaskDefinition", OPERATOR, {"family": "x"})
+    )
+    override = {"overrides": {"containerOverrides": [{"command": ["sh"]}]}}
+    assert _matches(pattern, _event("aws.ecs", "RunTask", IAM_USER, override))
+    role_override = {"overrides": {"taskRoleArn": FOREIGN_ROLE}}
+    assert _matches(pattern, _event("aws.ecs", "StartTask", OPERATOR, role_override))
+    exec_on = {"service": "s", "enableExecuteCommand": True}
+    assert _matches(pattern, _event("aws.ecs", "UpdateService", OPERATOR, exec_on))
+    assert not _matches(
+        pattern,
+        _event(
+            "aws.ecs", "UpdateService", OPERATOR, {"service": "s", "enableExecuteCommand": False}
+        ),
+    )
+    assert _matches(pattern, _event("aws.ecs", "ExecuteCommand", OPERATOR))
+    # events invoked by AWS services carry no userIdentity.arn: not matched (documented gap)
+    assert not _matches(pattern, _event("aws.ecs", "ExecuteCommand", None))
+
+
+def test_d16f_f71_iam_rule_watches_panasa_roles_and_organisation_policies() -> None:
+    pattern = _pattern("iam_outside_pipeline")
+    put = {"roleName": "panasa-nonprod-rt-tenant-synthetic-a-task", "policyName": "x"}
+    assert _matches(pattern, _event("aws.iam", "PutRolePolicy", OPERATOR, put))
+    assert _matches(pattern, _event("aws.iam", "UpdateAssumeRolePolicy", ROOT, put))
+    assert not _matches(pattern, _event("aws.iam", "PutRolePolicy", PIPELINE, put))
+    assert not _matches(
+        pattern, _event("aws.iam", "PutRolePolicy", OPERATOR, {"roleName": "other"})
+    )
+    assert _matches(pattern, _event("aws.organizations", "DetachPolicy", OPERATOR))

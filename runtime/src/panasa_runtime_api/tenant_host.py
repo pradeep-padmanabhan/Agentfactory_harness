@@ -50,6 +50,7 @@ import json
 import re
 import secrets
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping
 from dataclasses import dataclass, field
@@ -129,6 +130,10 @@ ENV_ARTIFACT_STORE_DIR: Final = "PANASA_ARTIFACT_STORE_DIR"
 ENV_RECONCILE_SECONDS: Final = "PANASA_TENANT_RECONCILE_SECONDS"
 DEFAULT_RECONCILE_SECONDS: Final = 5.0
 RETRY_AFTER_SECONDS: Final = "1"
+STARTUP_WINDOW_SECONDS: Final = 120.0
+"""F7.1 (D4): in control delivery, after a (re)start the Factory re-publishes the tenant's
+agents; during this window a request for an agent the host has data for answers 503
+``agent_initializing`` (retry later) instead of 404."""
 
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
@@ -286,6 +291,10 @@ class TenantRuntimeHost:
         self.last_reconcile: dict[str, Any] | None = None
         self.rejected_busy = 0
         self.control = self._control_app()
+        self._started = time.monotonic()
+        self._handled: set[tuple[str, int]] = set()
+        """Versions activated or deactivated since start: never "initialising" again."""
+        self._closed = False
 
     # --- construction ----------------------------------------------------------------------
 
@@ -373,29 +382,39 @@ class TenantRuntimeHost:
         required = aws_delivery.signed_required(env, profile)
         if required and activation_mode != "signed":  # F6-D2 / F7-D2: AWS never runs pin-only
             reasons.append("tenant_host_signed_activation_required")
-        poll_seconds, max_stale, min_sequence = 60.0, 900.0, 0
+        settings = None
         if activation_mode == "signed":  # F6-D1: exactly the approved anchor document
             reasons.extend(aws_delivery.anchor_digest_problems(env, required=bool(required)))
-            poll_seconds, max_stale, min_sequence, problems = aws_delivery.revocation_settings(env)
-            reasons.extend(problems)  # F7-D3: runtime revocation is mandatory in signed mode
+            settings, problems = aws_delivery.revocation_settings(env)
+            reasons.extend(problems)  # F7.1: the revocation ledger is mandatory in signed mode
         if reasons or root is None or limits is None:
             _log("tenant_host.start_refused", reasons=sorted(set(reasons)), triggers=required)
             raise HarnessStartupError(sorted(set(reasons)))
         activation = None
         revocations = None
         revocation_source = None
-        if activation_mode == "signed":
+        poll_seconds = 60.0
+        if activation_mode == "signed" and settings is not None:
             from agent_harness.trust_revocation import RevocationState
 
+            poll_seconds = settings.poll_seconds
             revocations = RevocationState(
-                tenant, min_sequence=min_sequence, max_stale_seconds=max_stale
+                tenant,
+                min_sequence=settings.min_sequence,
+                max_stale_seconds=settings.max_stale_seconds,
+                max_validity_seconds=settings.max_validity_seconds,
+                checkpoint_interval=settings.checkpoint_interval,
             )
             try:
                 activation = aws_delivery.signed_activation(env, revocations)
-                revocation_source = aws_delivery.revocation_source(env)
+                revocation_source = aws_delivery.ledger_source(env)
             except ValueError as refused:
                 _log("tenant_host.start_refused", reasons=[str(refused)], triggers=required)
                 raise HarnessStartupError([str(refused)]) from None
+            usage = aws_delivery.usage_problems(activation.verifier, env, required=bool(required))
+            if usage:  # F71-D2: separate activation and revocation authorities
+                _log("tenant_host.start_refused", reasons=usage, triggers=required)
+                raise HarnessStartupError(usage)
         artifacts: Any = None
         if delivery == "reconcile" and store == "s3":
             from panasa_runtime_core.config.artifact_store import ArtifactStoreError
@@ -578,6 +597,7 @@ class TenantRuntimeHost:
                 app=create_app(composition, recovery_interval=None),
             )
             self._active[(agent_id, version)] = activation
+            self._handled.add((agent_id, version))
             if existing is not None:
                 self._retire(existing)
             return activation, "replaced" if existing is not None else "activated"
@@ -599,6 +619,7 @@ class TenantRuntimeHost:
 
     async def deactivate(self, agent_id: str, version: int) -> bool:
         async with self._lock:
+            self._handled.add((agent_id, version))
             existing = self._active.pop((agent_id, version), None)
         if existing is None:
             return False
@@ -621,6 +642,7 @@ class TenantRuntimeHost:
         """Stop serving every agent: in-flight requests drain (each bounded by
         ``DRAIN_SECONDS``, concurrently), every composition closes, then the tenant pool
         closes once (D16F-F2-R4)."""
+        self._closed = True
         async with self._lock:
             active = list(self._active.values())
             self._active.clear()
@@ -652,6 +674,24 @@ class TenantRuntimeHost:
         self.last_reconcile = summary
         return summary
 
+    def expected(self, agent_id: str, version: int) -> bool:
+        """F7.1 (D4): the agent version is expected to serve but is not active yet: desired
+        active at the reconciler's last successful read, or (before that read, and in control
+        delivery during the start-up window) the host holds its data directory."""
+        if self._closed:
+            return False
+        desired = self.reconciler.desired if self.reconciler is not None else None
+        if desired is not None:
+            return (agent_id, version) in desired
+        if (agent_id, version) in self._handled:
+            return False
+        if time.monotonic() - self._started > STARTUP_WINDOW_SECONDS:
+            return False
+        if SAFE_ID.fullmatch(agent_id) is None:
+            return False
+        data = (self.root / agent_id / f"v{version}").resolve()
+        return data.is_relative_to(self.root) and data.is_dir()
+
     @property
     def revocation_stale(self) -> bool:
         """F7-D3: signed mode and the revocation information is missing or too old."""
@@ -665,15 +705,22 @@ class TenantRuntimeHost:
             return "not_configured"
         from agent_harness.trust_revocation import TrustRevocationError
 
+        source, tenant = self.revocation_source, self.tenant_id
         try:
-            raw = await self.revocation_source.read()
+            listing = await source.list(tenant)
         except Exception as exc:
-            reason = getattr(exc, "reason", None) or "revocation_source_unavailable"
+            reason = getattr(exc, "reason", None) or "ledger_unavailable"
             self.revocations.record_failure(reason)
             _log("trust.revocation_poll.failed", reason=reason, stale=self.revocations.stale)
             return reason
+
+        async def fetch(keys: list[str]) -> Any:
+            return await source.fetch(tenant, keys)
+
         try:
-            outcome: str = await self.revocations.apply(raw, self.activation.verifier)
+            outcome: str = await self.revocations.reconcile(
+                listing.objects, listing.complete, fetch, self.activation.verifier
+            )
         except TrustRevocationError as refused:
             _log(
                 "trust.revocation_poll.failed", reason=refused.reason, stale=self.revocations.stale
@@ -695,7 +742,17 @@ class TenantRuntimeHost:
             database = {
                 "budget": self.limits.db_max_connections,
                 "acquire_timeout_seconds": self.limits.db_acquire_timeout,
-                **(stats or {"open": 0, "idle": 0, "in_use": 0, "waiting": 0, "exhausted": 0}),
+                **(
+                    stats
+                    or {
+                        "open": 0,
+                        "idle": 0,
+                        "in_use": 0,
+                        "waiting": 0,
+                        "exhausted": 0,
+                        "cluster_exhausted": 0,
+                    }
+                ),
             }
         return {
             "tenant_id": self.tenant_id,
@@ -912,6 +969,9 @@ class TenantHostApp:
             return
         activation = host.get(match["agent"], int(match["version"]))
         if activation is None:
+            if host.expected(match["agent"], int(match["version"])):
+                await _initializing(send)
+                return
             await _json(send, 404, {"detail": "Not found"})
             return
         rest = match["rest"] or "/"
@@ -962,6 +1022,9 @@ class TenantHostApp:
             return
         # Only this tenant's agents are ever candidates; the receiver re-verifies everything.
         activation = self.host.by_pin(audience.agent_id, audience.version, audience.definition_hash)
+        if activation is None and self.host.expected(audience.agent_id, audience.version):
+            await _initializing(send)
+            return
         if activation is None or activation.composition.receiver is None:
             await _json(send, 404, {"detail": "Not found"})
             return
@@ -1019,6 +1082,15 @@ class TenantHostApp:
             await asyncio.sleep(self.host.revocation_poll_seconds)
             with contextlib.suppress(Exception):  # poll_revocations records its own failures
                 await self.host.poll_revocations()
+
+
+async def _initializing(send: Send) -> None:
+    await _json(
+        send,
+        503,
+        {"detail": "agent_initializing"},
+        ((b"retry-after", RETRY_AFTER_SECONDS.encode()),),
+    )
 
 
 def _log(event: str, **fields: Any) -> None:

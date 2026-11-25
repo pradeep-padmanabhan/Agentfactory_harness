@@ -16,6 +16,15 @@
 # - kind = "logging" builds the separate logging-account pair, which manages only the audit
 #   bucket, its key, topic and verifier role, and can never delete evidence.
 #
+# - SECURITY-BOOTSTRAP role (F7.1, F71-D7, optional: `security_bootstrap_principal_arns`):
+#   a separate CUSTOMER-OWNED role that alone applies the resource policies of the trust
+#   resources (activation-table resource policy, tenant trust-secret policies, the activation-
+#   table and revocation-ledger KMS key policies, the revocation-ledger bucket). The workload
+#   apply role is explicitly DENIED those actions, so the deployment pipeline can never grant
+#   itself access to, or weaken, a trust policy. The customer may instead provide its own role
+#   with policies/apply_security_bootstrap.json.tpl (output `rendered_policies`). Its name sits
+#   under the pipeline prefix, so the workload apply role can never modify it.
+#
 # Target model for customers (Phase 3): the customer owns Git, CI/CD and these roles; their
 # pipeline PULLS the generated Terraform. Panasa holds no customer credentials (F0, R57/R58).
 
@@ -81,6 +90,16 @@ variable "audit_bucket_name" {
 variable "max_session_seconds" {
   type    = number
   default = 3600
+}
+
+variable "security_bootstrap_principal_arns" {
+  description = "F71-D7: customer principals allowed to assume the security-bootstrap role (empty: no role created; the customer supplies its own with the rendered policy)"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for a in var.security_bootstrap_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:(role|user)/[A-Za-z0-9+=,.@_/-]+$", a))])
+    error_message = "security_bootstrap_principal_arns must be IAM role or user ARNs (never a wildcard or an account root)."
+  }
 }
 
 variable "tags" {
@@ -180,6 +199,49 @@ resource "aws_iam_role_policy" "apply" {
   name   = "apply-approved-resources"
   role   = aws_iam_role.apply.id
   policy = templatefile("${path.module}/policies/apply_${var.kind}.json.tpl", local.template_vars)
+}
+
+# --- F71-D7: customer security-bootstrap role (separate from workload deployment) ---------------
+
+locals {
+  rendered_policies = {
+    plan               = templatefile("${path.module}/policies/plan_readonly.json.tpl", local.template_vars)
+    apply              = templatefile("${path.module}/policies/apply_${var.kind}.json.tpl", local.template_vars)
+    boundary           = templatefile("${path.module}/policies/boundary_workload.json.tpl", local.template_vars)
+    security_bootstrap = templatefile("${path.module}/policies/apply_security_bootstrap.json.tpl", local.template_vars)
+  }
+}
+
+resource "aws_iam_role" "security_bootstrap" {
+  count = length(var.security_bootstrap_principal_arns) > 0 ? 1 : 0
+  name  = "${local.prefix}-security-bootstrap"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { AWS = var.security_bootstrap_principal_arns }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+  max_session_duration = var.max_session_seconds
+  tags                 = var.tags
+}
+
+resource "aws_iam_role_policy" "security_bootstrap" {
+  count  = length(aws_iam_role.security_bootstrap)
+  name   = "security-bootstrap-trust-resources"
+  role   = aws_iam_role.security_bootstrap[0].id
+  policy = local.rendered_policies.security_bootstrap
+}
+
+output "rendered_policies" {
+  description = "Rendered policy documents (plan, apply, boundary, security_bootstrap) for review and tests"
+  value       = local.rendered_policies
+}
+
+output "security_bootstrap_role_arn" {
+  description = "null when the customer supplies its own security-bootstrap role"
+  value       = one(aws_iam_role.security_bootstrap[*].arn)
 }
 
 output "plan_role_arn" {

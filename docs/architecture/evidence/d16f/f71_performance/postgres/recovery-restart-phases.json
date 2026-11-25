@@ -1,0 +1,10 @@
+{
+  "tenant_id": "ld8c50db-t1",
+  "replica": 0,
+  "new_pid": 9908,
+  "kill_to_port_free_s": 2.058,
+  "kill_to_health_s": 3.591,
+  "kill_to_agents_active_s": 4.749,
+  "kill_to_first_chat_s": 4.971,
+  "first_chat_status": 200
+}

@@ -225,7 +225,8 @@ async def test_status_reads_replace_record_reads_per_run() -> None:
     source.loads = 0
     reads = d.world.status.reads
     await loop.start(d.request(), make_ctx())
-    assert source.loads == 0 and d.world.status.reads == reads + 1
+    # one status read at admission, one at response release (D16F F7.1, F71-D9)
+    assert source.loads == 0 and d.world.status.reads == reads + 2
 
 
 async def test_outside_production_without_status_the_record_is_reverified() -> None:

@@ -1,0 +1,17 @@
+{
+  "source": ["aws.ecs"],
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "userIdentity": {"arn": [{"anything-but": {"wildcard": ${allowed_identities}}}]},
+    "$or": [
+      {"eventName": ["RegisterTaskDefinition"], "requestParameters": {"taskRoleArn": [{"exists": true}]}},
+      {"eventName": ["RegisterTaskDefinition"], "requestParameters": {"executionRoleArn": [{"exists": true}]}},
+      {"eventName": ["RegisterTaskDefinition"], "requestParameters": {"volumes": [{"exists": true}]}},
+      {"eventName": ["RunTask", "StartTask"], "requestParameters": {"overrides": {"taskRoleArn": [{"exists": true}]}}},
+      {"eventName": ["RunTask", "StartTask"], "requestParameters": {"overrides": {"executionRoleArn": [{"exists": true}]}}},
+      {"eventName": ["RunTask", "StartTask"], "requestParameters": {"overrides": {"containerOverrides": [{"exists": true}]}}},
+      {"eventName": ["CreateService", "UpdateService", "RunTask", "StartTask"], "requestParameters": {"enableExecuteCommand": [true]}},
+      {"eventName": ["ExecuteCommand"]}
+    ]
+  }
+}

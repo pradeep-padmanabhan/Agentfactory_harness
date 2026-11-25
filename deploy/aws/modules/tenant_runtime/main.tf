@@ -64,6 +64,9 @@ variable "environment_variables" {
         # signed-mode triggers; the configuration may not blank or fake them)
         "PANASA_TRUST_REVOCATIONS_ARN", "PANASA_TRUST_REVOCATION_POLL_SECONDS",
         "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS", "PANASA_TRUST_REVOCATION_MIN_SEQUENCE",
+        # D16F F7.1 (F71-D1/D3): the revocation ledger and the document validity bound
+        "PANASA_TRUST_LEDGER_BUCKET", "PANASA_TRUST_LEDGER_BUCKET_OWNER",
+        "PANASA_TRUST_REVOCATION_MAX_VALIDITY_SECONDS",
         "PANASA_ALLOW_PIN_ONLY", "AWS_EXECUTION_ENV", "ECS_CONTAINER_METADATA_URI",
         "ECS_CONTAINER_METADATA_URI_V4", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
         "AWS_CONTAINER_CREDENTIALS_FULL_URI",
@@ -132,16 +135,20 @@ variable "activation_anchor_sha256" {
 
 variable "revocation" {
   description = <<-EOT
-    D16F F7-D3 (AR-1124-5): runtime revocation of customer signing keys. The runtime polls the
-    tenant's customer-signed revocation document every poll_seconds and refuses every run once
-    no valid document has been applied for max_stale_seconds (approved limits: poll 30-900 s,
-    stale 120-3600 s and at least two polls). min_sequence is the deployer-pinned floor: raise it
-    after an emergency revocation so that no restart can apply an older document.
+    D16F F7-D3 (AR-1124-5), F7.1 (AR-1124-9, F71-D1/D1b/D3): runtime revocation of customer
+    signing keys and activations. The runtime reads ONLY its tenant's prefix of the customer's
+    revocation ledger (modules/revocation_ledger) every poll_seconds and refuses every run once
+    no successful read has happened for max_stale_seconds (connectivity freshness) or the newest
+    valid document has expired; max_validity_seconds bounds a document's validity (default 24 h,
+    1 h - 7 d; re-reading never extends it). Approved limits: poll 30-900 s, stale 120-3600 s
+    and at least two polls. min_sequence is the deployer-pinned floor (defence in depth; it also
+    binds old images after the F71-D1b cut-over). The F7 secret channel is retired.
   EOT
   type = object({
-    poll_seconds      = optional(number, 60)
-    max_stale_seconds = optional(number, 900)
-    min_sequence      = optional(number, 0)
+    poll_seconds         = optional(number, 60)
+    max_stale_seconds    = optional(number, 900)
+    min_sequence         = optional(number, 0)
+    max_validity_seconds = optional(number, 86400)
   })
   default = {}
   validation {
@@ -149,9 +156,11 @@ variable "revocation" {
       var.revocation.poll_seconds >= 30 && var.revocation.poll_seconds <= 900 &&
       var.revocation.max_stale_seconds >= 120 && var.revocation.max_stale_seconds <= 3600 &&
       var.revocation.max_stale_seconds >= 2 * var.revocation.poll_seconds &&
-      var.revocation.min_sequence >= 0 && floor(var.revocation.min_sequence) == var.revocation.min_sequence
+      var.revocation.min_sequence >= 0 && floor(var.revocation.min_sequence) == var.revocation.min_sequence &&
+      var.revocation.max_validity_seconds >= 3600 && var.revocation.max_validity_seconds <= 604800 &&
+      floor(var.revocation.max_validity_seconds) == var.revocation.max_validity_seconds
     )
-    error_message = "Revocation settings are outside the approved limits (poll 30-900 s, stale 120-3600 s and >= 2 polls, min_sequence a whole number >= 0)."
+    error_message = "Revocation settings are outside the approved limits (poll 30-900 s, stale 120-3600 s and >= 2 polls, min_sequence a whole number >= 0, max_validity_seconds 3600-604800 whole)."
   }
 }
 
@@ -200,11 +209,13 @@ locals {
     "cluster_arn", "runtime_repository_arn", "runtime_repository_url", "logs_kms_key_arn",
     "secrets_kms_key_arn", "permissions_boundary_arn", "db_endpoint", "activation_table_arn",
     "activation_table_kms_key_arn", "alarm_topic_arn",
+    # D16F F7.1 (F71-D1): the customer's revocation ledger (logging account)
+    "trust_ledger_bucket", "trust_ledger_bucket_owner", "trust_ledger_kms_key_arn",
   ], local.pull ? ["artifact_bucket"] : []))
   tenant_keys = toset(concat(
     [
+      # D16F F7.1 (F71-D1b): the F7 revocation secret is retired (no longer read)
       "runtime_db_secret_arn", "runtime_control_secret_arn", "activation_anchors_secret_arn",
-      "activation_revocations_secret_arn", # D16F F7-D3
     ],
     local.pull ? ["artifact_kms_key_arn"] : [],
   ))
@@ -253,6 +264,8 @@ locals {
   ] : s if local.pull]
   # D16F F6: signed activation is ALWAYS on (no variable turns it off): read-only, strongly
   # consistent GetItem on THIS tenant's partition of the activation table only.
+  ledger_bucket        = local.p["trust_ledger_bucket"]
+  ledger_key           = local.p["trust_ledger_kms_key_arn"]
   activation_table     = local.p["activation_table_arn"]
   activation_table_key = local.p["activation_table_kms_key_arn"] # "none": the AWS-managed key
   activation_statements = concat(
@@ -265,11 +278,36 @@ locals {
         Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["TENANT#${var.tenant_id}#AGENT#*"] } }
       },
       {
-        # D16F F7-D3: the running host re-reads ITS OWN tenant's revocation document
-        Sid      = "ReadOwnTenantRevocations"
+        # D16F F7.1 (F71-D1): list ITS OWN tenant's ledger entries (versions: replacements and
+        # delete markers are detected and fail closed)
+        Sid       = "ListOwnTenantRevocationLedger"
+        Effect    = "Allow"
+        Action    = ["s3:ListBucket", "s3:ListBucketVersions"]
+        Resource  = "arn:aws:s3:::${local.ledger_bucket}"
+        Condition = { StringEquals = { "s3:prefix" = "revocations/${var.tenant_id}/" } }
+      },
+      {
+        Sid      = "ReadOwnTenantRevocationLedger"
         Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = local.t["activation_revocations_secret_arn"]
+        Action   = ["s3:GetObject", "s3:GetObjectVersion"]
+        Resource = "arn:aws:s3:::${local.ledger_bucket}/revocations/${var.tenant_id}/*"
+      },
+      {
+        # start-up preflight of the ledger (Object Lock, versioning, SSE-KMS): read-only
+        Sid      = "ReadRevocationLedgerSafetySettings"
+        Effect   = "Allow"
+        Action   = ["s3:GetBucketObjectLockConfiguration", "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration"]
+        Resource = "arn:aws:s3:::${local.ledger_bucket}"
+      },
+      {
+        Sid      = "DecryptOwnTenantRevocationLedgerViaS3"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = local.ledger_key
+        Condition = {
+          StringEquals = { "kms:ViaService" = "s3.${element(split(":", local.ledger_key), 3)}.amazonaws.com" }
+          StringLike   = { "kms:EncryptionContext:aws:s3:arn" = "arn:aws:s3:::${local.ledger_bucket}/revocations/${var.tenant_id}/*" }
+        }
       },
     ],
     local.activation_table_key == "none" ? [] : [{
@@ -294,11 +332,14 @@ locals {
     PANASA_AWS_ACTIVATIONS_TABLE = element(split("/", local.activation_table), 1)
     PANASA_TRUST_ANCHORS_FILE    = "/dev/shm/panasa-secrets/activation_anchors"
     PANASA_TRUST_ANCHORS_SHA256  = var.activation_anchor_sha256
-    # D16F F7-D3: runtime revocation (mandatory in signed mode)
-    PANASA_TRUST_REVOCATIONS_ARN              = local.t["activation_revocations_secret_arn"]
-    PANASA_TRUST_REVOCATION_POLL_SECONDS      = tostring(var.revocation.poll_seconds)
-    PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS = tostring(var.revocation.max_stale_seconds)
-    PANASA_TRUST_REVOCATION_MIN_SEQUENCE      = tostring(var.revocation.min_sequence)
+    # D16F F7-D3 / F7.1 (F71-D1, D1b, D3): runtime revocation from the ledger ONLY (mandatory
+    # in signed mode; the F7 secret channel PANASA_TRUST_REVOCATIONS_ARN is retired)
+    PANASA_TRUST_LEDGER_BUCKET                   = local.ledger_bucket
+    PANASA_TRUST_LEDGER_BUCKET_OWNER             = local.p["trust_ledger_bucket_owner"]
+    PANASA_TRUST_REVOCATION_MAX_VALIDITY_SECONDS = tostring(var.revocation.max_validity_seconds)
+    PANASA_TRUST_REVOCATION_POLL_SECONDS         = tostring(var.revocation.poll_seconds)
+    PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS    = tostring(var.revocation.max_stale_seconds)
+    PANASA_TRUST_REVOCATION_MIN_SEQUENCE         = tostring(var.revocation.min_sequence)
   }
   artifact_env = { for k, v in {
     PANASA_TENANT_DELIVERY       = "reconcile"
@@ -393,7 +434,7 @@ resource "aws_cloudwatch_log_metric_filter" "revocation_poll_failed" {
 
 resource "aws_cloudwatch_metric_alarm" "revocation_poll_failed" {
   alarm_name          = "panasa-${var.environment}-rt-tenant-${var.tenant_id}-revocation-poll-failed"
-  alarm_description   = "The runtime cannot read or apply its revocation document; it will refuse every run once the stale bound passes"
+  alarm_description   = "The runtime cannot read or verify its revocation ledger; it will refuse every run once the stale bound passes"
   namespace           = "Panasa/TenantRuntime"
   metric_name         = "RevocationPollFailed"
   statistic           = "Sum"

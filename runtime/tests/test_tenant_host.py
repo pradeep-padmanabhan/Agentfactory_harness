@@ -475,7 +475,8 @@ async def test_every_run_in_the_shared_host_is_rechecked_by_the_harness(
     )
     other = _token(env, "orders")
     assert (await call(app, "POST", "/agents/orders/v1/chat", body=CHAT, token=other))[0] == 200
-    assert checked == ["payments", "orders"]  # checked per run, per agent
+    # checked per run, per agent: admission, then (orders only) response release (F71-D9)
+    assert checked == ["payments", "orders", "orders"]
     assert app.host.get("payments", 1) is not None  # the version stays published; runs refuse
 
 

@@ -19,11 +19,15 @@ from agent_harness.errors import HarnessStartupError
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from panasa_runtime_api import aws_delivery
 from panasa_runtime_api.tenant_host import TenantRuntimeHost
 from tests.test_tenant_host import _env
 
 ECS = {"ECS_CONTAINER_METADATA_URI_V4": "http://169.254.170.2/v4/task-container"}
-REVOCATIONS_ARN = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/tenant-a/revocations"
+LEDGER = {  # F7.1 (F71-D1): the revocation ledger replaces the F7 secret channel
+    "PANASA_TRUST_LEDGER_BUCKET": "customer-trust-ledger",
+    "PANASA_TRUST_LEDGER_BUCKET_OWNER": "222222222222",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -39,15 +43,32 @@ def _no_aws(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
     monkeypatch.delenv("AWS_PROFILE", raising=False)
+    # these tests never read the ledger: a stand-in source keeps them independent of S3
+    monkeypatch.setattr(aws_delivery, "ledger_source", lambda env: object())
+
+
+def _pem() -> str:
+    key = ec.generate_private_key(ec.SECP256R1()).public_key()
+    return key.public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
 
 
 def _anchors(tmp: Path, name: str = "anchors.json") -> tuple[str, str]:
-    key = ec.generate_private_key(ec.SECP256R1()).public_key()
-    pem = key.public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
+    """F71-D2: separate activation and revocation authorities (required in AWS)."""
     document = json.dumps(
         {
             "anchors": [
-                {"key_id": "customer-1", "algorithm": "ECDSA_P256_SHA256", "public_key_pem": pem}
+                {
+                    "key_id": "customer-act-1",
+                    "algorithm": "ECDSA_P256_SHA256",
+                    "public_key_pem": _pem(),
+                    "usage": ["activation"],
+                },
+                {
+                    "key_id": "customer-rev-1",
+                    "algorithm": "ECDSA_P256_SHA256",
+                    "public_key_pem": _pem(),
+                    "usage": ["revocation"],
+                },
             ]
         }
     ).encode()
@@ -65,8 +86,7 @@ def _signed(tmp: Path, **extra: str) -> dict[str, str]:
         "PANASA_AWS_ACTIVATIONS_TABLE": "customer-activations",
         "PANASA_TRUST_ANCHORS_FILE": path,
         "PANASA_TRUST_ANCHORS_SHA256": digest,
-        # F7-D3: runtime revocation is mandatory in signed mode
-        "PANASA_TRUST_REVOCATIONS_ARN": REVOCATIONS_ARN,
+        **LEDGER,  # F7.1: the revocation ledger is mandatory in signed mode
     }
     settings.update(extra)
     return _env(tmp, "tenant-a", **settings)

@@ -13,7 +13,18 @@ guard records any other connection attempt). Run it with the runtime virtual env
     runtime/.venv/Scripts/python.exe deploy/local/load/local_tenant.py pg-drop --pg DIR/pg.json
 
 ``up`` writes ``manifest.json`` (consumed by ``run_load.py``): base URLs, process ids, and
-the PATHS of the control and agent credential files (never their values).
+the PATHS of the control, agent and operator credential files (never their values). Each
+agent's data directory also gets an ``operator_token`` file (the local deployer's operator
+credential, ``hitl:decide`` + ``run:read`` for exactly that agent) so the driver can resolve
+run ids through THAT tenant's operator run view (F7.1 identity checks).
+
+F7.1 additions: every synthetic tenant gets a unique CANARY marker (``manifest`` ``canary``);
+with ``--rag`` the marker is the title of an extra synthetic document in that tenant's
+knowledge base, so citations reveal which tenant's data answered. ``--shared-kb`` puts every
+tenant's knowledge base in ONE SQLite index file (tenant-scoped rows in a shared store).
+``--replicas N`` (PostgreSQL stores only) starts N tenant-host processes for EACH tenant on the
+same database and tenant root (manifest entries share ``tenant_id``, differ in ``replica``).
+``cluster-check`` reports, read-only, whether another runner holds the shared test cluster.
 
 ``pg-create`` makes ONE disposable database (``panasa_f_<12 hex>``, marked disposable, routine
 migrations only: gated migrations such as 0024-0027 are never activated) and one runtime login
@@ -50,6 +61,7 @@ _ADMIN_SECRET: Final = {
     "panasa_migrator": "pg_migrator",
     "panasa_provisioner": "pg_provisioner",
 }
+LOCK_KEY: Final = 0x50414E4153415445 & 0x7FFF_FFFF_FFFF_FFFF  # shared_cluster_lock.LOCK_KEY
 SYNTHETIC_DOCS: Final = {
     "refunds.md": "# Refund policy\n\nCustomers may request a refund within 30 days of "
     "purchase. Refunds over 100 pounds need a receipt.",
@@ -90,6 +102,7 @@ def _prepare_agent(root: Path, tenant: str, agent: str, rag_kb: str | None) -> d
     (target / "1.json").write_text(artifact.model_dump_json(), encoding="utf-8")
     (data / "catalog.json").write_text(json.dumps(example_catalog()), encoding="utf-8")
     local_token(data / "developer_token")  # created now so the driver can read the file
+    local_token(data / "operator_token")  # deployer-written operator credential (run:read)
     return {
         "agent_id": agent,
         "version": 1,
@@ -97,11 +110,23 @@ def _prepare_agent(root: Path, tenant: str, agent: str, rag_kb: str | None) -> d
         "kind": "rag" if rag_kb else "standard",
         "path_prefix": f"/agents/{agent}/v1",
         "token_file": str(data / "developer_token"),
+        "operator_token_file": str(data / "operator_token"),
         "data_dir": str(data),
+        "kb_id": rag_kb,
     }
 
 
-async def _seed_kb(path: Path, tenant: str) -> str:
+def canary_document(marker: str) -> tuple[str, str]:
+    """The tenant's canary document: its TITLE is the marker (citations carry titles, never
+    text); its text overlaps the RAG scenario's refund question so retrieval selects it."""
+    return (
+        f"{marker}.md",
+        f"# Refund request window {marker}\n\nHow long do I have to request a refund? "
+        f"Refund requests for this synthetic tenant are accepted within 30 days ({marker}).",
+    )
+
+
+async def _seed_kb(path: Path, tenant: str, marker: str) -> str:
     import hashlib
 
     from panasa_rag_engine.adapters import (
@@ -122,14 +147,17 @@ async def _seed_kb(path: Path, tenant: str) -> str:
         ChunkingConfig(chunk_chars=300, overlap_chars=40),
         frozenset({ALL_AGENTS}),
     )
-    hashes = [hashlib.sha256(t.encode()).hexdigest() for t in SYNTHETIC_DOCS.values()]
+    docs = dict(SYNTHETIC_DOCS)
+    name, text = canary_document(marker)
+    docs[name] = text
+    hashes = [hashlib.sha256(t.encode()).hexdigest() for t in docs.values()]
     pipeline = IngestionPipeline(
         index,
         embedder,
         TrustedFixtureScanner(hashes, allow_test_use=True),
         PhraseInjectionScreen(),
     )
-    for name, text in SYNTHETIC_DOCS.items():
+    for name, text in docs.items():
         await pipeline.ingest(tenant, kb.kb_id, Upload(name, text.encode()))
     return str(kb.kb_id)
 
@@ -221,14 +249,17 @@ def up(args: argparse.Namespace) -> dict[str, Any]:
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     pg = json.loads(Path(args.pg).read_text(encoding="utf-8")) if args.pg else None
+    if args.replicas < 1 or (args.replicas > 1 and pg is None):
+        raise SystemExit("refused: --replicas > 1 needs PostgreSQL stores (--pg)")
     tenants = []
+    port = args.port_base
     for i in range(args.tenants):
         tenant_id = pg["tenants"][i]["tenant_id"] if pg else f"load-t{i + 1}"
         root = out / "runtimes" / tenant_id
         root.mkdir(parents=True, exist_ok=True)
         control = out / f"{tenant_id}.control"
         control.write_text(secrets.token_urlsafe(36), encoding="utf-8")
-        port = args.port_base + i
+        canary = "cnry" + secrets.token_hex(5)
         env = {
             "RUNTIME_ENVIRONMENT": "development",
             "PANASA_DEPLOYMENT_TARGET": "local",
@@ -263,22 +294,31 @@ def up(args: argparse.Namespace) -> dict[str, Any]:
             _prepare_agent(root, tenant_id, f"agent-{j + 1}", None) for j in range(args.agents)
         ]
         if args.rag:
-            kb_file = root / "kb.sqlite"
-            kb_id = asyncio.run(_seed_kb(kb_file, tenant_id))
+            kb_file = out / "kb-shared.sqlite" if args.shared_kb else root / "kb.sqlite"
+            kb_id = asyncio.run(_seed_kb(kb_file, tenant_id, canary))
             env["PANASA_KB_STORE_FILE"] = str(kb_file)
             agents.append(_prepare_agent(root, tenant_id, "rag-agent", kb_id))
-        tenants.append(
-            {
-                "tenant_id": tenant_id,
-                "base_url": f"http://127.0.0.1:{port}",
-                "control_token_file": str(control),
-                "log": str(out / f"{tenant_id}.log"),
-                "egress_file": env["PANASA_EGRESS_GUARD_FILE"],
-                "store": "postgres" if pg else "sqlite",
-                "env": env,  # paths and settings only; no credential values
-                "agents": agents,
-            }
-        )
+        for replica in range(args.replicas):
+            suffix = f"-r{replica}" if replica else ""
+            renv = dict(env)
+            renv["PANASA_RUNTIME_PORT"] = str(port)
+            renv["PANASA_EGRESS_GUARD_FILE"] = str(out / f"{tenant_id}{suffix}.egress")
+            tenants.append(
+                {
+                    "tenant_id": tenant_id,
+                    "replica": replica,
+                    "canary": canary,
+                    "base_url": f"http://127.0.0.1:{port}",
+                    "control_token_file": str(control),
+                    "log": str(out / f"{tenant_id}{suffix}.log"),
+                    "egress_file": renv["PANASA_EGRESS_GUARD_FILE"],
+                    "store": "postgres" if pg else "sqlite",
+                    "shared_kb": bool(args.rag and args.shared_kb),
+                    "env": renv,  # paths and settings only; no credential values
+                    "agents": agents,
+                }
+            )
+            port += 1
     for tenant in tenants:
         tenant["pid"] = _spawn(tenant)
     for tenant in tenants:
@@ -298,6 +338,7 @@ def up(args: argparse.Namespace) -> dict[str, Any]:
         "tenants": [
             {
                 "tenant_id": t["tenant_id"],
+                "replica": t["replica"],
                 "pid": t["pid"],
                 "base_url": t["base_url"],
                 "agents": [a["agent_id"] for a in t["agents"]],
@@ -329,6 +370,7 @@ def restart(args: argparse.Namespace) -> dict[str, Any]:
         t
         for t in manifest["tenants"]
         if t["tenant_id"] == (args.tenant or manifest["tenants"][0]["tenant_id"])
+        and t.get("replica", 0) == args.replica
     )
     if args.delay:
         time.sleep(args.delay)
@@ -351,11 +393,18 @@ def restart(args: argparse.Namespace) -> dict[str, Any]:
     agent = tenant["agents"][0]
     token = Path(agent["token_file"]).read_text(encoding="utf-8").strip()
     body = {"message": "status after restart?", "session_id": "restart-probe"}
-    status, _ = _request(tenant["base_url"] + agent["path_prefix"] + "/chat", "POST", body, token)
+    url = tenant["base_url"] + agent["path_prefix"] + "/chat"
+    status, _ = _request(url, "POST", body, token)
+    for _ in range(300):  # busy under load or still initialising: retry later (bounded)
+        if status not in (429, 503):
+            break
+        time.sleep(0.2)
+        status, _ = _request(url, "POST", body, token)
     t_chat = time.perf_counter()
     path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return {
         "tenant_id": tenant["tenant_id"],
+        "replica": tenant.get("replica", 0),
         "new_pid": tenant["serving_pid"],
         "kill_to_port_free_s": round(t_down - t0, 3),
         "kill_to_health_s": round(t_health - t0, 3),
@@ -461,6 +510,33 @@ async def _pg_drop(record: dict[str, Any]) -> dict[str, Any]:
     return {"dropped_database": name, "dropped_roles": len(record["tenants"])}
 
 
+async def _cluster_check() -> dict[str, Any]:
+    """READ-ONLY: is the shared test cluster in use by another runner? The runners' advisory
+    lock lives in another database; ``pg_locks`` shows it from the maintenance database.
+    Also lists other client sessions by database (names and counts only)."""
+    from panasa_providers_postgres.connection import connect
+
+    admin = await connect(_admin("postgres", "postgres"), application_name="f71-load-check")
+    try:
+        holder = await admin.fetchrow(
+            "SELECT a.pid, a.application_name FROM pg_locks l JOIN pg_stat_activity a "
+            "ON a.pid = l.pid WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1 "
+            "AND l.classid::bigint * 4294967296 + l.objid::bigint = $1",
+            LOCK_KEY,
+        )
+        rows = await admin.fetch(
+            "SELECT coalesce(datname, '-') AS d, count(*) AS n FROM pg_stat_activity "
+            "WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() GROUP BY 1"
+        )
+    finally:
+        await admin.close()
+    return {
+        "busy": holder is not None,
+        "holder_application": None if holder is None else holder["application_name"],
+        "sessions_by_database": {r["d"]: r["n"] for r in rows},
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -477,17 +553,21 @@ def main() -> int:
     u.add_argument("--pg", help="pg.json written by pg-create (PostgreSQL stores)")
     u.add_argument("--db-max-connections", type=int, default=10)
     u.add_argument("--db-acquire-timeout", type=float, default=5.0)
+    u.add_argument("--replicas", type=int, default=1, help="processes per tenant (needs --pg)")
+    u.add_argument("--shared-kb", action="store_true", help="one SQLite KB file, all tenants")
     d = sub.add_parser("down")
     d.add_argument("--manifest", required=True)
     r = sub.add_parser("restart")
     r.add_argument("--manifest", required=True)
     r.add_argument("--tenant")
+    r.add_argument("--replica", type=int, default=0)
     r.add_argument("--delay", type=float, default=0.0)
     c = sub.add_parser("pg-create")
     c.add_argument("--out", required=True)
     c.add_argument("--tenants", type=int, default=1)
     p = sub.add_parser("pg-drop")
     p.add_argument("--pg", required=True)
+    sub.add_parser("cluster-check")
     args = parser.parse_args()
     if args.command == "up":
         result = up(args)
@@ -495,6 +575,8 @@ def main() -> int:
         result = down(args)
     elif args.command == "restart":
         result = restart(args)
+    elif args.command == "cluster-check":
+        result = asyncio.run(_cluster_check())
     elif args.command == "pg-create":
         Path(args.out).mkdir(parents=True, exist_ok=True)
         result = asyncio.run(_pg_create(Path(args.out), args.tenants))

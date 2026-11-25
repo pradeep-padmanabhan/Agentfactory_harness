@@ -51,8 +51,57 @@ variable "deployment_pipeline_role_arns" {
 }
 
 variable "deployment_guarded_role_names" {
-  description = "F7-D2 L3: every other role in the account that could otherwise deploy; the guard policy is attached to each (mandatory)"
+  description = "F7.1 (F71-D5): pipeline-managed panasa-<env>-* roles (never panasa-<env>-cicd-*) that receive the inline copy of the guard; the platform task roles are always added. Other roles: the customer-attached SCP (output deployment_guard_scp_json) or the operator snippet (mandatory)"
   type        = list(string)
+}
+
+variable "deployment_us_east_1_alarm_target_arn" {
+  description = "F7.1 (F71-D5): target of the us-east-1 IAM/Organizations detective rule (a us-east-1 SNS topic, or the home event bus with deployment_us_east_1_alarm_target_role_arn)"
+  type        = string
+}
+
+variable "deployment_us_east_1_alarm_target_role_arn" {
+  type    = string
+  default = null
+}
+
+variable "break_glass_mechanism" {
+  description = "F7.1 (F71-D6): iam_user_mfa or identity_center (customer decision; no default)"
+  type        = string
+}
+
+variable "break_glass_identity_tag_key" {
+  description = "identity_center: the principal tag that identifies the break-glass operator"
+  type        = string
+  default     = "PanasaBreakGlassOperator"
+}
+
+# F7.1 (F71-D1): the customer's revocation ledger in the LOGGING account (modules/revocation_ledger
+# in ../logging, applied by the customer's security-bootstrap role). Published to the tenant
+# runtimes as platform parameters; the platform never reads or writes the ledger itself.
+variable "trust_ledger_bucket" {
+  type = string
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.trust_ledger_bucket))
+    error_message = "trust_ledger_bucket must be an S3 bucket name."
+  }
+}
+
+variable "trust_ledger_bucket_owner" {
+  description = "The logging account that owns the ledger (sent as ExpectedBucketOwner)"
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.trust_ledger_bucket_owner)) && var.trust_ledger_bucket_owner != var.account_id
+    error_message = "trust_ledger_bucket_owner must be the 12-digit LOGGING account (not this workload account)."
+  }
+}
+
+variable "trust_ledger_kms_key_arn" {
+  type = string
+  validation {
+    condition     = can(regex("^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[A-Za-z0-9-]+$", var.trust_ledger_kms_key_arn))
+    error_message = "trust_ledger_kms_key_arn must be a KMS key ARN."
+  }
 }
 
 module "activation_trust" {
@@ -65,25 +114,60 @@ module "activation_trust" {
   trust_publisher_role_arn        = var.trust_publisher_role_arn
   break_glass_role_arn            = var.break_glass_role_arn
   break_glass_max_session_seconds = var.break_glass_max_session_seconds
-  alarm_topic_arn                 = module.observability.alarm_topic_arn
-  activation_table_kms_key_arn    = var.activation_table_encryption.kms_key_arn
-  create_activation_table_key     = var.activation_table_encryption.create_key
-  require_customer_managed_keys   = var.activation_table_encryption.require_customer_managed_keys
-  key_admin_role_arns             = var.key_admin_role_arns
-  tenant_runtime_role_arn_pattern = "arn:aws:iam::${var.account_id}:role/panasa-${var.environment}-rt-tenant-*"
+  break_glass_mechanism           = var.break_glass_mechanism
+  break_glass_identity_tag_key    = var.break_glass_identity_tag_key
+  # F7.1 (F71-D7): the workload pipeline is denied trust resource policies; the customer's
+  # security-bootstrap role applies the documents output below.
+  trust_resource_policies_managed_by = "security_bootstrap"
+  alarm_topic_arn                    = module.observability.alarm_topic_arn
+  activation_table_kms_key_arn       = var.activation_table_encryption.kms_key_arn
+  create_activation_table_key        = var.activation_table_encryption.create_key
+  require_customer_managed_keys      = var.activation_table_encryption.require_customer_managed_keys
+  key_admin_role_arns                = var.key_admin_role_arns
+  tenant_runtime_role_arn_pattern    = "arn:aws:iam::${var.account_id}:role/panasa-${var.environment}-rt-tenant-*"
 }
 
 module "deployment_guard" {
-  source               = "../../../modules/deployment_guard"
+  source = "../../../modules/deployment_guard"
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
   environment          = var.environment
   pipeline_role_arns   = var.deployment_pipeline_role_arns
   break_glass_role_arn = var.break_glass_role_arn
-  guarded_role_names   = var.deployment_guarded_role_names
+  pipeline_managed_role_names = distinct(concat(var.deployment_guarded_role_names, [
+    element(split("/", module.control_plane.task_role_arn), 1),
+    element(split("/", module.decision_authority.task_role_arn), 1),
+  ]))
+  us_east_1_alarm_target_arn      = var.deployment_us_east_1_alarm_target_arn
+  us_east_1_alarm_target_role_arn = var.deployment_us_east_1_alarm_target_role_arn
   protected_task_role_arn_patterns = [
     "arn:aws:iam::${var.account_id}:role/panasa-${var.environment}-*",
   ]
   ecr_repository_arns = values(module.ecr.repository_arns)
   alarm_topic_arn     = module.observability.alarm_topic_arn
+}
+
+# F7.1 outputs for the customer (nothing here is applied by the workload pipeline):
+output "trust_table_policy_json" {
+  description = "Activation-table resource policy: applied by the customer's security-bootstrap role (F71-D7)"
+  value       = module.activation_trust.table_policy_json
+}
+
+output "trust_secret_policy_json" {
+  description = "Tenant trust-secret resource policy: applied by the customer's security-bootstrap role (F71-D7)"
+  value       = module.activation_trust.secret_policy_json
+}
+
+output "deployment_guard_scp_json" {
+  description = "SCP for the customer's organisation administrator to attach (not attached by Terraform; no enforcement claimed until customer evidence)"
+  value       = module.deployment_guard.scp_json
+}
+
+output "deployment_guard_operator_policy_json" {
+  description = "The same denial for the customer's operator roles / Identity Center permission sets"
+  value       = module.deployment_guard.operator_permission_set_policy_json
 }
 
 moved {

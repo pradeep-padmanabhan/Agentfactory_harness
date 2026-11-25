@@ -10,7 +10,9 @@ credential from the secret manager; tests supply several tenants' credentials.
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
+
+import asyncpg
 
 from panasa_providers_postgres.connection import (
     ENDED_BY_SERVER,
@@ -31,6 +33,15 @@ class PoolExhaustedError(ConnectionError):
     """No connection of the budget became free within its acquire timeout (D16F-F2-R5
     backpressure). Raised BEFORE a transaction starts, so nothing executed: the caller sees a
     dependency that is temporarily unavailable, never a partial write."""
+
+
+CLUSTER_REFUSED: Final = (
+    asyncpg.exceptions.TooManyConnectionsError,  # SQLSTATE 53300
+    asyncpg.exceptions.CannotConnectNowError,  # SQLSTATE 57P03
+)
+"""The SERVER refused to open a new connection (cluster-wide connection limit reached, or
+the cluster is starting up / shutting down). Raised while the pool OPENS a connection, i.e.
+before any transaction starts: nothing executed (D16F F7.1 D1)."""
 
 
 class TenantPools(Protocol):
@@ -67,6 +78,8 @@ class _BudgetedPool:
         self.waiting = 0
         self.exhausted = 0
         """Callers refused because the budget stayed full (monitoring, AR-1120-1)."""
+        self.cluster_exhausted = 0
+        """Callers refused because the SERVER would not open a connection (D16F F7.1 D1)."""
 
     def acquire(self) -> _Acquire:
         return _Acquire(self)
@@ -78,6 +91,11 @@ class _BudgetedPool:
         except TimeoutError:
             self.exhausted += 1
             raise PoolExhaustedError("connection_budget_exhausted") from None
+        except CLUSTER_REFUSED:
+            # the pool tried to OPEN a connection and the cluster refused it: same backpressure
+            # as a full budget (nothing executed), counted separately for monitoring
+            self.cluster_exhausted += 1
+            raise PoolExhaustedError("cluster_connections_exhausted") from None
         finally:
             self.waiting -= 1
 
@@ -126,7 +144,12 @@ class ResolvedTenantPools:
                 settings = await self._resolve(tenant_id)
                 if settings is None:
                     raise UnknownTenantError("unknown tenant")
-                pool = await create_pool(settings, **self._args)
+                try:
+                    pool = await create_pool(settings, **self._args)
+                except CLUSTER_REFUSED:
+                    # F7.1 (D1, performance finding 1): the cluster refused the pool's FIRST
+                    # connections: nothing executed, the same backpressure as at acquire
+                    raise PoolExhaustedError("cluster_connections_exhausted") from None
                 if self._check_schema:  # never run against a schema this release was not built for
                     try:
                         async with pool.acquire() as connection:
@@ -140,9 +163,10 @@ class ResolvedTenantPools:
             return self._pools[tenant_id]
 
     def stats(self) -> dict[str, dict[str, int | None]]:
-        """Per resolved tenant: connections open, idle, in use, waiting callers and callers
-        refused by the budget (``None`` without a budget), and the maximum. Counts only;
-        never connection details."""
+        """Per resolved tenant: connections open, idle, in use, waiting callers, callers
+        refused by the budget and callers refused because the cluster would not open a
+        connection (``None`` without a budget), and the maximum. Counts only; never
+        connection details."""
         out: dict[str, dict[str, int | None]] = {}
         for tenant, pool in sorted(self._pools.items()):
             size, idle = pool.get_size(), pool.get_idle_size()
@@ -153,6 +177,7 @@ class ResolvedTenantPools:
                 "in_use": size - idle,
                 "waiting": pool.waiting if budgeted else None,
                 "exhausted": pool.exhausted if budgeted else None,
+                "cluster_exhausted": pool.cluster_exhausted if budgeted else None,
                 "max": pool.get_max_size(),
             }
         return out
@@ -246,6 +271,7 @@ async def tenant_tx(
 
 
 __all__ = [
+    "CLUSTER_REFUSED",
     "BorrowedPools",
     "PoolExhaustedError",
     "ResolvedTenantPools",

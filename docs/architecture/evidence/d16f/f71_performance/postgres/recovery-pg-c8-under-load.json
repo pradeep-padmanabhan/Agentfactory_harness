@@ -1,0 +1,186 @@
+{
+  "scenario": "recovery",
+  "config": {
+    "scenario": "recovery",
+    "concurrency": 8,
+    "duration": 40.0,
+    "requests": null,
+    "warmup": 0.0,
+    "timeout": 5.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": true
+  },
+  "options": {
+    "noisy_tenant": null,
+    "noisy_concurrency": null,
+    "saturate_clients": 0,
+    "saturate_after": 0.0,
+    "saturate_seconds": 0.0,
+    "load_delay": 0.0,
+    "all_tenants": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 1,
+    "hosts": 1,
+    "targets": 1
+  },
+  "summary": {
+    "measured_seconds": 40.375,
+    "requests": 737,
+    "warmup_requests": 0,
+    "throughput_rps": 18.25,
+    "success_rps": 17.46,
+    "error_rate": 0.0434,
+    "statuses": {
+      "200": 705,
+      "503": 16,
+      "exc:ConnectError": 8,
+      "exc:ReadError": 8
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 705,
+      "min_ms": 307.04,
+      "p50_ms": 378.8,
+      "p95_ms": 498.43,
+      "p99_ms": 597.55,
+      "max_ms": 724.07,
+      "mean_ms": 390.3
+    },
+    "latency_all": {
+      "count": 737,
+      "min_ms": 12.88,
+      "p50_ms": 378.8,
+      "p95_ms": 519.5,
+      "p99_ms": 2032.3,
+      "max_ms": 2040.89,
+      "mean_ms": 414.06
+    },
+    "tokens": {
+      "input": 86715,
+      "output": 6345,
+      "cost_usd_mock": 0.35532
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.07,
+      "context_controls": 0.0,
+      "input_controls": 0.12,
+      "memory": 0.0,
+      "model": 30.84,
+      "output_controls": 0.11,
+      "retrieval": 0.01
+    },
+    "controls": {
+      "ok": 705,
+      "controlled_total": 16,
+      "controlled": {
+        "503:agent_initializing": 16
+      },
+      "unexpected_5xx_total": 0,
+      "unexpected_5xx": {},
+      "transport_total": 16,
+      "transport": {
+        "exc:ConnectError:-": 8,
+        "exc:ReadError:-": 8
+      },
+      "other_4xx": {},
+      "retry_safe_refusals": 16,
+      "retry_safe_without_retry_after": 0,
+      "post_side_effect_refusals": 0,
+      "post_side_effect_with_retry_after": 0,
+      "post_side_effect_retry_safe_not_false": 0,
+      "post_side_effect_without_run_id": 0
+    },
+    "identity": {
+      "responses_checked": 705,
+      "session_mismatch": 0,
+      "run_id_missing": 0,
+      "citations": 0,
+      "citations_foreign_kb": 0,
+      "citations_foreign_canary": 0,
+      "responses_with_own_canary": 0
+    },
+    "per_tenant": {
+      "ld8c50db-t1": {
+        "requests": 737,
+        "ok": 705,
+        "success_rps": 17.46,
+        "statuses": {
+          "200": 705,
+          "503": 16,
+          "exc:ConnectError": 8,
+          "exc:ReadError": 8
+        },
+        "ok_latency": {
+          "count": 705,
+          "min_ms": 307.04,
+          "p50_ms": 378.8,
+          "p95_ms": 498.43,
+          "p99_ms": 597.55,
+          "max_ms": 724.07,
+          "mean_ms": 390.3
+        }
+      }
+    },
+    "per_target": {
+      "ld8c50db-t1/agent-1": {
+        "requests": 737,
+        "ok": 705,
+        "statuses": {
+          "200": 705,
+          "503": 16,
+          "exc:ConnectError": 8,
+          "exc:ReadError": 8
+        },
+        "ok_latency": {
+          "count": 705,
+          "min_ms": 307.04,
+          "p50_ms": 378.8,
+          "p95_ms": 498.43,
+          "p99_ms": 597.55,
+          "max_ms": 724.07,
+          "mean_ms": 390.3
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {},
+    "pg_client_backends_peak": null,
+    "pg_by_application_peak": {},
+    "pg_ungranted_locks_peak": 0,
+    "processes": {}
+  },
+  "run_verification": {
+    "run_ids_sampled": 705,
+    "resolved_in_own_tenant_view": 705,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "isolation_probes": null,
+  "recovery": {
+    "failures": 32,
+    "seconds": 5.927,
+    "recovered": true
+  },
+  "label": "pg-c8-under-load"
+}

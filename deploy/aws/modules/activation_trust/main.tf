@@ -17,10 +17,28 @@
 #     polls; it can only REMOVE trust.
 #   Values are written only by the customer trust-publisher role; policy and lifecycle changes
 #   only by break-glass.
-# * Break-glass (AR-1124-5): every break-glass write here additionally requires MFA no older
-#   than `break_glass_max_session_seconds`, and every assumption of the break-glass role raises
-#   an alarm (audited). The role's own trust policy (MFA, maximum session duration) is the
-#   customer's and must match.
+# * Break-glass (AR-1124-5; F7.1 F71-D6): the conditions depend on `break_glass_mechanism`:
+#   - "iam_user_mfa": an IAM user assumes the role with an MFA serial; every break-glass write
+#     here requires MFA no older than `break_glass_max_session_seconds` (the MFA keys are present
+#     on such sessions).
+#   - "identity_center": IAM Identity Center / SAML sessions carry NO `aws:MultiFactorAuth*` keys,
+#     so those conditions would lock break-glass out entirely (finding C7). Instead every write
+#     requires an ATTRIBUTABLE identity: `aws:SourceIdentity` set, or the principal tag
+#     `break_glass_identity_tag_key` (Identity Center "attributes for access control", e.g. the
+#     user name). MFA is enforced in the identity provider, and the session duration
+#     (<= break_glass_max_session_seconds) in the customer's permission set: neither can be
+#     checked from a resource policy (customer evidence required).
+#   Every assumption of the break-glass role raises an alarm (audited) in both modes. The
+#   role's own trust policy is the customer's and must match.
+# * Trust resource policies (F7.1 F71-D7): `trust_resource_policies_managed_by` =
+#   "security_bootstrap" leaves the table and secret resource policies to the customer's
+#   security-bootstrap role (modules/cicd_roles policies/apply_security_bootstrap.json.tpl):
+#   the workload pipeline is denied every resource-policy change on these resources. The
+#   documents are in the outputs `table_policy_json` / `secret_policy_json`.
+# * Retired (F7.1 F71-D1b): the per-tenant `trust-revocations` secrets are FROZEN. The runtime
+#   reads only the revocation ledger (modules/revocation_ledger); nothing reads these secrets and
+#   the platform no longer publishes them. They are kept (prevent_destroy) so that a rollback
+#   can never restore an older document as an authority.
 # * Deletion protection: the table and the secrets carry `prevent_destroy`, so an accidental
 #   replacement or removal fails at PLAN time (not midway through apply). Decommissioned tenants
 #   keep their secrets (`decommissioned_tenants`) until the documented break-glass removal.
@@ -96,6 +114,35 @@ variable "break_glass_max_session_seconds" {
   }
 }
 
+variable "break_glass_mechanism" {
+  description = "F71-D6: how break-glass sessions are obtained: iam_user_mfa (MFA-age conditions) or identity_center (attributable identity; MFA and session length enforced by the customer's IdP / permission set)"
+  type        = string
+  validation {
+    condition     = contains(["iam_user_mfa", "identity_center"], var.break_glass_mechanism)
+    error_message = "break_glass_mechanism must be iam_user_mfa or identity_center."
+  }
+}
+
+variable "break_glass_identity_tag_key" {
+  description = "identity_center: principal tag (Identity Center attribute for access control) that identifies the person; aws:SourceIdentity is accepted instead"
+  type        = string
+  default     = "PanasaBreakGlassOperator"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.:/=+@-]{1,128}$", var.break_glass_identity_tag_key))
+    error_message = "break_glass_identity_tag_key must be a valid IAM tag key."
+  }
+}
+
+variable "trust_resource_policies_managed_by" {
+  description = "F71-D7: this_stack (module creates the table/secret resource policies) or security_bootstrap (the customer's security-bootstrap role applies the output documents)"
+  type        = string
+  default     = "this_stack"
+  validation {
+    condition     = contains(["this_stack", "security_bootstrap"], var.trust_resource_policies_managed_by)
+    error_message = "trust_resource_policies_managed_by must be this_stack or security_bootstrap."
+  }
+}
+
 variable "alarm_topic_arn" {
   description = "Where break-glass role assumptions are reported (required: break-glass is audited)"
   type        = string
@@ -142,9 +189,11 @@ locals {
   table_name    = "panasa-${var.environment}-activations"
   all_tenants   = toset(concat(var.tenants, var.decommissioned_tenants))
   table_key_arn = var.activation_table_kms_key_arn != null ? var.activation_table_kms_key_arn : (var.create_activation_table_key ? aws_kms_key.activation_table[0].arn : null)
-  # Break-glass is restricted (only these statements' exceptions), time-limited (MFA age) and
-  # audited (alarm on assumption). Two statements because IAM ANDs conditions in one statement.
-  break_glass_time_limits = [
+  # Break-glass is restricted (only these statements' exceptions), conditioned per mechanism
+  # (F71-D6) and audited (alarm on assumption). iam_user_mfa: two statements because IAM ANDs
+  # conditions in one statement. identity_center: one statement, denied when BOTH the source
+  # identity and the identity tag are absent (no MFA keys: absent on federated sessions).
+  break_glass_time_limits = var.break_glass_mechanism == "iam_user_mfa" ? [
     {
       Sid       = "BreakGlassNeedsMfa"
       Condition = { ArnEquals = { "aws:PrincipalArn" = var.break_glass_role_arn }, BoolIfExists = { "aws:MultiFactorAuthPresent" = "false" } }
@@ -153,7 +202,19 @@ locals {
       Sid       = "BreakGlassSessionIsTimeLimited"
       Condition = { ArnEquals = { "aws:PrincipalArn" = var.break_glass_role_arn }, NumericGreaterThanIfExists = { "aws:MultiFactorAuthAge" = tostring(var.break_glass_max_session_seconds) } }
     },
+    ] : [
+    {
+      Sid = "BreakGlassNeedsAnAttributableIdentity"
+      Condition = {
+        ArnEquals = { "aws:PrincipalArn" = var.break_glass_role_arn }
+        Null = {
+          "aws:SourceIdentity"                                   = "true"
+          "aws:PrincipalTag/${var.break_glass_identity_tag_key}" = "true"
+        }
+      }
+    },
   ]
+  manage_policies = var.trust_resource_policies_managed_by == "this_stack"
   secret_write_actions = [
     "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret",
     "secretsmanager:UpdateSecretVersionStage", "secretsmanager:RotateSecret",
@@ -289,8 +350,19 @@ resource "aws_dynamodb_table" "activations" {
 }
 
 resource "aws_dynamodb_resource_policy" "activations" {
+  # F71-D7: applied here, or by the customer's security-bootstrap role from `table_policy_json`
+  count        = local.manage_policies ? 1 : 0
   resource_arn = aws_dynamodb_table.activations.arn
-  policy = jsonencode({
+  policy       = local.table_policy
+}
+
+moved {
+  from = aws_dynamodb_resource_policy.activations
+  to   = aws_dynamodb_resource_policy.activations[0]
+}
+
+locals {
+  table_policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(
       [{
@@ -329,7 +401,7 @@ resource "aws_secretsmanager_secret" "tenant_activation_anchors" {
 }
 
 resource "aws_secretsmanager_secret_policy" "tenant_activation_anchors" {
-  for_each   = aws_secretsmanager_secret.tenant_activation_anchors
+  for_each   = local.manage_policies ? aws_secretsmanager_secret.tenant_activation_anchors : {}
   secret_arn = each.value.arn
   policy     = local.secret_policy
 }
@@ -348,7 +420,7 @@ resource "aws_secretsmanager_secret" "tenant_trust_revocations" {
 }
 
 resource "aws_secretsmanager_secret_policy" "tenant_trust_revocations" {
-  for_each   = aws_secretsmanager_secret.tenant_trust_revocations
+  for_each   = local.manage_policies ? aws_secretsmanager_secret.tenant_trust_revocations : {}
   secret_arn = each.value.arn
   policy     = local.secret_policy
 }
@@ -393,7 +465,7 @@ output "anchors_secret_arns" {
 }
 
 output "revocations_secret_arns" {
-  description = "Active tenants only"
+  description = "RETIRED (F71-D1b): frozen secrets, read by nothing; the platform no longer publishes them. Active tenants only"
   value       = { for t in var.tenants : t => aws_secretsmanager_secret.tenant_trust_revocations[t].arn }
 }
 
@@ -402,5 +474,10 @@ output "secret_policy_json" {
 }
 
 output "table_policy_json" {
-  value = aws_dynamodb_resource_policy.activations.policy
+  description = "The activation table's resource policy (applied by the customer's security-bootstrap role when trust_resource_policies_managed_by = security_bootstrap)"
+  value       = local.table_policy
+}
+
+output "trust_resource_policies_managed_by" {
+  value = var.trust_resource_policies_managed_by
 }

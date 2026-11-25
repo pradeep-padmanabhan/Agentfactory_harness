@@ -1,0 +1,10 @@
+{
+  "tenant_id": "load-t1",
+  "replica": 0,
+  "new_pid": 10420,
+  "kill_to_port_free_s": 2.068,
+  "kill_to_health_s": 3.596,
+  "kill_to_agents_active_s": 5.091,
+  "kill_to_first_chat_s": 5.246,
+  "first_chat_status": 200
+}

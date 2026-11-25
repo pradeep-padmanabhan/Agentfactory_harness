@@ -1,0 +1,15 @@
+{
+  "source": ["aws.ecs", "aws.ecr", "aws.scheduler", "aws.events"],
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventName": [
+      "RegisterTaskDefinition", "DeregisterTaskDefinition", "DeleteTaskDefinitions",
+      "CreateService", "UpdateService", "DeleteService", "RunTask", "StartTask", "ExecuteCommand",
+      "CreateTaskSet", "UpdateTaskSet", "DeleteTaskSet", "UpdateServicePrimaryTaskSet",
+      "PutImage", "InitiateLayerUpload", "UploadLayerPart", "CompleteLayerUpload", "BatchDeleteImage",
+      "SetRepositoryPolicy", "DeleteRepositoryPolicy", "PutImageTagMutability", "PutLifecyclePolicy",
+      "DeleteRepository", "CreateSchedule", "UpdateSchedule", "PutTargets"
+    ],
+    "userIdentity": {"arn": [{"anything-but": {"wildcard": ${allowed_identities}}}]}
+  }
+}

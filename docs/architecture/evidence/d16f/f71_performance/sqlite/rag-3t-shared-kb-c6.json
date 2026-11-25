@@ -1,0 +1,263 @@
+{
+  "scenario": "rag",
+  "config": {
+    "scenario": "rag",
+    "concurrency": 6,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 3.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "options": {
+    "noisy_tenant": null,
+    "noisy_concurrency": null,
+    "saturate_clients": 0,
+    "saturate_after": 0.0,
+    "saturate_seconds": 0.0,
+    "all_tenants": true
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "sqlite"
+    ],
+    "tenants": 3,
+    "hosts": 3,
+    "targets": 3
+  },
+  "summary": {
+    "measured_seconds": 20.338,
+    "requests": 317,
+    "warmup_requests": 50,
+    "throughput_rps": 15.59,
+    "success_rps": 15.59,
+    "error_rate": 0.0,
+    "statuses": {
+      "200": 317
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 317,
+      "min_ms": 245.85,
+      "p50_ms": 362.13,
+      "p95_ms": 505.83,
+      "p99_ms": 552.45,
+      "max_ms": 652.33,
+      "mean_ms": 378.33
+    },
+    "latency_all": {
+      "count": 317,
+      "min_ms": 245.85,
+      "p50_ms": 362.13,
+      "p95_ms": 505.83,
+      "p99_ms": 552.45,
+      "max_ms": 652.33,
+      "mean_ms": 378.33
+    },
+    "tokens": {
+      "input": 83678,
+      "output": 3170,
+      "cost_usd_mock": 0.298584
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.11,
+      "context_controls": 0.49,
+      "input_controls": 0.15,
+      "memory": 0.01,
+      "model": 48.33,
+      "output_controls": 0.16,
+      "retrieval": 70.91
+    },
+    "controls": {
+      "ok": 317,
+      "controlled_total": 0,
+      "controlled": {},
+      "unexpected_5xx_total": 0,
+      "unexpected_5xx": {},
+      "transport_total": 0,
+      "transport": {},
+      "other_4xx": {},
+      "retry_safe_refusals": 0,
+      "retry_safe_without_retry_after": 0,
+      "post_side_effect_refusals": 0,
+      "post_side_effect_with_retry_after": 0,
+      "post_side_effect_retry_safe_not_false": 0,
+      "post_side_effect_without_run_id": 0
+    },
+    "identity": {
+      "responses_checked": 367,
+      "session_mismatch": 0,
+      "run_id_missing": 0,
+      "citations": 1101,
+      "citations_foreign_kb": 0,
+      "citations_foreign_canary": 0,
+      "responses_with_own_canary": 367
+    },
+    "per_tenant": {
+      "load-t1": {
+        "requests": 105,
+        "ok": 105,
+        "success_rps": 5.16,
+        "statuses": {
+          "200": 105
+        },
+        "ok_latency": {
+          "count": 105,
+          "min_ms": 246.83,
+          "p50_ms": 363.78,
+          "p95_ms": 516.56,
+          "p99_ms": 642.6,
+          "max_ms": 652.33,
+          "mean_ms": 380.5
+        }
+      },
+      "load-t2": {
+        "requests": 108,
+        "ok": 108,
+        "success_rps": 5.31,
+        "statuses": {
+          "200": 108
+        },
+        "ok_latency": {
+          "count": 108,
+          "min_ms": 269.16,
+          "p50_ms": 358.01,
+          "p95_ms": 503.97,
+          "p99_ms": 527.76,
+          "max_ms": 614.24,
+          "mean_ms": 373.03
+        }
+      },
+      "load-t3": {
+        "requests": 104,
+        "ok": 104,
+        "success_rps": 5.11,
+        "statuses": {
+          "200": 104
+        },
+        "ok_latency": {
+          "count": 104,
+          "min_ms": 245.85,
+          "p50_ms": 364.4,
+          "p95_ms": 526.61,
+          "p99_ms": 542.82,
+          "max_ms": 552.45,
+          "mean_ms": 381.63
+        }
+      }
+    },
+    "per_target": {
+      "load-t1/rag-agent": {
+        "requests": 105,
+        "ok": 105,
+        "statuses": {
+          "200": 105
+        },
+        "ok_latency": {
+          "count": 105,
+          "min_ms": 246.83,
+          "p50_ms": 363.78,
+          "p95_ms": 516.56,
+          "p99_ms": 642.6,
+          "max_ms": 652.33,
+          "mean_ms": 380.5
+        }
+      },
+      "load-t2/rag-agent": {
+        "requests": 108,
+        "ok": 108,
+        "statuses": {
+          "200": 108
+        },
+        "ok_latency": {
+          "count": 108,
+          "min_ms": 269.16,
+          "p50_ms": 358.01,
+          "p95_ms": 503.97,
+          "p99_ms": 527.76,
+          "max_ms": 614.24,
+          "mean_ms": 373.03
+        }
+      },
+      "load-t3/rag-agent": {
+        "requests": 104,
+        "ok": 104,
+        "statuses": {
+          "200": 104
+        },
+        "ok_latency": {
+          "count": 104,
+          "min_ms": 245.85,
+          "p50_ms": 364.4,
+          "p95_ms": 526.61,
+          "p99_ms": 542.82,
+          "max_ms": 552.45,
+          "mean_ms": 381.63
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {},
+    "pg_client_backends_peak": null,
+    "pg_by_application_peak": {},
+    "pg_ungranted_locks_peak": 0,
+    "processes": {
+      "load-t1": {
+        "rss_mib_max": 81.6,
+        "rss_mib_first": 81.6,
+        "cpu_seconds_used": 13.34,
+        "cpu_utilisation_one_core": 0.6
+      },
+      "load-t2": {
+        "rss_mib_max": 77.1,
+        "rss_mib_first": 77.1,
+        "cpu_seconds_used": 13.73,
+        "cpu_utilisation_one_core": 0.617
+      },
+      "load-t3": {
+        "rss_mib_max": 76.3,
+        "rss_mib_first": 76.3,
+        "cpu_seconds_used": 12.23,
+        "cpu_utilisation_one_core": 0.55
+      }
+    }
+  },
+  "run_verification": {
+    "run_ids_sampled": 367,
+    "resolved_in_own_tenant_view": 367,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "isolation_probes": {
+    "tenants": 3,
+    "probes": 36,
+    "refused": 36,
+    "leaks": 0,
+    "errors": 0,
+    "detail": {
+      "foreign_agent_token:refused:401": 6,
+      "foreign_control_token:refused:401": 6,
+      "foreign_operator_token:refused:401": 12,
+      "own_operator_foreign_run:refused:404": 12
+    }
+  },
+  "label": "3t-shared-kb-c6"
+}

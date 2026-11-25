@@ -60,6 +60,19 @@
       "Resource": "*"
     },
     {
+      "Sid": "RevocationLedgerOnlyBySecurityBootstrap",
+      "Effect": "Deny",
+      "Action": ["s3:*"],
+      "Resource": ["arn:aws:s3:::panasa-${environment}-revocation-ledger-*", "arn:aws:s3:::panasa-${environment}-revocation-ledger-*/*"]
+    },
+    {
+      "Sid": "RevocationLedgerKeyOnlyBySecurityBootstrap",
+      "Effect": "Deny",
+      "Action": ["kms:PutKeyPolicy", "kms:TagResource", "kms:UntagResource", "kms:CreateGrant", "kms:ScheduleKeyDeletion", "kms:DisableKey"],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:ResourceTag/panasa:purpose": "revocation-ledger"}}
+    },
+    {
       "Sid": "NoEscalation",
       "Effect": "Deny",
       "Action": [

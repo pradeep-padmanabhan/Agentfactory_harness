@@ -2,7 +2,11 @@
 
 from collections.abc import Iterable
 
-from panasa_runtime_core.errors import ConfigurationError, PolicyBlockedError
+from panasa_runtime_core.errors import (
+    ConfigurationError,
+    DependencyUnavailableError,
+    PolicyBlockedError,
+)
 
 
 class HarnessStartupError(ConfigurationError):
@@ -59,3 +63,23 @@ class ActivationRefusedError(PolicyBlockedError):
     def __init__(self, reasons: Iterable[str]) -> None:
         self.reasons: tuple[str, ...] = tuple(reasons)
         super().__init__()
+
+
+class RunInterruptedError(DependencyUnavailableError):
+    """D16F F7.1 (F71-D8): a store or dependency failed while a run was being started,
+    resumed or finished, or the response was withheld at release (F71-D9).
+
+    ``side_effects_possible`` is True once the run crossed its first side-effect boundary in
+    this request (a tool call started: its write-ahead journal entry was written; a HITL
+    review or a delegation was created; a resume claimed its review). Then a retry is NEVER
+    safe: recovery goes through the durable tool journal and reconciliation, never through
+    an automatic replay. False means nothing of the run executed in this request.
+
+    ``cause_code`` is a machine code only (never a message, value or payload); the original
+    exception is chained as ``__cause__`` for the composing runtime's classification."""
+
+    def __init__(self, run_id: str | None, *, side_effects_possible: bool, cause_code: str) -> None:
+        self.run_id = run_id
+        self.side_effects_possible = side_effects_possible
+        self.cause_code = cause_code
+        super().__init__(retryable=not side_effects_possible)

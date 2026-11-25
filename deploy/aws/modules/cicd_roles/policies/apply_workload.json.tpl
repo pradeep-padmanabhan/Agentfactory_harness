@@ -55,6 +55,40 @@
       "Condition": {"StringEquals": {"aws:RequestedRegion": "${region}"}}
     },
     {
+      "Sid": "ActivationTableOnly",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:CreateTable", "dynamodb:UpdateTable", "dynamodb:DescribeTable",
+        "dynamodb:UpdateContinuousBackups", "dynamodb:DescribeContinuousBackups", "dynamodb:DescribeTimeToLive",
+        "dynamodb:TagResource", "dynamodb:UntagResource", "dynamodb:ListTagsOfResource", "dynamodb:GetResourcePolicy"
+      ],
+      "Resource": ["arn:aws:dynamodb:${region}:${account_id}:table/panasa-${environment}-*"]
+    },
+    {
+      "Sid": "PanasaEventRulesOnly",
+      "Effect": "Allow",
+      "Action": [
+        "events:PutRule", "events:PutTargets", "events:DeleteRule", "events:RemoveTargets",
+        "events:DescribeRule", "events:ListTargetsByRule", "events:TagResource", "events:UntagResource", "events:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:events:${region}:${account_id}:rule/panasa-${environment}-*",
+        "arn:aws:events:us-east-1:${account_id}:rule/panasa-${environment}-*"
+      ]
+    },
+    {
+      "Sid": "MetricFiltersOnPanasaLogGroupsOnly",
+      "Effect": "Allow",
+      "Action": ["logs:PutMetricFilter", "logs:DeleteMetricFilter"],
+      "Resource": ["arn:aws:logs:${region}:${account_id}:log-group:/panasa/${environment}/*"]
+    },
+    {
+      "Sid": "PanasaRepositoryPoliciesOnly",
+      "Effect": "Allow",
+      "Action": ["ecr:SetRepositoryPolicy", "ecr:GetRepositoryPolicy"],
+      "Resource": ["arn:aws:ecr:${region}:${account_id}:repository/panasa/${environment}/*"]
+    },
+    {
       "Sid": "StateAccess",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
@@ -153,6 +187,29 @@
       "Effect": "Deny",
       "Action": ["sts:AssumeRole", "sts:AssumeRoleWithWebIdentity"],
       "Resource": "*"
+    },
+    {
+      "Sid": "TrustResourcePoliciesOnlyBySecurityBootstrap",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:PutResourcePolicy", "dynamodb:DeleteResourcePolicy",
+        "secretsmanager:PutResourcePolicy", "secretsmanager:DeleteResourcePolicy"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:*:${account_id}:table/panasa-${environment}-activations",
+        "arn:aws:dynamodb:*:${account_id}:table/panasa-${environment}-activations/*",
+        "arn:aws:secretsmanager:*:${account_id}:secret:panasa/${environment}/tenants/*"
+      ]
+    },
+    {
+      "Sid": "TrustKeyPoliciesOnlyBySecurityBootstrap",
+      "Effect": "Deny",
+      "Action": [
+        "kms:PutKeyPolicy", "kms:TagResource", "kms:UntagResource", "kms:CreateGrant",
+        "kms:ScheduleKeyDeletion", "kms:DisableKey"
+      ],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:ResourceTag/panasa:purpose": ["activation-records", "revocation-ledger"]}}
     },
     {
       "Sid": "TerraformNeverHandlesSecretValues",

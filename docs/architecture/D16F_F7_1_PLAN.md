@@ -1,7 +1,7 @@
 # D16F F7.1 — Security closure and release readiness: plan
 
-> **Status:** plan only (2026-11-24). No implementation changes have been made; this plan
-> waits for architecture approval.
+> **Status:** APPROVED for local implementation (AR-1124-9, 2026-11-24) with the decisions and
+> conditions in §8, which take precedence over §2 where they differ.
 >
 > **Basis:** AR-1124-7. F7 commit `84eabcc` is conditionally accepted as a local
 > implementation milestone. This is not final security acceptance, AWS deployment approval
@@ -327,3 +327,20 @@ C (enforcement map, apply-role alignment) → D (resilience fixes, tests) → A/
 evidence) → E (driver, scenarios) → F (matrix) → full verification (gate, tracing-on,
 emulator, Terraform with pre-established locks, driver self-tests, scenario reruns, locks,
 database fingerprints, final committed tree against the tested tree) → report → stop.
+
+## 8. Approved decisions (AR-1124-9) — binding for implementation
+
+| ID | Approved | Changes to §2 |
+|---|---|---|
+| F71-D1 | Customer-owned S3 Object Lock ledger, key- and record-level | Conditional write-once (`If-None-Match`, bucket policy denies unconditional writes); logical replacement (a new version under an existing key) and delete markers are DETECTED by listing object versions and fail closed (Object Lock alone is not relied on); contiguity from the latest checkpoint (missing entries), one version per key (conflicts), complete pagination (incomplete listings); each entry chains to its predecessor (`previous_sha256`) and is cumulative; historical signatures verify with retired revocation keys for documents issued before their retirement; bounded growth: a cumulative checkpoint at least every `PANASA_TRUST_LEDGER_CHECKPOINT_INTERVAL` entries, so startup verifies from the latest checkpoint; maximum propagation delay = poll interval plus read timeouts, documented and tested |
+| F71-D1a | Logging account, COMPLIANCE, retention configurable | Terraform module prepared and mocked only; cost/recovery/operations documented; no bucket created |
+| F71-D1b | Retire the secret channel after ledger verification | AWS signed mode reads ONLY the ledger; transition: the final secret set is published as a ledger checkpoint with a higher sequence before cut-over; rollback cannot restore revoked trust (the old images also honour the raised floor; the retired secret stays frozen) |
+| F71-D2 | Separate activation and revocation authorities REQUIRED in AWS signed mode | Anchor `usage` (`activation` / `revocation`), never both in AWS; combined/legacy only with an explicit local-development setting |
+| F71-D3 | Mandatory expiry + heartbeat; 24 h / 60 s / 15 min | Document validity and connectivity freshness tracked separately |
+| F71-D4 | Ledger-FIRST, then table reconciliation | Revocation is reported complete only after the ledger entry is re-read and verified; the runtime refuses an activation revoked in the ledger OR the table |
+| F71-D5 | Customer-attached SCP, restricted inline policies, corrected detectives | Enforcement map per account type and role type; every role-passing API reviewed |
+| F71-D6 | `iam_user_mfa` and `identity_center` | Per-mechanism conditions; both tested locally |
+| F71-D7 | Least-privilege apply-role additions | Customer security-bootstrap permissions separated from workload deployment |
+| F71-D8 | Execution-phase errors as in §2.D | `retry_safe=true` only when established; no claim of guaranteed audit fallback unless shown durable |
+| F71-D9 | Response-release verification | As §2.D.4 |
+| F71-D10 | Draft criteria only | Saturation: zero UNEXPECTED 5xx; controlled 503s measured separately |

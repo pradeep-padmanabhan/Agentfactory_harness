@@ -1,0 +1,20 @@
+test_classify_separates_unexpected_from_controlled (__main__.SelfTest.test_classify_separates_unexpected_from_controlled) ... ok
+test_config_validation (__main__.SelfTest.test_config_validation) ... ok
+test_controls_retry_semantics (__main__.SelfTest.test_controls_retry_semantics) ... ok
+test_cross_check_leaks_duplicates_and_replica_views (__main__.SelfTest.test_cross_check_leaks_duplicates_and_replica_views) ... ok
+test_histogram (__main__.SelfTest.test_histogram) ... ok
+test_identity_summary (__main__.SelfTest.test_identity_summary) ... ok
+test_in_doubt_correlation (__main__.SelfTest.test_in_doubt_correlation) ... ok
+test_inspect_response_identity (__main__.SelfTest.test_inspect_response_identity) ... ok
+test_outage_window (__main__.SelfTest.test_outage_window) ... ok
+test_percentile_nearest_rank (__main__.SelfTest.test_percentile_nearest_rank) ... ok
+test_phase_statuses (__main__.SelfTest.test_phase_statuses) ... ok
+test_probe_outcomes (__main__.SelfTest.test_probe_outcomes) ... ok
+test_summary_counts_busy_with_retry_after (__main__.SelfTest.test_summary_counts_busy_with_retry_after) ... ok
+test_targets_are_loopback_unless_allowed_and_orchestrator_always (__main__.SelfTest.test_targets_are_loopback_unless_allowed_and_orchestrator_always) ... ok
+test_targets_replicas_canaries_and_noisy_groups (__main__.SelfTest.test_targets_replicas_canaries_and_noisy_groups) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.002s
+
+OK

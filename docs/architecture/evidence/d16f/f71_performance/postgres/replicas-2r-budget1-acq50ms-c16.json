@@ -1,0 +1,218 @@
+{
+  "scenario": "replicas",
+  "config": {
+    "scenario": "replicas",
+    "concurrency": 16,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 0.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "options": {
+    "noisy_tenant": null,
+    "noisy_concurrency": null,
+    "saturate_clients": 0,
+    "saturate_after": 0.0,
+    "saturate_seconds": 0.0,
+    "all_tenants": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 1,
+    "hosts": 2,
+    "targets": 2
+  },
+  "summary": {
+    "measured_seconds": 20.125,
+    "requests": 1545,
+    "warmup_requests": 0,
+    "throughput_rps": 76.77,
+    "success_rps": 0.05,
+    "error_rate": 0.9994,
+    "statuses": {
+      "200": 1,
+      "503": 1544
+    },
+    "busy": {
+      "count": 1544,
+      "with_retry_after": 1544,
+      "statuses": {
+        "503": 1544
+      }
+    },
+    "latency_ok": {
+      "count": 1,
+      "min_ms": 360.94,
+      "p50_ms": 360.94,
+      "p95_ms": 360.94,
+      "p99_ms": 360.94,
+      "max_ms": 360.94,
+      "mean_ms": 360.94
+    },
+    "latency_all": {
+      "count": 1545,
+      "min_ms": 72.01,
+      "p50_ms": 211.94,
+      "p95_ms": 308.71,
+      "p99_ms": 345.86,
+      "max_ms": 706.91,
+      "mean_ms": 207.31
+    },
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cost_usd_mock": 0
+    },
+    "stage_ms_p95": {},
+    "controls": {
+      "ok": 1,
+      "controlled_total": 1544,
+      "controlled": {
+        "503:runtime_busy": 1544
+      },
+      "unexpected_5xx_total": 0,
+      "unexpected_5xx": {},
+      "transport_total": 0,
+      "transport": {},
+      "other_4xx": {},
+      "retry_safe_refusals": 1544,
+      "retry_safe_without_retry_after": 0,
+      "post_side_effect_refusals": 0,
+      "post_side_effect_with_retry_after": 0,
+      "post_side_effect_retry_safe_not_false": 0,
+      "post_side_effect_without_run_id": 0
+    },
+    "identity": {
+      "responses_checked": 1,
+      "session_mismatch": 0,
+      "run_id_missing": 0,
+      "citations": 0,
+      "citations_foreign_kb": 0,
+      "citations_foreign_canary": 0,
+      "responses_with_own_canary": 0
+    },
+    "per_tenant": {
+      "ld86c713-t1": {
+        "requests": 1545,
+        "ok": 1,
+        "success_rps": 0.05,
+        "statuses": {
+          "200": 1,
+          "503": 1544
+        },
+        "ok_latency": {
+          "count": 1,
+          "min_ms": 360.94,
+          "p50_ms": 360.94,
+          "p95_ms": 360.94,
+          "p99_ms": 360.94,
+          "max_ms": 360.94,
+          "mean_ms": 360.94
+        }
+      }
+    },
+    "per_target": {
+      "ld86c713-t1#r1/agent-1": {
+        "requests": 779,
+        "ok": 1,
+        "statuses": {
+          "200": 1,
+          "503": 778
+        },
+        "ok_latency": {
+          "count": 1,
+          "min_ms": 360.94,
+          "p50_ms": 360.94,
+          "p95_ms": 360.94,
+          "p99_ms": 360.94,
+          "max_ms": 360.94,
+          "mean_ms": 360.94
+        }
+      },
+      "ld86c713-t1/agent-1": {
+        "requests": 766,
+        "ok": 0,
+        "statuses": {
+          "503": 766
+        },
+        "ok_latency": {
+          "count": 0,
+          "min_ms": null,
+          "p50_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null,
+          "mean_ms": null
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {
+      "ld86c713-t1": {
+        "inflight": 8,
+        "rejected_busy": 0,
+        "db_open": 1,
+        "db_in_use": 1,
+        "db_waiting": 8,
+        "db_exhausted": 1460,
+        "db_cluster_exhausted": 0
+      },
+      "ld86c713-t1#r1": {
+        "inflight": 8,
+        "rejected_busy": 0,
+        "db_open": 1,
+        "db_in_use": 1,
+        "db_waiting": 8,
+        "db_exhausted": 1484,
+        "db_cluster_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": 3,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld86c713-t1": 2
+    },
+    "pg_ungranted_locks_peak": 0,
+    "processes": {}
+  },
+  "run_verification": {
+    "run_ids_sampled": 1,
+    "resolved_in_own_tenant_view": 0,
+    "unresolved_ok_responses": 1,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {
+      "500": 2
+    }
+  },
+  "isolation_probes": null,
+  "tool_journal": {
+    "before": {
+      "rows": 275,
+      "runs": 275,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0
+    },
+    "after": {
+      "rows": 275,
+      "runs": 275,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0
+    }
+  },
+  "label": "2r-budget1-acq50ms-c16"
+}

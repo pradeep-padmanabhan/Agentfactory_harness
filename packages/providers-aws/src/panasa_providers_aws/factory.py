@@ -47,6 +47,11 @@ from panasa_providers_aws.pending import (
     PendingTimeReference,
     PendingToolJournal,
 )
+from panasa_providers_aws.revocation_ledger import (
+    LedgerConfigurationError,
+    LedgerLocation,
+    LedgerReader,
+)
 from panasa_providers_aws.settings import (
     ENV_TRUST_ANCHORS_FILE,
     AwsProviderSettings,
@@ -99,7 +104,7 @@ def _verifier(settings: AwsProviderSettings) -> AsymmetricSignatureVerifier | No
         raise ProviderConfigurationError([f"{exc.reason}:{ENV_TRUST_ANCHORS_FILE}"]) from None
     if production and any(
         algorithm is not SignatureAlgorithm.ECDSA_P256_SHA256
-        for algorithm in verifier.key_algorithms().values()
+        for algorithm in verifier.anchor_algorithms().values()  # every anchor, any usage
     ):
         raise ProviderConfigurationError([f"non_ecdsa_p256_anchor:{ENV_TRUST_ANCHORS_FILE}"])
     return verifier
@@ -190,60 +195,34 @@ def signed_activation(env: Mapping[str, str], revocations: Any = None) -> Signed
     return SignedActivation(source=adapter, status=adapter, verifier=verifier)
 
 
-ENV_REVOCATIONS_ARN: Final = "PANASA_TRUST_REVOCATIONS_ARN"
-MAX_REVOCATION_DOCUMENT_BYTES: Final = 64 * 1024
-_SECRET_ARN: Final = re.compile(
-    r"^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]{1,512}$"
-)
+ENV_LEDGER_BUCKET: Final = "PANASA_TRUST_LEDGER_BUCKET"
+ENV_LEDGER_BUCKET_OWNER: Final = "PANASA_TRUST_LEDGER_BUCKET_OWNER"
+_ACCOUNT: Final = re.compile(r"^[0-9]{12}$")
 
 
-class RevocationSourceError(Exception):
-    """The revocation document could not be read. ``reason`` is a code (no content)."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
-class SecretRevocationSource:
-    """D16F F7-D3: reads the tenant's customer-signed revocation document from its own
-    Secrets Manager secret with the task role (written only by the customer trust publisher;
-    the secret policy is in Terraform). The bytes are AUTHENTICATED by the Harness
-    (``agent_harness.trust_revocation``), never trusted because of where they came from."""
-
-    def __init__(self, client: Any, secret_arn: str) -> None:
-        self._client = client
-        self._arn = secret_arn
-
-    async def read(self) -> bytes:
+def revocation_ledger_source(env: Mapping[str, str]) -> LedgerReader:
+    """D16F F7.1 (F71-D1, F71-D1b): the tenant runtime's READ-ONLY view of the customer-owned
+    revocation ledger (``revocations/<tenant>/``), from the deployment environment. The S3
+    client is built from the validated provider settings (task role; the endpoint override is
+    accepted only outside production, as for every other adapter). AWS signed mode reads ONLY
+    the ledger: the secret channel is retired. The bytes are AUTHENTICATED by the Harness, never
+    trusted because of where they came from. Refuses with codes only."""
+    bucket = env.get(ENV_LEDGER_BUCKET, "")
+    owner = env.get(ENV_LEDGER_BUCKET_OWNER, "")
+    problems = []
+    if not bucket:
+        problems.append(f"missing:{ENV_LEDGER_BUCKET}")
+    if not owner:
+        problems.append(f"missing:{ENV_LEDGER_BUCKET_OWNER}")
+    elif not _ACCOUNT.fullmatch(owner):
+        problems.append(f"invalid:{ENV_LEDGER_BUCKET_OWNER}")
+    location = None
+    if bucket:
         try:
-            response = await _sdk.call(self._client.get_secret_value, SecretId=self._arn)
-        except Exception as exc:
-            code = _sdk.error_code(exc)
-            if code == "ResourceNotFoundException":
-                raise RevocationSourceError("revocation_document_missing") from None
-            if code in ("AccessDeniedException", "AccessDenied"):
-                raise RevocationSourceError("revocation_source_denied") from None
-            if code in _sdk.THROTTLING_CODES:
-                raise RevocationSourceError("revocation_source_throttled") from None
-            raise RevocationSourceError("revocation_source_unavailable") from None
-        if "SecretString" in response:
-            raw = str(response["SecretString"]).encode("utf-8")
-        elif "SecretBinary" in response:
-            raw = bytes(response["SecretBinary"])
-        else:
-            raise RevocationSourceError("revocation_document_missing")
-        if len(raw) > MAX_REVOCATION_DOCUMENT_BYTES:
-            raise RevocationSourceError("revocation_document_too_large")
-        return raw
-
-
-def revocation_source(env: Mapping[str, str]) -> SecretRevocationSource:
-    """The revocation document source from the deployment environment (codes only)."""
-    arn = env.get(ENV_REVOCATIONS_ARN, "")
-    if not arn:
-        raise ProviderConfigurationError([f"missing:{ENV_REVOCATIONS_ARN}"])
-    if not _SECRET_ARN.fullmatch(arn):
-        raise ProviderConfigurationError([f"invalid:{ENV_REVOCATIONS_ARN}"])
+            location = LedgerLocation(bucket, owner if _ACCOUNT.fullmatch(owner) else "0" * 12)
+        except LedgerConfigurationError:
+            problems.append(f"invalid:{ENV_LEDGER_BUCKET}")
+    if problems or location is None:
+        raise ProviderConfigurationError(problems)
     settings = load_aws_settings(env)
-    return SecretRevocationSource(_sdk.client("secretsmanager", settings), arn)
+    return LedgerReader(_sdk.client("s3", settings), location)

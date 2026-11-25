@@ -28,6 +28,8 @@
         "s3:GetObject",
         "s3:PutObject",
         "s3:ListBucket",
+        "s3:GetObjectVersion",
+        "s3:ListBucketVersions",
         "s3:GetBucketObjectLockConfiguration",
         "s3:GetBucketVersioning",
         "s3:GetEncryptionConfiguration",

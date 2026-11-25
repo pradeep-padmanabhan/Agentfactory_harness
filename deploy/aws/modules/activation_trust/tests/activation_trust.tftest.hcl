@@ -37,6 +37,7 @@ variables {
   trust_publisher_role_arn   = "arn:aws:iam::111111111111:role/customer-trust-publisher"
   break_glass_role_arn       = "arn:aws:iam::111111111111:role/break-glass"
   alarm_topic_arn            = "arn:aws:sns:eu-west-2:111111111111:panasa-nonprod-alarms"
+  break_glass_mechanism      = "iam_user_mfa"
 }
 
 # --- F7-D1: encryption --------------------------------------------------------------------
@@ -181,6 +182,87 @@ run "break_glass_is_restricted_time_limited_and_audited" {
   assert {
     condition     = aws_cloudwatch_event_target.break_glass_assumed.arn == "arn:aws:sns:eu-west-2:111111111111:panasa-nonprod-alarms"
     error_message = "The alarm goes to the alarm topic."
+  }
+}
+
+# --- F7.1 (AR-1124-9, F71-D6): break-glass identity mechanism -----------------------------------
+
+run "identity_center_break_glass_uses_no_mfa_keys_but_needs_an_attributable_identity" {
+  command = apply
+  variables {
+    break_glass_mechanism = "identity_center"
+    break_glass_role_arn  = "arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/eu-west-2/AWSReservedSSO_PanasaBreakGlass_0123456789abcdef"
+  }
+
+  assert {
+    condition = alltrue([
+      for p in [output.secret_policy_json, output.table_policy_json] :
+      !strcontains(p, "aws:MultiFactorAuth")
+    ])
+    error_message = "No MFA condition keys on federated sessions (absent there: they would lock break-glass out)."
+  }
+  assert {
+    condition = alltrue([
+      for p in [jsondecode(output.secret_policy_json), jsondecode(output.table_policy_json)] :
+      one([for s in p.Statement : s.Condition.Null if s.Sid == "BreakGlassNeedsAnAttributableIdentity"]) == {
+        "aws:SourceIdentity"                        = "true"
+        "aws:PrincipalTag/PanasaBreakGlassOperator" = "true"
+      }
+    ])
+    error_message = "A break-glass write without a source identity and without the identity tag is denied."
+  }
+  assert {
+    condition     = one([for s in jsondecode(output.table_policy_json).Statement : s.Condition.ArnEquals["aws:PrincipalArn"] if s.Sid == "BreakGlassNeedsAnAttributableIdentity"]) == var.break_glass_role_arn
+    error_message = "The condition applies to the break-glass role only."
+  }
+  assert {
+    condition     = jsondecode(aws_cloudwatch_event_rule.break_glass_assumed.event_pattern).detail.requestParameters.roleArn == [var.break_glass_role_arn]
+    error_message = "Break-glass assumption stays alarmed in Identity Center mode."
+  }
+  assert {
+    condition = length([
+      for s in jsondecode(output.secret_policy_json).Statement : s
+      if contains(["BreakGlassNeedsMfa", "BreakGlassSessionIsTimeLimited"], s.Sid)
+    ]) == 0
+    error_message = "The IAM-user MFA statements are not used in Identity Center mode."
+  }
+}
+
+run "the_break_glass_mechanism_is_required_and_validated" {
+  command = plan
+  variables {
+    break_glass_mechanism = "saml_without_conditions"
+  }
+  expect_failures = [var.break_glass_mechanism]
+}
+
+# --- F7.1 (F71-D7): trust resource policies by the customer's security-bootstrap role ---------
+
+run "security_bootstrap_mode_creates_no_resource_policy_but_outputs_the_documents" {
+  command = apply
+  variables {
+    trust_resource_policies_managed_by = "security_bootstrap"
+  }
+
+  assert {
+    condition     = length(aws_dynamodb_resource_policy.activations) == 0 && length(aws_secretsmanager_secret_policy.tenant_activation_anchors) == 0 && length(aws_secretsmanager_secret_policy.tenant_trust_revocations) == 0
+    error_message = "The workload stack applies no trust resource policy (it is denied them)."
+  }
+  assert {
+    condition = (
+      length([for s in jsondecode(output.table_policy_json).Statement : s if s.Sid == "OnlyTheCustomerApprovalSystemWrites"]) == 1 &&
+      length([for s in jsondecode(output.secret_policy_json).Statement : s if s.Sid == "OnlyTheCustomerTrustPublisherChangesTheDocument"]) == 1
+    )
+    error_message = "The documents are output for the security-bootstrap role."
+  }
+}
+
+run "this_stack_mode_applies_the_documents" {
+  command = apply
+
+  assert {
+    condition     = aws_dynamodb_resource_policy.activations[0].policy == output.table_policy_json && alltrue([for p in aws_secretsmanager_secret_policy.tenant_activation_anchors : p.policy == output.secret_policy_json])
+    error_message = "Default mode applies exactly the output documents."
   }
 }
 

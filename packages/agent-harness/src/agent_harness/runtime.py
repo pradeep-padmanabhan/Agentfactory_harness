@@ -34,6 +34,7 @@ from panasa_runtime_core.config import (
     DefinitionPin,
     RuntimeConfig,
     VerifiedDefinition,
+    activation_digest,
     check_activation_status,
     load_runtime_definition,
     to_requirements,
@@ -278,7 +279,13 @@ class HarnessRuntime:
         # revocation information gone stale) AFTER start-up. Checked independently of the
         # status provider, at every enforcement point that calls this method.
         if self._deps.verifier is not None:
-            reason = self._deps.verifier.revocation_denial(activation.record.key_id)
+            # F7.1 (F71-D4): an activation revoked by id in the ledger is refused whatever the
+            # activation table says (a restored table cannot resurrect it)
+            reason = self._deps.verifier.revocation_denial(
+                activation.record.key_id
+            ) or self._deps.verifier.activation_revocation_denial(
+                activation_digest(activation.record)
+            )
             if reason is not None:
                 await self._refuse_activation(definition, [reason])
                 return

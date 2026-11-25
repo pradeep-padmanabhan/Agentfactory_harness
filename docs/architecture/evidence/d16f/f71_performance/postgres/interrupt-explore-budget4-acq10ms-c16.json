@@ -1,0 +1,197 @@
+{
+  "scenario": "interrupt",
+  "config": {
+    "scenario": "interrupt",
+    "concurrency": 16,
+    "duration": 10.0,
+    "requests": null,
+    "warmup": 0.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "options": {
+    "noisy_tenant": null,
+    "noisy_concurrency": null,
+    "saturate_clients": 0,
+    "saturate_after": 0.0,
+    "saturate_seconds": 0.0,
+    "load_delay": 0.0,
+    "all_tenants": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 1,
+    "hosts": 1,
+    "targets": 1
+  },
+  "summary": {
+    "measured_seconds": 10.095,
+    "requests": 1510,
+    "warmup_requests": 0,
+    "throughput_rps": 149.58,
+    "success_rps": 0.0,
+    "error_rate": 1.0,
+    "statuses": {
+      "429": 367,
+      "503": 1143
+    },
+    "busy": {
+      "count": 1509,
+      "with_retry_after": 1509,
+      "statuses": {
+        "429": 367,
+        "503": 1142
+      }
+    },
+    "latency_ok": {
+      "count": 0,
+      "min_ms": null,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "max_ms": null,
+      "mean_ms": null
+    },
+    "latency_all": {
+      "count": 1510,
+      "min_ms": 18.11,
+      "p50_ms": 118.78,
+      "p95_ms": 168.05,
+      "p99_ms": 189.24,
+      "max_ms": 466.4,
+      "mean_ms": 105.69
+    },
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cost_usd_mock": 0
+    },
+    "stage_ms_p95": {},
+    "controls": {
+      "ok": 0,
+      "controlled_total": 1510,
+      "controlled": {
+        "429:runtime_busy": 367,
+        "503:dependency_unavailable": 1,
+        "503:runtime_busy": 1142
+      },
+      "unexpected_5xx_total": 0,
+      "unexpected_5xx": {},
+      "transport_total": 0,
+      "transport": {},
+      "other_4xx": {},
+      "retry_safe_refusals": 1510,
+      "retry_safe_without_retry_after": 1,
+      "post_side_effect_refusals": 0,
+      "post_side_effect_with_retry_after": 0,
+      "post_side_effect_retry_safe_not_false": 0,
+      "post_side_effect_without_run_id": 0
+    },
+    "identity": {
+      "responses_checked": 0,
+      "session_mismatch": 0,
+      "run_id_missing": 0,
+      "citations": 0,
+      "citations_foreign_kb": 0,
+      "citations_foreign_canary": 0,
+      "responses_with_own_canary": 0
+    },
+    "per_tenant": {
+      "ld8c50db-t1": {
+        "requests": 1510,
+        "ok": 0,
+        "success_rps": 0.0,
+        "statuses": {
+          "429": 367,
+          "503": 1143
+        },
+        "ok_latency": {
+          "count": 0,
+          "min_ms": null,
+          "p50_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null,
+          "mean_ms": null
+        }
+      }
+    },
+    "per_target": {
+      "ld8c50db-t1/agent-1": {
+        "requests": 1510,
+        "ok": 0,
+        "statuses": {
+          "429": 367,
+          "503": 1143
+        },
+        "ok_latency": {
+          "count": 0,
+          "min_ms": null,
+          "p50_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null,
+          "mean_ms": null
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {
+      "ld8c50db-t1": {
+        "inflight": 16,
+        "rejected_busy": 325,
+        "db_open": 0,
+        "db_in_use": 0,
+        "db_waiting": 8,
+        "db_exhausted": 2024,
+        "db_cluster_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": 1,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld8c50db-t1": 1
+    },
+    "pg_ungranted_locks_peak": 0,
+    "processes": {}
+  },
+  "run_verification": {
+    "run_ids_sampled": 0,
+    "resolved_in_own_tenant_view": 0,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {
+      "500": 1
+    }
+  },
+  "isolation_probes": null,
+  "tool_journal": {
+    "before": {
+      "rows": 0,
+      "runs": 0,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0
+    },
+    "after": {
+      "rows": 0,
+      "runs": 0,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0
+    }
+  },
+  "label": "x4"
+}

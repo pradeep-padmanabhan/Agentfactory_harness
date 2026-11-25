@@ -17,7 +17,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any, Final, Literal
 
-from agent_harness.errors import ActivationRefusedError
+from agent_harness.errors import ActivationRefusedError, RunInterruptedError
 from agent_harness.loop import LoopRequest, LoopResult, LoopStatus
 from agent_harness.resume_refusal import ResumeRefusedError
 from fastapi import FastAPI, Header, Request
@@ -110,7 +110,33 @@ def _fixed(status: int, detail: str) -> JSONResponse:
 
 
 RUNTIME_BUSY: Final = "runtime_busy"
+RUN_INTERRUPTED: Final = "run_interrupted"
+DEPENDENCY_UNAVAILABLE: Final = "dependency_unavailable"
 RETRY_AFTER_SECONDS: Final = "1"
+
+
+def _interrupted(error: RunInterruptedError) -> JSONResponse:
+    """D16F F7.1 (F71-D8): execution-phase-aware failure of a run request.
+
+    - Nothing of the run executed (before its first side-effect boundary): ``retry_safe``
+      true. A connection-budget or cluster connection exhaustion is ``runtime_busy`` with
+      ``Retry-After``; any other store failure is ``dependency_unavailable`` (no hint).
+    - Past the boundary (a tool call started, a review or delegation was created, a resume
+      claimed its review): ``run_interrupted`` with the run id, ``retry_safe`` false and NO
+      ``Retry-After``. Recovery goes through the durable tool journal and reconciliation,
+      never through a client or automatic replay."""
+    if error.side_effects_possible:
+        return JSONResponse(
+            {"detail": RUN_INTERRUPTED, "run_id": error.run_id, "retry_safe": False},
+            status_code=503,
+        )
+    if _connection_budget_exhausted(error):
+        return JSONResponse(
+            {"detail": RUNTIME_BUSY, "retry_safe": True},
+            status_code=503,
+            headers={"Retry-After": RETRY_AFTER_SECONDS},
+        )
+    return JSONResponse({"detail": DEPENDENCY_UNAVAILABLE, "retry_safe": True}, status_code=503)
 
 
 def _connection_budget_exhausted(error: BaseException) -> bool:
@@ -122,7 +148,7 @@ def _connection_budget_exhausted(error: BaseException) -> bool:
     except ImportError:  # PostgreSQL stores not installed: no budget exists
         return False
     seen: BaseException | None = error
-    for _ in range(4):  # the store failure is the Harness error's cause/context
+    for _ in range(8):  # the store failure is the Harness error's cause/context
         if seen is None:
             return False
         if isinstance(seen, PoolExhaustedError):
@@ -304,6 +330,8 @@ def create_app(
         return _fixed(_REFUSAL_STATUS[error.refusal], error.refusal.value)
 
     def _refused(error: Exception) -> JSONResponse:
+        if isinstance(error, RunInterruptedError):
+            return _interrupted(error)
         if isinstance(error, ResumeRefusedError):
             return _fixed(409, error.reason.value)
         if isinstance(error, AuthorizationError):
@@ -619,7 +647,17 @@ def create_app(
             )
         except AuthorizationError:
             return _fixed(403, FORBIDDEN)
-        return _summaries(await c.providers.stores.audit_events())
+        try:
+            events = await c.providers.stores.audit_events()
+        except OSError as error:  # incl. PoolExhaustedError (F7.1 performance finding 2)
+            if _connection_budget_exhausted(error):
+                return JSONResponse(
+                    {"detail": RUNTIME_BUSY, "retry_safe": True},
+                    status_code=503,
+                    headers={"Retry-After": RETRY_AFTER_SECONDS},
+                )
+            return _fixed(503, "dependency_unavailable")
+        return _summaries(events)
 
     @app.get("/operator/runs")
     async def runs(authorization: Annotated[str | None, Header()] = None) -> Any:

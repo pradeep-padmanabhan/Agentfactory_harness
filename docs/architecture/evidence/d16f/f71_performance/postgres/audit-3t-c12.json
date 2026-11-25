@@ -1,0 +1,254 @@
+{
+  "scenario": "audit",
+  "config": {
+    "scenario": "audit",
+    "concurrency": 12,
+    "duration": 15.0,
+    "requests": null,
+    "warmup": 2.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "options": {
+    "noisy_tenant": null,
+    "noisy_concurrency": null,
+    "saturate_clients": 0,
+    "saturate_after": 0.0,
+    "saturate_seconds": 0.0,
+    "all_tenants": false
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 3,
+    "hosts": 3,
+    "targets": 3
+  },
+  "summary": {
+    "measured_seconds": 15.3,
+    "requests": 474,
+    "warmup_requests": 81,
+    "throughput_rps": 30.98,
+    "success_rps": 30.98,
+    "error_rate": 0.0,
+    "statuses": {
+      "200": 474
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 474,
+      "min_ms": 242.79,
+      "p50_ms": 370.78,
+      "p95_ms": 517.69,
+      "p99_ms": 572.16,
+      "max_ms": 655.05,
+      "mean_ms": 378.4
+    },
+    "latency_all": {
+      "count": 474,
+      "min_ms": 242.79,
+      "p50_ms": 370.78,
+      "p95_ms": 517.69,
+      "p99_ms": 572.16,
+      "max_ms": 655.05,
+      "mean_ms": 378.4
+    },
+    "tokens": {
+      "input": 58302,
+      "output": 4266,
+      "cost_usd_mock": 0.238896
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.11,
+      "context_controls": 0.0,
+      "input_controls": 0.14,
+      "memory": 0.01,
+      "model": 28.64,
+      "output_controls": 0.15,
+      "retrieval": 0.01
+    },
+    "controls": {
+      "ok": 474,
+      "controlled_total": 0,
+      "controlled": {},
+      "unexpected_5xx_total": 0,
+      "unexpected_5xx": {},
+      "transport_total": 0,
+      "transport": {},
+      "other_4xx": {},
+      "retry_safe_refusals": 0,
+      "retry_safe_without_retry_after": 0,
+      "post_side_effect_refusals": 0,
+      "post_side_effect_with_retry_after": 0,
+      "post_side_effect_retry_safe_not_false": 0,
+      "post_side_effect_without_run_id": 0
+    },
+    "identity": {
+      "responses_checked": 555,
+      "session_mismatch": 0,
+      "run_id_missing": 0,
+      "citations": 0,
+      "citations_foreign_kb": 0,
+      "citations_foreign_canary": 0,
+      "responses_with_own_canary": 0
+    },
+    "per_tenant": {
+      "ld86c713-t1": {
+        "requests": 157,
+        "ok": 157,
+        "success_rps": 10.26,
+        "statuses": {
+          "200": 157
+        },
+        "ok_latency": {
+          "count": 157,
+          "min_ms": 242.79,
+          "p50_ms": 373.4,
+          "p95_ms": 540.31,
+          "p99_ms": 594.59,
+          "max_ms": 655.05,
+          "mean_ms": 381.82
+        }
+      },
+      "ld86c713-t2": {
+        "requests": 158,
+        "ok": 158,
+        "success_rps": 10.33,
+        "statuses": {
+          "200": 158
+        },
+        "ok_latency": {
+          "count": 158,
+          "min_ms": 246.68,
+          "p50_ms": 369.88,
+          "p95_ms": 518.18,
+          "p99_ms": 559.48,
+          "max_ms": 578.75,
+          "mean_ms": 376.97
+        }
+      },
+      "ld86c713-t3": {
+        "requests": 159,
+        "ok": 159,
+        "success_rps": 10.39,
+        "statuses": {
+          "200": 159
+        },
+        "ok_latency": {
+          "count": 159,
+          "min_ms": 244.6,
+          "p50_ms": 369.96,
+          "p95_ms": 512.63,
+          "p99_ms": 567.13,
+          "max_ms": 569.69,
+          "mean_ms": 376.46
+        }
+      }
+    },
+    "per_target": {
+      "ld86c713-t1/agent-1": {
+        "requests": 157,
+        "ok": 157,
+        "statuses": {
+          "200": 157
+        },
+        "ok_latency": {
+          "count": 157,
+          "min_ms": 242.79,
+          "p50_ms": 373.4,
+          "p95_ms": 540.31,
+          "p99_ms": 594.59,
+          "max_ms": 655.05,
+          "mean_ms": 381.82
+        }
+      },
+      "ld86c713-t2/agent-1": {
+        "requests": 158,
+        "ok": 158,
+        "statuses": {
+          "200": 158
+        },
+        "ok_latency": {
+          "count": 158,
+          "min_ms": 246.68,
+          "p50_ms": 369.88,
+          "p95_ms": 518.18,
+          "p99_ms": 559.48,
+          "max_ms": 578.75,
+          "mean_ms": 376.97
+        }
+      },
+      "ld86c713-t3/agent-1": {
+        "requests": 159,
+        "ok": 159,
+        "statuses": {
+          "200": 159
+        },
+        "ok_latency": {
+          "count": 159,
+          "min_ms": 244.6,
+          "p50_ms": 369.96,
+          "p95_ms": 512.63,
+          "p99_ms": 567.13,
+          "max_ms": 569.69,
+          "mean_ms": 376.46
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {},
+    "pg_client_backends_peak": 13,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld86c713-t1": 4,
+      "panasa-tenant-runtime-ld86c713-t2": 4,
+      "panasa-tenant-runtime-ld86c713-t3": 4
+    },
+    "pg_ungranted_locks_peak": 1,
+    "processes": {}
+  },
+  "run_verification": {
+    "run_ids_sampled": 555,
+    "resolved_in_own_tenant_view": 555,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "isolation_probes": {
+    "tenants": 3,
+    "probes": 36,
+    "refused": 36,
+    "leaks": 0,
+    "errors": 0,
+    "detail": {
+      "foreign_agent_token:refused:401": 6,
+      "foreign_control_token:refused:401": 6,
+      "foreign_operator_token:refused:401": 12,
+      "own_operator_foreign_run:refused:404": 12
+    }
+  },
+  "audit": {
+    "events_written": 555,
+    "wall_seconds": 17.3,
+    "events_per_second": 32.08,
+    "events_per_ok_request": 1.0
+  },
+  "label": "3t-c12"
+}

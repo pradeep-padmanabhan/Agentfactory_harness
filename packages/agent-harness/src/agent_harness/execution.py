@@ -25,7 +25,9 @@ concurrent resumes. Every refusal is classified and audited as ``run.resume_refu
 
 import contextlib
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
 
@@ -152,7 +154,7 @@ from agent_harness.delegated_run import (
     service_principal,
     tree_ref_from_data,
 )
-from agent_harness.errors import ActivationRefusedError
+from agent_harness.errors import ActivationRefusedError, RunInterruptedError
 from agent_harness.isolation import Boundary, ensure_boundary_safe
 from agent_harness.loop import (
     CostEstimatingGateway,
@@ -175,6 +177,7 @@ from agent_harness.resume_refusal import (
 from agent_harness.run_identity import RUN_REF_PATTERN, new_run_id
 from agent_harness.runtime import HarnessRuntime
 from agent_harness.standard_recovery import (
+    TOOL_NOT_EXECUTED,
     Classification,
     CurrentAuthorizationSource,
     RecoveryCase,
@@ -208,6 +211,103 @@ GRAPH: Final = GraphSpec(
 )
 DEFAULT_APPROVAL_TIMEOUT_HOURS: Final = 24
 _PRINCIPAL_RUNTIME: Final = "agent-runtime"
+
+
+# --- D16F F7.1 (F71-D8): execution-phase-aware failures ------------------------------------
+
+
+@dataclass
+class _RunPhase:
+    """What ONE start/resume request of a run has done so far (never persisted)."""
+
+    run_id: str | None = None
+    side_effects_possible: bool = False
+    """True once the run crossed its first side-effect boundary in this request: a tool call
+    started (its write-ahead journal entry written), a HITL review or a delegation was
+    created, or a resume claimed its review."""
+    audit: AuditSink | None = None
+
+
+_PHASE: ContextVar[_RunPhase | None] = ContextVar("agent_harness_run_phase", default=None)
+_CHAIN_DEPTH: Final = 8
+INTERRUPTED_STORE: Final = "store_unavailable"
+INTERRUPTED_DEPENDENCY: Final = "dependency_unavailable"
+INTERRUPTED_INTERNAL: Final = "internal_error"
+RESPONSE_WITHHELD: Final = "response_withheld"
+
+
+def _cross_side_effect_boundary() -> None:
+    """Mark the current request's run as past its side-effect boundary (idempotent)."""
+    phase = _PHASE.get()
+    if phase is not None:
+        phase.side_effects_possible = True
+
+
+def _caused_by_os_error(error: BaseException) -> bool:
+    seen: BaseException | None = error
+    for _ in range(_CHAIN_DEPTH):  # a wrapped store failure is the cause or the context
+        if seen is None:
+            return False
+        if isinstance(seen, OSError):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+def _interruption(error: BaseException, phase: _RunPhase) -> RunInterruptedError | None:
+    """The typed interruption for a failure escaping a start/resume request, or None when
+    the failure keeps its own (already classified) meaning.
+
+    Before the boundary only store/connection failures (``OSError``, or a dependency
+    refusal caused by one) are wrapped: nothing of the run executed, so they are safe to
+    retry. After the boundary every unclassified failure and every dependency refusal is
+    wrapped: side effects may exist and a retry is never safe."""
+    if isinstance(error, RunInterruptedError) or not isinstance(error, Exception):
+        return None
+    if phase.side_effects_possible:
+        if isinstance(error, DependencyUnavailableError):
+            code = INTERRUPTED_DEPENDENCY
+        elif isinstance(error, PanasaRuntimeError):
+            return None
+        elif isinstance(error, OSError):
+            code = INTERRUPTED_STORE
+        else:
+            code = INTERRUPTED_INTERNAL
+    elif isinstance(error, OSError):
+        code = INTERRUPTED_STORE
+    elif isinstance(error, DependencyUnavailableError) and _caused_by_os_error(error):
+        code = INTERRUPTED_DEPENDENCY
+    else:
+        return None
+    return RunInterruptedError(
+        phase.run_id, side_effects_possible=phase.side_effects_possible, cause_code=code
+    )
+
+
+def _crossing(step: ExecutionStep) -> ExecutionStep:
+    """A step that conservatively marks the boundary when entered (steps of a subclass
+    that this module does not instrument, e.g. orchestrator delegation steps)."""
+
+    async def crossing(ctx: StepContext, state: RunState) -> StepResult:
+        _cross_side_effect_boundary()
+        return await step(ctx, state)
+
+    return crossing
+
+
+def _tool_executed(data: Mapping[str, Any]) -> bool:
+    """Whether any tool call of the run may have executed (any recorded tool result other
+    than a denial or a definite ``tool_not_executed``)."""
+    for message in _messages(data):
+        if not isinstance(message, Mapping) or message.get("role") != "tool":
+            continue
+        outcome = message.get("outcome")
+        if outcome == ToolOutcome.DENIED.value:
+            continue
+        if outcome == ToolOutcome.ERROR.value and message.get("content") == TOOL_NOT_EXECUTED:
+            continue
+        return True
+    return False
 
 
 def _model_options(
@@ -461,12 +561,84 @@ class HarnessExecutionLoop:
         security_context: SecurityContext,
         grant: DelegatedRunGrant | None,
     ) -> LoopResult:
+        return await self._interruptible(
+            security_context, None, lambda: self._start_run(request, security_context, grant)
+        )
+
+    async def _interruptible(
+        self,
+        sc: SecurityContext,
+        run_id: str | None,
+        request: Callable[[], Awaitable[LoopResult]],
+    ) -> LoopResult:
+        """D16F F7.1 (F71-D8): run one start/resume request, tracking whether the run
+        crossed its side-effect boundary, and turn an escaping store/dependency failure
+        into ``RunInterruptedError`` (codes only, audited best effort). Nothing is retried
+        here: an interrupted run recovers through the durable tool journal and the
+        reconciliation/recovery sweeps, never through an automatic replay."""
+        phase = _RunPhase(run_id=run_id)
+        token = _PHASE.set(phase)
+        try:
+            return await request()
+        except Exception as error:
+            interrupted = _interruption(error, phase)
+            if interrupted is None:
+                raise
+            await self._audit_interruption(sc, interrupted, phase.audit)
+            raise interrupted from error
+        finally:
+            _PHASE.reset(token)
+
+    async def _audit_interruption(
+        self, sc: SecurityContext, interrupted: RunInterruptedError, audit: AuditSink | None
+    ) -> None:
+        """Best effort through the run's own audit sink (never raises). When the sink is the
+        same unavailable store the event is lost; no fallback is claimed (F71-D8)."""
+        if interrupted.run_id is None:
+            return  # no run was created: nothing to attribute
+        await self._write(
+            audit,
+            self._event(
+                sc,
+                AuditEventType.AGENT_INVOKED,
+                "agent.run",
+                f"run:{interrupted.run_id}",
+                AuditResult.ERROR,
+                {
+                    "run_id": interrupted.run_id,
+                    "status": "interrupted",
+                    "reason_code": interrupted.cause_code,
+                    "side_effects_possible": str(interrupted.side_effects_possible).lower(),
+                },
+            ),
+        )
+
+    def _run_steps(self, capabilities: ResolvedCapabilities) -> Mapping[str, ExecutionStep]:
+        """This loop's steps mark the boundary precisely (tool journal, HITL review). A
+        subclass with its own steps (orchestrator delegations) is marked conservatively:
+        entering any of its steps crosses the boundary."""
+        steps = self._steps(capabilities)
+        if type(self)._steps is HarnessExecutionLoop._steps:
+            return steps
+        return {name: _crossing(step) for name, step in steps.items()}
+
+    async def _start_run(
+        self,
+        request: LoopRequest,
+        security_context: SecurityContext,
+        grant: DelegatedRunGrant | None,
+    ) -> LoopResult:
         runtime = self._runtime
         capabilities = runtime.resolve_capabilities(self._registry)
+        phase = _PHASE.get()
+        if phase is not None and capabilities.is_bound(CapabilityName.AUDIT):
+            phase.audit = capabilities.audit
         ctx = await runtime.step_context(security_context, capabilities)
         definition = ctx.definition
         message = ensure_boundary_safe(request.message, boundary=Boundary.MODEL_PROMPT)
         run_id = new_run_id()  # H-5: generated here, never chosen by the caller
+        if phase is not None:
+            phase.run_id = run_id
         run_ref = runtime.ledger_run_ref(
             definition.definition.tenant_id, definition.definition.agent_id, run_id
         )
@@ -509,7 +681,7 @@ class HarnessExecutionLoop:
         if self._identities is not None and grant is None:
             await self._record_identity(security_context, run_id, definition)
         engine = self._engine(capabilities)
-        steps = self._steps(capabilities)
+        steps = self._run_steps(capabilities)
         with self._span(capabilities, "agent.run", run_id, definition):
             outcome = await engine.run(self._graph, steps, initial, ctx, self._settings)
         return await self._finish(capabilities, outcome, security_context, definition)
@@ -538,9 +710,21 @@ class HarnessExecutionLoop:
     async def resume(
         self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
     ) -> LoopResult:
+        return await self._interruptible(
+            security_context,
+            run_id,
+            lambda: self._resume(run_id, review_id, security_context),
+        )
+
+    async def _resume(
+        self, run_id: RunId, review_id: ReviewId, security_context: SecurityContext
+    ) -> LoopResult:
         ensure_agent_run_principal(security_context)  # X10-5: no checkpoint read, no claim
         runtime = self._runtime
         active = runtime.resolve_resume_capabilities(self._registry)
+        phase = _PHASE.get()
+        if phase is not None and active.is_bound(CapabilityName.AUDIT):
+            phase.audit = active.audit
         checkpoint: Checkpoint | None = None
         stored_binding: str | None = None
         try:
@@ -578,11 +762,14 @@ class HarnessExecutionLoop:
                 raise ResumeRefusedError(ResumeRefusalReason.REVIEW_PENDING)
             if not await hitl.claim_resume(review_id, security_context):
                 raise ResumeRefusedError(ResumeRefusalReason.ALREADY_RESUMED)
+            # F71-D8: the single-use claim is consumed and the approved action continues; a
+            # retry of this request can never be safe from here on.
+            _cross_side_effect_boundary()
             engine = self._engine(capabilities)
             with self._span(capabilities, "agent.run", run_id, definition):
                 outcome = await engine.resume(
                     self._graph,
-                    self._steps(capabilities),
+                    self._run_steps(capabilities),
                     run_id,
                     ResumeInput(review_id=review_id, status=decision.status),
                     ctx,
@@ -1398,6 +1585,7 @@ class HarnessExecutionLoop:
                     and awaiting.get("call_id") == call.call_id
                 )
                 if not resumed_here:
+                    _cross_side_effect_boundary()  # F71-D8: a review is about to exist
                     review = await hitl.request_review(
                         HITLRequest(
                             security_context=sc,
@@ -1557,6 +1745,7 @@ class HarnessExecutionLoop:
                         outcome=ToolOutcome.DENIED,
                         reason_code=DUPLICATE_REASON,
                     )
+                _cross_side_effect_boundary()  # F71-D8: a review is about to exist
                 review = await hitl.request_review(
                     HITLRequest(
                         security_context=sc,
@@ -1740,6 +1929,7 @@ class HarnessExecutionLoop:
             alert=self._raise_alert,
             now=self._runtime.now,
             verify=lambda: self._verify_before_tool(ctx, audit, call, op, state.execution.run_id),
+            started=_cross_side_effect_boundary,  # F71-D8: journal written, about to send
         )
         plan = ToolCallPlan(
             security_context=sc,
@@ -1920,6 +2110,8 @@ class HarnessExecutionLoop:
         usage = _usage_of(state.data.get("usage")).model_copy(
             update={"steps": state.execution.iteration}
         )
+        if outcome.status is EngineStatus.COMPLETED and state.data.get("cancelled") is not True:
+            await self._release_check(sc, definition, state, audit)
         if outcome.status is EngineStatus.COMPLETED:
             status = (
                 LoopStatus.CANCELLED
@@ -1969,6 +2161,54 @@ class HarnessExecutionLoop:
         )
         self._metric(capabilities, "agent.run.iterations", float(state.execution.iteration), result)
         return result
+
+    async def _release_check(
+        self,
+        sc: SecurityContext,
+        definition: VerifiedDefinition,
+        state: RunState,
+        audit: AuditSink | None,
+    ) -> None:
+        """D16F F7.1 (F71-D9): the authoritative activation status is read once more after
+        the final model step, before a completed response leaves the Harness. Refused ->
+        the response is withheld, the run is reported failed (audited, ``response_withheld``)
+        and the refusal surfaces: ``ActivationRefusedError`` when nothing of the run can
+        have had an external effect, otherwise ``RunInterruptedError`` (never retry-safe).
+
+        A tool operation that already ran (or was in flight) is NOT cancelled or reversed;
+        its result is in the durable tool journal. Streaming is out of scope (none exists);
+        a future stream must re-check before each chunk."""
+        try:
+            await self._runtime.verify_activation_now(definition)
+        except ActivationRefusedError as refused:
+            run_id = state.execution.run_id
+            phase = _PHASE.get()
+            side_effects = (phase is not None and phase.side_effects_possible) or _tool_executed(
+                state.data
+            )
+            await self._write(
+                audit,
+                self._event(
+                    sc,
+                    AuditEventType.AGENT_INVOKED,
+                    "agent.run",
+                    f"run:{run_id}",
+                    AuditResult.ERROR,
+                    {
+                        "run_id": run_id,
+                        "status": LoopStatus.FAILED.value,
+                        "reason_code": RESPONSE_WITHHELD,
+                        "side_effects_possible": str(side_effects).lower(),
+                        "iteration": state.execution.iteration,
+                        "definition_version": str(definition.definition.version),
+                    },
+                ),
+            )
+            if side_effects:
+                raise RunInterruptedError(
+                    run_id, side_effects_possible=True, cause_code=RESPONSE_WITHHELD
+                ) from refused
+            raise
 
     async def _refused(
         self,

@@ -72,8 +72,18 @@ override_data {
 }
 
 override_data {
-  target = data.aws_ssm_parameter.tenant["activation_revocations_secret_arn"]
-  values = { value = "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/trust-revocations-AbCdEf" }
+  target = data.aws_ssm_parameter.platform["trust_ledger_bucket"]
+  values = { value = "panasa-nonprod-revocation-ledger-222222222222" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["trust_ledger_bucket_owner"]
+  values = { value = "222222222222" }
+}
+
+override_data {
+  target = data.aws_ssm_parameter.platform["trust_ledger_kms_key_arn"]
+  values = { value = "arn:aws:kms:eu-west-2:222222222222:key/ledger" }
 }
 
 override_data {
@@ -120,8 +130,8 @@ run "a_tenant_is_one_shared_service_never_pinned_to_an_agent" {
   }
   assert {
     condition = jsonencode(output.credential_parameters) == jsonencode([
-      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn",     # D16F F6
-      "/panasa/nonprod/tenants/synthetic-a/activation_revocations_secret_arn", # D16F F7-D3
+      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn", # D16F F6
+      # D16F F7.1 (F71-D1b): the F7 revocation secret is retired and no longer read
       "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
       "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
     ])
@@ -230,8 +240,8 @@ run "control_delivery_reads_no_artifact_parameters_and_grants_no_artifact_access
   }
   assert {
     condition = jsonencode(output.credential_parameters) == jsonencode([
-      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn",     # D16F F6: always
-      "/panasa/nonprod/tenants/synthetic-a/activation_revocations_secret_arn", # D16F F7-D3: always
+      "/panasa/nonprod/tenants/synthetic-a/activation_anchors_secret_arn", # D16F F6: always
+      # D16F F7.1 (F71-D1b): no revocation secret (retired; the ledger is read instead)
       "/panasa/nonprod/tenants/synthetic-a/runtime_control_secret_arn",
       "/panasa/nonprod/tenants/synthetic-a/runtime_db_secret_arn",
     ])
@@ -275,11 +285,20 @@ run "reconcile_delivery_reads_only_its_own_tenants_artifacts_and_key" {
     error_message = "Decrypt only with this tenant's encryption context."
   }
   assert {
+    # F7.1: s3:ListBucket now exists ONLY for the revocation ledger (own prefix, asserted next);
+    # on the artifact bucket a runtime still never writes, deletes, lists or bypasses retention.
     condition = length(setintersection(
-      toset(flatten([for s in jsondecode(output.task_policy_json).Statement : s.Action])),
+      toset(flatten([for s in jsondecode(output.task_policy_json).Statement : s.Action if s.Sid != "ListOwnTenantRevocationLedger"])),
       toset(["s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:BypassGovernanceRetention"])
     )) == 0
     error_message = "A runtime can never write, delete, list or bypass retention."
+  }
+  assert {
+    condition = (
+      one([for s in jsondecode(output.task_policy_json).Statement : s.Resource if s.Sid == "ListOwnTenantRevocationLedger"]) == "arn:aws:s3:::panasa-nonprod-revocation-ledger-222222222222" &&
+      one([for s in jsondecode(output.task_policy_json).Statement : s.Condition.StringEquals["s3:prefix"] if s.Sid == "ListOwnTenantRevocationLedger"]) == "revocations/synthetic-a/"
+    )
+    error_message = "The only listing is the ledger bucket, own tenant prefix only (never the artifact bucket)."
   }
   assert {
     condition = one([
@@ -361,17 +380,49 @@ run "runtime_revocation_is_always_configured_and_reads_only_its_own_document" {
 
   assert {
     condition = alltrue([
-      for k in ["PANASA_TRUST_REVOCATIONS_ARN", "PANASA_TRUST_REVOCATION_POLL_SECONDS", "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS", "PANASA_TRUST_REVOCATION_MIN_SEQUENCE"] :
+      for k in [
+        "PANASA_TRUST_LEDGER_BUCKET", "PANASA_TRUST_LEDGER_BUCKET_OWNER", "PANASA_TRUST_REVOCATION_MAX_VALIDITY_SECONDS",
+        "PANASA_TRUST_REVOCATION_POLL_SECONDS", "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS", "PANASA_TRUST_REVOCATION_MIN_SEQUENCE",
+      ] :
       contains(output.environment_names, k)
     ])
-    error_message = "Every tenant runtime polls its revocation document."
+    error_message = "Every tenant runtime polls its revocation ledger (F7.1: the ledger replaces the secret)."
+  }
+  assert {
+    condition     = !contains(output.environment_names, "PANASA_TRUST_REVOCATIONS_ARN")
+    error_message = "F71-D1b: the retired secret channel is never configured (never two authoritative sources)."
+  }
+  assert {
+    condition     = length([for s in jsondecode(output.task_policy_json).Statement : s if contains(flatten([s.Action]), "secretsmanager:GetSecretValue")]) == 0
+    error_message = "No read access to the retired revocation secret."
   }
   assert {
     condition = one([
       for s in jsondecode(output.task_policy_json).Statement : s.Resource
-      if s.Sid == "ReadOwnTenantRevocations"
-    ]) == "arn:aws:secretsmanager:eu-west-2:111111111111:secret:panasa/nonprod/tenants/synthetic-a/trust-revocations-AbCdEf"
-    error_message = "The runtime reads ONLY its own tenant's revocation document."
+      if s.Sid == "ReadOwnTenantRevocationLedger"
+    ]) == "arn:aws:s3:::panasa-nonprod-revocation-ledger-222222222222/revocations/synthetic-a/*"
+    error_message = "The runtime reads ONLY its own tenant's ledger entries."
+  }
+  assert {
+    condition = (
+      one([for s in jsondecode(output.task_policy_json).Statement : s.Condition.StringEquals["s3:prefix"] if s.Sid == "ListOwnTenantRevocationLedger"]) == "revocations/synthetic-a/" &&
+      one([for s in jsondecode(output.task_policy_json).Statement : s.Action if s.Sid == "ListOwnTenantRevocationLedger"]) == ["s3:ListBucket", "s3:ListBucketVersions"]
+    )
+    error_message = "Version listing only of its own tenant's prefix."
+  }
+  assert {
+    condition = (
+      one([for s in jsondecode(output.task_policy_json).Statement : s.Condition.StringLike["kms:EncryptionContext:aws:s3:arn"] if s.Sid == "DecryptOwnTenantRevocationLedgerViaS3"]) == "arn:aws:s3:::panasa-nonprod-revocation-ledger-222222222222/revocations/synthetic-a/*" &&
+      one([for s in jsondecode(output.task_policy_json).Statement : s.Condition.StringEquals["kms:ViaService"] if s.Sid == "DecryptOwnTenantRevocationLedgerViaS3"]) == "s3.eu-west-2.amazonaws.com"
+    )
+    error_message = "The ledger key decrypts only via S3 and only its own tenant's objects."
+  }
+  assert {
+    condition = length(setintersection(
+      toset(flatten([for s in jsondecode(output.task_policy_json).Statement : s.Action])),
+      toset(["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:BypassGovernanceRetention"])
+    )) == 0
+    error_message = "A runtime never writes or deletes ledger entries."
   }
   assert {
     condition     = length([for s in jsondecode(output.task_policy_json).Statement : s if s.Sid == "DecryptActivationTableThroughDynamoDb"]) == 0
@@ -401,6 +452,38 @@ run "revocation_settings_outside_the_approved_limits_are_refused" {
     revocation = { poll_seconds = 300, max_stale_seconds = 500 }
   }
   expect_failures = [var.revocation]
+}
+
+run "the_document_validity_bound_is_limited_to_one_hour_to_seven_days" {
+  command = plan
+  variables {
+    revocation = { max_validity_seconds = 1209600 }
+  }
+  expect_failures = [var.revocation]
+}
+
+run "a_document_validity_below_an_hour_is_refused" {
+  command = plan
+  variables {
+    revocation = { max_validity_seconds = 600 }
+  }
+  expect_failures = [var.revocation]
+}
+
+run "the_ledger_cannot_be_redirected_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { PANASA_TRUST_LEDGER_BUCKET = "attacker-bucket" }
+  }
+  expect_failures = [var.environment_variables]
+}
+
+run "the_validity_bound_cannot_be_overridden_through_the_environment" {
+  command = plan
+  variables {
+    environment_variables = { PANASA_TRUST_REVOCATION_MAX_VALIDITY_SECONDS = "604800" }
+  }
+  expect_failures = [var.environment_variables]
 }
 
 run "the_stale_bound_cannot_exceed_an_hour" {

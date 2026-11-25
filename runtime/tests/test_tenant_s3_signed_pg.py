@@ -74,7 +74,8 @@ REGION = "eu-west-2"
 BUCKET = "panasa-nonprod-artifacts"
 TABLE = "customer-activations"
 CUSTOMER_KEY = "customer-p256-2026a"
-SECOND_CUSTOMER_KEY = "customer-p256-2026b"  # F7-D3: the customer's other trusted key
+REVOCATION_KEY = "customer-rev-2026a"  # F7.1 (F71-D2): the separate revocation authority
+LEDGER_BUCKET = "customer-trust-ledger"
 A, B = TENANT, "tenant-b"  # PgWorld provisions logins for ONE tenant per database
 CATALOG = json.dumps(example_catalog()).encode()
 CATALOG_HASH = "sha256:" + bytes_digest(CATALOG)
@@ -137,8 +138,34 @@ class Account:
         self.s3 = _sdk.client("s3", self.settings)
         self.kms = _sdk.client("kms", self.settings)
         self.dynamodb = _sdk.client("dynamodb", self.settings)
-        self.secrets = _sdk.client("secretsmanager", self.settings)
-        self.revocation_arns: dict[str, str] = {}
+        # F7.1 (F71-D1): the customer's revocation ledger (write-once, Object Lock COMPLIANCE)
+        self.s3.create_bucket(
+            Bucket=LEDGER_BUCKET,
+            CreateBucketConfiguration={"LocationConstraint": REGION},
+            ObjectLockEnabledForBucket=True,
+        )
+        self.s3.put_object_lock_configuration(
+            Bucket=LEDGER_BUCKET,
+            ObjectLockConfiguration={
+                "ObjectLockEnabled": "Enabled",
+                "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 1}},
+            },
+        )
+        self.ledger_key = str(self.kms.create_key()["KeyMetadata"]["Arn"])
+        self.s3.put_bucket_encryption(
+            Bucket=LEDGER_BUCKET,
+            ServerSideEncryptionConfiguration={
+                "Rules": [
+                    {
+                        "ApplyServerSideEncryptionByDefault": {
+                            "SSEAlgorithm": "aws:kms",
+                            "KMSMasterKeyID": self.ledger_key,
+                        }
+                    }
+                ]
+            },
+        )
+        self.ledger_state: dict[str, tuple[int, str, list[str], list[str]]] = {}
         self.owner = _sdk.client("sts", self.settings).get_caller_identity()["Account"]
         self.tenant_keys = {t: self.kms.create_key()["KeyMetadata"]["Arn"] for t in (A, B)}
         self.s3.create_bucket(
@@ -185,8 +212,11 @@ class Account:
         self.signing_keys[key_id] = str(arn["Arn"])
         return self.signing_keys[key_id]
 
-    async def trust(self, key_id: str) -> None:
-        self.anchors.append(await export_trust_anchor(self.kms, self.signing_keys[key_id], key_id))
+    async def trust(self, key_id: str, usage: list[str] | None = None) -> None:
+        anchor = dict(await export_trust_anchor(self.kms, self.signing_keys[key_id], key_id))
+        if usage is not None:  # F71-D2: separate activation and revocation authorities
+            anchor["usage"] = usage
+        self.anchors.append(anchor)
 
     def anchors_file(self) -> str:
         """A fresh read-only copy per runtime: the anchors a runtime trusts are fixed at its
@@ -200,46 +230,55 @@ class Account:
     def publish_revocations(
         self,
         tenant: str,
-        sequence: int,
-        revoked: list[str],
-        key_id: str = CUSTOMER_KEY,
-    ) -> str:
-        """The CUSTOMER trust publisher signs (with its KMS key, never a key the runtime or
-        the Factory holds) and publishes the tenant's revocation document (F7-D3)."""
+        keys: list[str],
+        activations: list[str] | None = None,
+        *,
+        validity: timedelta = timedelta(hours=24),
+    ) -> int:
+        """The CUSTOMER trust publisher appends the next cumulative ledger entry, signed with
+        its revocation KMS key (never a key the runtime or the Factory holds), write-once."""
+        from panasa_providers_aws.revocation_ledger import LedgerLocation, LedgerPublisher
+
+        sequence, previous, old_keys, old_acts = self.ledger_state.get(tenant, (0, "", [], []))
+        keys_all = sorted(set(old_keys) | set(keys))
+        acts_all = sorted(set(old_acts) | set(activations or []))
+        issued = datetime.now(UTC) - timedelta(seconds=30)
         payload = json.dumps(
             {
-                "format": "panasa.trust-revocations/v1",
+                "format": "panasa.trust-revocations/v2",
                 "tenant_id": tenant,
-                "sequence": sequence,
-                "issued_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "expires_at": None,
-                "revoked_key_ids": revoked,
+                "sequence": sequence + 1,
+                "previous_sha256": previous or None,
+                "checkpoint": sequence == 0,
+                "issued_at": issued.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "expires_at": (issued + validity).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "revoked_key_ids": keys_all,
+                "revoked_activation_ids": acts_all,
             }
         ).encode()
         signature = self.kms.sign(
-            KeyId=self.signing_keys[key_id],
+            KeyId=self.signing_keys[REVOCATION_KEY],
             Message=payload,
             MessageType="RAW",
             SigningAlgorithm="ECDSA_SHA_256",
         )["Signature"]
-        document = json.dumps(
+        body = json.dumps(
             {
                 "payload_b64": base64.b64encode(payload).decode(),
-                "key_id": key_id,
+                "key_id": REVOCATION_KEY,
                 "algorithm": "ECDSA_P256_SHA256",
                 "signature_b64": base64.b64encode(signature).decode(),
             }
+        ).encode()
+        location = LedgerLocation(LEDGER_BUCKET, self.owner, kms_key_arn=self.ledger_key)
+        LedgerPublisher(self.s3, location).publish_sync(tenant, sequence + 1, body)
+        self.ledger_state[tenant] = (
+            sequence + 1,
+            hashlib.sha256(payload).hexdigest(),
+            keys_all,
+            acts_all,
         )
-        if tenant in self.revocation_arns:
-            self.secrets.put_secret_value(
-                SecretId=self.revocation_arns[tenant], SecretString=document
-            )
-        else:
-            created = self.secrets.create_secret(
-                Name=f"panasa/{tenant}/trust-revocations", SecretString=document
-            )
-            self.revocation_arns[tenant] = str(created["ARN"])
-        return self.revocation_arns[tenant]
+        return sequence + 1
 
     def store(self, tenant: str) -> S3ArtifactStore:
         """The PUBLISHER's store (what the Factory's artifact_publisher builds)."""
@@ -280,9 +319,9 @@ class Account:
 async def account(aws: str | None, tmp_path: Path) -> Account:
     acct = Account(aws, tmp_path)
     acct.signing_key(CUSTOMER_KEY)
-    await acct.trust(CUSTOMER_KEY)
-    acct.signing_key(SECOND_CUSTOMER_KEY)
-    await acct.trust(SECOND_CUSTOMER_KEY)
+    await acct.trust(CUSTOMER_KEY, ["activation"])
+    acct.signing_key(REVOCATION_KEY)
+    await acct.trust(REVOCATION_KEY, ["revocation"])
     return acct
 
 
@@ -321,9 +360,10 @@ class Tenant:
         settings["PANASA_TRUST_ANCHORS_SHA256"] = hashlib.sha256(
             Path(anchors).read_bytes()
         ).hexdigest()
-        if tenant not in account.revocation_arns:  # F7-D3: nothing revoked yet (sequence 0)
-            account.publish_revocations(tenant, 0, [])
-        settings["PANASA_TRUST_REVOCATIONS_ARN"] = account.revocation_arns[tenant]
+        if tenant not in account.ledger_state:  # F7.1: the first (checkpoint) ledger entry
+            account.publish_revocations(tenant, [])
+        settings["PANASA_TRUST_LEDGER_BUCKET"] = LEDGER_BUCKET
+        settings["PANASA_TRUST_LEDGER_BUCKET_OWNER"] = account.owner
         settings.update(extra)  # the test's own change wins
         self.env = _env(tmp / tenant, tenant, **settings)
         self.app = TenantHostApp(TenantRuntimeHost.from_env(self.env), recovery_interval=None)
@@ -699,66 +739,94 @@ async def test_an_orchestrator_is_refused_in_signed_mode(
     assert refused.value.reasons == ("signed_activation_orchestrator_not_supported",)
 
 
-# --- F7-D3: one-way runtime revocation of the customer's signing key -----------------------
+# --- F7.1: the durable revocation ledger (F71-D1, F71-D2, F71-D4) -------------------------
 
 
-async def test_revoking_the_signing_key_stops_new_execution_without_a_redeploy(
+async def test_revoking_the_activation_key_in_the_ledger_stops_new_execution(
     tenant: Tenant, account: Account
 ) -> None:
-    """The customer publishes a signed revocation document naming its compromised key: the
-    running host applies it on the next poll and refuses new execution (503), with no
-    redeploy and no change to the activation record. An older document cannot undo it."""
+    """The revocation authority publishes a ledger entry revoking the activation key: the
+    running host enforces it at the next poll, without a redeploy or a table change. A second
+    object version under an existing key (logical replacement) is detected and fails closed."""
     artifact = artifact_of("kyc")
     await tenant.publish(artifact)
     await account.approve(artifact)
     await tenant.reconcile()
     assert await tenant.chat("kyc") == 200
-    original = account.secrets.get_secret_value(SecretId=account.revocation_arns[A])
-    account.publish_revocations(A, 1, [CUSTOMER_KEY])
+    sequence = account.publish_revocations(A, [CUSTOMER_KEY])
     assert await tenant.app.host.poll_revocations() == "applied"
     assert await tenant.chat("kyc") == 503
-    # restoring the older document version: it was signed by the now-revoked key
-    account.secrets.put_secret_value(
-        SecretId=account.revocation_arns[A], SecretString=original["SecretString"]
+    # an unconditional overwrite (blocked in AWS by the bucket policy; possible here) creates a
+    # second VERSION under the same key: Object Lock does not stop that, the verifier does
+    account.s3.put_object(
+        Bucket=LEDGER_BUCKET, Key=f"revocations/{A}/{sequence:010d}.json", Body=b"{}"
     )
-    assert await tenant.app.host.poll_revocations() == "revocation_signature_invalid"
-    # an older sequence, even freshly signed by a still-trusted key, is refused
-    account.publish_revocations(A, 0, [], key_id=SECOND_CUSTOMER_KEY)
-    assert await tenant.app.host.poll_revocations() == "revocation_sequence_rollback"
-    assert await tenant.chat("kyc") == 503
+    assert await tenant.app.host.poll_revocations() == "ledger_object_replaced"
+    assert await tenant.chat("kyc") == 503  # nothing was un-revoked
     assert tenant.app.host.resources()["trust_revocation"]["revoked_key_ids"] == [CUSTOMER_KEY]
 
 
-async def test_without_a_valid_revocation_document_nothing_runs(
+async def test_an_activation_revoked_in_the_ledger_stays_refused_while_the_table_says_active(
+    tenant: Tenant, account: Account
+) -> None:
+    """F71-D4: record-level revocation evidence independent of the activation table. The
+    table still says ACTIVE (as a restored backup would), the key is still valid, and the
+    activation is refused because the ledger lists its immutable id."""
+    artifact = artifact_of("kyc")
+    await tenant.publish(artifact)
+    activation_id = await account.approve(artifact)
+    await tenant.reconcile()
+    assert await tenant.chat("kyc") == 200
+    account.publish_revocations(A, [], [activation_id])
+    assert await tenant.app.host.poll_revocations() == "applied"
+    assert await tenant.chat("kyc") == 503
+    assert tenant.app.host.activation.verifier.trusts(
+        CUSTOMER_KEY, tenant.app.host.activation.verifier.anchor_algorithms()[CUSTOMER_KEY]
+    )
+
+
+async def test_without_a_valid_ledger_nothing_runs(
     tmp_path: Path, world: PgWorld, account: Account
 ) -> None:
-    """Missing or invalid revocation information is handled safely: the host starts, but
-    reports not ready and refuses every run until a valid document is applied."""
-    account.publish_revocations(A, 0, [])
+    """Missing or invalid revocation evidence is handled safely: the host starts, reports not
+    ready and refuses every run until a valid entry is verified."""
+    account.ledger_state[A] = (0, "", [], [])  # no entry published for this tenant yet
     t = Tenant(tmp_path, world, account)
     try:
         artifact = artifact_of("kyc")
         await t.publish(artifact)
         await account.approve(artifact)
-        account.secrets.put_secret_value(SecretId=account.revocation_arns[A], SecretString="{}")
-        assert await t.app.host.poll_revocations() == "revocation_document_malformed"
+        assert await t.app.host.poll_revocations() == "ledger_empty"
         assert t.app.host.revocation_stale
         assert (await call(t.app, "GET", "/ready"))[0] == 503
-        await t.app.host.reconcile()  # activation re-verification refuses (stale)
+        await t.app.host.reconcile()  # activation verification refuses while stale
         assert await t.chat("kyc") in (404, 503)
-        account.publish_revocations(A, 1, [])
+        account.publish_revocations(A, [])
         await t.reconcile()
         assert await t.chat("kyc") == 200
     finally:
         await t.close()
 
 
-async def test_a_revocation_document_for_another_tenant_is_refused(
+async def test_an_entry_for_another_tenant_under_this_prefix_is_refused(
     tenant: Tenant, account: Account
 ) -> None:
-    arn_b = account.publish_revocations(B, 5, [CUSTOMER_KEY])
-    account.secrets.put_secret_value(
-        SecretId=account.revocation_arns[A],
-        SecretString=account.secrets.get_secret_value(SecretId=arn_b)["SecretString"],
+    sequence = account.publish_revocations(B, [CUSTOMER_KEY])
+    stolen = account.s3.get_object(
+        Bucket=LEDGER_BUCKET, Key=f"revocations/{B}/{sequence:010d}.json"
+    )["Body"].read()
+    next_a = account.ledger_state[A][0] + 1
+    account.s3.put_object(
+        Bucket=LEDGER_BUCKET, Key=f"revocations/{A}/{next_a:010d}.json", Body=stolen
     )
-    assert await tenant.app.host.poll_revocations() == "revocation_tenant_mismatch"
+    before = tenant.app.host.resources()["trust_revocation"]["sequence"]
+    reason = await tenant.app.host.poll_revocations()
+    # refused by the reader (checksum/tenant metadata) or by the Harness verifier: never applied
+    assert reason in (
+        "checksum",
+        "tenant",
+        "revocation_tenant_mismatch",
+        "ledger_sequence_mismatch",
+        "ledger_entry_missing",
+    )
+    assert tenant.app.host.resources()["trust_revocation"]["sequence"] == before

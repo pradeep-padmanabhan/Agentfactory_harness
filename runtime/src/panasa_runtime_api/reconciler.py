@@ -109,6 +109,10 @@ class TenantReconciler:
         self._publications = publications
         self._store = store
         self._applied: dict[tuple[str, int], int] = {}
+        self.desired: set[tuple[str, int]] | None = None
+        """F7.1 (D4): the versions desired active at the last SUCCESSFUL read (``None`` before
+        the first read). The host answers 503 ``agent_initializing`` for these while they are
+        not yet serving, and 404 for everything else."""
         self._reported: dict[tuple[str, int], tuple[int, str, str | None]] = {}
 
     async def reconcile_once(self) -> ReconcileResult:
@@ -124,6 +128,7 @@ class TenantReconciler:
             for r in rows
             if r.tenant_id == host.tenant_id and r.desired == "active"
         }
+        self.desired = set(desired)
         for (agent, version), row in sorted(desired.items()):
             label = f"{agent}@{version}"
             serving = host.get(agent, version)

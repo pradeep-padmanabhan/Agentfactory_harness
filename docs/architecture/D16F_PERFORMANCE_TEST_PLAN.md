@@ -1,7 +1,9 @@
 # D16F — Workload-based performance test plan (F7 W7)
 
-> Status: **plan plus local driver (2026-11-24).** Implements D16F F7 plan §8 (W7) under
-> F7-D5 = A. Local runs only. Nothing here authorizes an AWS environment, real model
+> Status: **plan plus local driver (2026-11-24); extended for D16F F7.1 (F71-D10,
+> AR-1124-9): identity and canary checks, cross-tenant negative probes, controlled versus
+> unexpected 5xx, scenarios S10–S15 and DRAFT acceptance criteria (§6).** Implements D16F F7
+> plan §8 (W7) under F7-D5 = A. Local runs only. Nothing here authorizes an AWS environment, real model
 > providers, persistent migrations (0024–0027 stay gated), instance sizing or an RDS Proxy
 > decision.
 
@@ -54,7 +56,13 @@ agent route prefixes, PATHS of credential files) and refuses non-loopback target
 | Audit write rate | audit sink before/after (JSONL lines, or `panasa.audit_events` rows in a disposable DB) |
 | Tokens and cost from the mock model | `usage` in the agent response |
 | RSS and CPU per runtime process | process sampling |
-| Tenant isolation | per-target status/latency breakdown; cross-tenant interference observations; egress guard file empty |
+| Tenant isolation | per-target and per-tenant status/latency breakdown; cross-tenant interference observations; egress guard file empty |
+| **Outcome classes (F7.1)** | every response is `ok` (200/202), `controlled` (429/503 with an intended fixed `detail`: `runtime_busy`, `agent_initializing`, `run_interrupted`, `trust_revocation_stale`, `dependency_unavailable`), `unexpected_5xx` (any other 5xx), `transport` or `other_4xx`; counts by `status:detail` in `summary.controls` |
+| **Retry semantics (F7.1)** | retry-safe refusals (`retry_safe=true`, or `runtime_busy`/`agent_initializing`/`trust_revocation_stale` without a `retry_safe` field) lacking `Retry-After`; post-side-effect refusals (`run_interrupted` or `retry_safe=false`) WITH `Retry-After`, with `retry_safe` not false, or without a `run_id` — each must be zero |
+| **Identity (F7.1)** | every response: echoed `session_id` equals the one sent (per-tenant namespace `ld-<tenant>-<agent>-…`), a `run_id` is present; RAG answers: every citation's `kb_id` is the tenant's own and no `document_title` carries another tenant's canary marker (`summary.identity`) |
+| **Run resolution (F7.1)** | after the load every run id is looked up in each tenant's operator run view (`GET <agent>/operator/runs`, the deployer's `operator_token` file): it must resolve in its OWN tenant's view and in no other (`run_verification.cross_tenant_run_leaks`); replicas of one tenant must see the same runs (`replica_view_gaps`) |
+| **Cross-tenant negative probes (F7.1)** | manifests with ≥2 tenants: A's agent token on B's agent route; A's control token on B's control API; A's operator token, and B's own operator token, asking B for A's run ids (same agent id on both tenants) — anything but 401/403/404 is a leak (`isolation_probes`) |
+| **Tool executions (F7.1)** | per run: `tool.invoked` events in the operator run view (audit); on a disposable PostgreSQL database also the write-ahead journal `panasa.tool_attempts` (rows, runs, rows still `started`, duplicate (run, tool) rows; read-only) |
 
 ## 3. Scenarios
 
@@ -199,6 +207,85 @@ numbers by architecture precede any decision.
   replacement, ALB health checks, reconcile delivery from PostgreSQL/S3.
 - **Approved environment:** stop the ECS task; measure with reconcile delivery.
 
+### S10 — Noisy neighbour (F7.1)
+
+- **Purpose:** quiet tenants' latency and correctness while one tenant is driven far above
+  its admission limit, in ONE driver run (one clock, per-tenant breakdown).
+- **Setup:** ≥3 tenant runtimes (SQLite or one PostgreSQL database).
+- **Load shape:** `--scenario noisy --noisy-tenant T --noisy-concurrency 48 --concurrency 2
+  --respect-retry-after`.
+- **Metrics:** per-tenant throughput and p50/p95/p99 (`summary.per_tenant`), the loud tenant's
+  429 `runtime_busy` share, quiet tenants' error rate, identity and probes.
+- **Pass (draft):** quiet tenants see no refusals and no unexpected 5xx; every refusal of the
+  loud tenant is controlled with `Retry-After`; zero identity mismatches and leaks.
+  **Observe:** quiet-tenant latency inflation (a shared workstation CPU dominates locally).
+
+### S11 — Database saturation and recovery (F7.1, after the D1 fix)
+
+- **Purpose:** what callers see while the PostgreSQL cluster refuses new connections, and
+  that they recover without intervention when the pressure ends.
+- **Setup:** PostgreSQL tenants; background `pgbench` clients fill the cluster's free slots for
+  part of the run (`--saturate-fill --saturate-after S --saturate-seconds D`, or a fixed
+  `--saturate-clients N`; FILL computes the free slots inside the container because pgbench
+  aborts entirely when one connection is refused), measured in
+  one run (`--load-delay` lets the fill complete first). Pool connections already open keep
+  serving; only new connections meet the refusal. Two variants: **A** fresh hosts (no pool
+  exists yet: pool CREATION meets the full cluster) and **B** pools opened with one
+  connection each, then forced to GROW into the full cluster.
+- **Metrics:** outcome classes before/during/after the window (`saturation_phases`), time to
+  the first success after the window, `cluster_exhausted` and `exhausted` pool counters.
+- **Pass (draft):** zero unexpected 5xx; refusals are 503 `runtime_busy` with `Retry-After`;
+  successes resume after the window.
+
+### S12 — Checkpoint interruption and recovery (F7.1, F71-D8)
+
+- **Purpose:** a store failure AFTER a tool executed (checkpoint save) is reported as a
+  post-side-effect interruption and is never replayed.
+- **Setup:** PostgreSQL tenant with pool budget 1 and a 50 ms acquire timeout (PostgreSQL
+  pressure inside the run: the checkpoint save after the tool step cannot get a connection);
+  `--scenario interrupt` (the LOW-risk `lookup` tool via `#tool`).
+- **Metrics:** 503 `run_interrupted` count, its `retry_safe`, `Retry-After` and `run_id`;
+  tool executions per run (audit `tool.invoked`, journal rows); pre-side-effect refusals.
+- **Pass (draft):** every post-side-effect failure is 503 `run_interrupted`,
+  `retry_safe=false`, no `Retry-After`, with a run id; no run has more than one tool
+  execution; the driver never re-sends; zero unexpected 5xx.
+
+### S13 — Multiple runtime replicas of one tenant (F7.1)
+
+- **Purpose:** two tenant-host processes of the SAME tenant on one database behave
+  consistently and never execute a tool call twice.
+- **Setup:** `local_tenant.py up --replicas 2 --pg …` (same tenant root, credential and
+  database); `--scenario replicas` drives both replicas (tool scenario), with and without
+  pool pressure.
+- **Metrics:** per-replica statuses and latency, `replica_view_gaps` (each replica's operator
+  view must show every run of the tenant), tool executions per run, journal duplicates.
+- **Pass (draft):** zero duplicate tool executions; zero replica view gaps; the same outcome
+  classes on both replicas.
+
+### S14 — Runtime restart under load (F7.1)
+
+- **Purpose:** S9 at a higher load, after the D4 fix: callers see controlled
+  `agent_initializing` refusals while the restarted host re-activates its agents.
+- **Load shape:** `--scenario recovery --concurrency 8 --respect-retry-after`, restart at
+  ~10 s (`local_tenant.py restart`).
+- **Pass (draft):** zero unexpected 5xx; between health and activation only 503
+  `agent_initializing` with `Retry-After` (never 404); transport errors only while the
+  process is down. **Observe:** outage window.
+
+### S15 — Revocation during execution (F7.1) — NOT a local load scenario
+
+Local tenant hosts run pin-only (development); revocation polling and the ledger exist only
+in signed mode. A load-level revocation scenario therefore needs signed mode in an APPROVED
+environment and is not faked locally. Coverage today is by automated tests:
+`packages/agent-harness/tests/security/test_trust_revocation_poll.py` (ledger verification,
+propagation within one poll interval, new runs refused after key or activation revocation,
+checkpoint resume and sensitive tool calls refused, an in-progress run stops at its next tool
+call) and `runtime/tests/test_tenant_f7_invariant.py` (stale/expired/missing ledger: not ready,
+every run and delegation 503; agents initialising 503, unknown 404).
+**Approved environment:** signed activation; revoke the activation (ledger first) while S1
+load runs on every replica; measure the time from the ledger entry to the first refusal per
+replica and check that no new run starts after the propagation bound.
+
 ## 4. Local procedure
 
 ```bash
@@ -223,7 +310,27 @@ $PY deploy/local/load/run_load.py --manifest <scratch>/pg3/manifest.json --scena
     --pg-container panasa-local-postgres-1 --out <dir>
 $PY deploy/local/load/local_tenant.py down --manifest <scratch>/pg3/manifest.json
 $PY deploy/local/load/local_tenant.py pg-drop --pg <scratch>/pg/pg.json
+# F7.1 additions
+$PY deploy/local/load/local_tenant.py cluster-check          # read-only: another runner?
+$PY deploy/local/load/local_tenant.py up --out <scratch>/sq3 --tenants 3 --rag --shared-kb
+$PY deploy/local/load/run_load.py --manifest <scratch>/sq3/manifest.json --scenario noisy \
+    --noisy-tenant load-t1 --noisy-concurrency 48 --concurrency 2 --respect-retry-after --out <dir>
+$PY deploy/local/load/run_load.py --manifest <scratch>/sq3/manifest.json --scenario rag \
+    --all-tenants --concurrency 6 --out <dir>
+$PY deploy/local/load/local_tenant.py up --out <scratch>/rep --tenants 1 --replicas 2 \
+    --pg <scratch>/pg/pg.json --db-max-connections 1 --db-acquire-timeout 0.05
+$PY deploy/local/load/run_load.py --manifest <scratch>/rep/manifest.json --scenario replicas \
+    --concurrency 16 --pg-container panasa-local-postgres-1 --out <dir>
+$PY deploy/local/load/run_load.py --manifest <scratch>/pg3/manifest.json --scenario saturation \
+    --concurrency 12 --duration 32 --load-delay 3 --saturate-fill --saturate-after 0 \
+    --saturate-seconds 15 --pg-container panasa-local-postgres-1 --out <dir>   # fresh hosts
 ```
+
+The fixture cannot take the shared-cluster advisory lock (it lives in the `panasa`
+database, which the load tools never connect to); `cluster-check` reads `pg_locks` from the
+maintenance database instead, and PostgreSQL runs start only when no holder is reported. The
+check and the run are not atomic: a runner starting in between is possible and is recorded if
+seen.
 
 The persistent databases `panasa` and `panasa_devact_*` are never touched: `pg-create`
 connects only to the maintenance database `postgres` and to the database it created, and
@@ -231,4 +338,22 @@ both fixture and driver refuse protected names.
 
 ## 5. Results
 
-Local results and their limitations: `docs/architecture/evidence/d16f/f7_performance/README.md`.
+Local results and their limitations: `docs/architecture/evidence/d16f/f7_performance/README.md`
+(F7) and `docs/architecture/evidence/d16f/f71_performance/README.md` (F7.1).
+
+## 6. DRAFT acceptance criteria (F71-D10) — proposals, not approved targets
+
+These are DRAFTS for the approved-environment phase (AR-1124-9 F71-D10). They are not
+targets, they decide nothing locally, and they imply no instance sizing, no ECS task size and
+no RDS Proxy decision.
+
+| # | Criterion (draft) | Measured by |
+|---|---|---|
+| AC-1 | Under saturation (S4/S11, pool budget or cluster exhaustion): **zero UNEXPECTED 5xx**. Intended controlled 503/429 (`runtime_busy`, `agent_initializing`, `run_interrupted`, `trust_revocation_stale`, `dependency_unavailable`) are measured and reported SEPARATELY and are not failures by themselves | `summary.controls.unexpected_5xx_total` vs `controlled` |
+| AC-2 | **Zero identity mismatches**: session echo, run id present, run id resolvable in the own tenant's run view, citations only from the own knowledge base | `summary.identity`, `run_verification` |
+| AC-3 | **Zero cross-tenant leaks**: no foreign canary, no foreign run id in any tenant's view, every negative probe refused | `citations_foreign_canary`, `cross_tenant_run_leaks`, `isolation_probes.leaks` |
+| AC-4 | **Every backpressure refusal carries `Retry-After`** (`runtime_busy`, `agent_initializing`, `trust_revocation_stale`); `dependency_unavailable` is retry-safe but deliberately has no `Retry-After` (recovery time unknown); **no post-side-effect refusal carries `Retry-After`** (it carries `retry_safe=false` and its run id). Reconciled with the runtime after F7.1 performance finding 5 | `retry_safe_without_retry_after` (excluding `dependency_unavailable`), `post_side_effect_*` = 0 |
+| AC-5 | No run executes a tool call more than once (interruption, replicas, restart) | `runs_with_duplicate_tool_invoked`, journal `duplicate_run_tool_rows` = 0 |
+| AC-6 | Recovery without manual steps after saturation and after a restart | `saturation_phases.first_ok_after_window_s`, `recovery` |
+| AC-7 | Error-rate target (excluding intended controlled refusals) — **to be set from approved-environment baselines** | — |
+| AC-8 | Latency targets (p50/p95/p99 per scenario) and the restart outage window — **to be set from approved-environment baselines**, never from local numbers | — |

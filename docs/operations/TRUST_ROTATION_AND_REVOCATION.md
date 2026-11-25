@@ -1,172 +1,222 @@
 # Activation trust: rotation, emergency revocation, recovery and break-glass
 
-> D16F F7 (AR-1124-5). Applies to the shared tenant runtime in AWS (signed activation is
-> mandatory there). **Prepared locally; no step here has been run against real AWS.** Real IAM,
-> KMS, Secrets Manager and DynamoDB behaviour is validated only by the separately gated
+> **Scope:** D16F F7 / F7.1 (AR-1124-5, AR-1124-9). Applies to the shared tenant runtime in
+> AWS, where signed activation is mandatory.
+>
+> **Prepared locally only.** No step here has been run against real AWS. Real IAM, KMS, S3
+> Object Lock, Secrets Manager and DynamoDB behaviour is validated only by the separately gated
 > acceptance suite.
 
 ## 1. Parties and what each one controls
 
 | Party | Controls | Cannot |
 |---|---|---|
-| Customer approval system (writer role) | Writes and revokes signed activation records (activation table) | Change trust anchors or the deployment |
-| Customer trust publisher | Writes the tenant's **anchor document** and **revocation document** (Secrets Manager) | Change the pinned anchor digest or deploy |
-| Deployer (pipeline role) | Pins the anchor document's SHA-256, the revocation floor (`revocation.min_sequence`) and the image digest; deploys | Write activation records or trust documents |
-| Break-glass | Everything above, with MFA no older than 1 hour; every assumption raises an alarm | Act unaudited |
-| Factory / Panasa | Nothing in this list | Hold any customer private key, write records or documents |
+| Customer **approval writer** | Writes and revokes signed activation records (activation table), with the **activation** signing key (K-1) | Write the ledger; change anchors; deploy |
+| Customer **trust publisher** | Writes the anchor document and the revocation **ledger** entries, with the **revocation** signing key (its own KMS key) | Write activation records; change the pinned anchor digest; deploy |
+| Deployer (pipeline role) | Pins the anchor document's SHA-256, the revocation floor (`revocation.min_sequence`) and the image digest; deploys | Write records, ledger entries or anchors |
+| Break-glass | The above, under the break-glass mechanism (`iam_user_mfa` or `identity_center`), short sessions; every assumption alarms | Act unaudited |
+| Factory / Panasa | Nothing in this list | Hold any customer private key; write records, ledger entries or documents |
 
-The runtime holds no private key. It verifies:
+**F71-D2: separate authorities.** In AWS signed mode the anchor document must contain at least
+one `activation` anchor and one `revocation` anchor, and no anchor with both. The runtime
+refuses to start otherwise (`tenant_host_trust_anchors_usage_not_separated`,
+`…_no_activation_authority`, `…_no_revocation_authority`).
 
-- the anchor document against the pinned digest, at start-up;
-- every activation record against the anchors, on every new run, resume, delegation and
-  sensitive tool call;
-- the revocation document against the anchors, every poll interval (60 s by default).
+- A revocation key never grants activation.
+- An activation key cannot sign ledger entries.
+- Combined (legacy) anchors are accepted only in local development with
+  `PANASA_TRUST_ANCHORS_ALLOW_COMBINED_USAGE=true`. That setting is itself refused under the AWS
+  invariant.
 
-## 2. Normal key rotation (planned, adds trust: two parties)
+## 2. The revocation ledger (F71-D1)
 
-1. **Customer:** creates the new signing key (K-1 process) and publishes a new anchor document
-   containing both the old and the new public key.
-2. **Deployer:** pins the new document's SHA-256 (`activation_anchor_sha256`) and deploys.
-   - New tasks start only if the delivered document matches the pin.
-   - If the deployment fails, the old tasks keep serving with the old, uncompromised anchors.
-     This is acceptable for planned rotation.
-3. **Customer:** re-signs the activation records with the new key (new records; the old ones are
-   superseded).
-4. **Customer:** publishes an anchor document without the old key, or listing it in
-   `revoked_key_ids`; the deployer pins it and deploys.
+**Where it lives.** A customer-owned bucket in the customer's **logging account**, with
+versioning, Object Lock **COMPLIANCE** (configurable retention) and SSE-KMS
+(`modules/revocation_ledger`). Each tenant has its own prefix; entries are
+`revocations/<tenant>/<sequence:010d>.json`.
 
-## 3. Emergency revocation (key suspected or known compromised; removes trust: customer alone)
+**Each entry is:**
 
-A stolen signing key alone cannot create or change activation records, because the table only
-accepts writes from the writer role. Revocation must still take effect without waiting for a
-successful redeploy.
+- signed by a revocation key;
+- chained to its predecessor's payload digest;
+- cumulative: every revoked key and activation so far;
+- valid for at most 24 hours (`expires_at`).
 
-1. **Customer trust publisher:** publishes a new revocation document (`sequence` + 1,
-   cumulative: every key revoked before plus the compromised key). It is signed with a still
-   trusted key that is not itself revoked; a key may also revoke itself.
-2. **Every running tenant runtime** applies it within one poll interval. From then on, every new
-   run, resume, delegation and tool call under an activation signed by that key is refused
-   (`trust_key_revoked`, 503).
-   - A run already in progress finishes its current model step; its next tool call is denied
-     and the run fails closed.
-   - No new trust can come from this channel: the document has no anchor field, and the runtime
-     only ever adds to its revoked set.
-3. **Customer approval writer:** runs `deploy/local/trust/revoke_by_key.py by-key`, first
-   without `--execute` to review, then with `--execute`. This irreversibly revokes every ACTIVE
-   activation signed with the key, so the records themselves are revoked as well. The tool:
-   - refuses ambient credentials;
-   - refuses any identity other than the writer role;
-   - writes an evidence file.
-4. **Deployer:** raises `revocation.min_sequence` to the new sequence and deploys. After that, no
-   restart can apply an older revocation document, even if an older secret version is restored.
-5. **Customer:** follows §2 to remove the key from the anchor document. Once that is pinned, the
-   revocation is permanent even without the revocation document.
-6. **If revocation cannot propagate** (for example the secret is unreachable), the runtime keeps
-   its revoked set; it never un-revokes.
-   - After `max_stale_seconds` (15 minutes by default, approved range 2 minutes to 1 hour) with
-     no valid document, the host refuses every run (`trust_revocation_stale`) and `/ready`
-     returns 503.
-   - The `revocation-poll-failed` alarm fires first.
-   - Last resort: scale the tenant service to zero (operator action).
+**How writes are protected:**
 
-**Why rollback, replay, restart or an older document cannot undo a revocation:**
+- Publication is a conditional write (`If-None-Match`); the bucket policy refuses any write
+  without it.
+- Deletion, retention changes and governance bypass are break-glass only. COMPLIANCE retention
+  cannot be shortened by anyone, including break-glass and the account root, until it expires.
 
-- **Rollback** — the sequence never decreases (`revocation_sequence_rollback`).
-- **Replay** — the same sequence with different content is refused (`revocation_sequence_reused`).
-- **Removing a key** — every document must contain every key already revoked
-  (`revocation_not_cumulative`).
-- **Restart** — the floor `min_sequence` (§3.4) and the pinned anchor document (§3.5) survive it.
-- **An older document version** — it was signed before the revocation. If it was signed by the
-  now-revoked key, it fails authentication; otherwise its sequence is below the floor or the
-  in-memory high-water mark.
+**What the runtime verifies on every read:**
 
-## 4. Activation-table restore (point-in-time recovery)
+- the listing is complete;
+- one version per key and no delete markers. Object Lock does not stop a new **version**
+  under an existing key, so a second version is detected and treated as replacement;
+- sequences are contiguous;
+- the chain digests match;
+- each entry is cumulative;
+- every entry is signed by a revocation key not revoked by an earlier entry;
+- the tenant matches;
+- validity and clock skew (5 minutes) are within limits.
 
-A restored backup may contain records that were ACTIVE before a revocation. It must never be
-able to re-activate them.
+Any failure fails closed: the revoked sets never shrink, and every run is refused once
+freshness lapses.
 
-1. Restore to a **new** table (PITR always restores to a new name). The original table is kept.
-2. **Customer approval writer:** runs `revoke_by_key.py reconcile-restore --source-table <original>
-   --restored-table <restored>`, first without and then with `--execute`. Every activation that is
-   REVOKED in the original but ACTIVE in the restored table is revoked in the restored table.
-   - If the original is lost, run `by-key --table <restored>` for every key in the current
-     revocation document.
-   - Records signed with revoked keys are refused by the runtime anyway, because key revocation
-     is independent of the table.
-3. **Deployer:** points the platform at the restored table with a reviewed Terraform change
-   (import the restored table as `module.activation_trust.aws_dynamodb_table.activations`, or
-   rename), so `/panasa/<env>/platform/activation_table_arn` changes. Then redeploys the tenant
-   runtimes; the new task definitions carry the new table name.
-   - Do not edit SSM or the task definition by hand: the deployment guard denies it outside the
-     pipeline, and the drift would hide the change.
+**Restarts and replicas.** Every start rebuilds the state from the ledger. A cumulative
+**checkpoint** entry is published at least every `PANASA_TRUST_LEDGER_CHECKPOINT_INTERVAL`
+entries (default 100), so start-up verifies at most that many. All replicas read the same,
+strongly consistent ledger.
+
+**Two freshness clocks (F71-D3).** Either one lapsing refuses every run (503, `/ready` 503):
+
+- **document validity:** the newest entry's signed `expires_at`. Re-reading the same entry
+  never extends it; only a **heartbeat** entry (same sets, new sequence and expiry) does;
+- **connectivity:** a successful verified read within `max_stale_seconds` (default 15 min,
+  bounds 2–60 min).
+
+**Maximum propagation delay:** one poll interval plus one ledger read. Defaults: 60 s + 8 s.
+Tested in `test_propagation_within_one_poll_interval`.
+
+**Ledger growth and cost.**
+
+- Volume: about one heartbeat per day per tenant plus revocations, which is a few hundred small
+  objects per tenant per year.
+- Retention: COMPLIANCE retention keeps every entry for the configured period (it cannot be
+  deleted earlier, which is the point). After retention, a lifecycle rule may expire entries
+  older than the latest checkpoint.
+- Cost: dominated by request costs of the polls (one listing per tenant per minute per
+  replica). Size this in the approved environment.
+
+**Recovery.**
+
+- A COMPLIANCE object cannot be removed, so a wrongly published entry is corrected only by
+  publishing a newer one. Never publish an entry that would revoke a key you still need.
+- A lost ledger KMS key makes the ledger unreadable, so every tenant fails closed. Protect the
+  key with break-glass-only administration.
+
+## 3. Normal key rotation (planned, adds trust: two parties)
+
+1. **Customer:** creates the new activation or revocation key and publishes an anchor document
+   with both the old and the new key, each with its `usage`.
+2. **Deployer:** pins the new digest and deploys. If the deployment fails, the old tasks keep
+   serving with the old, uncompromised anchors.
+3. **Customer (activation key):** re-signs the activation records with the new key.
+4. **Customer:** publishes an anchor document in which the old key carries `retired_at`; the
+   deployer pins it and deploys.
+   - A retired **revocation** key keeps verifying ledger entries issued at or before its
+     retirement (historical verification).
+   - A retired **activation** key is no longer trusted for activation.
+
+## 4. Emergency revocation of a key (removes trust: customer alone)
+
+1. **Trust publisher:** `deploy/local/trust/revoke_by_key.py publish-keys` (ledger-first). It
+   reads and verifies the ledger, builds the next cumulative entry, signs it with the
+   revocation KMS key and writes it conditionally; on a race it re-reads and retries. It
+   reports complete only after re-reading and verifying the entry.
+2. **Every running runtime** enforces it within the propagation bound. New runs, resumes,
+   delegations, tool calls and the final response release under that key are refused
+   (`trust_key_revoked`).
+   - An external operation already in flight is **not** cancelled or reversed. Its result is
+     journalled and the run stops.
+3. **Approval writer:** `by-key` reconciles the activation table (revokes the records signed
+   with the key).
+4. **Deployer:** raises `revocation.min_sequence` (defence in depth).
+5. **Customer:** follows §3 to remove or retire the key in the anchor document.
+
+**Only activation key compromised.** The revocation authority revokes it. Every agent stops
+(503) until a new activation key is added (§3) and records are re-signed.
+
+**Revocation key compromised.** It can only **add** revocations (a denial of service, which
+alarms), never trust.
+
+- Revoke it with itself or another revocation key; a key may revoke itself.
+- Every later entry it signs is then refused. A restarted host refuses a ledger containing
+  such an entry and fails closed until a new checkpoint signed by a valid revocation key is
+  published after the anchor update (§3).
+
+## 5. Revoking one activation (F71-D4: ledger-first)
+
+`revoke_by_key.py revoke-activation` runs in this order:
+
+1. The trust publisher publishes the activation id (content-addressed digest) to the ledger.
+2. The entry is re-read and verified.
+3. Only then does the approval writer revoke the record in the table.
+4. The revocation is reported complete only after steps 1–3.
+
+**Failure and repeat cases:**
+
+| Situation | Outcome |
+|---|---|
+| Publisher fails | Nothing is reported complete; run again |
+| Table step fails or is interrupted | The ledger already makes the runtime refuse it; a re-run reconciles the table |
+| Duplicate request | Idempotent: already in the ledger, so no new entry; already REVOKED in the table, so reconciled |
+| Concurrent publishers | Conditional writes plus re-read and retry; nothing is lost |
+
+The runtime refuses an activation revoked by **either** the ledger or the table.
+
+## 6. Activation-table restore
+
+1. Restore to a **new** table (PITR always restores to a new name).
+2. **Approval writer:** run `reconcile-restore --restored-table <restored>` **from the ledger
+   alone**; the original table is not needed. It revokes in the restored table every activation
+   listed in the ledger or signed with a revoked key.
+   - It re-reads the ledger until the high-water sequence is stable, which handles a revocation
+     landing during the restore.
+   - Missing, incomplete or unverifiable ledger evidence makes it refuse (non-zero exit, with
+     evidence).
+3. **Deployer:** a reviewed Terraform change points `platform/activation_table_arn` at the
+   restored table, then redeploys through the pipeline. Never edit SSM or task definitions by
+   hand; the guard denies it outside the pipeline.
 4. Verify:
-   - the runtime's `/control/resources` shows `trust_revocation.stale = false`;
-   - a known-revoked agent returns 503;
-   - a known-active agent returns 200.
+   - `trust_revocation.stale = false`;
+   - a revoked agent returns 503;
+   - an active agent returns 200.
 
-## 5. Anchor or revocation secret recovery and replacement
+## 7. Transition from the F7 secret channel (F71-D1b) and rollback
 
-- Secrets have a 30-day recovery window, and `prevent_destroy` stops an accidental replacement
-  at **plan** time.
-- **Restoring a deleted secret:** break-glass `RestoreSecret`. The customer re-publishes the
-  current documents. The anchor document's digest must equal the pin; otherwise the deployer
-  pins the re-published document after review.
-- **Replacing a secret** (for example a renamed path): a reviewed change that first removes
-  `prevent_destroy` in the module.
-  1. The customer publishes both documents to the new secret.
-  2. The deployer deploys the tenant runtimes, which read the new ARNs from SSM.
-  3. The old secret is deleted under break-glass, with the recovery window.
-- **Cross-region DR:** the secrets are not replicated by default (replication actions are
-  break-glass only). A replica's policy must be as strict as the primary's.
+1. **Before cut-over:** the trust publisher publishes, as ledger checkpoint sequence 1 (or the
+   next one), every key revoked so far: the final F7 revocation document's set.
+2. The deployer deploys the F7.1 runtime (ledger only; the secret channel code and environment
+   are removed) and raises `revocation.min_sequence` to the current ledger sequence.
+3. **The retired F7 secrets** stay frozen with their final document (`prevent_destroy`). Nothing
+   reads them, and they are never updated. There is never more than one authoritative source.
+4. **Rollback** to an F7 image cannot restore revoked trust:
+   - the frozen secret holds the final cumulative set;
+   - the F7 runtime honours the raised floor;
+   - the anchor document's `revoked_key_ids` (§3) applies to every version.
 
-## 6. Terraform drift
+## 8. Anchor document recovery and replacement; Terraform drift; decommissioning
 
-- Routine `terraform plan` needs no break-glass.
-- Drift on a secret or table policy means someone changed it outside Terraform, which is
-  possible only with break-glass and therefore alarmed. Investigate first.
-- Restore the policy with a break-glass apply limited by `-target` to that policy resource,
-  after review.
-- Never add `ignore_changes` to these policies: that would hide real drift.
+These are unchanged from F7:
 
-## 7. Tenant decommissioning
+- **Secret recovery window:** 30 days; `prevent_destroy` stops accidental replacement at
+  **plan** time.
+- **Drift:** routine `terraform plan` needs no break-glass. A policy drift means break-glass
+  was used (and alarmed); investigate, then run a `-target`ed break-glass apply.
+- **Decommissioning:**
+  1. revoke every activation (ledger-first);
+  2. scale the tenant runtime to zero and remove its stack;
+  3. move the tenant to `decommissioned_tenants`; its documents are retained, not published;
+  4. under break-glass, after the agreed retention, remove them. The tenant's ledger prefix
+     stays until its retention expires.
 
-1. **Writer:** revokes every activation of the tenant (`by-key` for each key, or per agent).
-2. **Deployer:** scales the tenant runtime to zero, then removes the tenant runtime stack.
-3. **Deployer:** moves the tenant from `synthetic_tenants` to `decommissioned_tenants`. The
-   documents are **retained** and no longer published to any runtime.
-4. **Break-glass**, after the retention period agreed with the customer: a reviewed change
-   removes the tenant from `decommissioned_tenants` and lifts `prevent_destroy` for that change.
-   The secrets are then deleted with the recovery window, and the activation records are
-   archived (they remain REVOKED; never re-activated).
-
-## 8. Break-glass: restricted, time-limited, audited
+## 9. Break-glass (F71-D6)
 
 - **Restricted:** break-glass is the only exception (besides the owning customer role) in the
-  activation table, anchor and revocation secret, image repository and deployment-guard
-  policies.
-- **Time-limited:** every break-glass write there is denied unless the session has MFA
-  authenticated within `break_glass_max_session_seconds` (default and maximum 1 hour).
-  - The break-glass role's own trust policy, which the customer owns, must also require MFA and
-    a maximum session duration of 1 hour.
-- **Audited:** every assumption of the break-glass role raises an alarm on the platform alarm
-  topic (EventBridge on CloudTrail). Every change to a guarded resource is in CloudTrail.
+  trust resources, the ledger, the image repositories and the deployment guard.
+- **Mechanisms:**
+  - `iam_user_mfa`: writes need MFA authenticated within one hour.
+  - `identity_center` (preferred for enterprises, subject to customer approval): MFA and a
+    session of one hour or less are enforced by the identity provider and permission set.
+    IAM-user MFA condition keys are **not** used, because federated sessions do not carry them
+    and would be locked out. An attributable operator identity is required instead (see
+    `modules/activation_trust`).
+- **Audited:** every assumption of the break-glass role raises an alarm.
 
-## 9. Deployment integrity (why a development image cannot bypass signed activation)
+## 10. Deployment integrity
 
-- **Image profile:** the release image carries `/etc/panasa/image-profile = aws`, root-owned and
-  read-only. The tenant runtime refuses pin-only whatever the environment says.
-  - Development builds use `--build-arg PANASA_IMAGE_PROFILE=local` and are never pushed to the
-    release repositories.
-- **Only the pipeline** (and break-glass) can push images, register task definitions, change
-  services or pass the runtime roles. This is enforced by the image-repository policies and the
-  mandatory deployment-guard policy; the organisation SCP output covers roles created later.
-  Services deploy by digest only, and tags are immutable.
-- **ECS-injected variables** (`AWS_EXECUTION_ENV`, container credentials, task metadata) are
-  each a signed-mode trigger on their own, and the module refuses any attempt to set them.
-  Whether ECS lets a task definition blank them is checked by live criterion 10.
-- **Detective controls:** an `unsigned-start` alarm fires on any start-up line whose mode is not
-  `signed`. A `deployment-outside-pipeline` alarm fires on any guarded call by another
-  principal.
-- **Residual risk:** the account root and break-glass are not constrained by identity policies.
-  Someone holding the pipeline role's rights can bypass the preventive layers until the
-  detective alarm fires.
+See `docs/security/DEPLOYMENT_ENFORCEMENT_MAP.md`. It separates the preventive controls
+(identity policy, resource policy, SCP **output**, SCP **attached**, which the customer must
+evidence) from the detective ones. Nothing in it is verified in real AWS.

@@ -1,0 +1,1 @@
+Interrupted: the Claude Code process running the gate exited during the runtime suite (no test failure recorded). Superseded by gate_f71/.

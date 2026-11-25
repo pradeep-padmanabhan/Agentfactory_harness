@@ -1,0 +1,18 @@
+{
+  "source": ["aws.iam", "aws.organizations"],
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "userIdentity": {"arn": [{"anything-but": {"wildcard": ${allowed_identities}}}]},
+    "$or": [
+      {
+        "eventName": [
+          "CreateRole", "DeleteRole", "UpdateRole", "UpdateAssumeRolePolicy", "PutRolePolicy",
+          "DeleteRolePolicy", "AttachRolePolicy", "DetachRolePolicy", "PutRolePermissionsBoundary",
+          "DeleteRolePermissionsBoundary", "TagRole", "UntagRole"
+        ],
+        "requestParameters": {"roleName": [{"prefix": "${protected_role_name_prefix}"}]}
+      },
+      {"eventName": ["DetachPolicy", "DeletePolicy", "UpdatePolicy", "DisablePolicyType", "LeaveOrganization"]}
+    ]
+  }
+}

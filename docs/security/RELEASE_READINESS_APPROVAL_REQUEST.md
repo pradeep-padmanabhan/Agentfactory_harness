@@ -1,7 +1,7 @@
 # Release-readiness network approval request: N-1, N-2, N-3/N-4
 
-> **Status:** request only (2026-11-24, D16F F7.1). **Nothing below has been performed.** Each
-> item needs explicit approval before any network access.
+> **Status:** architecturally recommended for approval (AR-1124-9). **Nothing below has been
+> performed.** Actual network operations wait for explicit project-owner authorisation.
 >
 > **Out of scope:** pushing images or code, CI/CD activation, AWS access, vulnerability
 > exceptions (Debian `wont-fix` findings included), and promoting the F7 evaluation image
@@ -56,7 +56,7 @@ Common rules for every item:
 | cosign (N-4) | `github.com/sigstore/cosign/releases` | release binary | SHA-256 checksum file + signature verification |
 | gitleaks (N-4) | `github.com/gitleaks/gitleaks/releases` | release binary | checksum file |
 | trufflehog (N-4) | `github.com/trufflesecurity/trufflehog/releases` | release binary | checksum file + signature |
-| bandit, semgrep (N-4, optional) | `pypi.org` / `files.pythonhosted.org` | an isolated tool venv **outside** the project locks | hashes recorded (`pip download --require-hashes`) |
+| bandit, semgrep (N-4, **required**, AR-1124-9) | `pypi.org` / `files.pythonhosted.org`; semgrep rule packs from `semgrep.dev` (`p/python`, `p/security-audit`) | an isolated tool venv **outside** the project locks; rule packs saved by version | hashes recorded (`pip download --require-hashes`); rule-pack digests recorded; semgrep run with `--metrics=off` |
 
 **Runtime egress to decide** (it affects later scans, not the downloads):
 
@@ -76,3 +76,19 @@ database) → N-2 (pins).
 After that: the full project gate, the emulator suite, and a comparison of the final
 committed tree with the tested tree. All results are reported, including residual findings,
 for the separate exception review.
+
+## Additional conditions (AR-1124-9)
+
+- TruffleHog runs with `--no-verification` locally: no credential verification calls.
+- Semgrep telemetry is off (`--metrics=off`, `SEMGREP_SEND_METRICS=off`).
+- N-2 reviews transitive action dependencies and every script an action downloads, not only
+  `action.yml`.
+- Every additional destination (registry mirrors, signature transparency logs, scanner
+  database CDNs) is recorded here before it is accessed.
+- Locked-wheel hash enforcement is verified by a negative test: a tampered hash in a scratch
+  copy of a lock must make `uv sync --frozen` fail.
+- Dependency locks and reproducibility checks are never weakened. No vulnerability exception
+  is approved.
+- **Order once authorised:** tools and databases → base-image refresh → build all three
+  images from the clean, final approved F7.1 tree → SBOMs and scans → action SHAs and image
+  digests → CI deployment workflows stay inactive.

@@ -133,8 +133,13 @@ class ToolCallExecutor:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         draw: Callable[[], float] = random.random,
         verify: Callable[[], Awaitable[None]] | None = None,
+        started: Callable[[], None] | None = None,
     ) -> None:
         self._verify = verify
+        self._started = started
+        """D16F F7.1 (F71-D8): told before every send, i.e. once the write-ahead journal
+        entry is written (with a journal) and the provider may be reached: the run has
+        crossed its side-effect boundary."""
         self._journal = journal
         self._audit = audit
         self._alert = alert
@@ -453,6 +458,8 @@ class ToolCallExecutor:
         effective: ToolIdempotency,
     ) -> tuple[ToolResult | None, BaseException | None]:
         call, sc = plan.call, plan.security_context
+        if self._started is not None:
+            self._started()
         try:
             if effective is ToolIdempotency.NONE:
                 result = await tools.execute(call, sc)

@@ -1,0 +1,9 @@
+{
+  "database": "panasa_f_8c3089434263",
+  "tenants": [
+    "ld60720a-t1",
+    "ld60720a-t2",
+    "ld60720a-t3"
+  ],
+  "pg_file": "E:\\pgt\\f71load\\pg3\\db\\pg.json"
+}

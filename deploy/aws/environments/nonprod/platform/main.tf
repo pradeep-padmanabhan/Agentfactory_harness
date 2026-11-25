@@ -58,8 +58,8 @@ resource "aws_ssm_parameter" "tenant" {
       "${t}/artifact_kms_key_arn"       = module.artifact_store.tenant_kms_key_arns[t]
       # D16F F6: where the tenant runtime's start-up step reads its activation trust anchors
       "${t}/activation_anchors_secret_arn" = module.activation_trust.anchors_secret_arns[t]
-      # D16F F7-D3: the customer-signed revocation document the runtime polls
-      "${t}/activation_revocations_secret_arn" = module.activation_trust.revocations_secret_arns[t]
+      # D16F F7.1 (F71-D1b): the F7 revocation secret is RETIRED (frozen, read by nothing) and
+      # no longer published; the runtimes read the revocation ledger (platform parameters).
     }
   ]...)
   name        = "/panasa/${var.environment}/tenants/${each.key}"
@@ -278,6 +278,10 @@ locals {
     activation_table_arn     = module.activation_trust.table_arn # D16F F6
     # D16F F7-D1: "none" = the AWS-managed key (SSM values cannot be empty)
     activation_table_kms_key_arn = coalesce(module.activation_trust.table_kms_key_arn, "none")
+    # D16F F7.1 (F71-D1): the customer's revocation ledger (logging account)
+    trust_ledger_bucket       = var.trust_ledger_bucket
+    trust_ledger_bucket_owner = var.trust_ledger_bucket_owner
+    trust_ledger_kms_key_arn  = var.trust_ledger_kms_key_arn
   }
 }
 

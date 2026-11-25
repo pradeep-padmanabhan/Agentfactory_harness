@@ -109,7 +109,9 @@ async def test_every_tool_call_reads_activation_status_first() -> None:
     status.reads = 0
     result = await loop.start(d.request(), make_ctx())
     assert result.status is LoopStatus.COMPLETED
-    assert status.reads == 1 + 2  # run start + one read immediately before each tool call
+    # run start + one read immediately before each tool call + one at response release
+    # (D16F F7.1, F71-D9)
+    assert status.reads == 1 + 2 + 1
     assert [c.call_id for c in d.tools.calls] == ["c1", "c2"]
 
 

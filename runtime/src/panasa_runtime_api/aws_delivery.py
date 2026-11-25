@@ -18,6 +18,7 @@ import hashlib
 import importlib
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -54,18 +55,27 @@ digest-pinned, signature-verified image, so no environment setting can change it
 the release image (pin-only always refused); ``local``: development builds."""
 IMAGE_PROFILES: Final = ("aws", "local")
 
-ENV_REVOCATIONS_ARN: Final = "PANASA_TRUST_REVOCATIONS_ARN"
+ENV_LEDGER_BUCKET: Final = "PANASA_TRUST_LEDGER_BUCKET"
+ENV_LEDGER_BUCKET_OWNER: Final = "PANASA_TRUST_LEDGER_BUCKET_OWNER"
 ENV_REVOCATION_POLL: Final = "PANASA_TRUST_REVOCATION_POLL_SECONDS"
 ENV_REVOCATION_MAX_STALE: Final = "PANASA_TRUST_REVOCATION_MAX_STALE_SECONDS"
+ENV_REVOCATION_MAX_VALIDITY: Final = "PANASA_TRUST_REVOCATION_MAX_VALIDITY_SECONDS"
 ENV_REVOCATION_MIN_SEQUENCE: Final = "PANASA_TRUST_REVOCATION_MIN_SEQUENCE"
+ENV_LEDGER_CHECKPOINT_INTERVAL: Final = "PANASA_TRUST_LEDGER_CHECKPOINT_INTERVAL"
+ENV_ALLOW_COMBINED_USAGE: Final = "PANASA_TRUST_ANCHORS_ALLOW_COMBINED_USAGE"
+LEDGER_VARIABLES: Final = (ENV_LEDGER_BUCKET, ENV_LEDGER_BUCKET_OWNER)
 REVOCATION_VARIABLES: Final = (
-    ENV_REVOCATIONS_ARN,
+    *LEDGER_VARIABLES,
     ENV_REVOCATION_POLL,
     ENV_REVOCATION_MAX_STALE,
+    ENV_REVOCATION_MAX_VALIDITY,
     ENV_REVOCATION_MIN_SEQUENCE,
+    ENV_LEDGER_CHECKPOINT_INTERVAL,
+    ENV_ALLOW_COMBINED_USAGE,
 )
-"""F7-D3 (AR-1124-5): the customer-signed revocation document (its own secret) and the poll
-settings; the minimum sequence is pinned by the deployer (survives restarts)."""
+"""F7.1 (AR-1124-9, F71-D1/D1b/D3): the customer's revocation LEDGER (the only revocation
+source; the F7 secret channel is retired), poll and freshness settings, the deployer-pinned
+floor, and the explicit local-development switch for legacy combined-usage anchors."""
 AWS_VARIABLES: Final = ("AWS_REGION", "PANASA_AWS_ENDPOINT_URL")
 HOST_ONLY: Final = frozenset(
     {*S3_VARIABLES, ENV_ACTIVATION, *SIGNED_VARIABLES, *REVOCATION_VARIABLES}
@@ -218,28 +228,74 @@ def activation_mode(env: Mapping[str, str]) -> str:
     return mode
 
 
-def revocation_settings(env: Mapping[str, str]) -> tuple[float, float, int, list[str]]:
-    """``(poll_seconds, max_stale_seconds, min_sequence, problems)`` within the approved
-    limits (``agent_harness.trust_revocation.validate_limits``)."""
+@dataclass(frozen=True)
+class RevocationSettings:
+    poll_seconds: float
+    max_stale_seconds: float
+    max_validity_seconds: float
+    checkpoint_interval: int
+    min_sequence: int
+
+
+def revocation_settings(env: Mapping[str, str]) -> tuple[RevocationSettings, list[str]]:
+    """The ledger poll and freshness settings within the approved limits
+    (``agent_harness.trust_revocation.validate_limits``) and reason codes."""
     from agent_harness.trust_revocation import (
+        CHECKPOINT_INTERVAL_DEFAULT,
         MAX_STALE_SECONDS_DEFAULT,
+        MAX_VALIDITY_SECONDS_DEFAULT,
         POLL_SECONDS_DEFAULT,
         validate_limits,
     )
 
-    problems: list[str] = []
-    if not env.get(ENV_REVOCATIONS_ARN):
-        problems.append(f"tenant_host_missing:{ENV_REVOCATIONS_ARN}")
+    problems = [f"tenant_host_missing:{n}" for n in LEDGER_VARIABLES if not env.get(n)]
+    defaults = RevocationSettings(
+        POLL_SECONDS_DEFAULT,
+        MAX_STALE_SECONDS_DEFAULT,
+        MAX_VALIDITY_SECONDS_DEFAULT,
+        CHECKPOINT_INTERVAL_DEFAULT,
+        0,
+    )
     try:
         poll = float(env.get(ENV_REVOCATION_POLL) or POLL_SECONDS_DEFAULT)
         max_stale = float(env.get(ENV_REVOCATION_MAX_STALE) or MAX_STALE_SECONDS_DEFAULT)
+        validity = float(env.get(ENV_REVOCATION_MAX_VALIDITY) or MAX_VALIDITY_SECONDS_DEFAULT)
+        interval = int(env.get(ENV_LEDGER_CHECKPOINT_INTERVAL) or CHECKPOINT_INTERVAL_DEFAULT)
     except ValueError:
-        return 0.0, 0.0, 0, [*problems, "tenant_host_trust_revocation_settings_invalid"]
+        return defaults, [*problems, "tenant_host_trust_revocation_settings_invalid"]
     raw_floor = env.get(ENV_REVOCATION_MIN_SEQUENCE) or "0"
     if not raw_floor.isdigit():
-        return poll, max_stale, 0, [*problems, "tenant_host_trust_revocation_min_sequence_invalid"]
-    problems.extend(f"tenant_host_{p}" for p in validate_limits(poll, max_stale))
-    return poll, max_stale, int(raw_floor), problems
+        return defaults, [*problems, "tenant_host_trust_revocation_min_sequence_invalid"]
+    problems.extend(
+        f"tenant_host_{p}" for p in validate_limits(poll, max_stale, validity, interval)
+    )
+    return RevocationSettings(poll, max_stale, validity, interval, int(raw_floor)), problems
+
+
+def usage_problems(verifier: Any, env: Mapping[str, str], *, required: bool) -> list[str]:
+    """F71-D2 (AR-1124-9): AWS signed mode requires SEPARATE activation and revocation
+    authorities (no combined-usage anchor). Legacy combined anchors are accepted only in local
+    development with the explicit switch, which is itself refused under the AWS invariant."""
+    roles = verifier.usage_summary()
+    allow = env.get(ENV_ALLOW_COMBINED_USAGE)
+    if allow not in (None, "", "true", "false"):
+        return ["tenant_host_trust_anchors_allow_combined_usage_invalid"]
+    if required:
+        problems = []
+        if allow == "true":
+            problems.append("tenant_host_trust_anchors_combined_usage_forbidden")
+        if roles["combined"]:
+            problems.append("tenant_host_trust_anchors_usage_not_separated")
+        if not roles["activation"]:
+            problems.append("tenant_host_trust_anchors_no_activation_authority")
+        if not roles["revocation"]:
+            problems.append("tenant_host_trust_anchors_no_revocation_authority")
+        return problems
+    if roles["combined"] and allow != "true":
+        return ["tenant_host_trust_anchors_usage_not_separated"]
+    if not (roles["revocation"] or roles["combined"]):
+        return ["tenant_host_trust_anchors_no_revocation_authority"]
+    return []
 
 
 def _factory_env(env: Mapping[str, str], names: tuple[str, ...]) -> dict[str, str]:
@@ -247,14 +303,15 @@ def _factory_env(env: Mapping[str, str], names: tuple[str, ...]) -> dict[str, st
     return {k: env[k] for k in ("RUNTIME_ENVIRONMENT", *AWS_VARIABLES, *names) if env.get(k)}
 
 
-def revocation_source(env: Mapping[str, str]) -> Any:
-    """F7-D3: the customer-signed revocation document source (``read() -> bytes``)."""
+def ledger_source(env: Mapping[str, str]) -> Any:
+    """F7.1 (F71-D1): the tenant's revocation ledger reader (``list(tenant)``,
+    ``fetch(tenant, keys)``) from ``panasa_providers_aws.factory``."""
     try:
         factory = importlib.import_module(_FACTORY_MODULE)
     except ImportError:
         raise ValueError("aws_extra_not_installed") from None
     try:
-        return factory.revocation_source(_factory_env(env, (ENV_REVOCATIONS_ARN,)))
+        return factory.revocation_ledger_source(_factory_env(env, LEDGER_VARIABLES))
     except Exception as exc:
         reasons = getattr(exc, "reasons", None) or [
             f"revocation_source_unavailable:{type(exc).__name__}"
@@ -286,13 +343,15 @@ __all__ = [
     "HOST_ONLY",
     "IMAGE_PROFILE_FILE",
     "REVOCATION_VARIABLES",
+    "RevocationSettings",
     "activation_mode",
     "anchor_digest_problems",
     "image_profile",
+    "ledger_source",
     "revocation_settings",
-    "revocation_source",
     "s3_artifact_store",
     "s3_configuration_problems",
     "signed_activation",
     "signed_required",
+    "usage_problems",
 ]
