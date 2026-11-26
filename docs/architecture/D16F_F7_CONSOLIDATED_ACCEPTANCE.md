@@ -198,8 +198,8 @@ All on the final closure tree. Evidence under `docs/architecture/evidence/d16f/`
 | Dependency locks (11 projects, offline) | all consistent; no lock or pyproject change | `f7_closure/lock_check.txt` |
 | Persistent databases | unchanged: `panasa` empty (`e3b0c442…b855`); `panasa_devact_0019` 23 migrations, 55 tables, 89 rows, `5cead44c…2052`; no disposable database left | `f7_closure/db_fingerprint_after.txt` (before: `f72/db_fingerprint_before.txt`) |
 | Credentials in evidence | none (host credentials kept outside the tree) | — |
-| Tested vs committed code tree | tested `576cb1c74fb9a74191f1f4a5ff3f51cbbd990fc22474450f5aa2efe2554473cd` (1401 files, excludes `docs/`), unchanged before and after the gate; committed: ⟨HEAD DIGEST⟩ | `f7_closure/code_tree_digest_before_gate.txt`, method `f72/tree_digest.py` |
-| Commits | ⟨COMMITS⟩ | — |
+| Tested vs committed code tree | tested `576cb1c74fb9a74191f1f4a5ff3f51cbbd990fc22474450f5aa2efe2554473cd` (1401 files, excludes `docs/`), unchanged before and after the gate; committed (`tree_digest.py head` on `7a76741`): **identical** | `f7_closure/code_tree_digest_before_gate.txt`, method `f72/tree_digest.py` |
+| Commits | closure implementation `7a7674121479a3c074c57117e2a9cda94aa964f4` on `p0/runtime-delegation-slice` (parent `6120afd`); this row was filled by a documentation-only follow-up commit (nothing outside `docs/` changed, code digest unchanged). Not pushed | — |
 
 **Failures and deviations during the closure (recorded, no assertion weakened):**
 
