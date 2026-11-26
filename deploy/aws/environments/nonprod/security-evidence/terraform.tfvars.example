@@ -1,0 +1,11 @@
+# D16F F7.2 (F72-D1): security-evidence stack (logging account; applied by the customer's
+# security-bootstrap role only). Synthetic placeholders.
+logging_account_id               = "222222222222"
+workload_account_id              = "111111111111"
+retention_admin_role_arn         = "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"
+key_admin_role_arns              = ["arn:aws:iam::222222222222:role/panasa-logging-retention-admin"]
+trust_publisher_role_arn         = "arn:aws:iam::111111111111:role/customer-trust-publisher"
+revocation_ledger_retention_days = 1
+audit_bucket_name                = "panasa-nonprod-trust-audit-222222222222"
+audit_kms_key_arn                = "arn:aws:kms:eu-west-2:222222222222:key/00000000-0000-0000-0000-000000000000"
+evidence_alert_topic_arn         = "arn:aws:sns:eu-west-2:222222222222:panasa-nonprod-trust-audit-alerts"

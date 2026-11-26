@@ -212,7 +212,8 @@ No persistent migration is involved; the PostgreSQL schema is untouched.
 
    `ConnectionError` and `OSError` from stores are wrapped so they never escape as unhandled
    500s. Audit records the interruption, falling back to the guaranteed outbox if the primary
-   audit sink is down. Checkpoint consistency: the write-ahead journal is the authority; no
+   audit sink is down. *(Superseded: F71-D8 approved no guaranteed fallback; F7.2 (F72-D2)
+   removed the guaranteed-outbox claim. See D16F_F7_2_PLAN.md.)* Checkpoint consistency: the write-ahead journal is the authority; no
    checkpoint is reported saved unless it was.
 3. **D4:** the host tracks agents it expects: in reconcile mode, the desired set from the last
    successful read; in control mode, agent directories present under the tenant root during

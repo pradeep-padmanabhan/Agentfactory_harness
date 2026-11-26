@@ -489,6 +489,28 @@ async def test_every_run_in_the_shared_host_is_rechecked_by_the_harness(
         ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "0"}, "tenant_host_db_budget_invalid"),
         ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "61"}, "tenant_host_db_budget_invalid"),
         ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "soon"}, "tenant_host_db_budget_invalid"),
+        # D16F F7.2 (F72-D6): admission [0.5, 10] s, critical [1, 15] s and >= admission,
+        # reserve [1, budget/2]
+        ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "0.25"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "10.5"}, "tenant_host_db_budget_invalid"),
+        (
+            {"PANASA_TENANT_DB_CRITICAL_ACQUIRE_TIMEOUT_SECONDS": "0.5"},
+            "tenant_host_db_budget_invalid",
+        ),
+        (
+            {"PANASA_TENANT_DB_CRITICAL_ACQUIRE_TIMEOUT_SECONDS": "16"},
+            "tenant_host_db_budget_invalid",
+        ),
+        (
+            {
+                "PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": "8",
+                "PANASA_TENANT_DB_CRITICAL_ACQUIRE_TIMEOUT_SECONDS": "5",
+            },
+            "tenant_host_db_budget_invalid",
+        ),
+        ({"PANASA_TENANT_DB_RESERVED_CONNECTIONS": "0"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_RESERVED_CONNECTIONS": "6"}, "tenant_host_db_budget_invalid"),
+        ({"PANASA_TENANT_DB_RESERVED_CONNECTIONS": "two"}, "tenant_host_db_budget_invalid"),
         ({"PANASA_STORE_BACKEND": "mysql"}, "tenant_host_store_backend_invalid"),
     ],
 )
@@ -498,6 +520,19 @@ def test_an_invalid_connection_budget_is_refused(
     with pytest.raises(HarnessStartupError) as refused:
         TenantRuntimeHost.from_env(_env(tmp_path, "tenant-a", **change))
     assert reason in refused.value.reasons
+
+
+def test_the_f72_connection_defaults() -> None:
+    from panasa_runtime_api.tenant_host import _limits
+
+    limits, problems = _limits({})
+    assert problems == [] and limits is not None
+    assert limits.db_acquire_timeout == 2.0 and limits.db_critical_acquire_timeout == 5.0
+    assert limits.db_max_connections == 10 and limits.db_reserved_connections == 2
+    one, _ = _limits({"PANASA_TENANT_DB_MAX_CONNECTIONS": "1"})
+    assert one is not None and one.db_reserved_connections == 0  # never the only connection
+    three, _ = _limits({"PANASA_TENANT_DB_MAX_CONNECTIONS": "3"})
+    assert three is not None and three.db_reserved_connections == 1
 
 
 async def test_sqlite_hosts_have_no_pool_and_report_no_database(tmp_path: Path) -> None:

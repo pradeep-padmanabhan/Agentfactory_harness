@@ -70,9 +70,12 @@ def tenant_pools(
     application_name: str | None = None,
     max_size: int = 10,
     acquire_timeout: float | None = None,
+    reserved_connections: int = 0,
+    critical_acquire_timeout: float | None = None,
 ) -> Any:
     """The runtime's own tenant only (``SingleTenantPools``). ``max_size`` with
-    ``acquire_timeout`` is a hard connection budget (D16F-F2-R5)."""
+    ``acquire_timeout`` is a hard connection budget (D16F-F2-R5); ``reserved_connections``
+    of it are kept for critical writes (D16F F7.2)."""
     _postgres()
     from panasa_providers_postgres.pools import SingleTenantPools
     from panasa_providers_postgres.settings import DatabaseSettings
@@ -87,6 +90,8 @@ def tenant_pools(
         min_size=1,
         max_size=max_size,
         acquire_timeout=acquire_timeout,
+        reserved_connections=reserved_connections,
+        critical_acquire_timeout=critical_acquire_timeout,
     )
 
 
@@ -164,6 +169,19 @@ class Stores:
             return events
         return [e for e in self.audit.events() if e.get("tenant_id") == self.tenant_id]
 
+    async def run_states(self) -> list[dict[str, Any]]:
+        """D16F F7.2: the latest durable state of this runtime's runs (codes only), so an
+        interrupted or unresolved run stays visible to an authorised operator even when its
+        audit could not be written. PostgreSQL only; the local SQLite backend lists none."""
+        if self.pools is None:
+            return []
+        states: list[dict[str, Any]] = await self.state.run_states(
+            self.tenant_id,
+            self.agent_id,
+            agent_version=str(self.version) if self.version is not None else None,
+        )
+        return states
+
     def _db(self) -> LocalDatabase:
         if self.db is None:
             raise RuntimeError("no local database for this store backend")
@@ -201,7 +219,7 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str], pools: Any = N
             backend="postgres",
             tenant_id=tenant,
             agent_id=agent,
-            state=PgStateProvider(pools),
+            state=PgStateProvider(pools, runtime_version=version),
             payloads=PgPayloadStore(pools),
             hitl=with_claim_faults(PgHITLProvider(pools, tenant, agent, version=version), env),
             quota=PgQuotaProvider(pools),

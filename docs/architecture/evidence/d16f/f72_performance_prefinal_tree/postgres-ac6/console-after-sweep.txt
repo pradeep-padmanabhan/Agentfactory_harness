@@ -1,0 +1,70 @@
+{
+  "scenario": "steady",
+  "label": "after-sweep",
+  "refused": null,
+  "requests": 33,
+  "throughput_rps": 10.75,
+  "error_rate": 0.0,
+  "statuses": {
+    "200": 33
+  },
+  "latency_ok": {
+    "count": 33,
+    "min_ms": 74.97,
+    "p50_ms": 87.97,
+    "p95_ms": 123.62,
+    "p99_ms": 173.69,
+    "max_ms": 173.69,
+    "mean_ms": 92.68
+  },
+  "busy": {
+    "count": 0,
+    "with_retry_after": 0,
+    "statuses": {}
+  },
+  "samples": {
+    "resources_peak": {},
+    "pg_client_backends_peak": 3,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ldc7e3f8-t1": 2
+    },
+    "pg_ungranted_locks_peak": 0,
+    "processes": {}
+  },
+  "controls": {
+    "ok": 33,
+    "controlled_total": 0,
+    "controlled": {},
+    "unexpected_5xx_total": 0,
+    "unexpected_5xx": {},
+    "transport_total": 0,
+    "retry_safe_refusals": 0,
+    "retry_safe_without_retry_after": 0,
+    "dependency_unavailable_refusals": 0,
+    "post_side_effect_refusals": 0,
+    "post_side_effect_with_retry_after": 0,
+    "post_side_effect_retry_safe_not_false": 0,
+    "post_side_effect_without_run_id": 0
+  },
+  "identity": {
+    "responses_checked": 33,
+    "session_mismatch": 0,
+    "run_id_missing": 0,
+    "citations": 0,
+    "citations_foreign_kb": 0,
+    "citations_foreign_canary": 0,
+    "responses_with_own_canary": 0
+  },
+  "run_verification": {
+    "run_ids_sampled": 33,
+    "resolved_in_own_tenant_view": 33,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  }
+}

@@ -93,6 +93,10 @@ class RuntimeComposition:
     receiver: DelegationReceiver | None = None
     waits: Any = None
     recovered: list[str] = field(default_factory=list)
+    settled: list[str] = field(default_factory=list)
+    """D16F F7.2: runs given a terminal state by the terminal-state sweep (ids only)."""
+    sweep_errors: int = 0
+    """D16F F7.2: per-run sweep failures (one run's store failure never stops a pass)."""
     owned_pools: Any = None
     """D16F-F2-R4: the ONE PostgreSQL pool set this composition opened and must close (every
     store, the tree-spend ledger and the recovery check use it). ``None`` when the stores are
@@ -150,6 +154,9 @@ class RuntimeComposition:
                 await loop.recover(run_id, context)
             except (ResumeRefusedError, PanasaRuntimeError, LookupError):
                 continue  # not recoverable (fresh, paused, terminal) or refused
+            except OSError:  # F7.2: a store failure skips this run only, never the pass
+                self.sweep_errors += 1
+                continue
             done.append(run_id)
         self.recovered.extend(done)
         return done
@@ -182,6 +189,9 @@ class RuntimeComposition:
                 await self.loop.recover(run_id, context)
             except (ResumeRefusedError, PanasaRuntimeError, LookupError):
                 continue  # not recoverable (paused, B/D, refused): audited by the Harness
+            except OSError:  # F7.2: a store failure skips this run only, never the pass
+                self.sweep_errors += 1
+                continue
             done.append(run_id)
         with contextlib.suppress(Exception):  # cleanup never blocks recovery
             await identities.prune_all(context)
@@ -205,6 +215,8 @@ class RuntimeComposition:
             return []
         lease = timedelta(seconds=self.loop.settings.timeout_seconds) + RECOVERY_MARGIN
         now = self.runtime.now()
+        with contextlib.suppress(Exception):  # F7.2: evidence settlement never blocks detect
+            await self._settle_from_evidence(reconciliation, now - lease)
         opened = await reconciliation.detect(now - lease, now)
         for item in opened:
             attributes: dict[str, str | int] = {
@@ -222,6 +234,118 @@ class RuntimeComposition:
             with contextlib.suppress(Exception):  # retention only: never blocks a sweep
                 await prune()
         return [item.summary() for item in opened]
+
+    async def _settle_from_evidence(self, reconciliation: Any, started_before: Any) -> int:
+        """D16F F7.2 (P0-2): before the fence, settle each stale ``started`` attempt whose
+        run's SAVED execution evidence proves the exact attempt (operation id, attempt
+        number, owner-token digest) and its definite outcome: the owner's finish write was
+        lost (F7.1 finding 4), not the outcome. Anything else is left for ``detect`` (unknown
+        + item). Nothing is executed. Returns the number settled."""
+        stale = getattr(reconciliation, "stale_started", None)
+        settle = getattr(reconciliation, "settle_from_evidence", None)
+        if stale is None or settle is None:
+            return 0
+        from agent_harness.audit_integrity import correlated
+        from panasa_runtime_core.contracts import (
+            AuditEvent,
+            AuditEventType,
+            AuditResult,
+            ToolOutcome,
+        )
+        from panasa_runtime_core.contracts.tool_idempotency import ToolFailureClass
+
+        context = local_recovery_context(self.tenant_id, self.agent_id)
+        settled = 0
+        for row in await stale(started_before):
+            try:
+                evidence = await self.loop.attempt_evidence(row["run_id"], row["call_id"], context)
+            except (PanasaRuntimeError, LookupError, OSError):
+                self.sweep_errors += 1
+                continue
+            if (
+                evidence is None
+                or evidence.get("operation_id") != row["operation_id"]
+                or evidence.get("attempt") != row["attempts"]
+                or evidence.get("claim_digest") != row["claim_digest"]
+            ):
+                continue  # not proven: the fence opens an item (safe side)
+            try:
+                outcome = ToolOutcome(str(evidence.get("outcome")))
+                raw_failure = evidence.get("failure_class")
+                failure = None if raw_failure is None else ToolFailureClass(str(raw_failure))
+            except ValueError:
+                continue
+            event = AuditEvent(
+                event_id=f"tool-outcome-reconciled-{row['run_id']}-{row['call_id']}",
+                timestamp=self.runtime.now(),
+                tenant_id=self.tenant_id,
+                agent_id=self.agent_id,
+                event_type=AuditEventType.TOOL_OUTCOME_RECONCILED,
+                principal_id=context.principal_id,
+                action="tool.reconcile",
+                resource=f"tool:{row['tool_name']}",
+                result=AuditResult.SUCCESS,
+                attributes={
+                    "run_id": row["run_id"],
+                    "tool_call_id": row["call_id"],
+                    "operation_id": row["operation_id"],
+                    "attempt": row["attempts"],
+                    "outcome": outcome.value,
+                    "settled_by": "checkpoint_evidence",
+                },
+            )
+            try:
+                if await settle(
+                    row["run_id"],
+                    row["call_id"],
+                    operation_id=row["operation_id"],
+                    attempt=row["attempts"],
+                    claim_digest=row["claim_digest"],
+                    outcome=outcome,
+                    failure_class=failure,
+                    event=correlated(event),
+                ):
+                    settled += 1
+            except OSError:
+                self.sweep_errors += 1
+        return settled
+
+    async def terminal_sweep(self) -> list[str]:
+        """D16F F7.2 (P0-2): every run of this runtime's version whose latest checkpoint is
+        older than its lease and that was never finalised gets ONE terminal state with its
+        mandatory final audit event (``HarnessExecutionLoop.settle_run``): an ended run whose
+        response was never released becomes ``interrupted``; a ``RUNNING`` run nobody
+        continued becomes ``failed`` (``run_abandoned``). Runs after the recovery sweep in
+        each pass, so a recoverable run is recovered first. PostgreSQL only."""
+        lister = getattr(self.providers.state, "run_states", None)
+        if lister is None:
+            return []
+        margin = max(RECOVERY_MARGIN, STANDARD_RECOVERY_MARGIN)
+        stale_before = self.runtime.now() - (
+            timedelta(seconds=self.loop.settings.timeout_seconds) + margin
+        )
+        rows = await lister(
+            self.tenant_id,
+            self.agent_id,
+            saved_before=stale_before,
+            agent_version=str(self.runtime.definition.definition.version),
+            unfinalized_only=True,
+            critical=True,
+        )
+        context = local_recovery_context(self.tenant_id, self.agent_id)
+        done: list[str] = []
+        for row in rows:
+            if row.get("pending_kind") is not None:
+                continue  # paused: ends through resume, expiry or cancellation
+            try:
+                code = await self.loop.settle_run(row["run_id"], context, stale_before=stale_before)
+            except (PanasaRuntimeError, LookupError, OSError):
+                self.sweep_errors += 1
+                continue
+            if code is not None:
+                done.append(row["run_id"])
+        self.settled.extend(done)
+        return done
 
     async def _record_lookups(self, reconciliation: Any) -> None:
         exposed = {

@@ -114,10 +114,22 @@ LIMIT_RANGES: Final = {ENV_MAX_AGENTS: 256, ENV_MAX_INFLIGHT: 1024, ENV_MAX_AGEN
 DRAIN_SECONDS: Final = 30.0
 ENV_DB_MAX_CONNECTIONS: Final = "PANASA_TENANT_DB_MAX_CONNECTIONS"
 ENV_DB_ACQUIRE_TIMEOUT: Final = "PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS"
+ENV_DB_RESERVED: Final = "PANASA_TENANT_DB_RESERVED_CONNECTIONS"
+ENV_DB_CRITICAL_TIMEOUT: Final = "PANASA_TENANT_DB_CRITICAL_ACQUIRE_TIMEOUT_SECONDS"
 DEFAULT_DB_MAX_CONNECTIONS: Final = 10
 MAX_DB_CONNECTIONS: Final = 100
-DEFAULT_DB_ACQUIRE_TIMEOUT: Final = 5.0
-MAX_DB_ACQUIRE_TIMEOUT: Final = 60.0
+DEFAULT_DB_ACQUIRE_TIMEOUT: Final = 2.0
+"""D16F F7.2 (F72-D6, provisional): admission waits at most 2 s for a connection."""
+MIN_DB_ACQUIRE_TIMEOUT: Final = 0.5
+"""F7.1 performance finding 6: shorter acquire timeouts starve the pool."""
+MAX_DB_ACQUIRE_TIMEOUT: Final = 10.0
+"""A longer wait only delays the refusal while the request holds its slot."""
+DEFAULT_DB_RESERVED: Final = 2
+"""Connections of the SAME budget kept for critical writes (mandatory audit, final state,
+journal settlement, lease renewal, sweeps); normal admissions can never take them."""
+DEFAULT_DB_CRITICAL_TIMEOUT: Final = 5.0
+MIN_DB_CRITICAL_TIMEOUT: Final = 1.0
+MAX_DB_CRITICAL_TIMEOUT: Final = 15.0
 # D16F-F2-R3 (AR-1120-1): how agent versions reach this runtime.
 #   control   (default; local F2): the Factory publishes through the control channel.
 #   reconcile: this runtime PULLS: desired versions from PostgreSQL (gated migration 0027),
@@ -156,6 +168,13 @@ class HostLimits:
     max_agent_inflight: int
     db_max_connections: int = DEFAULT_DB_MAX_CONNECTIONS
     db_acquire_timeout: float = DEFAULT_DB_ACQUIRE_TIMEOUT
+    db_reserved_connections: int = DEFAULT_DB_RESERVED
+    db_critical_acquire_timeout: float = DEFAULT_DB_CRITICAL_TIMEOUT
+
+
+def _default_reserved(connections: int) -> int:
+    """The default reserve: 2, but never more than half the budget (none for a budget of 1)."""
+    return min(DEFAULT_DB_RESERVED, connections // 2)
 
 
 @dataclass(eq=False)
@@ -207,24 +226,50 @@ def _limits(env: Mapping[str, str]) -> tuple[HostLimits | None, list[str]]:
     connections = env.get(ENV_DB_MAX_CONNECTIONS) or str(DEFAULT_DB_MAX_CONNECTIONS)
     try:
         seconds = float(env.get(ENV_DB_ACQUIRE_TIMEOUT) or DEFAULT_DB_ACQUIRE_TIMEOUT)
+        critical = float(env.get(ENV_DB_CRITICAL_TIMEOUT) or DEFAULT_DB_CRITICAL_TIMEOUT)
     except ValueError:
-        seconds = -1.0
+        seconds = critical = -1.0
     if (
         not connections.isdigit()
         or not 1 <= int(connections) <= MAX_DB_CONNECTIONS
-        or not 0 < seconds <= MAX_DB_ACQUIRE_TIMEOUT
+        or not MIN_DB_ACQUIRE_TIMEOUT <= seconds <= MAX_DB_ACQUIRE_TIMEOUT
+        or not MIN_DB_CRITICAL_TIMEOUT <= critical <= MAX_DB_CRITICAL_TIMEOUT
+        or critical < seconds
     ):
         return None, ["tenant_host_db_budget_invalid"]
+    budget = int(connections)
+    raw_reserved = env.get(ENV_DB_RESERVED)
+    if raw_reserved is None or raw_reserved == "":
+        reserved = _default_reserved(budget)
+    elif not raw_reserved.isdigit() or not 1 <= int(raw_reserved) <= budget // 2:
+        # D16F F7.2 (F72-D6): [1, budget/2]; at least one normal connection always remains
+        return None, ["tenant_host_db_budget_invalid"]
+    else:
+        reserved = int(raw_reserved)
     return (
         HostLimits(
             values[ENV_MAX_AGENTS],
             values[ENV_MAX_INFLIGHT],
             values[ENV_MAX_AGENT_INFLIGHT],
-            int(connections),
+            budget,
             seconds,
+            reserved,
+            critical,
         ),
         [],
     )
+
+
+def _audit_counters() -> dict[str, int]:
+    """D16F F7.2: mandatory-audit delivery counts (this process; counts only)."""
+    from agent_harness.audit_integrity import MANDATORY_AUDIT_FAILURES
+
+    counts = MANDATORY_AUDIT_FAILURES
+    return {
+        "mandatory_committed": counts.mandatory_committed,
+        "mandatory_failed": counts.mandatory_failed,
+        "best_effort": counts.best_effort,
+    }
 
 
 def _fingerprint(document: Mapping[str, Any]) -> str:
@@ -433,6 +478,8 @@ class TenantRuntimeHost:
                     application_name=f"panasa-tenant-runtime-{tenant}",
                     max_size=limits.db_max_connections,
                     acquire_timeout=limits.db_acquire_timeout,
+                    reserved_connections=limits.db_reserved_connections,
+                    critical_acquire_timeout=limits.db_critical_acquire_timeout,
                 )
             except Exception:
                 raise HarnessStartupError(["tenant_host_database_config_invalid"]) from None
@@ -442,6 +489,8 @@ class TenantRuntimeHost:
             ENV_ROOT,
             ENV_DB_MAX_CONNECTIONS,
             ENV_DB_ACQUIRE_TIMEOUT,
+            ENV_DB_RESERVED,
+            ENV_DB_CRITICAL_TIMEOUT,
             ENV_DELIVERY,
             ENV_ARTIFACT_STORE,
             ENV_ARTIFACT_STORE_DIR,
@@ -742,6 +791,7 @@ class TenantRuntimeHost:
             database = {
                 "budget": self.limits.db_max_connections,
                 "acquire_timeout_seconds": self.limits.db_acquire_timeout,
+                "critical_acquire_timeout_seconds": self.limits.db_critical_acquire_timeout,
                 **(
                     stats
                     or {
@@ -751,6 +801,8 @@ class TenantRuntimeHost:
                         "waiting": 0,
                         "exhausted": 0,
                         "cluster_exhausted": 0,
+                        "critical_exhausted": 0,
+                        "reserved": self.limits.db_reserved_connections,
                     }
                 ),
             }
@@ -768,6 +820,7 @@ class TenantRuntimeHost:
                 "max_agent_inflight": self.limits.max_agent_inflight,
             },
             "database": database,
+            "audit": _audit_counters(),
             "trust_revocation": None if self.revocations is None else self.revocations.snapshot(),
         }
 
@@ -777,12 +830,18 @@ class TenantRuntimeHost:
         the others."""
         for activation in self.activations():
             c = activation.composition
-            if c.orchestrator is None and c.providers.stores.reconciliation is None:
+            if (
+                c.orchestrator is None
+                and c.providers.stores.reconciliation is None
+                and not hasattr(c.providers.state, "run_states")
+            ):
                 continue
             with contextlib.suppress(Exception):
                 await c.recovery_sweep()
             with contextlib.suppress(Exception):
                 await c.reconciliation_sweep()
+            with contextlib.suppress(Exception):  # D16F F7.2: terminal-state sweep
+                await c.terminal_sweep()
 
     # --- control API (Factory -> host) -------------------------------------------------------
 

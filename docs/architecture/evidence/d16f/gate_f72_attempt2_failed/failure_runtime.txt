@@ -1,0 +1,46 @@
+........................................................................ [ 18%]
+........................................................................ [ 37%]
+.........................................................F.............. [ 56%]
+........................................................................ [ 75%]
+....................................................................s... [ 93%]
+.......................                                                  [100%]
+================================== FAILURES ===================================
+__________ test_exhausting_the_tenant_budget_fails_fast_and_recovers __________
+
+tmp_path = WindowsPath('E:/pgt/pytest-of-panasa156user/pytest-300/test_exhausting_the_tenant_bud0')
+world = <tests.pg_support.PgWorld object at 0x0000022239EEAF00>
+
+    async def test_exhausting_the_tenant_budget_fails_fast_and_recovers(
+        tmp_path: Path, world: PgWorld
+    ) -> None:
+        # F72-D6: 0.5 s is the lowest accepted admission timeout (was 0.3 s before F7.2)
+        app = _host(tmp_path, world, **{ENV_DB_MAX_CONNECTIONS: "1", ENV_DB_ACQUIRE_TIMEOUT: "0.5"})
+        token = await _ready(app, "payments")
+        assert app.host.pools is not None
+        pool = await app.host.pools.pool(TENANT)
+        held = await pool.acquire()  # every connection of the budget is busy
+        try:
+            with pytest.raises(PoolExhaustedError):
+                await pool.acquire()
+            clock = asyncio.get_running_loop().time
+            started = clock()
+            seen: dict[str, str] = {}
+            status, body = await call(
+                app, "POST", "/agents/payments/v1/chat", body=CHAT, token=token, response_headers=seen
+            )
+            # F71-D8: exhausted at admission, before anything executed: retry-safe
+            assert (status, body) == (503, {"detail": "runtime_busy", "retry_safe": True})
+            assert seen["retry-after"] == "1"  # AR-1120-1: callers back off, bounded retries
+>           assert clock() - started < 10
+E           assert (712748.781 - 712732.484) < 10
+E            +  where 712748.781 = time()
+
+tests\test_runtime_connections_pg.py:329: AssertionError
+---------------------------- Captured stderr call -----------------------------
+{"event": "tenant_host.activation_mode", "image_profile": null, "mode": "pin-only", "runtime_revocation": false, "triggers": []}
+------------------------------ Captured log call ------------------------------
+WARNING  panasa_runtime_core.config.startup:startup.py:98 pin-only definition loading outside production
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_tenant_s3_signed_pg.py:590: moto does not model KMS key state on S3 reads
+FAILED tests/test_runtime_connections_pg.py::test_exhausting_the_tenant_budget_fails_fast_and_recovers
+1 failed, 381 passed, 1 skipped in 2274.98s (0:37:54)

@@ -68,6 +68,7 @@ APPROVED_ADDITIONS = {
     "agent.orchestration.model_attempt_charged",  # draft.13
     "kb.retrieval",  # draft.15 (Step 6)
     "run.recovered",  # F-3T implementation (2026-11-12; additive; confirm at review)
+    "tool.outcome_reconciled",  # D16F F7.2 P0-2 (approved F7.2 plan, 2026-11-26)
 }
 
 

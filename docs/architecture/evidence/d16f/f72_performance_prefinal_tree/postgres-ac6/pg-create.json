@@ -1,0 +1,7 @@
+{
+  "database": "panasa_f_c95f0b2c8f49",
+  "tenants": [
+    "ldc7e3f8-t1"
+  ],
+  "pg_file": "docs\\architecture\\evidence\\d16f\\f72_performance\\hosts-ac6\\pg\\pg.json"
+}

@@ -1,0 +1,85 @@
+{
+  "scenario": "audit",
+  "label": "audit-3t-c12",
+  "refused": null,
+  "requests": 296,
+  "throughput_rps": 19.16,
+  "error_rate": 0.0,
+  "statuses": {
+    "200": 296
+  },
+  "latency_ok": {
+    "count": 296,
+    "min_ms": 342.44,
+    "p50_ms": 613.93,
+    "p95_ms": 854.32,
+    "p99_ms": 931.74,
+    "max_ms": 1036.12,
+    "mean_ms": 615.56
+  },
+  "busy": {
+    "count": 0,
+    "with_retry_after": 0,
+    "statuses": {}
+  },
+  "samples": {
+    "resources_peak": {},
+    "pg_client_backends_peak": 16,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld650951-t1": 5,
+      "panasa-tenant-runtime-ld650951-t2": 5,
+      "panasa-tenant-runtime-ld650951-t3": 5
+    },
+    "pg_ungranted_locks_peak": 3,
+    "processes": {}
+  },
+  "isolation_probes": {
+    "tenants": 3,
+    "probes": 36,
+    "refused": 36,
+    "leaks": 0,
+    "errors": 0
+  },
+  "controls": {
+    "ok": 296,
+    "controlled_total": 0,
+    "controlled": {},
+    "unexpected_5xx_total": 0,
+    "unexpected_5xx": {},
+    "transport_total": 0,
+    "retry_safe_refusals": 0,
+    "retry_safe_without_retry_after": 0,
+    "dependency_unavailable_refusals": 0,
+    "post_side_effect_refusals": 0,
+    "post_side_effect_with_retry_after": 0,
+    "post_side_effect_retry_safe_not_false": 0,
+    "post_side_effect_without_run_id": 0
+  },
+  "identity": {
+    "responses_checked": 378,
+    "session_mismatch": 0,
+    "run_id_missing": 0,
+    "citations": 0,
+    "citations_foreign_kb": 0,
+    "citations_foreign_canary": 0,
+    "responses_with_own_canary": 0
+  },
+  "audit": {
+    "events_written": 378,
+    "wall_seconds": 18.448,
+    "events_per_second": 20.49,
+    "events_per_ok_request": 1.0
+  },
+  "run_verification": {
+    "run_ids_sampled": 378,
+    "resolved_in_own_tenant_view": 378,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  }
+}

@@ -48,6 +48,10 @@ GRANT panasa_decider TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET F
 -- that decides or runs agents.
 CREATE ROLE panasa_record_relay NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 GRANT panasa_record_relay TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+-- D16F F7.2 (F72-D4). The audit evidence exporter's privilege group: each tenant's exporter login
+-- inherits it; it may only READ its own tenant's audit chain (gated migration 0028).
+CREATE ROLE panasa_audit_exporter NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+GRANT panasa_audit_exporter TO panasa_provisioner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 -- Rotation and deprovisioning end a tenant role's sessions (pg_terminate_backend). The
 -- built-in pg_signal_backend can never signal a superuser; the provisioner holds no
 -- table privilege, so this grants termination, not data access.

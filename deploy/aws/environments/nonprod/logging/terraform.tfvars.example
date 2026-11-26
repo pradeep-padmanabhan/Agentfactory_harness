@@ -5,6 +5,4 @@ migration_role_arn       = "arn:aws:iam::111111111111:role/panasa-nonprod-db-mig
 retention_admin_role_arn = "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"
 key_admin_role_arns      = ["arn:aws:iam::222222222222:role/panasa-nonprod-cicd-apply", "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"]
 retention_days           = 1
-# D16F F7.1: the revocation ledger (synthetic placeholders; COMPLIANCE retention is irreversible)
-trust_publisher_role_arn         = "arn:aws:iam::111111111111:role/customer-trust-publisher"
-revocation_ledger_retention_days = 1
+# D16F F7.2: the revocation ledger moved to the security-evidence stack.

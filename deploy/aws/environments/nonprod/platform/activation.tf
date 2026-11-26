@@ -77,7 +77,7 @@ variable "break_glass_identity_tag_key" {
 }
 
 # F7.1 (F71-D1): the customer's revocation ledger in the LOGGING account (modules/revocation_ledger
-# in ../logging, applied by the customer's security-bootstrap role). Published to the tenant
+# in ../security-evidence since F7.2 (F72-D1), applied by the customer's security-bootstrap role). Published to the tenant
 # runtimes as platform parameters; the platform never reads or writes the ledger itself.
 variable "trust_ledger_bucket" {
   type = string

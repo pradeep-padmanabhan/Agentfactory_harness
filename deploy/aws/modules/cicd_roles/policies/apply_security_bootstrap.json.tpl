@@ -47,6 +47,15 @@
       "Resource": ["arn:aws:s3:::panasa-${environment}-revocation-ledger-*"]
     },
     {
+      "Sid": "EvidenceMonitoringAlarmsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:PutMetricAlarm", "cloudwatch:DescribeAlarms", "cloudwatch:ListTagsForResource",
+        "cloudwatch:TagResource", "cloudwatch:UntagResource"
+      ],
+      "Resource": ["arn:aws:cloudwatch:${region}:${account_id}:alarm:panasa-${environment}-evidence-*"]
+    },
+    {
       "Sid": "StateAccess",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
@@ -66,7 +75,7 @@
         "s3:PutObjectRetention", "s3:PutObjectLegalHold", "s3:PutLifecycleConfiguration",
         "s3:DeleteBucketPolicy", "kms:ScheduleKeyDeletion", "kms:DisableKey",
         "dynamodb:DeleteResourcePolicy", "dynamodb:DeleteTable", "secretsmanager:DeleteResourcePolicy",
-        "secretsmanager:DeleteSecret"
+        "secretsmanager:DeleteSecret", "cloudwatch:DeleteAlarms", "cloudwatch:DisableAlarmActions"
       ],
       "Resource": "*"
     },

@@ -65,6 +65,7 @@ from panasa_runtime_core.contracts.security import PrincipalType, Subject, Subje
 from panasa_runtime_core.errors import PanasaRuntimeError
 from panasa_runtime_core.registry import RuntimeEnvironment
 
+from agent_harness.audit_integrity import write_audit
 from agent_harness.delegated_run import _GRANT_TOKEN, DelegatedRunGrant
 from agent_harness.errors import HarnessStartupError
 from agent_harness.execution import HarnessExecutionLoop
@@ -398,8 +399,11 @@ class DelegationReceiver:
                 "issuer_agent": claims.issuer.agent_id,
                 "issuer_version": claims.issuer.version,
             }
-        with contextlib.suppress(Exception):  # an audit failure never changes the outcome
-            await self._audit.write(
+        # D16F F7.2: mandatory delegation audit (a failure is counted on the request and
+        # blocks the release of a successful response); never raises here.
+        with contextlib.suppress(Exception):
+            await write_audit(
+                self._audit,
                 AuditEvent(
                     event_id=f"delegation-{uuid.uuid4().hex}",
                     timestamp=self._runtime.now(),
@@ -416,7 +420,7 @@ class DelegationReceiver:
                     resource=f"delegation:{attrs.get('delegation_key', 'unknown')}",
                     result=result,
                     attributes=attrs,
-                )
+                ),
             )
 
 

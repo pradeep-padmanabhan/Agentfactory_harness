@@ -71,6 +71,8 @@ async def test_the_budget_caps_connections_and_fails_fast(database: ProvisionedD
             "waiting": 0,
             "exhausted": 1,
             "cluster_exhausted": 0,
+            "critical_exhausted": 0,
+            "reserved": 0,
             "max": 2,
         }
         waiter = asyncio.create_task(_take(pool))

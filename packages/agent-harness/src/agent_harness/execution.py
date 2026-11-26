@@ -43,6 +43,7 @@ from panasa_runtime_core.contracts import (
     AuditResult,
     AuditSink,
     Checkpoint,
+    CheckpointConflictError,
     Citation,
     ContentTrust,
     ExecutionSettings,
@@ -75,6 +76,7 @@ from panasa_runtime_core.contracts.delegation import (
 from panasa_runtime_core.contracts.execution import ExecutionStatus
 from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
+from panasa_runtime_core.contracts.state import RunFinalizer
 from panasa_runtime_core.contracts.tool_idempotency import (
     BusinessOperationGuard,
     DuplicateApprovalRequest,
@@ -108,6 +110,7 @@ from panasa_runtime_core.framework import (
     StepResult,
     Transition,
     run_state_from_payload,
+    run_state_payload,
 )
 from panasa_runtime_core.registry import (
     CapabilityName,
@@ -118,6 +121,14 @@ from panasa_runtime_core.registry import (
 from panasa_runtime_core.telemetry.redaction import redact_attributes
 
 from agent_harness.arguments import ArgumentCheck, check_tool_arguments
+from agent_harness.audit_integrity import (
+    AUDIT_INCOMPLETE,
+    AUDIT_UNAVAILABLE,
+    audit_scope,
+    correlated,
+    mandatory_audit_incomplete,
+    write_audit,
+)
 from agent_harness.boundaries import (
     GuardedPayloadStore,
     GuardedToolProvider,
@@ -234,6 +245,30 @@ INTERRUPTED_STORE: Final = "store_unavailable"
 INTERRUPTED_DEPENDENCY: Final = "dependency_unavailable"
 INTERRUPTED_INTERNAL: Final = "internal_error"
 RESPONSE_WITHHELD: Final = "response_withheld"
+FINAL_CHECKPOINT_SCHEMA_VERSION: Final = 1
+"""D16F F7.2: the finalisation checkpoint uses the same checkpoint schema as both engines
+(the LangGraph adapter and the reference engine write schema 1)."""
+FINALIZED_DATA_KEY: Final = "finalized"
+TOOL_ATTEMPTS_DATA_KEY: Final = "tool_attempts"
+"""D16F F7.2 (P0-2): per call id, the exact attempt that produced the call's definite
+outcome (operation id, attempt number, owner-token digest, outcome). Saved in the run's
+checkpoint with the step; never part of the model context; no content."""
+ABANDONED: Final = "run_abandoned"
+FINALIZATION_INCOMPLETE: Final = "finalization_incomplete"
+"""D16F F7.2: present in the run data of a run whose final state and mandatory audit were
+committed together (the response may only leave after this commit)."""
+
+
+def _current_run_id() -> str | None:
+    phase = _PHASE.get()
+    return phase.run_id if phase is not None else None
+
+
+def final_event_id(run_id: str, sequence: int) -> str:
+    """D16F F7.2: the run's final audit event id, deterministic per run and engine sequence,
+    so the Harness and the terminal-state sweep can never record two final events for the
+    same final state (the database deduplicates by event id)."""
+    return f"agent-invoked-final-{run_id}-{sequence}"
 
 
 def _cross_side_effect_boundary() -> None:
@@ -514,6 +549,9 @@ class HarnessExecutionLoop:
         self._model = model
         self._settings = settings
         self._graph: GraphSpec = GRAPH
+        self._attempt_evidence: dict[tuple[str, str], dict[str, str | int | None]] = {}
+        """D16F F7.2: definite-outcome evidence of a tool call, moved into the run data by
+        the tools step (keyed by run and call id; popped at once)."""
 
     # --- public API ---------------------------------------------------------------------
 
@@ -579,24 +617,30 @@ class HarnessExecutionLoop:
         phase = _RunPhase(run_id=run_id)
         token = _PHASE.set(phase)
         try:
-            return await request()
-        except Exception as error:
-            interrupted = _interruption(error, phase)
-            if interrupted is None:
-                raise
-            await self._audit_interruption(sc, interrupted, phase.audit)
-            raise interrupted from error
+            with audit_scope():  # D16F F7.2: correlation id + mandatory-audit accounting
+                try:
+                    return await request()
+                except Exception as error:
+                    interrupted = _interruption(error, phase)
+                    if interrupted is None:
+                        raise
+                    await self._audit_interruption(sc, interrupted, phase.audit)
+                    raise interrupted from error
         finally:
             _PHASE.reset(token)
 
     async def _audit_interruption(
         self, sc: SecurityContext, interrupted: RunInterruptedError, audit: AuditSink | None
     ) -> None:
-        """Best effort through the run's own audit sink (never raises). When the sink is the
-        same unavailable store the event is lost; no fallback is claimed (F71-D8)."""
+        """Mandatory (D16F F7.2) through the run's own audit sink; never raises. When the
+        store itself is unavailable the event cannot be committed: that is counted and
+        alerted, and the run stays visible to operators through its durable checkpoint
+        (``run_states``). No guaranteed fallback is claimed (F71-D8, F72-D2)."""
         if interrupted.run_id is None:
             return  # no run was created: nothing to attribute
-        await self._write(
+        # Before the boundary nothing of the run executed: the refusal is recorded best
+        # effort so it never waits on the critical reserve (F7.2); after it, mandatory.
+        await write_audit(
             audit,
             self._event(
                 sc,
@@ -611,6 +655,8 @@ class HarnessExecutionLoop:
                     "side_effects_possible": str(interrupted.side_effects_possible).lower(),
                 },
             ),
+            alert=self._raise_alert,
+            best_effort=not interrupted.side_effects_possible,
         )
 
     def _run_steps(self, capabilities: ResolvedCapabilities) -> Mapping[str, ExecutionStep]:
@@ -783,6 +829,13 @@ class HarnessExecutionLoop:
     # --- F-3T: automatic recovery of a crashed STANDARD run ------------------------------
 
     async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+        """D16F F7.2 (P0-3): recovery runs inside the same interruption handling as start and
+        resume (side-effect boundary at the recovery claim; never retry-safe after it)."""
+        return await self._interruptible(
+            security_context, run_id, lambda: self._recover(run_id, security_context)
+        )
+
+    async def _recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
         """Continue a crashed standard run, ONLY in cases A and C of the F-3T policy, as its
         checkpointed initiator, when the caller is the runtime's RECOVERY principal
         (``run:recover`` only). Claimed exactly once (the engine's compare-and-set) and only
@@ -944,6 +997,8 @@ class HarnessExecutionLoop:
                 effective_scopes=frozenset(initiator_context.scopes),
             )
             try:
+                # F7.2: the recovery claim takes ownership of the run's continuation
+                _cross_side_effect_boundary()
                 with self._span(capabilities, "agent.run", run_id, definition):
                     outcome = await self._engine(capabilities).recover(
                         self._graph,
@@ -977,6 +1032,118 @@ class HarnessExecutionLoop:
             run_error=outcome.error.code.value if outcome.error is not None else None,
         )
         return await self._finish(capabilities, outcome, initiator_context, definition)
+
+    # --- D16F F7.2 (P0-2): terminal-state reconciliation and journal evidence -----------
+
+    async def _recovery_state(
+        self, run_id: RunId, security_context: SecurityContext
+    ) -> tuple[Any, Checkpoint, RunState] | None:
+        """The run's latest durable state, read by the runtime's RECOVERY principal only."""
+        d = self._runtime.definition.definition
+        if not is_recovery_principal(security_context, d.tenant_id, d.agent_id):
+            raise AuthorizationError()
+        active = self._runtime.resolve_resume_capabilities(self._registry)
+        try:
+            checkpoint = await active.state.load(run_id, security_context)
+            state = run_state_from_payload(
+                await self._payloads.get(security_context, checkpoint.payload_ref)
+            )
+        except (LookupError, ValueError):
+            return None
+        if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):
+            raise AuthorizationError()
+        return active, checkpoint, state
+
+    async def attempt_evidence(
+        self, run_id: RunId, call_id: str, security_context: SecurityContext
+    ) -> dict[str, Any] | None:
+        """The saved execution evidence of one tool call of a run (``None`` if the run's
+        checkpoint holds none). RECOVERY principal only; ids and codes only."""
+        found = await self._recovery_state(run_id, security_context)
+        if found is None:
+            return None
+        recorded = found[2].data.get(TOOL_ATTEMPTS_DATA_KEY)
+        evidence = recorded.get(call_id) if isinstance(recorded, Mapping) else None
+        return dict(evidence) if isinstance(evidence, Mapping) else None
+
+    async def settle_run(
+        self, run_id: RunId, security_context: SecurityContext, *, stale_before: datetime
+    ) -> str | None:
+        """Terminal-state reconciliation (D16F F7.2, P0-2), RECOVERY principal only. A run
+        whose latest checkpoint is older than ``stale_before`` (one engine call's timeout
+        plus the recovery margin: its process is gone) and that was never finalised gets ONE
+        terminal state, committed with its mandatory final audit event (``RunFinalizer``):
+
+        - ended (completed, failed or cancelled) but never finalised: the response was never
+          released: ``interrupted`` / ``finalization_incomplete``;
+        - ``RUNNING`` and not paused (no recovery continued it): ``failed`` /
+          ``run_abandoned``. Open tool attempts stay with reconciliation; nothing executes.
+
+        Paused runs are left alone (they end through resume, expiry or cancellation).
+        Returns the settlement code, or ``None`` when nothing was settled (fresh, finalised,
+        paused, or another writer won the compare-and-set)."""
+        found = await self._recovery_state(run_id, security_context)
+        if found is None:
+            return None
+        active, checkpoint, state = found
+        store = active.state
+        if not isinstance(store, RunFinalizer) or FINALIZED_DATA_KEY in state.data:
+            return None
+        if checkpoint.created_at >= stale_before:
+            return None
+        status = state.execution.status
+        if status in (ExecutionStatus.COMPLETED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED):
+            code, final_status = FINALIZATION_INCOMPLETE, "interrupted"
+        elif status is ExecutionStatus.RUNNING and state.pending is None:
+            code, final_status = ABANDONED, LoopStatus.FAILED.value
+        else:
+            return None
+        event = self._event(
+            security_context,
+            AuditEventType.AGENT_INVOKED,
+            "agent.run",
+            f"run:{run_id}",
+            AuditResult.ERROR,
+            {
+                "run_id": run_id,
+                "status": final_status,
+                "reason_code": code,
+                "iteration": state.execution.iteration,
+                "definition_version": state.execution.agent_version,
+                "settled_by": "terminal_sweep",
+            },
+            event_id=final_event_id(run_id, state.sequence),
+        )
+        execution = state.execution.model_copy(
+            update={"status": ExecutionStatus.FAILED, "updated_at": utc_now()}
+        )
+        final = state.model_copy(
+            update={
+                "sequence": state.sequence + 1,
+                "execution": execution,
+                "data": {
+                    **state.data,
+                    FINALIZED_DATA_KEY: {"event_id": event.event_id, "status": final_status},
+                },
+            }
+        )
+        final_checkpoint = checkpoint.model_copy(
+            update={
+                "sequence": final.sequence,
+                "created_at": utc_now(),
+                "payload_ref": f"payloads/{run_id}/{final.sequence}/final",
+            }
+        )
+        try:
+            await store.finalize(
+                final_checkpoint,
+                state.sequence,
+                [correlated(event)],
+                payload=run_state_payload(final),
+            )
+        except CheckpointConflictError:
+            return None  # another writer (a recovery, a late finalisation) won
+        return code
 
     async def _recovery_audit(
         self,
@@ -1670,6 +1837,12 @@ class HarnessExecutionLoop:
                     "content": content,
                 }
             )
+            evidence = self._attempt_evidence.pop((state.execution.run_id, result.call_id), None)
+            if evidence is not None:  # F7.2: saved with this step's checkpoint
+                previous = data.get(TOOL_ATTEMPTS_DATA_KEY)
+                recorded: dict[str, Any] = dict(previous) if isinstance(previous, Mapping) else {}
+                recorded[result.call_id] = dict(evidence)
+                data[TOOL_ATTEMPTS_DATA_KEY] = recorded
             pending = pending[1:]
         data["messages"] = messages
         data["pending"] = []
@@ -1946,6 +2119,8 @@ class HarnessExecutionLoop:
             if reference is not None:
                 await self._settle(sc, state, call, executor.business_state_after_stop)
             raise
+        if executor.evidence is not None:
+            self._attempt_evidence[(state.execution.run_id, call.call_id)] = executor.evidence
         if reference is not None:
             await self._settle(
                 sc,
@@ -2012,12 +2187,11 @@ class HarnessExecutionLoop:
 
     # --- audit and telemetry (codes and ids only) ---------------------------------------
 
-    @staticmethod
-    async def _write(audit: AuditSink | None, event: AuditEvent) -> None:
-        if audit is None:
-            return
-        with contextlib.suppress(Exception):  # AuditSink must not raise; never break a run
-            await audit.write(event)
+    async def _write(self, audit: AuditSink | None, event: AuditEvent) -> bool:
+        """D16F F7.2: mandatory execution events through ``write_required`` (a failure is
+        counted on the request and alerted, and blocks the release of a successful
+        response); informational events best effort, exactly as before. Never raises."""
+        return await write_audit(audit, event, alert=self._raise_alert)
 
     def _event(
         self,
@@ -2027,9 +2201,11 @@ class HarnessExecutionLoop:
         resource: str,
         result: AuditResult,
         attributes: dict[str, str | int],
+        *,
+        event_id: str | None = None,
     ) -> AuditEvent:
         return AuditEvent(
-            event_id=f"{event_type.value.replace('.', '-')}-{uuid.uuid4().hex}",
+            event_id=event_id or f"{event_type.value.replace('.', '-')}-{uuid.uuid4().hex}",
             timestamp=self._runtime.now(),
             tenant_id=sc.tenant_id,
             agent_id=sc.agent_id,
@@ -2058,7 +2234,15 @@ class HarnessExecutionLoop:
                 "tool.execute",
                 f"tool:{call.tool_name}",
                 result,
-                {"tool_name": call.tool_name, "call_id": call.call_id, **(extra or {})},
+                {
+                    "tool_name": call.tool_name,
+                    "call_id": call.call_id,
+                    # D16F F7.2 (P1-6): attributable to its run and tool call in the
+                    # operator view; the correlation id is the event's ``request_id``
+                    "tool_call_id": call.call_id,
+                    **({"run_id": run_ref} if (run_ref := _current_run_id()) else {}),
+                    **(extra or {}),
+                },
             ),
         )
 
@@ -2101,23 +2285,32 @@ class HarnessExecutionLoop:
         sc: SecurityContext,
         definition: VerifiedDefinition,
     ) -> LoopResult:
+        """The single exit of every entry point (start, resume, recover, specialist resume,
+        cancel). D16F F7.2 (P0-1, F72-D5): a result leaves the Harness only after
+
+        1. the final authorisation check (F71-D9 release check, completed runs), and
+        2. the CONFIRMED commit of the run's final execution state together with its
+           mandatory audit event, in ONE transaction where the state store offers it
+           (``RunFinalizer``); a paused run's event is written through the mandatory path.
+
+        If the commit cannot be confirmed, or a mandatory event of this request was not
+        committed, no successful response is released: ``RunInterruptedError`` (never
+        retry-safe after the side-effect boundary). An unfinalised terminal run is visible to
+        operators and settled by the terminal-state sweep, never silently lost."""
         state = outcome.state
         run_id = state.execution.run_id
         if self._identities is not None and outcome.status is not EngineStatus.INTERRUPTED:
             with contextlib.suppress(Exception):  # terminal: never recoverable again
                 await self._identities.retire(sc, run_id)
-        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
         usage = _usage_of(state.data.get("usage")).model_copy(
             update={"steps": state.execution.iteration}
         )
-        if outcome.status is EngineStatus.COMPLETED and state.data.get("cancelled") is not True:
-            await self._release_check(sc, definition, state, audit)
+        cancelled = state.data.get("cancelled") is True
+        withheld: ActivationRefusedError | None = None
+        if outcome.status is EngineStatus.COMPLETED and not cancelled:
+            withheld = await self._release_refusal(definition)
         if outcome.status is EngineStatus.COMPLETED:
-            status = (
-                LoopStatus.CANCELLED
-                if state.data.get("cancelled") is True
-                else LoopStatus.COMPLETED
-            )
+            status = LoopStatus.CANCELLED if cancelled else LoopStatus.COMPLETED
             result = LoopResult(
                 run_id=run_id,
                 status=status,
@@ -2143,37 +2336,144 @@ class HarnessExecutionLoop:
             result = LoopResult(
                 run_id=run_id, status=LoopStatus.FAILED, error_code=code, usage=usage
             )
-        await self._write(
-            audit,
-            self._event(
-                sc,
-                AuditEventType.AGENT_INVOKED,
-                "agent.run",
-                f"run:{run_id}",
-                AuditResult.ERROR if result.status is LoopStatus.FAILED else AuditResult.SUCCESS,
-                {
-                    "run_id": run_id,
-                    "status": result.status.value,
-                    "iteration": state.execution.iteration,
-                    "definition_version": str(definition.definition.version),
-                },
-            ),
+        phase = _PHASE.get()
+        side_effects = (phase is not None and phase.side_effects_possible) or _tool_executed(
+            state.data
+        )
+        incomplete = mandatory_audit_incomplete()
+        attributes: dict[str, str | int] = {
+            "run_id": run_id,
+            "status": result.status.value,
+            "iteration": state.execution.iteration,
+            "definition_version": str(definition.definition.version),
+        }
+        failed = result.status is LoopStatus.FAILED
+        if withheld is not None:
+            failed = True
+            attributes.update(
+                status=LoopStatus.FAILED.value,
+                reason_code=RESPONSE_WITHHELD,
+                side_effects_possible=str(side_effects).lower(),
+            )
+        elif incomplete:
+            failed = True
+            attributes.update(
+                status="interrupted",
+                reason_code=AUDIT_INCOMPLETE,
+                side_effects_possible=str(side_effects).lower(),
+            )
+        event = self._event(
+            sc,
+            AuditEventType.AGENT_INVOKED,
+            "agent.run",
+            f"run:{run_id}",
+            AuditResult.ERROR if failed else AuditResult.SUCCESS,
+            attributes,
+            event_id=final_event_id(run_id, state.sequence),
+        )
+        committed = await self._commit_final(
+            capabilities, outcome, event, failed=withheld is not None or incomplete
         )
         self._metric(capabilities, "agent.run.iterations", float(state.execution.iteration), result)
+        if not committed:
+            raise RunInterruptedError(
+                run_id, side_effects_possible=side_effects, cause_code=AUDIT_UNAVAILABLE
+            )
+        if withheld is not None:
+            if side_effects:
+                raise RunInterruptedError(
+                    run_id, side_effects_possible=True, cause_code=RESPONSE_WITHHELD
+                ) from withheld
+            raise withheld
+        if incomplete:
+            raise RunInterruptedError(
+                run_id, side_effects_possible=side_effects, cause_code=AUDIT_INCOMPLETE
+            )
         return result
 
-    async def _release_check(
+    async def _commit_final(
         self,
-        sc: SecurityContext,
-        definition: VerifiedDefinition,
-        state: RunState,
-        audit: AuditSink | None,
-    ) -> None:
+        capabilities: ResolvedCapabilities,
+        outcome: EngineOutcome,
+        event: AuditEvent,
+        *,
+        failed: bool,
+    ) -> bool:
+        """``True`` only when the run's final event is confirmed committed (and, for a
+        terminal run on a ``RunFinalizer`` store, the final checkpoint with it).
+
+        A terminal run (completed, failed, cancelled) gets a FINALISATION checkpoint: the
+        engine's last state plus ``finalized`` (and status ``failed`` when the response is
+        withheld or its audit is incomplete), saved by compare-and-set on the engine's last
+        sequence together with the event and the payload, in one transaction. Another writer
+        having moved the run on (``CheckpointConflictError``, e.g. a concurrent cancel)
+        falls back to the mandatory audit path. Without a finaliser the mandatory path is
+        used; a sink offering neither keeps today's best-effort write (local test fakes)."""
+        audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
+        state_store = capabilities.state
+        terminal = outcome.status in (
+            EngineStatus.COMPLETED,
+            EngineStatus.FAILED,
+            EngineStatus.CANCELLED,
+        )
+        if terminal and isinstance(state_store, RunFinalizer):
+            state = outcome.state
+            execution = state.execution
+            if failed:
+                execution = execution.model_copy(update={"status": ExecutionStatus.FAILED})
+            execution = execution.model_copy(update={"updated_at": utc_now()})
+            final = state.model_copy(
+                update={
+                    "sequence": state.sequence + 1,
+                    "execution": execution,
+                    "data": {
+                        **state.data,
+                        FINALIZED_DATA_KEY: {
+                            "event_id": event.event_id,
+                            "status": str(event.attributes.get("status", "")),
+                        },
+                    },
+                }
+            )
+            checkpoint = Checkpoint(
+                run_id=execution.run_id,
+                tenant_id=execution.tenant_id,
+                agent_id=execution.agent_id,
+                agent_version=execution.agent_version,
+                definition_hash=execution.definition_hash,
+                schema_version=FINAL_CHECKPOINT_SCHEMA_VERSION,
+                created_at=utc_now(),
+                payload_ref=f"payloads/{execution.run_id}/{final.sequence}/final",
+                sequence=final.sequence,
+                lineage=execution.lineage,
+            )
+            try:
+                await state_store.finalize(
+                    checkpoint,
+                    state.sequence,
+                    [correlated(event)],
+                    payload=run_state_payload(final),
+                )
+                return True
+            except CheckpointConflictError:
+                pass  # moved on by another writer: the event still has to be recorded
+            except Exception:
+                await self._raise_alert(
+                    "run_finalization_failed",
+                    {"run_id": execution.run_id, "reason": AUDIT_UNAVAILABLE},
+                )
+                return False
+        return await self._write(audit, event)
+
+    async def _release_refusal(
+        self, definition: VerifiedDefinition
+    ) -> ActivationRefusedError | None:
         """D16F F7.1 (F71-D9): the authoritative activation status is read once more after
-        the final model step, before a completed response leaves the Harness. Refused ->
-        the response is withheld, the run is reported failed (audited, ``response_withheld``)
-        and the refusal surfaces: ``ActivationRefusedError`` when nothing of the run can
-        have had an external effect, otherwise ``RunInterruptedError`` (never retry-safe).
+        the final model step, before a completed response leaves the Harness. A refusal
+        withholds the response; ``_finish`` records the run as failed (``response_withheld``,
+        in the same commit as its final state, F7.2) and then surfaces the refusal:
+        ``ActivationRefusedError`` when nothing of the run can have had an external effect,
+        otherwise ``RunInterruptedError`` (never retry-safe).
 
         A tool operation that already ran (or was in flight) is NOT cancelled or reversed;
         its result is in the durable tool journal. Streaming is out of scope (none exists);
@@ -2181,34 +2481,8 @@ class HarnessExecutionLoop:
         try:
             await self._runtime.verify_activation_now(definition)
         except ActivationRefusedError as refused:
-            run_id = state.execution.run_id
-            phase = _PHASE.get()
-            side_effects = (phase is not None and phase.side_effects_possible) or _tool_executed(
-                state.data
-            )
-            await self._write(
-                audit,
-                self._event(
-                    sc,
-                    AuditEventType.AGENT_INVOKED,
-                    "agent.run",
-                    f"run:{run_id}",
-                    AuditResult.ERROR,
-                    {
-                        "run_id": run_id,
-                        "status": LoopStatus.FAILED.value,
-                        "reason_code": RESPONSE_WITHHELD,
-                        "side_effects_possible": str(side_effects).lower(),
-                        "iteration": state.execution.iteration,
-                        "definition_version": str(definition.definition.version),
-                    },
-                ),
-            )
-            if side_effects:
-                raise RunInterruptedError(
-                    run_id, side_effects_possible=True, cause_code=RESPONSE_WITHHELD
-                ) from refused
-            raise
+            return refused
+        return None
 
     async def _refused(
         self,

@@ -152,18 +152,23 @@ def attempts(cluster: PgCluster) -> list[dict[str, Any]]:
     )
 
 
-def test_s4_a_lost_external_ack_is_applied_once_with_the_same_key(cluster: PgCluster) -> None:
+def test_s4_a_lost_external_ack_is_never_resent_even_with_a_key(cluster: PgCluster) -> None:
+    """D16F F7.2 (F72-D3, supersedes the draft.16 S4 keyed resend): a lost acknowledgement
+    leaves the outcome UNKNOWN; nothing is resent automatically, even under a keyed
+    capability. One request, one effect, the attempt unknown with one keyed item."""
     cluster.deploy_standard(pay_definition())
     start(cluster, "lost_ack")
     status, body = cluster.chat(AGENT, PAY)
-    assert status == 200 and body["status"] == "completed", (body, cluster.log(AGENT))
+    assert status != 200 or body.get("status") != "completed", body
     state = external(cluster)
     keys = [k for k, _tool, _call in state["received"]]
-    assert len(keys) == 2 and keys[0] == keys[1] and keys[0].startswith("ik1-")
-    assert len(state["effects"]) == 1  # applied once
+    assert len(keys) == 1 and keys[0].startswith("ik1-")  # never resent
+    assert len(state["effects"]) == 1  # applied once (by the only request)
     [row] = attempts(cluster)
-    assert (row["state"], row["attempts"], row["idempotency"]) == ("finished", 2, "keyed")
-    assert _reconciliations(cluster, AGENT) == []
+    assert (row["state"], row["attempts"], row["idempotency"]) == ("unknown", 1, "keyed")
+    [item] = _reconciliations(cluster, AGENT)
+    assert item["kind"] == "tool_outcome_unknown_keyed"
+    assert _chain_valid(cluster)
 
 
 def test_f1_an_uncertain_none_outcome_stops_the_run_and_is_reconciled_at_once(

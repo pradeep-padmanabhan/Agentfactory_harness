@@ -288,6 +288,20 @@ def up(args: argparse.Namespace) -> dict[str, Any]:
                     "PANASA_DB_SSLMODE": "disable",
                     "PANASA_TENANT_DB_MAX_CONNECTIONS": str(args.db_max_connections),
                     "PANASA_TENANT_DB_ACQUIRE_TIMEOUT_SECONDS": str(args.db_acquire_timeout),
+                    **(
+                        {"PANASA_TENANT_DB_RESERVED_CONNECTIONS": str(args.db_reserved)}
+                        if args.db_reserved is not None
+                        else {}
+                    ),
+                    **(
+                        {
+                            "PANASA_TENANT_DB_CRITICAL_ACQUIRE_TIMEOUT_SECONDS": str(
+                                args.db_critical_timeout
+                            )
+                        }
+                        if args.db_critical_timeout is not None
+                        else {}
+                    ),
                 }
             )
         agents = [
@@ -552,7 +566,9 @@ def main() -> int:
     u.add_argument("--max-agent-inflight", type=int, default=16)
     u.add_argument("--pg", help="pg.json written by pg-create (PostgreSQL stores)")
     u.add_argument("--db-max-connections", type=int, default=10)
-    u.add_argument("--db-acquire-timeout", type=float, default=5.0)
+    u.add_argument("--db-acquire-timeout", type=float, default=2.0)  # F7.2 (F72-D6)
+    u.add_argument("--db-reserved", type=int, help="F7.2 critical-write reserve (default: 2)")
+    u.add_argument("--db-critical-timeout", type=float, help="F7.2 critical acquire (s)")
     u.add_argument("--replicas", type=int, default=1, help="processes per tenant (needs --pg)")
     u.add_argument("--shared-kb", action="store_true", help="one SQLite KB file, all tenants")
     d = sub.add_parser("down")

@@ -1,0 +1,10 @@
+runner: token f2318478; started 2026-11-26T10:02:32+00:00
+runner: cleanup before: dropped 30 ['panasa_rt_0de68b3eb70f', 'panasa_rt_0fe5ec058a4c', 'panasa_rt_103c1bd58fd6', 'panasa_rt_15b48b7eba69', 'panasa_rt_20b8a41e3d22', 'panasa_rt_2743bd7b7a21', 'panasa_rt_2db6ac0b0838', 'panasa_rt_42d08822962d', 'panasa_rt_5b9265075963', 'panasa_rt_73015ffff825', 'panasa_rt_732c5f6442f6', 'panasa_rt_75a461013ac6', 'panasa_rt_827480a537a3', 'panasa_rt_86a57520ea0f', 'panasa_rt_8fc2826eccf8', 'panasa_rt_97ea34c26c0e', 'panasa_rt_a8441f9fcc73', 'panasa_rt_c1ecddcc282a', 'panasa_rt_c42edb2f62f5', 'panasa_rt_c6f43f7b1e84', 'panasa_rt_cd02328a54fe', 'panasa_rt_ce9386abeb99', 'panasa_rt_d1d263246f2e', 'panasa_rt_d239bda71f48', 'panasa_rt_d3f92c791bf3', 'panasa_rt_d7504371d222', 'panasa_rt_dea9ab540d3f', 'panasa_rt_dfe09a171582', 'panasa_rt_ea1a42a84df7', 'panasa_rt_f06807a79e40']; kept []
+runtime-core: 1615 passed in 8.89s
+rag-engine: 65 passed in 15.16s
+agent-harness: 723 passed, 3 skipped in 14.79s
+model-gateway: 109 passed in 4.09s
+providers-local: 108 passed in 13.09s
+providers-aws: 1 failed, 714 passed, 42 skipped in 112.45s (0:01:52)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (packages/providers-aws)

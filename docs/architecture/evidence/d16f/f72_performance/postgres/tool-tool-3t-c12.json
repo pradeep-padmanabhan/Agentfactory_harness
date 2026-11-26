@@ -1,0 +1,265 @@
+{
+  "scenario": "tool",
+  "config": {
+    "scenario": "tool",
+    "concurrency": 12,
+    "duration": 20.0,
+    "requests": null,
+    "warmup": 3.0,
+    "timeout": 30.0,
+    "burst_size": 64,
+    "bursts": 5,
+    "burst_interval": 2.0,
+    "sample_interval": 1.0,
+    "allow_remote": false,
+    "respect_retry_after": false
+  },
+  "options": {
+    "noisy_tenant": null,
+    "noisy_concurrency": null,
+    "saturate_clients": 0,
+    "saturate_fill": false,
+    "saturate_headroom": 0,
+    "saturate_after": 0.0,
+    "saturate_seconds": 0.0,
+    "load_delay": 0.0,
+    "all_tenants": true
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "store": [
+      "postgres"
+    ],
+    "tenants": 3,
+    "hosts": 3,
+    "targets": 3
+  },
+  "summary": {
+    "measured_seconds": 20.447,
+    "requests": 302,
+    "warmup_requests": 37,
+    "throughput_rps": 14.77,
+    "success_rps": 14.77,
+    "error_rate": 0.0,
+    "statuses": {
+      "200": 302
+    },
+    "busy": {
+      "count": 0,
+      "with_retry_after": 0,
+      "statuses": {}
+    },
+    "latency_ok": {
+      "count": 302,
+      "min_ms": 494.42,
+      "p50_ms": 772.86,
+      "p95_ms": 1012.85,
+      "p99_ms": 1060.84,
+      "max_ms": 1099.38,
+      "mean_ms": 795.29
+    },
+    "latency_all": {
+      "count": 302,
+      "min_ms": 494.42,
+      "p50_ms": 772.86,
+      "p95_ms": 1012.85,
+      "p99_ms": 1060.84,
+      "max_ms": 1099.38,
+      "mean_ms": 795.29
+    },
+    "tokens": {
+      "input": 79728,
+      "output": 6946,
+      "cost_usd_mock": 0.343374
+    },
+    "stage_ms_p95": {
+      "context_assembly": 0.11,
+      "context_controls": 0.0,
+      "input_controls": 0.16,
+      "memory": 0.0,
+      "model": 57.75,
+      "output_controls": 0.19,
+      "retrieval": 0.01,
+      "tools": 144.44
+    },
+    "controls": {
+      "ok": 302,
+      "controlled_total": 0,
+      "controlled": {},
+      "unexpected_5xx_total": 0,
+      "unexpected_5xx": {},
+      "transport_total": 0,
+      "transport": {},
+      "other_4xx": {},
+      "retry_safe_refusals": 0,
+      "retry_safe_without_retry_after": 0,
+      "dependency_unavailable_refusals": 0,
+      "post_side_effect_refusals": 0,
+      "post_side_effect_with_retry_after": 0,
+      "post_side_effect_retry_safe_not_false": 0,
+      "post_side_effect_without_run_id": 0
+    },
+    "identity": {
+      "responses_checked": 339,
+      "session_mismatch": 0,
+      "run_id_missing": 0,
+      "citations": 0,
+      "citations_foreign_kb": 0,
+      "citations_foreign_canary": 0,
+      "responses_with_own_canary": 0
+    },
+    "per_tenant": {
+      "ld650951-t1": {
+        "requests": 100,
+        "ok": 100,
+        "success_rps": 4.89,
+        "statuses": {
+          "200": 100
+        },
+        "ok_latency": {
+          "count": 100,
+          "min_ms": 620.8,
+          "p50_ms": 781.66,
+          "p95_ms": 1045.42,
+          "p99_ms": 1096.81,
+          "max_ms": 1099.38,
+          "mean_ms": 804.9
+        }
+      },
+      "ld650951-t2": {
+        "requests": 102,
+        "ok": 102,
+        "success_rps": 4.99,
+        "statuses": {
+          "200": 102
+        },
+        "ok_latency": {
+          "count": 102,
+          "min_ms": 494.42,
+          "p50_ms": 775.55,
+          "p95_ms": 964.04,
+          "p99_ms": 1018.85,
+          "max_ms": 1028.85,
+          "mean_ms": 787.47
+        }
+      },
+      "ld650951-t3": {
+        "requests": 100,
+        "ok": 100,
+        "success_rps": 4.89,
+        "statuses": {
+          "200": 100
+        },
+        "ok_latency": {
+          "count": 100,
+          "min_ms": 611.69,
+          "p50_ms": 763.19,
+          "p95_ms": 1009.18,
+          "p99_ms": 1043.59,
+          "max_ms": 1070.79,
+          "mean_ms": 793.67
+        }
+      }
+    },
+    "per_target": {
+      "ld650951-t1/agent-1": {
+        "requests": 100,
+        "ok": 100,
+        "statuses": {
+          "200": 100
+        },
+        "ok_latency": {
+          "count": 100,
+          "min_ms": 620.8,
+          "p50_ms": 781.66,
+          "p95_ms": 1045.42,
+          "p99_ms": 1096.81,
+          "max_ms": 1099.38,
+          "mean_ms": 804.9
+        }
+      },
+      "ld650951-t2/agent-1": {
+        "requests": 102,
+        "ok": 102,
+        "statuses": {
+          "200": 102
+        },
+        "ok_latency": {
+          "count": 102,
+          "min_ms": 494.42,
+          "p50_ms": 775.55,
+          "p95_ms": 964.04,
+          "p99_ms": 1018.85,
+          "max_ms": 1028.85,
+          "mean_ms": 787.47
+        }
+      },
+      "ld650951-t3/agent-1": {
+        "requests": 100,
+        "ok": 100,
+        "statuses": {
+          "200": 100
+        },
+        "ok_latency": {
+          "count": 100,
+          "min_ms": 611.69,
+          "p50_ms": 763.19,
+          "p95_ms": 1009.18,
+          "p99_ms": 1043.59,
+          "max_ms": 1070.79,
+          "mean_ms": 793.67
+        }
+      }
+    }
+  },
+  "samples_summary": {
+    "resources_peak": {},
+    "pg_client_backends_peak": 16,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld650951-t1": 5,
+      "panasa-tenant-runtime-ld650951-t2": 5,
+      "panasa-tenant-runtime-ld650951-t3": 5
+    },
+    "pg_ungranted_locks_peak": 2,
+    "processes": {}
+  },
+  "run_verification": {
+    "run_ids_sampled": 339,
+    "resolved_in_own_tenant_view": 339,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 339,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "isolation_probes": {
+    "tenants": 3,
+    "probes": 36,
+    "refused": 36,
+    "leaks": 0,
+    "errors": 0,
+    "detail": {
+      "foreign_agent_token:refused:401": 6,
+      "foreign_control_token:refused:401": 6,
+      "foreign_operator_token:refused:401": 12,
+      "own_operator_foreign_run:refused:404": 12
+    }
+  },
+  "run_integrity": {
+    "ok_runs": 339,
+    "terminal_audit_missing": 0,
+    "final_event_duplicates": 0,
+    "interrupted_replies": 0,
+    "interrupted_without_event": 0,
+    "false_unknown_items": 0,
+    "unattributed_tool_events": 0,
+    "tool_events": 411,
+    "open_started_past_lease": 0,
+    "nonterminal_abandoned": 0
+  },
+  "label": "tool-3t-c12"
+}

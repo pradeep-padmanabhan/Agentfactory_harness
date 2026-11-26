@@ -1,0 +1,100 @@
+.....................................................................sss [  9%]
+ssssssssssssssss........................................................ [ 19%]
+........................................................................ [ 28%]
+........................................................................ [ 38%]
+...................sssssssssss.......................................... [ 47%]
+........................................................................ [ 57%]
+............................sss..............ss......................... [ 66%]
+........................................................................ [ 76%]
+...................................F.................................... [ 85%]
+..................................sssssss............................... [ 95%]
+.....................................                                    [100%]
+================================== FAILURES ===================================
+_________________ test_main_with_moto_never_prints_the_value __________________
+
+tmp_path = WindowsPath('C:/Users/panasa156user/AppData/Local/Temp/pytest-of-panasa156user/pytest-4/test_main_with_moto_never_prin0')
+capsys = <_pytest.capture.CaptureFixture object at 0x000001881718D790>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001881718F6E0>
+
+    def test_main_with_moto_never_prints_the_value(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moto import mock_aws
+    
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+        monkeypatch.setenv("AWS_SESSION_TOKEN", "testing")
+        with mock_aws():
+            import boto3
+    
+            created = boto3.client("secretsmanager", region_name=REGION).create_secret(
+                Name="panasa/nonprod/db", SecretString=json.dumps({"password": SECRET})
+            )
+            arn = created["ARN"]
+            env = {
+                "AWS_REGION": REGION,
+                "PANASA_SECRET_MANIFEST": json.dumps(
+                    {
+                        "root": posix(tmp_path),
+                        "files": [{"name": "db_password", "arn": arn, "json_key": "password"}],
+                    }
+                ),
+            }
+            monkeypatch.setattr(
+                secret_files,
+                "deliver",
+                _deliver_with(no_root_check),
+            )
+>           assert secret_files.main([], env) == 0
+E           assert 2 == 0
+E            +  where 2 = <function main at 0x000001880508DC60>([], {'AWS_REGION': 'eu-west-2', 'PANASA_SECRET_MANIFEST': '{"root": "/Users/panasa156user/AppData/Local/Temp/pytest-of-pan...d", "arn": "arn:aws:secretsmanager:eu-west-2:123456789012:secret:panasa/nonprod/db-sGQxjn", "json_key": "password"}]}'})
+E            +    where <function main at 0x000001880508DC60> = secret_files.main
+
+tests\test_secret_files.py:319: AssertionError
+---------------------------- Captured stderr call -----------------------------
+secret_delivery_refused:secret_root_not_creatable
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_aws_emulator_backend.py:106: needs AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_backend.py:142: needs AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_backend.py:153: needs AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_backend.py:162: needs AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_backend.py:175: needs AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_backend.py:183: needs AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:89: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:131: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:164: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:208: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:244: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:300: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:360: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:405: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:474: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:516: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:549: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:565: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_aws_emulator_compat.py:611: API probes need AWS_TEST_BACKEND=emulator
+SKIPPED [1] tests\test_f6_security_live.py:248: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:260: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:271: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:292: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:332: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:344: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:358: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:412: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:435: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:473: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_f6_security_live.py:494: F6 live acceptance refused: not_enabled
+SKIPPED [1] tests\test_live_account.py:110: live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)
+SKIPPED [1] tests\test_live_account.py:132: live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)
+SKIPPED [1] tests\test_live_account.py:158: live AWS test-account verification is opt-in (PANASA_AWS_LIVE_TESTS=1)
+SKIPPED [1] tests\test_pv_k1_live.py:50: PV-K1 needs the customer target account (PANASA_PV_K1_CONFIG)
+SKIPPED [1] tests\test_pv_k1_live.py:65: PV-K1 needs the customer target account (PANASA_PV_K1_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:153: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:168: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:198: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:211: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:255: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:283: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+SKIPPED [1] tests\test_trust_audit_s3_live.py:294: F3a acceptance needs the customer accounts (PANASA_F3A_LIVE_CONFIG)
+FAILED tests/test_secret_files.py::test_main_with_moto_never_prints_the_value
+1 failed, 714 passed, 42 skipped in 112.45s (0:01:52)

@@ -99,6 +99,8 @@ def test_stats_surface_the_cluster_counter() -> None:
         "waiting": 0,
         "exhausted": 0,
         "cluster_exhausted": 4,
+        "critical_exhausted": 0,
+        "reserved": 0,
         "max": 3,
     }
 

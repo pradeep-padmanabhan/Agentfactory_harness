@@ -1,0 +1,46 @@
+databases: ['panasa', 'panasa_devact_0019', 'panasa_rt_0de68b3eb70f', 'panasa_rt_0fe5ec058a4c', 'panasa_rt_103c1bd58fd6', 'panasa_rt_15b48b7eba69', 'panasa_rt_20b8a41e3d22', 'panasa_rt_2743bd7b7a21', 'panasa_rt_2db6ac0b0838', 'panasa_rt_42d08822962d', 'panasa_rt_5b9265075963', 'panasa_rt_73015ffff825', 'panasa_rt_732c5f6442f6', 'panasa_rt_75a461013ac6', 'panasa_rt_827480a537a3', 'panasa_rt_86a57520ea0f', 'panasa_rt_8fc2826eccf8', 'panasa_rt_97ea34c26c0e', 'panasa_rt_a8441f9fcc73', 'panasa_rt_c1ecddcc282a', 'panasa_rt_c42edb2f62f5', 'panasa_rt_c6f43f7b1e84', 'panasa_rt_cd02328a54fe', 'panasa_rt_ce9386abeb99', 'panasa_rt_d1d263246f2e', 'panasa_rt_d239bda71f48', 'panasa_rt_d3f92c791bf3', 'panasa_rt_d7504371d222', 'panasa_rt_dea9ab540d3f', 'panasa_rt_dfe09a171582', 'panasa_rt_ea1a42a84df7', 'panasa_rt_f06807a79e40', 'panasa_rt_fe5fd022e250', 'postgres']
+panasa: migrations=0 (last=None) tables=0 rows=0 fingerprint=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+panasa_devact_0019: migrations=23 (last=23) tables=55 rows=89 fingerprint=5cead44ca8bc3336f0364cec189b035ddc48dd72a7940361fab4f373e73e2052
+panasa_rt_0de68b3eb70f: migrations=23 (last=24) tables=57 rows=25 fingerprint=8a18c2cd3b314d556e8cc54f5174d7f623f2ac6b4c313bf07014300b2fcec035
+panasa_rt_0fe5ec058a4c: migrations=23 (last=24) tables=57 rows=25 fingerprint=ae2ed87aa8e2510514f7f67962330de894d45b8e6f28878e951ef33fd98c6a52
+panasa_rt_103c1bd58fd6: migrations=23 (last=24) tables=57 rows=25 fingerprint=184222a2eb7cbaad1f8c638110a593c4f8453232a4fe69b94527c77271967b55
+panasa_rt_15b48b7eba69: migrations=23 (last=24) tables=57 rows=25 fingerprint=39b2ef45236b6a752d58012972bb027dcd5b027a3f278bea1a45a5eaa450eb15
+panasa_rt_20b8a41e3d22: migrations=23 (last=24) tables=57 rows=25 fingerprint=8fc7721887fdfa751b3725fd46de8cea3021b375eccadc0af64606cfe509b620
+panasa_rt_2743bd7b7a21: migrations=23 (last=24) tables=57 rows=25 fingerprint=b54bccd98cc8d3c35d59213038e3dbdaca1f44652e093812fd0fd25f4b54890c
+panasa_rt_2db6ac0b0838: migrations=23 (last=24) tables=57 rows=25 fingerprint=a41db6e068464f24ebfd9ec0f99a632d26df69fedf8f99ec60bddf64f7845e50
+panasa_rt_42d08822962d: migrations=23 (last=24) tables=57 rows=25 fingerprint=519e27cf6f9714a2958359e4b664b582b9f8f88c1eea286a59b760afa49255f2
+panasa_rt_5b9265075963: migrations=23 (last=24) tables=57 rows=25 fingerprint=502b9c9b839c56f9bdf8080ede63ce11f45cf4e0287cd021b57e893de15e0a3a
+panasa_rt_73015ffff825: migrations=23 (last=24) tables=57 rows=25 fingerprint=d1f9eab84955abd2f5b716925cd28b74c2cc37089bec3df1fd6d8b08c013eed7
+panasa_rt_732c5f6442f6: migrations=23 (last=24) tables=57 rows=25 fingerprint=0fbcd07dc9adc1d52fee1261837c394af7867a4f4fa90e876d740b14013cba7d
+panasa_rt_75a461013ac6: migrations=22 (last=23) tables=55 rows=24 fingerprint=c957fefc00f09337111900181ddc0b3dc47378b0a555169a7843b7d083a4adfe
+panasa_rt_827480a537a3: migrations=23 (last=24) tables=57 rows=25 fingerprint=2777f6881280f517c8049c11dcfdcf74f567c1921a8732b254ee86826d24e9f5
+panasa_rt_86a57520ea0f: migrations=23 (last=24) tables=57 rows=25 fingerprint=728334165529e1b2b475519173a2161ee8b43b285f040f4bf5752876b19c4708
+panasa_rt_8fc2826eccf8: migrations=23 (last=24) tables=57 rows=25 fingerprint=32f758beed51c55c147aedb7fcdd3eb308cc8c7214394ade5a372c2d26c7ce27
+panasa_rt_97ea34c26c0e: migrations=23 (last=24) tables=57 rows=25 fingerprint=0d65f79334e971a96753db8db1c5ea98b4d80d689d15d643c20ff7e4b35271c2
+panasa_rt_a8441f9fcc73: migrations=22 (last=23) tables=55 rows=24 fingerprint=a6dd9009f3159ab9317449951bfd5c9c4c9a314fe0317152453c19e0543a1dbc
+panasa_rt_c1ecddcc282a: migrations=23 (last=24) tables=57 rows=25 fingerprint=effe4e6a0ce79b8ac6301d0e57f3ed855c2981c0fb0dac858c3c985f2ab7aa41
+panasa_rt_c42edb2f62f5: migrations=23 (last=24) tables=57 rows=25 fingerprint=e9e68e35e0d1d349cd2327fc23e11e428e880187512082768b0b7433836d6aef
+panasa_rt_c6f43f7b1e84: migrations=23 (last=24) tables=57 rows=25 fingerprint=844a87eb6c9a802dbcd2a206bd7b6d017bfde66869954d53adb1a2aa9bb5636d
+panasa_rt_cd02328a54fe: migrations=23 (last=24) tables=57 rows=25 fingerprint=bd49d5ec8548a7104aa59a8914afa01783daca93268ab5421dcaacf759a25252
+panasa_rt_ce9386abeb99: migrations=23 (last=24) tables=57 rows=25 fingerprint=5f6fbd092a09116732aef434d5dc12cc21eaa156969dfdab47b6a0c258950f2e
+panasa_rt_d1d263246f2e: migrations=23 (last=24) tables=57 rows=25 fingerprint=5a3ad3e8ff29d6753e514ae752adc7d248e05574e30d3a04d3b4484e8c71d8a2
+panasa_rt_d239bda71f48: migrations=23 (last=24) tables=57 rows=25 fingerprint=f82cb9ede8da92999aa8f7a367f29998550aa0399271ea6b8721c44c1c9ffc78
+panasa_rt_d3f92c791bf3: migrations=22 (last=23) tables=55 rows=24 fingerprint=dd9f1edd63361f2cd5d2db7dacdea0e5c57220040471a919449e8e1bd5ac3002
+panasa_rt_d7504371d222: migrations=23 (last=24) tables=57 rows=25 fingerprint=a1c6860b07f2d266fc0d9e58ab66a77016facc1c94f97c7aac72aa634a503d54
+panasa_rt_dea9ab540d3f: migrations=23 (last=24) tables=57 rows=25 fingerprint=428a138b32f25fffa4dc55deb725104f294dc72f864351eae9c0b5e339d3ea9d
+panasa_rt_dfe09a171582: migrations=23 (last=24) tables=57 rows=25 fingerprint=14ba567ad05887fe6eb45baf7bf88b6a2dea36158c2e9d04c289c09ab949a97e
+panasa_rt_ea1a42a84df7: migrations=23 (last=24) tables=57 rows=25 fingerprint=62c509fb3e11b621c995783243e437aef6f20923936d78f664a40d251b71b503
+panasa_rt_f06807a79e40: migrations=22 (last=23) tables=55 rows=24 fingerprint=c85b4c72ca61261e7900c36c89daad9a092d01a5674bace76de8b8885491f96d
+Traceback (most recent call last):
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\persistent_db_fingerprint.py", line 64, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\persistent_db_fingerprint.py", line 37, in main
+    tables = psql(
+             ^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\persistent_db_fingerprint.py", line 19, in psql
+    result = subprocess.run(  # noqa: S603 - fixed argv, read-only query
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\panasa156user\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['docker', 'exec', '-u', 'postgres', 'panasa-local-postgres-1', 'psql', '-At', '-d', 'panasa_rt_fe5fd022e250', '-c', "SELECT quote_ident(table_schema) || '.' || quote_ident(table_name) FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"]' returned non-zero exit status 2.

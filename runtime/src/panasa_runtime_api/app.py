@@ -17,6 +17,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any, Final, Literal
 
+from agent_harness.audit_integrity import audit_scope
 from agent_harness.errors import ActivationRefusedError, RunInterruptedError
 from agent_harness.loop import LoopRequest, LoopResult, LoopStatus
 from agent_harness.resume_refusal import ResumeRefusedError
@@ -52,6 +53,10 @@ from panasa_runtime_api import __version__
 from panasa_runtime_api.composition import RuntimeComposition
 
 MAX_BODY_BYTES: Final = 256 * 1024
+CORRELATION_HEADER: Final = "X-Correlation-ID"
+"""D16F F7.2 (P1-6): one correlation id per request: the caller's if well formed
+(``^[A-Za-z0-9._-]{8,64}$``), otherwise generated; set as every audit event's
+``request_id`` and echoed in the response. Never derived from content."""
 MESSAGE_MAX_CHARS: Final = 32_000
 
 
@@ -243,6 +248,38 @@ def _summaries(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return runs
 
 
+def _with_states(
+    runs: dict[str, dict[str, Any]], states: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """D16F F7.2: merge each run's latest DURABLE state (codes only) into the audit view, so
+    an interrupted or unresolved run stays visible to an authorised operator even when its
+    audit could not be written. Adds the optional fields ``state_status``, ``finalized`` and
+    ``unresolved``; a run known only from its checkpoint is listed with ``audited: false``."""
+    for state in states:
+        run_id = state.get("run_id")
+        if not isinstance(run_id, str):
+            continue
+        run = runs.get(run_id)
+        if run is None:
+            run = runs[run_id] = {
+                "run_id": run_id,
+                "started_at": state.get("saved_at"),
+                "updated_at": state.get("saved_at"),
+                "status": state.get("status") or "unknown",
+                "events": [],
+                "audited": False,
+            }
+        finalized = bool(state.get("finalized"))
+        run["state_status"] = state.get("status")
+        run["finalized"] = finalized
+        run["unresolved"] = (
+            not finalized
+            and state.get("pending_kind") is None
+            and (state.get("status") in ("running", "completed", "failed", "cancelled"))
+        )
+    return runs
+
+
 def create_app(
     composition: RuntimeComposition, *, recovery_interval: float | None = None
 ) -> FastAPI:
@@ -251,15 +288,23 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task = None
-        sweeps_needed = c.orchestrator is not None or c.providers.stores.reconciliation is not None
+        sweeps_needed = (
+            c.orchestrator is not None
+            or c.providers.stores.reconciliation is not None
+            or hasattr(c.providers.state, "run_states")  # F7.2: terminal-state sweep
+        )
         if sweeps_needed and recovery_interval:
 
             async def sweep() -> None:
+                # The first pass runs at start-up; each sweep is isolated from the others
+                # and every run inside a sweep from the other runs (F7.2).
                 while True:
                     with contextlib.suppress(Exception):
                         await c.recovery_sweep()
                     with contextlib.suppress(Exception):
                         await c.reconciliation_sweep()
+                    with contextlib.suppress(Exception):
+                        await c.terminal_sweep()
                     await asyncio.sleep(recovery_interval)
 
             task = asyncio.create_task(sweep())
@@ -286,7 +331,11 @@ def create_app(
         length = request.headers.get("content-length")
         if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
             return _fixed(413, "Request too large")
-        return await call_next(request)
+        # F7.2 (P1-6): the request's audit scope (correlation id, mandatory-audit accounting)
+        with audit_scope(request.headers.get(CORRELATION_HEADER)) as scope:
+            response = await call_next(request)
+        response.headers[CORRELATION_HEADER] = scope.correlation_id
+        return response
 
     async def agent_context(authorization: str | None) -> SecurityContext | None:
         token = _bearer(authorization)
@@ -349,6 +398,20 @@ def create_app(
                 status_code=503,
                 headers={"Retry-After": RETRY_AFTER_SECONDS},
             )
+        if isinstance(error, OSError):
+            # F7.2 (P0-3): a store failure that never reached a run (e.g. looking up the
+            # review or wait of a resume): nothing of any run executed, so it is retry-safe
+            # backpressure, never an unhandled 500. A failure inside a run is classified
+            # by the Harness (``RunInterruptedError``) before it gets here.
+            if _connection_budget_exhausted(error):
+                return JSONResponse(
+                    {"detail": RUNTIME_BUSY, "retry_safe": True},
+                    status_code=503,
+                    headers={"Retry-After": RETRY_AFTER_SECONDS},
+                )
+            return JSONResponse(
+                {"detail": DEPENDENCY_UNAVAILABLE, "retry_safe": True}, status_code=503
+            )
         return _fixed(500, "Agent execution failed")
 
     # --- health -------------------------------------------------------------------------
@@ -400,7 +463,7 @@ def create_app(
                 ),
                 ctx,
             )
-        except (PanasaRuntimeError, LookupError) as error:
+        except (PanasaRuntimeError, LookupError, OSError) as error:
             return _refused(error)
         return chat_response(result, body.session_id)
 
@@ -423,7 +486,7 @@ def create_app(
                 if run_id is None:
                     return _fixed(404, NOT_FOUND)
                 result = await c.loop.resume(run_id, review_id, ctx)
-        except (PanasaRuntimeError, LookupError) as error:
+        except (PanasaRuntimeError, LookupError, OSError) as error:
             return _refused(error)
         return chat_response(result, result.run_id)
 
@@ -437,7 +500,7 @@ def create_app(
             return _fixed(404, NOT_FOUND)
         try:
             result = await orchestrator.cancel(run_id, ctx)
-        except (PanasaRuntimeError, LookupError) as error:
+        except (PanasaRuntimeError, LookupError, OSError) as error:
             return _refused(error)
         return chat_response(result, result.run_id)
 
@@ -649,6 +712,7 @@ def create_app(
             return _fixed(403, FORBIDDEN)
         try:
             events = await c.providers.stores.audit_events()
+            states = await c.providers.stores.run_states()
         except OSError as error:  # incl. PoolExhaustedError (F7.1 performance finding 2)
             if _connection_budget_exhausted(error):
                 return JSONResponse(
@@ -657,7 +721,7 @@ def create_app(
                     headers={"Retry-After": RETRY_AFTER_SECONDS},
                 )
             return _fixed(503, "dependency_unavailable")
-        return _summaries(events)
+        return _with_states(_summaries(events), states)
 
     @app.get("/operator/runs")
     async def runs(authorization: Annotated[str | None, Header()] = None) -> Any:

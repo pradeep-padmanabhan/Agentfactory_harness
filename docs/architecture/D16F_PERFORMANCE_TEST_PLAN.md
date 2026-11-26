@@ -341,19 +341,37 @@ both fixture and driver refuse protected names.
 Local results and their limitations: `docs/architecture/evidence/d16f/f7_performance/README.md`
 (F7) and `docs/architecture/evidence/d16f/f71_performance/README.md` (F7.1).
 
-## 6. DRAFT acceptance criteria (F71-D10) — proposals, not approved targets
+## 6. Acceptance criteria AC-1 to AC-11 (F7.2, F72-D7)
 
-These are DRAFTS for the approved-environment phase (AR-1124-9 F71-D10). They are not
-targets, they decide nothing locally, and they imply no instance sizing, no ECS task size and
-no RDS Proxy decision.
+AC-1 to AC-6 and AC-9 to AC-11 are **absolute** and final as written (AR-1124-11, F72-D7):
+each must hold in every local scenario and will be re-measured in the approved environment.
+AC-7 and AC-8 stay **baseline-gated**: their numbers are set only from approved-environment
+baselines, never from local runs. Nothing here implies instance sizing, an ECS task size or an
+RDS Proxy decision. The F7.1 drafts (F71-D10) are superseded.
 
-| # | Criterion (draft) | Measured by |
+| # | Criterion (exact) | Measured by |
 |---|---|---|
-| AC-1 | Under saturation (S4/S11, pool budget or cluster exhaustion): **zero UNEXPECTED 5xx**. Intended controlled 503/429 (`runtime_busy`, `agent_initializing`, `run_interrupted`, `trust_revocation_stale`, `dependency_unavailable`) are measured and reported SEPARATELY and are not failures by themselves | `summary.controls.unexpected_5xx_total` vs `controlled` |
-| AC-2 | **Zero identity mismatches**: session echo, run id present, run id resolvable in the own tenant's run view, citations only from the own knowledge base | `summary.identity`, `run_verification` |
-| AC-3 | **Zero cross-tenant leaks**: no foreign canary, no foreign run id in any tenant's view, every negative probe refused | `citations_foreign_canary`, `cross_tenant_run_leaks`, `isolation_probes.leaks` |
-| AC-4 | **Every backpressure refusal carries `Retry-After`** (`runtime_busy`, `agent_initializing`, `trust_revocation_stale`); `dependency_unavailable` is retry-safe but deliberately has no `Retry-After` (recovery time unknown); **no post-side-effect refusal carries `Retry-After`** (it carries `retry_safe=false` and its run id). Reconciled with the runtime after F7.1 performance finding 5 | `retry_safe_without_retry_after` (excluding `dependency_unavailable`), `post_side_effect_*` = 0 |
-| AC-5 | No run executes a tool call more than once (interruption, replicas, restart) | `runs_with_duplicate_tool_invoked`, journal `duplicate_run_tool_rows` = 0 |
-| AC-6 | Recovery without manual steps after saturation and after a restart | `saturation_phases.first_ok_after_window_s`, `recovery` |
-| AC-7 | Error-rate target (excluding intended controlled refusals) — **to be set from approved-environment baselines** | — |
-| AC-8 | Latency targets (p50/p95/p99 per scenario) and the restart outage window — **to be set from approved-environment baselines**, never from local numbers | — |
+| AC-1 | **0 unexpected 5xx** in every scenario, including the resume and recovery paths (S2, S7, S11, S12). Intended controlled refusals (`runtime_busy`, `agent_initializing`, `run_interrupted`, `trust_revocation_stale`, `dependency_unavailable`) are reported separately and are not failures by themselves | `summary.controls.unexpected_5xx_total` = 0 |
+| AC-2 | **0 identity mismatches**: session echo, run id present, and every 200/202 run id resolvable in its OWN tenant's operator run view within one sweep interval; citations only from the own knowledge base | `summary.identity`, `run_verification` |
+| AC-3 | **0 cross-tenant leaks**, including correlation ids and operator-view entries: no foreign canary, no foreign run id in any tenant's view, every negative probe refused | `citations_foreign_canary`, `cross_tenant_run_leaks`, `isolation_probes.leaks` = 0 |
+| AC-4 | **Every pre-boundary backpressure refusal carries `Retry-After`** (`runtime_busy`, `agent_initializing`, `trust_revocation_stale`); `dependency_unavailable` is retry-safe and deliberately has none. **Every post-boundary refusal, including from resume, specialist resume, cancellation and recovery, carries `retry_safe=false` and its run id and no `Retry-After`**; `dependency_unavailable` is pre-boundary only | `retry_safe_without_retry_after` (excl. `dependency_unavailable`) = 0, `post_side_effect_*` = 0 |
+| AC-5 | **0 operations sent more than once per `operation_id`** and **0 sends of an operation in an uncertain state** (failure class `unknown`, or `started` past its lease, or taken over), across interruption, replicas, restart and lease expiry | `runs_with_duplicate_tool_invoked`, journal `duplicate_run_tool_rows`, `rows_with_more_than_one_attempt` after an uncertain attempt = 0 |
+| AC-6 | After saturation or restart: the first success within the sweep interval plus 30 s with no manual step; **0 `started` attempts past their lease plus 30 s**; **0 non-final runs past their lease** that are neither recoverable nor paused on an unexpired wait | `saturation_phases.first_ok_after_window_s`, `recovery`, `run_integrity.open_started_past_lease` = 0, `run_integrity.nonterminal_abandoned` = 0 (after one sweep) |
+| AC-7 | Error-rate target (excluding intended controlled refusals): **baseline-gated** (approved environment only) | — |
+| AC-8 | p50/p95/p99 latency per scenario and the restart outage window: **baseline-gated** (approved environment only, never local numbers) | — |
+| AC-9 | **Mandatory audit:** every 200/202 run has exactly one final audit event (`agent-invoked-final-*`), committed with its final state; every `run_interrupted` reply names a run with an interruption event or is counted in `audit_mandatory_failed` (no persistence is claimed while the database is down) | `run_integrity.terminal_audit_missing` = 0, `final_event_duplicates` = 0, `interrupted_without_event` = 0 or equal to the counted failures |
+| AC-10 | **No false reconciliation:** 0 `tool_outcome_unknown*` items for runs whose saved execution evidence proves the exact attempt and outcome (completed runs) | `run_integrity.false_unknown_items` = 0 |
+| AC-11 | **Attribution:** 100 % of tool audit events carry `run_id`, `tool_call_id`, `request_id` (the correlation id) and `tenant_id` | `run_integrity.unattributed_tool_events` = 0 |
+
+### S8 pass criterion (corrected, F7.2)
+
+"No dropped audit" is now enforced on the agent request path: a response is released only
+after the run's mandatory final audit event is committed with its final state (F72-D5); an
+uncommitted mandatory event refuses the response (`run_interrupted`, or `runtime_busy` before
+the side-effect boundary). Informational events stay best effort.
+
+### Admission-timeout sweep (F72-D6)
+
+The provisional default (2 s) and range (0.5 to 10 s) are re-measured with the S4/S11
+saturation scenario at 0.5, 1, 2 and 5 s; a value below 0.5 s is refused at start-up
+(`tenant_host_db_budget_invalid`). Results: `evidence/d16f/f72_performance/`.

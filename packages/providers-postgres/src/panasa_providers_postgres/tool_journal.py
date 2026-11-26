@@ -71,7 +71,7 @@ from panasa_providers_postgres.operator_identity import (
     require_current_grant,
     require_separation,
 )
-from panasa_providers_postgres.pools import TenantPools, retry_ambiguous, tenant_tx
+from panasa_providers_postgres.pools import TenantPools, retry_ambiguous, retry_exhausted, tenant_tx
 
 Resolution = Literal["executed", "not_executed", "dismissed"]
 RESOLUTIONS: Final = ("executed", "not_executed", "dismissed")
@@ -339,7 +339,7 @@ class PgToolJournal:
         tenant, agent = security_context.tenant_id, security_context.agent_id
 
         async def finish_once() -> None:
-            async with tenant_tx(self._pools, tenant) as db:
+            async with tenant_tx(self._pools, tenant, critical=True) as db:
                 await db.execute(
                     "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $5, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     f"finished_at = $6 WHERE {_KEY} AND state = 'started'",
@@ -351,7 +351,7 @@ class PgToolJournal:
                     _utc(at),
                 )
 
-        await retry_ambiguous(finish_once)
+        await retry_exhausted(lambda: retry_ambiguous(finish_once))
 
     # --- OperationJournal (draft.16) -----------------------------------------------------
 
@@ -430,7 +430,7 @@ class PgToolJournal:
         token = lease.owner_nonce
 
         async def once() -> AttemptLease | None:
-            async with tenant_tx(self._pools, tenant) as db:
+            async with tenant_tx(self._pools, tenant, critical=True) as db:
                 row = await db.fetchrow(
                     "UPDATE panasa.tool_attempts SET attempts = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     "lease_until = clock_timestamp() + make_interval(secs => $7), "
@@ -459,7 +459,7 @@ class PgToolJournal:
                     return current  # this call's own committed write (ambiguous retry)
                 return None
 
-        return await retry_ambiguous(once)
+        return await retry_exhausted(lambda: retry_ambiguous(once))
 
     async def takeover(
         self,
@@ -507,7 +507,7 @@ class PgToolJournal:
         tenant, agent = security_context.tenant_id, security_context.agent_id
 
         async def once() -> None:
-            async with tenant_tx(self._pools, tenant) as db:
+            async with tenant_tx(self._pools, tenant, critical=True) as db:
                 await db.execute(
                     "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     "failure_class = $7, finished_at = clock_timestamp() "
@@ -521,7 +521,7 @@ class PgToolJournal:
                     None if failure_class is None else failure_class.value,
                 )
 
-        await retry_ambiguous(once)
+        await retry_exhausted(lambda: retry_ambiguous(once))
 
     async def mark_unknown(
         self,
@@ -536,7 +536,7 @@ class PgToolJournal:
         key = (tenant, agent, run_id, call_id)
 
         async def once() -> bool:
-            async with tenant_tx(self._pools, tenant) as db:
+            async with tenant_tx(self._pools, tenant, critical=True) as db:
                 row = await db.fetchrow(
                     "UPDATE panasa.tool_attempts SET state = 'unknown', last_failure = $6, "  # noqa: S608 - _KEY/_LEASE are module constants; values bound
                     f"failure_class = 'unknown' WHERE {_KEY} AND claim_token = $5 AND "
@@ -578,7 +578,7 @@ class PgToolJournal:
                 )
                 return True
 
-        return await retry_ambiguous(once)
+        return await retry_exhausted(lambda: retry_ambiguous(once))
 
 
 class PgReconciliation:
@@ -705,6 +705,96 @@ class PgReconciliation:
                     )
         del now  # detection uses database time; kept for interface compatibility
         return opened
+
+    async def stale_started(self, started_before: datetime) -> list[dict[str, Any]]:
+        """D16F F7.2 (P0-2): attempts the sweep would fence (``started`` before
+        ``started_before``, lease expired, no item), keyed operations only, with the DIGEST
+        of their owner token (never the token): what the run's saved execution evidence must
+        match before ``settle_from_evidence`` may settle one. Ids and counters only."""
+        async with tenant_tx(self._pools, self._tenant, critical=True) as db:
+            rows = await db.fetch(
+                "SELECT run_id, call_id, tool_name, operation_id, attempts, "  # noqa: S608 - _NO_ITEM is a module constant
+                "left(encode(sha256(convert_to(claim_token, 'UTF8')), 'hex'), 32) AS claim_digest "
+                "FROM panasa.tool_attempts WHERE tenant_id = $1 AND agent_id = $2 AND "
+                "state = 'started' AND started_at < $3 AND operation_id IS NOT NULL AND "
+                f"(lease_until IS NULL OR lease_until < clock_timestamp()) AND {_NO_ITEM} "
+                "ORDER BY started_at",
+                self._tenant,
+                self._agent,
+                _utc(started_before),
+            )
+        return [
+            {
+                "run_id": str(r["run_id"]),
+                "call_id": str(r["call_id"]),
+                "tool_name": r["tool_name"],
+                "operation_id": r["operation_id"],
+                "attempts": int(r["attempts"]),
+                "claim_digest": r["claim_digest"],
+            }
+            for r in rows
+        ]
+
+    async def settle_from_evidence(
+        self,
+        run_id: str,
+        call_id: str,
+        *,
+        operation_id: str,
+        attempt: int,
+        claim_digest: str,
+        outcome: ToolOutcome,
+        failure_class: ToolFailureClass | None,
+        event: AuditEvent,
+    ) -> bool:
+        """D16F F7.2 (P0-2): settle a ``started`` attempt whose owner's finish write was lost,
+        ONLY when the run's saved execution evidence proves THE EXACT attempt (same
+        operation, same attempt number, same owner token digest) and its definite outcome.
+        One transaction: the attempt ``finished``, its business claim settled, and the
+        mandatory ``tool.outcome_reconciled`` event. Anything not matching exactly (another
+        owner, another attempt, a live lease, an open item) is left untouched for the fence:
+        ``False``. Never executes anything."""
+        if event.tenant_id != self._tenant:
+            return False
+        from panasa_providers_postgres.audit_stores import audit_document
+
+        document = audit_document(event, self._version)
+
+        async def once() -> bool:
+            async with tenant_tx(self._pools, self._tenant, critical=True) as db:
+                row = await db.fetchrow(
+                    "UPDATE panasa.tool_attempts SET state = 'finished', outcome = $5, "  # noqa: S608 - _KEY/_NO_ITEM are module constants; values bound
+                    "failure_class = $6, finished_at = clock_timestamp() "
+                    f"WHERE {_KEY} AND state = 'started' AND operation_id = $7 AND attempts = $8 "
+                    "AND left(encode(sha256(convert_to(claim_token, 'UTF8')), 'hex'), 32) = $9 "
+                    f"AND (lease_until IS NULL OR lease_until < clock_timestamp()) AND {_NO_ITEM} "
+                    "RETURNING 1",
+                    self._tenant,
+                    self._agent,
+                    run_id,
+                    call_id,
+                    outcome.value,
+                    None if failure_class is None else failure_class.value,
+                    operation_id,
+                    attempt,
+                    claim_digest,
+                )
+                if row is None:
+                    return False
+                await db.execute(
+                    "UPDATE panasa.business_operations SET state = $5, "
+                    "settled_at = clock_timestamp() WHERE tenant_id = $1 AND agent_id = $2 "
+                    "AND run_id = $3 AND call_id = $4 AND state = 'claimed'",
+                    self._tenant,
+                    self._agent,
+                    run_id,
+                    call_id,
+                    "executed" if outcome is ToolOutcome.SUCCESS else "not_executed",
+                )
+                await db.fetchval("SELECT panasa.append_audit_event($1)", document)
+                return True
+
+        return await retry_exhausted(lambda: retry_ambiguous(once))
 
     async def prune_operator_nonces(self) -> int:
         """Retention of this runtime's long-expired operator-assertion nonces (0013), only

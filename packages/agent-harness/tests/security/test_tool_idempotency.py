@@ -97,16 +97,19 @@ async def test_a_keyed_call_sends_the_derived_key_and_is_journalled() -> None:
     assert "idempotency_key" not in invoked[0].attributes
 
 
-async def test_s4_a_lost_external_ack_is_retried_with_the_same_key_and_applied_once() -> None:
+async def test_s4_a_lost_external_ack_is_never_resent_even_with_a_key() -> None:
+    """D16F F7.2 (F72-D3, supersedes the draft.16 S4 keyed resend): a lost acknowledgement
+    leaves the outcome UNKNOWN. Nothing is resent automatically, even under a keyed
+    capability: one request, one effect, the attempt unknown with one keyed item."""
     d = await keyed(["lost_ack"])
     result = await d.loop.start(d.request(), make_ctx())
-    assert result.status is LoopStatus.COMPLETED
-    keys = [k for k, _ in d.system.received]
-    assert len(keys) == 2 and keys[0] == keys[1]  # the same key, never a new operation
-    assert len(d.system.effects) == 1  # applied once
-    assert [o.attempt for o in d.tools.operations] == [1, 2]
+    assert result.status is LoopStatus.FAILED and result.error_code == "tool_error"
+    assert len(d.system.received) == 1  # never resent
+    assert len(d.system.effects) == 1  # applied once (by the only request)
+    assert [o.attempt for o in d.tools.operations] == [1]
     [row] = d.journal.rows.values()
-    assert (row.state, row.attempts) == ("finished", 2)
+    assert (row.state, row.attempts) == ("unknown", 1)
+    assert [i[0] for i in items(d)] == ["tool_outcome_unknown_keyed"]
 
 
 async def test_a_none_operation_with_a_lost_ack_stops_the_run_and_is_reconciled() -> None:
@@ -143,20 +146,41 @@ async def test_not_executed_after_an_uncertain_attempt_is_still_unknown() -> Non
 # --- retry bounds (S10) -----------------------------------------------------------------------
 
 
-async def test_s10_retries_stop_at_the_configured_limit_and_reconcile_with_the_key() -> None:
+async def test_s10_an_uncertain_attempt_is_never_retried_whatever_the_limit() -> None:
+    """F72-D3: a timeout leaves the outcome uncertain: no retry, even with retries
+    configured; reconciled with the key."""
     d = await keyed(["timeout"] * 10, retry_count=3)
     result = await d.loop.start(d.request(), make_ctx())
     assert result.status is LoopStatus.FAILED and len(d.model.requests) == 1
-    assert len(d.system.received) == 4  # 1 + 3 retries
+    assert len(d.system.received) == 1
     [(kind, _run, _call, op_id)] = items(d)
     assert kind == "tool_outcome_unknown_keyed" and op_id is not None
+    assert [o.attempt for o in d.tools.operations] == [1]
+
+
+async def test_s10_definite_not_executed_retries_stop_at_the_configured_limit() -> None:
+    """The retry limit still bounds the only retries left: after a DEFINITE
+    ``NOT_EXECUTED`` (nothing applied), with the same key."""
+    d = await keyed(["not_executed"] * 10, retry_count=3)
+    result = await d.loop.start(d.request(), make_ctx())
+    assert len(d.system.received) == 4  # 1 + 3 retries
+    assert len({k for k, _ in d.system.received}) == 1  # the same key every time
     assert [o.attempt for o in d.tools.operations] == [1, 2, 3, 4]
+    assert d.system.effects == [] and items(d) == []  # nothing applied, nothing uncertain
+    assert result.status is LoopStatus.COMPLETED  # the definite error went to the model
+    assert "tool_not_executed" in d.model.requests[1]
 
 
 async def test_s10_never_more_than_five_retries() -> None:
-    d = await keyed(["timeout"] * 20, retry_count=10)
+    d = await keyed(["not_executed"] * 20, retry_count=10)
     await d.loop.start(d.request(), make_ctx())
     assert len(d.system.received) == 6
+
+
+async def test_s10_never_a_retry_after_an_uncertain_attempt_with_a_high_limit() -> None:
+    d = await keyed(["timeout"] * 20, retry_count=10)
+    await d.loop.start(d.request(), make_ctx())
+    assert len(d.system.received) == 1
 
 
 async def test_s10_no_keyed_attempt_after_80_percent_of_the_window() -> None:
@@ -168,7 +192,7 @@ async def test_s10_no_keyed_attempt_after_80_percent_of_the_window() -> None:
             clock.advance(20)  # each attempt "takes" 20 s of database time (lease: 31 s)
             return await super().execute_operation(call, sc, operation)
 
-    system = KeyHonouringSystem(["timeout"] * 10)
+    system = KeyHonouringSystem(["not_executed"] * 10)  # F72-D3: only definite retries
     d = await keyed(tools=Ticking(system), journal=journal, retry_count=5, retention_window_s=80)
     d.system = system
     await d.loop.start(d.request(), make_ctx())
@@ -184,7 +208,9 @@ async def test_s10_no_retry_that_cannot_finish_before_the_run_deadline() -> None
 # --- capability expiry and revocation (N2: S17, S22, S23) -------------------------------------
 
 
-async def test_s23_expiry_between_attempts_stops_the_retry_and_keeps_the_journal() -> None:
+async def test_s23_an_uncertain_attempt_under_an_expiring_capability_is_reconciled() -> None:
+    """F72-D3: the uncertain first attempt is never retried (expiry or not); it keeps its
+    journal and is reconciled with the key."""
     d = await keyed(["timeout"] * 5, retry_count=3)
 
     class Expiring(KeyedTools):
@@ -196,11 +222,31 @@ async def test_s23_expiry_between_attempts_stops_the_retry_and_keeps_the_journal
     d.loop = d.make_loop(d.runtime)
     result = await d.loop.start(d.request(), make_ctx())
     assert result.status is LoopStatus.FAILED
-    assert len(d.system.received) == 1  # no retry under an expired capability
+    assert len(d.system.received) == 1
     [row] = d.journal.rows.values()
     assert (row.state, row.attempts, row.operation_id is not None) == ("unknown", 1, True)
     assert items(d)[0][0] == "tool_outcome_unknown_keyed"  # carries the key
+
+
+async def test_s23_expiry_between_attempts_stops_the_retry_and_keeps_the_journal() -> None:
+    """A definite NOT_EXECUTED would be retried; the capability expired meanwhile, so it is
+    not (N2) and the definite outcome is journalled."""
+    d = await keyed(["not_executed"] * 5, retry_count=3)
+
+    class Expiring(KeyedTools):
+        async def execute_operation(self, call: Any, sc: Any, operation: Any) -> Any:
+            d.world.clock.now = d.world.clock.now + timedelta(days=400)  # past valid_until
+            return await super().execute_operation(call, sc, operation)
+
+    d.tools = Expiring(d.system)
+    d.loop = d.make_loop(d.runtime)
+    result = await d.loop.start(d.request(), make_ctx())
+    assert len(d.system.received) == 1  # no retry under an expired capability
+    [row] = d.journal.rows.values()
+    assert (row.state, row.attempts, row.operation_id is not None) == ("finished", 1, True)
+    assert items(d) == []  # definite: nothing to reconcile
     assert tool_execution.ALERT_CAPABILITY_UNAVAILABLE in alerts(d)
+    assert result.status is LoopStatus.COMPLETED  # the definite error went to the model
 
 
 async def test_s22_an_in_flight_attempt_is_not_cancelled_and_finishes_normally() -> None:
@@ -299,17 +345,18 @@ async def test_s24_takeover_without_a_resend_guarantee_sends_nothing() -> None:
     assert not await d.journal.mark_unknown(sc, paused.run_id, "call-1", stale, "x")
 
 
-async def test_s25_takeover_with_the_guarantee_resends_once_the_bound_has_passed() -> None:
+async def test_s25_takeover_never_resends_even_with_the_guarantee() -> None:
+    """F72-D3 (supersedes the draft.16 S25 resend): even with an approved
+    ``takeover_resend`` guarantee and its bound passed, a taken-over attempt is uncertain
+    and is never sent again automatically."""
     d, paused, _stale = await _paused_with_earlier_attempt(takeover_resend=True)
-    # the bound (60 s) has passed (clock advanced 120 s); the earlier request is refused
-    # by the provider once its bound passes: model it as no longer in flight
     d.system.in_flight.clear()
     done = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**USER))
-    assert done.status is LoopStatus.COMPLETED
-    keys = {k for k, _ in d.system.received}
-    assert len(keys) == 1 and len(d.system.effects) == 1  # same key, one effect
+    assert done.status is LoopStatus.FAILED
+    assert len(d.system.received) == 1  # only the stalled request
     [row] = d.journal.rows.values()
-    assert (row.state, row.attempts) == ("finished", 2)
+    assert (row.state, row.attempts) == ("unknown", 1)
+    assert [i[0] for i in items(d)] == ["tool_outcome_unknown_keyed"]
 
 
 async def test_s1_a_live_owner_is_never_taken_over() -> None:
@@ -350,9 +397,11 @@ async def test_d3_an_attempt_that_outlives_its_lease_is_not_retried() -> None:
     d.system = system
     result = await d.loop.start(d.request(), make_ctx())
     assert result.status is LoopStatus.FAILED and len(system.received) == 1
-    assert tool_execution.ALERT_OWNERSHIP_LOST in alerts(d)
-    assert [i[0] for i in journal.sweep()] == ["tool_outcome_unknown_keyed"]
+    # F72-D3: the uncertain attempt is never retried, so ownership is not even needed again;
+    # the owner settles it itself (unknown + exactly one item) and the sweep adds none
+    assert [i[0] for i in items(d)] == ["tool_outcome_unknown_keyed"]
     assert journal.sweep() == []  # one item only
+    assert [o.attempt for o in d.tools.operations] == [1]
 
 
 async def test_d3_the_sweep_fences_a_stalled_owner_while_its_request_is_in_flight() -> None:
@@ -450,25 +499,21 @@ async def test_d2_earlier_attempts_count_against_the_retry_limit() -> None:
     d.system.in_flight.clear()
     done = await _resume(d, paused)
     assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
-    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_RETRY_POLICY]
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
     assert items(d)[0][0] == "tool_outcome_unknown_keyed"
 
 
-@pytest.mark.parametrize(("window", "resent"), [(150, False), (151, True)])
-async def test_d2_the_80_percent_window_bounds_a_takeover_resend(window: int, resent: bool) -> None:
-    """The first attempt was 120 s ago (database time): 120 < 0.8 x window is required."""
+@pytest.mark.parametrize("window", [150, 151, 100_000])
+async def test_d2_no_takeover_resend_whatever_the_window(window: int) -> None:
+    """F72-D3: inside or outside the 80 % window, a taken-over attempt is never resent."""
     d, paused, _ = await _paused_with_earlier_attempt(
         takeover_resend=True, retention_window_s=window
     )
     d.system.in_flight.clear()
     done = await _resume(d, paused)
-    if resent:
-        assert done.status is LoopStatus.COMPLETED and len(d.system.received) == 2
-        assert _no_resend_reasons(d) == []
-    else:
-        assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
-        assert _no_resend_reasons(d) == [tool_execution.SEND_RETENTION_WINDOW]
-        assert items(d)[0][0] == "tool_outcome_unknown_keyed"
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
+    assert items(d)[0][0] == "tool_outcome_unknown_keyed"
 
 
 async def test_d2_capability_expiry_before_the_resend_stops_it(
@@ -483,7 +528,7 @@ async def test_d2_capability_expiry_before_the_resend_stops_it(
     _fake_sleep(monkeypatch, expire)
     done = await _resume(d, paused)
     assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
-    assert _no_resend_reasons(d) == [tool_execution.ALERT_CAPABILITY_UNAVAILABLE]
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
 
 
 async def test_d2_revocation_before_the_resend_stops_it(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -496,7 +541,7 @@ async def test_d2_revocation_before_the_resend_stops_it(monkeypatch: pytest.Monk
     _fake_sleep(monkeypatch, revoke)
     done = await _resume(d, paused)
     assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
-    assert _no_resend_reasons(d) == [tool_execution.SEND_ACTIVATION_REFUSED]
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
 
 
 async def test_d2_the_stale_bound_is_measured_again_on_database_time(
@@ -514,15 +559,15 @@ async def test_d2_the_stale_bound_is_measured_again_on_database_time(
     _fake_sleep(monkeypatch, record)
     done = await _resume(d, paused)
     assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
-    assert slept == [3.0]
-    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_BOUND_NOT_PASSED]
+    assert slept == []  # F72-D3: nothing to wait for; a takeover never resends
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
 
 
-async def test_d2_waiting_for_the_bound_keeps_the_lease_then_resends(
+async def test_d2_a_takeover_never_waits_for_the_bound_and_never_resends(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Stalled 56 s: a 4 s wait, longer than the new owner's 2.5 s lease (0.5 s timeout +
-    a 2 s margin here). Renewing every second keeps the lease (T2 refuses an expired one)."""
+    """F72-D3 (supersedes the draft.16 wait-then-resend): no wait, no resend; the attempt
+    is settled unknown at once."""
     monkeypatch.setattr(tool_execution, "LEASE_MARGIN_SECONDS", 2.0)
     d, paused, _ = await _paused_with_earlier_attempt(
         stalled_for=56, takeover_resend=True, timeout_ms=500
@@ -536,10 +581,11 @@ async def test_d2_waiting_for_the_bound_keeps_the_lease_then_resends(
 
     _fake_sleep(monkeypatch, advance)
     done = await _resume(d, paused)
-    assert done.status is LoopStatus.COMPLETED
-    assert slept[:4] == [1.0, 1.0, 1.0, 1.0] and len(d.system.effects) == 1
+    assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
+    assert slept == [] and d.system.effects == []
     [row] = d.journal.rows.values()
-    assert (row.state, row.attempts) == ("finished", 2)
+    assert (row.state, row.attempts) == ("unknown", 1)
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
 
 
 async def test_d2_a_resend_that_cannot_finish_before_the_deadline_is_not_sent() -> None:
@@ -547,7 +593,7 @@ async def test_d2_a_resend_that_cannot_finish_before_the_deadline_is_not_sent() 
     d.system.in_flight.clear()
     done = await _resume(d, paused)
     assert done.status is LoopStatus.FAILED and len(d.system.received) == 1
-    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_RETRY_POLICY]
+    assert _no_resend_reasons(d) == [tool_execution.TAKEOVER_STRICT_NO_RESEND]
 
 
 async def test_d2_a_key_that_does_not_match_its_operation_is_never_sent() -> None:

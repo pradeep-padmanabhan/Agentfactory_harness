@@ -53,54 +53,134 @@ class TenantPools(Protocol):
 class _Acquire:
     """``await pool.acquire()`` and ``async with pool.acquire()`` on a budgeted pool."""
 
-    def __init__(self, owner: "_BudgetedPool") -> None:
+    def __init__(self, owner: "_BudgetedPool", critical: bool = False) -> None:
         self._owner = owner
+        self._critical = critical
         self._connection: Any = None
 
     def __await__(self) -> Any:
-        return self._owner._acquire().__await__()
+        return self._owner._acquire(critical=self._critical).__await__()
 
     async def __aenter__(self) -> Any:
-        self._connection = await self._owner._acquire()
+        self._connection = await self._owner._acquire(critical=self._critical)
         return self._connection
 
     async def __aexit__(self, *exc: object) -> None:
-        await self._owner._pool.release(self._connection)
+        await self._owner.release(self._connection)
 
 
 class _BudgetedPool:
     """An ``asyncpg`` pool whose acquire waits at most ``timeout`` seconds (then
-    ``PoolExhaustedError``) and counts its waiters. Everything else is the pool itself."""
+    ``PoolExhaustedError``) and counts its waiters. Everything else is the pool itself.
 
-    def __init__(self, pool: Any, timeout: float) -> None:
+    D16F F7.2 (P1-5, F72-D6): ``reserved`` connections of the SAME bounded budget are kept
+    for critical writes (mandatory audit, the final execution state, tool-journal settlement,
+    lease renewal and the recovery sweeps). Normal admissions see ``max_size - reserved``
+    connections: they can never take the reserve. A critical acquire may use any free
+    connection (reserve included) and waits at most ``critical_timeout``. No second pool is
+    opened; the asyncpg pool and its ``max_size`` are unchanged."""
+
+    def __init__(
+        self,
+        pool: Any,
+        timeout: float,
+        *,
+        reserved: int = 0,
+        critical_timeout: float | None = None,
+    ) -> None:
         self._pool = pool
         self._timeout = timeout
+        maximum = int(pool.get_max_size())
+        if reserved < 0 or (reserved and reserved >= maximum):
+            raise ValueError("reserved connections must leave at least one normal connection")
+        self.reserved = reserved
+        self._critical_timeout = critical_timeout if critical_timeout is not None else timeout
+        self._normal = asyncio.Semaphore(maximum - reserved) if reserved else None
+        self._normal_held: set[int] = set()
         self.waiting = 0
         self.exhausted = 0
         """Callers refused because the budget stayed full (monitoring, AR-1120-1)."""
         self.cluster_exhausted = 0
         """Callers refused because the SERVER would not open a connection (D16F F7.1 D1)."""
+        self.critical_exhausted = 0
+        """Critical writers refused although the reserve exists (D16F F7.2): the reserve
+        itself was full, or the server refused a connection."""
 
-    def acquire(self) -> _Acquire:
-        return _Acquire(self)
+    def acquire(self, *, critical: bool = False) -> _Acquire:
+        return _Acquire(self, critical)
 
-    async def _acquire(self) -> Any:
+    def critical(self) -> "_CriticalView":
+        """The same pool seen by a critical writer (``tenant_tx(..., critical=True)``)."""
+        return _CriticalView(self)
+
+    async def _acquire(self, *, critical: bool = False) -> Any:
         self.waiting += 1
         try:
-            return await self._pool.acquire(timeout=self._timeout)
+            if critical or self._normal is None:
+                return await self._open(
+                    self._critical_timeout if critical else self._timeout, critical
+                )
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + self._timeout
+            try:
+                async with asyncio.timeout(self._timeout):
+                    await self._normal.acquire()
+            except TimeoutError:
+                self.exhausted += 1
+                raise PoolExhaustedError("connection_budget_exhausted") from None
+            try:
+                connection = await self._open(max(0.001, deadline - loop.time()), False)
+            except BaseException:
+                self._normal.release()
+                raise
+            self._normal_held.add(id(connection))
+            return connection
+        finally:
+            self.waiting -= 1
+
+    async def _open(self, wait: float, critical: bool) -> Any:
+        try:
+            return await self._pool.acquire(timeout=wait)
         except TimeoutError:
+            if critical:
+                self.critical_exhausted += 1
+                raise PoolExhaustedError("critical_connections_exhausted") from None
             self.exhausted += 1
             raise PoolExhaustedError("connection_budget_exhausted") from None
         except CLUSTER_REFUSED:
             # the pool tried to OPEN a connection and the cluster refused it: same backpressure
             # as a full budget (nothing executed), counted separately for monitoring
             self.cluster_exhausted += 1
+            if critical:
+                self.critical_exhausted += 1
             raise PoolExhaustedError("cluster_connections_exhausted") from None
+
+    async def release(self, connection: Any, *args: Any, **kwargs: Any) -> None:
+        try:
+            await self._pool.release(connection, *args, **kwargs)
         finally:
-            self.waiting -= 1
+            if self._normal is not None and id(connection) in self._normal_held:
+                self._normal_held.discard(id(connection))
+                self._normal.release()
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._pool, name)
+
+
+class _CriticalView:
+    """A budgeted pool as a critical writer sees it: ``acquire`` may use the reserve."""
+
+    def __init__(self, owner: _BudgetedPool) -> None:
+        self._owner = owner
+
+    def acquire(self) -> _Acquire:
+        return _Acquire(self._owner, True)
+
+    async def release(self, connection: Any, *args: Any, **kwargs: Any) -> None:
+        await self._owner.release(connection, *args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._owner, name)
 
 
 class ResolvedTenantPools:
@@ -117,12 +197,26 @@ class ResolvedTenantPools:
         check_schema: bool = False,
         limits: SessionLimits | None = None,
         acquire_timeout: float | None = None,
+        reserved_connections: int = 0,
+        critical_acquire_timeout: float | None = None,
     ) -> None:
         """``acquire_timeout`` (seconds) turns ``max_size`` into a hard connection budget:
         a caller waits at most that long for a free connection, then gets
-        ``PoolExhaustedError``. ``None`` keeps the unbounded wait (unchanged behaviour)."""
+        ``PoolExhaustedError``. ``None`` keeps the unbounded wait (unchanged behaviour).
+
+        D16F F7.2: ``reserved_connections`` of that budget are kept for critical writes
+        (``tenant_tx(..., critical=True)``), which wait at most ``critical_acquire_timeout``
+        (default: ``acquire_timeout``). Only with a budget."""
         if acquire_timeout is not None and acquire_timeout <= 0:
             raise ValueError("acquire_timeout must be positive")
+        if reserved_connections < 0 or (reserved_connections and reserved_connections >= max_size):
+            raise ValueError("reserved_connections must leave at least one normal connection")
+        if reserved_connections and acquire_timeout is None:
+            raise ValueError("reserved_connections requires an acquire_timeout budget")
+        if critical_acquire_timeout is not None and critical_acquire_timeout <= 0:
+            raise ValueError("critical_acquire_timeout must be positive")
+        self._reserved = reserved_connections
+        self._critical_timeout = critical_acquire_timeout
         self._resolve = resolve
         self._check_schema = check_schema
         self._acquire_timeout = acquire_timeout
@@ -158,7 +252,12 @@ class ResolvedTenantPools:
                         await pool.close()
                         raise
                 if self._acquire_timeout is not None:
-                    pool = _BudgetedPool(pool, self._acquire_timeout)
+                    pool = _BudgetedPool(
+                        pool,
+                        self._acquire_timeout,
+                        reserved=self._reserved,
+                        critical_timeout=self._critical_timeout,
+                    )
                 self._pools[tenant_id] = pool
             return self._pools[tenant_id]
 
@@ -178,6 +277,8 @@ class ResolvedTenantPools:
                 "waiting": pool.waiting if budgeted else None,
                 "exhausted": pool.exhausted if budgeted else None,
                 "cluster_exhausted": pool.cluster_exhausted if budgeted else None,
+                "critical_exhausted": pool.critical_exhausted if budgeted else None,
+                "reserved": pool.reserved if budgeted else None,
                 "max": pool.get_max_size(),
             }
         return out
@@ -263,11 +364,40 @@ async def tenant_tx(
     tenant_id: str,
     principals: tuple[str, ...] = (),
     scopes: tuple[str, ...] = (),
+    *,
+    critical: bool = False,
 ) -> AsyncIterator[Any]:
-    """One transaction for ``tenant_id`` on that tenant's own pool."""
+    """One transaction for ``tenant_id`` on that tenant's own pool. ``critical`` (D16F F7.2):
+    a write that must not be starved by normal admissions (mandatory audit, final execution
+    state, journal settlement, lease renewal, sweeps) may use the pool's reserve."""
     scope = TenantScope(tenant_id, principals, scopes)
-    async with scoped(await pools.pool(tenant_id), scope) as connection:
+    pool = await pools.pool(tenant_id)
+    if critical and isinstance(pool, _BudgetedPool):
+        pool = pool.critical()
+    async with scoped(pool, scope) as connection:
         yield connection
+
+
+async def retry_exhausted[T](
+    operation: Callable[[], Awaitable[T]],
+    *,
+    attempts: int = 3,
+    delays: tuple[float, ...] = (0.05, 0.2),
+) -> T:
+    """D16F F7.2: run an IDEMPOTENT critical store operation, retrying ONLY when the SERVER
+    refused a new connection before any transaction started (``cluster_connections_exhausted``:
+    immediate, nothing executed). A budget or reserve timeout already waited its full acquire
+    timeout and is NOT retried, so the caller's total wait stays bounded by one timeout.
+    Ambiguous commits are still handled by ``retry_ambiguous`` inside ``operation``. Never for
+    anything that could apply twice."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return await operation()
+        except PoolExhaustedError as refused:
+            if attempt == attempts or str(refused) != "cluster_connections_exhausted":
+                raise
+            await asyncio.sleep(delays[min(attempt - 1, len(delays) - 1)])
+    raise AssertionError("unreachable")
 
 
 __all__ = [
@@ -280,5 +410,6 @@ __all__ = [
     "TenantPools",
     "UnknownTenantError",
     "retry_ambiguous",
+    "retry_exhausted",
     "tenant_tx",
 ]

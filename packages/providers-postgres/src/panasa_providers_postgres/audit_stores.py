@@ -8,22 +8,42 @@ administrator who rewrites the whole chain: an independent WORM export is requir
 production (``export_since`` produces the records for it; the sink itself is out of scope).
 
 Events are ids, codes and counters by contract; nothing here adds content. ``write`` never
-raises (a failed write is counted, matching the local sink)."""
+raises (a failed write is counted, matching the local sink).
+
+D16F F7.2 (P0-1): ``write_required`` is the mandatory path. It uses the pool's critical
+reserve, retries only a refusal that happened before any transaction started (and an
+ambiguous commit, deduplicated by ``event_id``), and RAISES ``AuditUnavailableError`` when
+the event was not confirmed committed. Nothing is claimed while the database is down."""
 
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 from panasa_runtime_core.contracts import AuditEvent
+from panasa_runtime_core.contracts.audit import AuditUnavailableError
 
-from panasa_providers_postgres.pools import TenantPools, retry_ambiguous, tenant_tx
+from panasa_providers_postgres.pools import (
+    TenantPools,
+    retry_ambiguous,
+    retry_exhausted,
+    tenant_tx,
+)
 
 GENESIS = "0" * 64
+APPEND_AUDIT: Final = "SELECT panasa.append_audit_event($1)"
 
 
 def canonical(document: dict[str, Any]) -> str:
     return json.dumps(document, sort_keys=True, separators=(",", ":"))
+
+
+def audit_document(event: AuditEvent, runtime_version: int | None) -> str:
+    """The canonical stored text of an event (``runtime_version`` next to the Core event)."""
+    document = event.model_dump(mode="json")
+    if runtime_version is not None:
+        document["runtime_version"] = runtime_version
+    return canonical(document)
 
 
 class PgAuditSink:
@@ -35,21 +55,34 @@ class PgAuditSink:
         self._pools = pools
         self._version = runtime_version
         self.failed_writes = 0
+        self.failed_required = 0
+        """D16F F7.2: mandatory writes that could not be confirmed (counts only)."""
 
     async def write(self, event: AuditEvent) -> None:
-        document = event.model_dump(mode="json")
-        if self._version is not None:
-            document["runtime_version"] = self._version
-        text = canonical(document)
+        text = audit_document(event, self._version)
 
         async def append_once() -> None:
             async with tenant_tx(self._pools, event.tenant_id) as db:
-                await db.fetchval("SELECT panasa.append_audit_event($1)", text)
+                await db.fetchval(APPEND_AUDIT, text)
 
         try:  # deduplicated by event_id in the database: a retry never adds a second link
             await retry_ambiguous(append_once)
         except Exception:
             self.failed_writes += 1
+
+    async def write_required(self, event: AuditEvent) -> None:
+        """Mandatory execution audit (D16F F7.2): committed, or ``AuditUnavailableError``."""
+        text = audit_document(event, self._version)
+
+        async def append_once() -> None:
+            async with tenant_tx(self._pools, event.tenant_id, critical=True) as db:
+                await db.fetchval(APPEND_AUDIT, text)
+
+        try:
+            await retry_exhausted(lambda: retry_ambiguous(append_once))
+        except Exception as error:
+            self.failed_required += 1
+            raise AuditUnavailableError() from error
 
     async def list_events(
         self, tenant_id: str, agent_id: str | None = None, version: int | None = None

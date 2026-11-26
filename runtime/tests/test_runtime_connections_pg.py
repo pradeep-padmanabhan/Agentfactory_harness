@@ -308,7 +308,8 @@ async def test_repeated_orchestrator_activation_cycles_in_the_shared_runtime(
 async def test_exhausting_the_tenant_budget_fails_fast_and_recovers(
     tmp_path: Path, world: PgWorld
 ) -> None:
-    app = _host(tmp_path, world, **{ENV_DB_MAX_CONNECTIONS: "1", ENV_DB_ACQUIRE_TIMEOUT: "0.3"})
+    # F72-D6: 0.5 s is the lowest accepted admission timeout (was 0.3 s before F7.2)
+    app = _host(tmp_path, world, **{ENV_DB_MAX_CONNECTIONS: "1", ENV_DB_ACQUIRE_TIMEOUT: "0.5"})
     token = await _ready(app, "payments")
     assert app.host.pools is not None
     pool = await app.host.pools.pool(TENANT)

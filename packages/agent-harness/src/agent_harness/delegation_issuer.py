@@ -60,6 +60,7 @@ from panasa_runtime_core.contracts.run_tree import SliceRequest, TreeBudget, pla
 from panasa_runtime_core.errors import AuthorizationError
 from panasa_runtime_core.registry import RuntimeEnvironment
 
+from agent_harness.audit_integrity import write_audit
 from agent_harness.delegation_signing import DelegationSigner, sign_assertion
 from agent_harness.errors import ActivationRefusedError, HarnessStartupError
 from agent_harness.run_identity import new_run_id
@@ -450,8 +451,11 @@ class DelegationIssuer:
                 "specialist_agent": specialist.agent_id,
                 "specialist_version": specialist.version,
             }
-        with contextlib.suppress(Exception):  # an audit failure never changes the outcome
-            await self._runtime.audit.write(
+        # D16F F7.2: mandatory delegation audit (a failure is counted on the request and
+        # blocks the release of a successful response); never raises here.
+        with contextlib.suppress(Exception):
+            await write_audit(
+                self._runtime.audit,
                 AuditEvent(
                     event_id=f"delegation-{uuid.uuid4().hex}",
                     timestamp=self._runtime.now(),
@@ -463,7 +467,7 @@ class DelegationIssuer:
                     resource=f"delegation:{attrs['delegation_key']}",
                     result=result,
                     attributes=attrs,
-                )
+                ),
             )
 
 

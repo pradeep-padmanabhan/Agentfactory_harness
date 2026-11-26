@@ -1,0 +1,23 @@
+{
+  "manifest": "E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\docs\\architecture\\evidence\\d16f\\f72_performance\\hosts\\replicas-2r-budget4\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ldf9af96-t1",
+      "replica": 0,
+      "pid": 29184,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ldf9af96-t1",
+      "replica": 1,
+      "pid": 17320,
+      "base_url": "http://127.0.0.1:18701",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

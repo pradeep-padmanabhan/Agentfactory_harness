@@ -277,6 +277,15 @@ resource "aws_iam_role_policy" "verifier" {
         Action   = ["sns:Publish"]
         Resource = [aws_sns_topic.alerts.arn]
       },
+      {
+        # D16F F7.2: export lag, export failures and reconciliation findings for the
+        # evidence alarms (modules/evidence_monitoring); its own namespace only
+        Sid       = "PublishVerificationMetrics"
+        Effect    = "Allow"
+        Action    = ["cloudwatch:PutMetricData"]
+        Resource  = ["*"]
+        Condition = { StringEquals = { "cloudwatch:namespace" = "Panasa/EvidenceVerification" } }
+      },
     ]
   })
 }

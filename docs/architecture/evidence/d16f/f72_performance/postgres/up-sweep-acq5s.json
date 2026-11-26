@@ -1,0 +1,32 @@
+{
+  "manifest": "E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\docs\\architecture\\evidence\\d16f\\f72_performance\\hosts\\sweep-acq5s\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ld650951-t1",
+      "replica": 0,
+      "pid": 9340,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ld650951-t2",
+      "replica": 0,
+      "pid": 14596,
+      "base_url": "http://127.0.0.1:18701",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ld650951-t3",
+      "replica": 0,
+      "pid": 21512,
+      "base_url": "http://127.0.0.1:18702",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

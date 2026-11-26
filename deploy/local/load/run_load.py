@@ -726,6 +726,96 @@ def tool_journal(container: str, database: str | None) -> dict[str, Any] | None:
     }
 
 
+RUN_INTEGRITY_SQL: Final = {
+    # D16F F7.2 (AC-9..AC-11, AC-6): read-only census of the DISPOSABLE database
+    "final_events": (
+        "SELECT event::jsonb -> 'attributes' ->> 'run_id' FROM panasa.audit_events "
+        "WHERE event::jsonb ->> 'event_id' LIKE 'agent-invoked-final-%'"
+    ),
+    "interrupted_events": (
+        "SELECT event::jsonb -> 'attributes' ->> 'run_id' FROM panasa.audit_events "
+        "WHERE event::jsonb ->> 'event_type' = 'agent.invoked' AND "
+        "event::jsonb -> 'attributes' ->> 'status' = 'interrupted'"
+    ),
+    "item_runs": "SELECT DISTINCT run_id FROM panasa.reconciliation_items WHERE kind LIKE "
+    "'tool_outcome_unknown%'",
+    "unattributed_tool_events": (
+        "SELECT count(*) FROM panasa.audit_events WHERE event::jsonb ->> 'event_type' IN "
+        "('tool.invoked', 'tool.failed', 'tool.denied') AND ("
+        "event::jsonb -> 'attributes' ->> 'run_id' IS NULL OR "
+        "event::jsonb -> 'attributes' ->> 'tool_call_id' IS NULL OR "
+        "event::jsonb ->> 'request_id' IS NULL OR event::jsonb ->> 'tenant_id' IS NULL)"
+    ),
+    "tool_events": (
+        "SELECT count(*) FROM panasa.audit_events WHERE event::jsonb ->> 'event_type' IN "
+        "('tool.invoked', 'tool.failed', 'tool.denied')"
+    ),
+    "open_started_past_lease": (
+        "SELECT count(*) FROM panasa.tool_attempts WHERE state = 'started' AND "
+        "lease_until < clock_timestamp() - interval '30 seconds'"
+    ),
+    "nonterminal_abandoned": (
+        "SELECT count(*) FROM panasa.checkpoints c LEFT JOIN panasa.checkpoint_payloads p "
+        "ON p.tenant_id = c.tenant_id AND p.agent_id = c.agent_id AND p.ref = c.body ->> "
+        "'payload_ref' WHERE c.created_at < now() - interval '{lease} seconds' AND NOT "
+        "coalesce(jsonb_exists(convert_from(p.body, 'UTF8')::jsonb -> 'data', 'finalized'), "
+        "false) AND convert_from(p.body, 'UTF8')::jsonb -> 'pending' = 'null'::jsonb"
+    ),
+}
+
+
+def run_integrity_census(
+    samples: list[Sample],
+    final_runs: list[str],
+    interrupted_runs: list[str],
+    item_runs: list[str],
+    counters: dict[str, int],
+) -> dict[str, Any]:
+    """Pure part of the F7.2 integrity census (covered by --self-test): every 200/202 run has
+    a final audit event (AC-9); every ``run_interrupted`` reply names a run with an interruption
+    event or is counted; no reconciliation item for a run that completed successfully
+    (AC-10); tool events attributed (AC-11); counters from the database (AC-6)."""
+    ok_runs = {s.run_id for s in samples if s.run_id and s.status in ("200", "202")}
+    interrupted_replies = {
+        s.run_id for s in samples if s.run_id and s.detail == "run_interrupted"
+    }
+    finals = Counter(r for r in final_runs if r)
+    return {
+        "ok_runs": len(ok_runs),
+        "terminal_audit_missing": len(ok_runs - set(finals)),
+        "final_event_duplicates": sum(1 for _r, n in finals.items() if n > 1),
+        "interrupted_replies": len(interrupted_replies),
+        "interrupted_without_event": len(interrupted_replies - set(interrupted_runs) - set(finals)),
+        "false_unknown_items": len(ok_runs & set(item_runs)),
+        "unattributed_tool_events": counters.get("unattributed_tool_events", 0),
+        "tool_events": counters.get("tool_events", 0),
+        "open_started_past_lease": counters.get("open_started_past_lease", 0),
+        "nonterminal_abandoned": counters.get("nonterminal_abandoned", 0),
+    }
+
+
+def run_integrity(
+    container: str, database: str | None, samples: list[Sample], lease_seconds: float
+) -> dict[str, Any] | None:
+    if not database or database in PROTECTED_DBS or database.startswith("panasa_devact"):
+        return None
+    q = RUN_INTEGRITY_SQL
+    counters = {
+        key: int(_psql(container, database, q[key])[0])
+        for key in ("unattributed_tool_events", "tool_events", "open_started_past_lease")
+    }
+    counters["nonterminal_abandoned"] = int(
+        _psql(container, database, q["nonterminal_abandoned"].format(lease=int(lease_seconds)))[0]
+    )
+    return run_integrity_census(
+        samples,
+        _psql(container, database, q["final_events"]),
+        _psql(container, database, q["interrupted_events"]),
+        _psql(container, database, q["item_runs"]),
+        counters,
+    )
+
+
 def in_doubt_correlation(samples: list[Sample], started_run_ids: list[str]) -> dict[str, int]:
     """What the CALLER was told for runs whose tool journal entry is still ``started`` (the
     tool may have executed): by outcome class, status and detail."""
@@ -1181,6 +1271,13 @@ async def run(cfg: Config, args: argparse.Namespace, manifest: dict[str, Any]) -
                 "events_per_second": round(written / wall, 2),
                 "events_per_ok_request": round(written / max(1, len(ok_all)), 2),
             }
+    if args.pg_container and manifest.get("database"):
+        try:  # F7.2: AC-6, AC-9, AC-10, AC-11 census (read-only, disposable database)
+            report["run_integrity"] = run_integrity(
+                args.pg_container, manifest.get("database"), samples, args.integrity_lease
+            )
+        except Exception as error:  # the census never hides the load result
+            report["run_integrity"] = {"error": type(error).__name__}
     if cfg.scenario in ("recovery", "saturation"):
         report["recovery"] = outage_window(
             [(s.t, s.status.isdigit() and int(s.status) in OK_STATUSES) for s in samples]
@@ -1195,6 +1292,28 @@ async def run(cfg: Config, args: argparse.Namespace, manifest: dict[str, Any]) -
 
 
 class SelfTest(unittest.TestCase):
+    def test_f72_run_integrity_census(self) -> None:
+        samples = [
+            Sample(0, "t", "a", "200", 1.0, run_id="run-ok"),
+            Sample(0, "t", "a", "200", 1.0, run_id="run-unaudited"),
+            Sample(0, "t", "a", "503", 1.0, detail="run_interrupted", run_id="run-int"),
+            Sample(0, "t", "a", "503", 1.0, detail="run_interrupted", run_id="run-lost"),
+            Sample(0, "t", "a", "202", 1.0, run_id="run-paused"),
+        ]
+        census = run_integrity_census(
+            samples,
+            ["run-ok", "run-paused", "run-ok"],
+            ["run-int"],
+            ["run-ok"],
+            {"unattributed_tool_events": 0, "tool_events": 2},
+        )
+        self.assertEqual(census["ok_runs"], 3)
+        self.assertEqual(census["terminal_audit_missing"], 1)  # run-unaudited
+        self.assertEqual(census["final_event_duplicates"], 1)
+        self.assertEqual(census["interrupted_without_event"], 1)  # run-lost
+        self.assertEqual(census["false_unknown_items"], 1)  # run-ok completed with an item
+        self.assertEqual(census["tool_events"], 2)
+
     def test_percentile_nearest_rank(self) -> None:
         values = [float(v) for v in range(1, 101)]
         self.assertEqual(percentile(values, 50), 50.0)
@@ -1492,6 +1611,12 @@ def main() -> int:
         help="APPROVED environments only: permit non-loopback targets",
     )
     parser.add_argument("--respect-retry-after", action="store_true")
+    parser.add_argument(
+        "--integrity-lease",
+        type=float,
+        default=90.0,
+        help="F7.2 census: a run checkpoint older than this (s) and not final is abandoned",
+    )
     parser.add_argument("--raw", action="store_true", help="include per-request samples")
     parser.add_argument("--label", default="")
     parser.add_argument("--out", help="directory for the JSON result")

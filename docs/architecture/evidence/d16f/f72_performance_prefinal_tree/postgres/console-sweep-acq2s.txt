@@ -1,0 +1,123 @@
+{
+  "scenario": "saturation",
+  "label": "sweep-acq2s",
+  "refused": null,
+  "requests": 730,
+  "throughput_rps": 22.6,
+  "error_rate": 0.1575,
+  "statuses": {
+    "200": 615,
+    "503": 115
+  },
+  "latency_ok": {
+    "count": 615,
+    "min_ms": 250.6,
+    "p50_ms": 318.07,
+    "p95_ms": 497.4,
+    "p99_ms": 1399.36,
+    "max_ms": 2177.55,
+    "mean_ms": 355.77
+  },
+  "busy": {
+    "count": 105,
+    "with_retry_after": 105,
+    "statuses": {
+      "503": 105
+    }
+  },
+  "samples": {
+    "resources_peak": {},
+    "pg_client_backends_peak": 97,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ldf9af96-t1": 5,
+      "panasa-tenant-runtime-ldf9af96-t2": 5,
+      "panasa-tenant-runtime-ldf9af96-t3": 5
+    },
+    "pg_ungranted_locks_peak": 1,
+    "processes": {}
+  },
+  "isolation_probes": {
+    "tenants": 3,
+    "probes": 36,
+    "refused": 36,
+    "leaks": 0,
+    "errors": 0
+  },
+  "controls": {
+    "ok": 615,
+    "controlled_total": 115,
+    "controlled": {
+      "503:dependency_unavailable": 10,
+      "503:runtime_busy": 105
+    },
+    "unexpected_5xx_total": 0,
+    "unexpected_5xx": {},
+    "transport_total": 0,
+    "retry_safe_refusals": 115,
+    "retry_safe_without_retry_after": 0,
+    "dependency_unavailable_refusals": 10,
+    "post_side_effect_refusals": 0,
+    "post_side_effect_with_retry_after": 0,
+    "post_side_effect_retry_safe_not_false": 0,
+    "post_side_effect_without_run_id": 0
+  },
+  "identity": {
+    "responses_checked": 615,
+    "session_mismatch": 0,
+    "run_id_missing": 0,
+    "citations": 0,
+    "citations_foreign_kb": 0,
+    "citations_foreign_canary": 0,
+    "responses_with_own_canary": 0
+  },
+  "recovery": {
+    "failures": 22,
+    "seconds": 2.013,
+    "recovered": true
+  },
+  "background_pg_saturation": {
+    "clients": 0,
+    "seconds": 15,
+    "delay": 0.0,
+    "exit": 0,
+    "refused": false,
+    "summary": [
+      "fill_clients=94",
+      "number of clients: 94",
+      "number of threads: 4",
+      "maximum number of tries: 1",
+      "number of transactions actually processed: 1011958",
+      "number of failed transactions: 0 (0.000%)",
+      "tps = 68161.164467 (without initial connection time)"
+    ]
+  },
+  "saturation_phases": {
+    "window": [
+      0.0,
+      15.0
+    ],
+    "before": {},
+    "during": {
+      "controlled:503:dependency_unavailable": 10,
+      "controlled:503:runtime_busy": 104,
+      "ok:200:-": 12
+    },
+    "after": {
+      "controlled:503:runtime_busy": 1,
+      "ok:200:-": 603
+    },
+    "first_ok_after_window_s": 0.084
+  },
+  "run_verification": {
+    "run_ids_sampled": 615,
+    "resolved_in_own_tenant_view": 615,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 0,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  }
+}

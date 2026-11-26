@@ -655,8 +655,58 @@ def test_d16f_f71_the_revocation_ledger_is_write_once_compliance_and_tenant_scop
         '"kms:EncryptionContext:aws:s3:arn" = "${local.bucket_arn}/${local.prefix}${t}/*"' in ledger
     )
     assert "bucket_key_enabled = false" in ledger
+    # D16F F7.2 (F72-D1): the ledger lives in the security-evidence stack, not the logging one
+    evidence = (ENVS / "security-evidence" / "main.tf").read_text("utf-8")
+    assert 'source                   = "../../../modules/revocation_ledger"' in evidence
     logging = (ENVS / "logging" / "main.tf").read_text("utf-8")
-    assert 'source                   = "../../../modules/revocation_ledger"' in logging
+    assert "modules/revocation_ledger" not in logging
+
+
+def test_d16f_f72_the_security_evidence_stack_is_owned_by_the_security_bootstrap_role() -> None:
+    """F72-D1: only the customer's security-bootstrap role manages the evidence alarms; the
+    logging pipeline is denied them (and the ledger); neither can delete or silence them."""
+    bootstrap = render(POLICIES / "apply_security_bootstrap.json.tpl")
+    alarms = by_sid(bootstrap, "EvidenceMonitoringAlarmsOnly")
+    assert alarms["Effect"] == "Allow"
+    assert alarms["Resource"] == [
+        f"arn:aws:cloudwatch:eu-west-2:{WORKLOAD}:alarm:panasa-nonprod-evidence-*"
+    ]
+    assert "cloudwatch:DeleteAlarms" not in alarms["Action"]
+    never = by_sid(bootstrap, "NeverDeleteEvidenceOrWeakenRetention")["Action"]
+    assert {"cloudwatch:DeleteAlarms", "cloudwatch:DisableAlarmActions"} <= set(never)
+    logging = render(POLICIES / "apply_logging.json.tpl")
+    denied = by_sid(logging, "EvidenceAlarmsOnlyBySecurityBootstrap")
+    assert denied["Effect"] == "Deny"
+    assert {"cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms"} <= set(denied["Action"])
+    assert by_sid(logging, "RevocationLedgerOnlyBySecurityBootstrap")["Effect"] == "Deny"
+    workload = render(POLICIES / "apply_workload.json.tpl")
+    assert "sts:AssumeRole" not in {a for s in statements(workload, "Allow") for a in actions(s)}
+    stack = (ENVS / "security-evidence" / "main.tf").read_text("utf-8")
+    assert 'source                 = "../../../modules/evidence_monitoring"' in stack
+    versions = (ENVS / "security-evidence" / "versions.tf").read_text("utf-8")
+    assert "allowed_account_ids = [var.logging_account_id]" in versions
+
+
+def test_d16f_f72_exporter_policies_are_tenant_scoped_write_once_and_never_delete() -> None:
+    stack = (ENVS / "security-evidence" / "main.tf").read_text("utf-8")
+    assert '"${local.evidence_bucket}/${local.evidence_prefix}${t}/*"' in stack
+    assert 'Sid         = "NeverAnotherTenant"' in stack
+    assert 'NotResource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/*"]' in stack
+    assert (
+        '"kms:EncryptionContext:aws:s3:arn" = '
+        '"${local.evidence_bucket}/${local.evidence_prefix}${t}/*"' in stack
+    )
+    assert 'Sid    = "NeverAlterEvidence"' in stack
+    assert (
+        'local.evidence_prefix = "panasa-trust-audit/"' in stack
+        or 'evidence_prefix = "panasa-trust-audit/"' in stack
+    )
+    # the prefix is the exporter's own (duplicate exports re-verify, never overwrite)
+    assert KEY_PREFIX == "panasa-trust-audit/"
+    monitoring = (MODULES / "evidence_monitoring" / "main.tf").read_text("utf-8")
+    assert 'treat_missing_data  = "breaching"' in monitoring
+    bucket = (MODULES / "audit_bucket" / "main.tf").read_text("utf-8")
+    assert '"cloudwatch:namespace" = "Panasa/EvidenceVerification"' in bucket
 
 
 # Minimal EventBridge pattern matcher (the subset the deployment guard uses: literal lists,

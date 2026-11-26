@@ -1,7 +1,8 @@
 """Checkpoint contract (00 §15). Payload by reference only: the full state lives in
 customer-controlled storage behind the provider, never inline in the contract (L9)."""
 
-from typing import Annotated, Protocol, runtime_checkable
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Annotated, Protocol, runtime_checkable
 
 from pydantic import AwareDatetime, Field, NonNegativeInt, PositiveInt, StringConstraints
 
@@ -16,6 +17,9 @@ from panasa_runtime_core.contracts.common import (
 from panasa_runtime_core.contracts.lineage import RunLineage
 from panasa_runtime_core.contracts.security import SecurityContext
 from panasa_runtime_core.errors import CheckpointError
+
+if TYPE_CHECKING:
+    from panasa_runtime_core.contracts.audit import AuditEvent
 
 
 class Checkpoint(CoreModel):
@@ -58,4 +62,29 @@ class StateProvider(Protocol):
 
     async def load(self, run_id: RunId, security_context: SecurityContext) -> Checkpoint:
         """Must refuse checkpoints belonging to another tenant or agent."""
+        ...
+
+
+# --- D16F F7.2 (additive): atomic final execution state + mandatory audit -----------------
+
+
+@runtime_checkable
+class RunFinalizer(Protocol):
+    """Optional capability of a ``StateProvider`` (D16F F7.2, additive). ``finalize`` is the
+    same compare-and-set as ``save`` (``expected_sequence`` is required) and commits the given
+    audit events in the SAME transaction: either the final checkpoint and every event are
+    committed, or neither is. An ambiguous commit is reconciled (this call's own committed
+    write is recognised) before anything is repeated. ``CheckpointConflictError`` when another
+    writer saved first; any store failure propagates (nothing claimed)."""
+
+    async def finalize(
+        self,
+        checkpoint: Checkpoint,
+        expected_sequence: int,
+        events: Sequence["AuditEvent"],
+        payload: bytes | None = None,
+    ) -> None:
+        """``payload``: when given, the checkpoint payload is stored at
+        ``checkpoint.payload_ref`` in the same transaction (the final state never depends on a
+        separate payload write)."""
         ...

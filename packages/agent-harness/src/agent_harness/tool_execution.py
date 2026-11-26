@@ -15,12 +15,20 @@ Rules this module enforces (exactly-once external execution is NOT claimed):
   the adapter (otherwise it is treated as ``NONE``). The same operation id and key every
   time; at most ``min(retry_count, 5)`` retries; full-jitter backoff 0.5-8 s; never after
   80 % of the external retention window or past the run deadline.
-- **Takeover (N8 condition, D-2).** Lease expiry proves nothing about an earlier request. A
-  new owner resends only under an approved ``takeover_resend`` guarantee, only after its
-  stale-request bound has passed (measured again on fresh database time), and only through
-  the SAME pre-send checks as a normal retry: the durable attempt count against the retry
-  limit, the run deadline, key consistency, the current capability, the 80 % window and
-  activation. Otherwise it sends nothing, marks the attempt unknown and stops.
+- **No automatic resend of an uncertain operation (D16F F7.2, F72-D3).** An attempt whose
+  outcome is uncertain (failure class ``UNKNOWN``, or an earlier attempt found ``started``
+  after its lease expired) is NEVER sent again automatically, even when the tool advertises
+  idempotency (a ``takeover_resend`` guarantee or a keyed capability). It is resolved only by
+  an authorised side-effect-free lookup (reconciliation sweep) or a human. ``may_resend`` is
+  the single decision every resend path uses: a retry is allowed only after a definite
+  ``NOT_EXECUTED`` with no earlier uncertainty.
+- **Takeover (N8 condition, D-2, F72-D3).** Lease expiry proves nothing about an earlier
+  request. A new owner takes the lease only to settle it: it sends nothing, marks the
+  attempt unknown (one reconciliation item) and stops.
+- **Lease renewal and fencing (F7.2).** While a request is in flight the owner renews its
+  lease every ``LEASE_MARGIN_SECONDS / 2`` (claim-token conditional). A worker whose renewal
+  is refused (fenced by the sweep or taken over) has lost ownership: its result is never
+  used and the run stops.
 - **Pre-send checks (``_send_refusal``)** run on fresh database time (a lease renewal)
   immediately before an attempt is recorded as sent, for every retry and every takeover
   resend.
@@ -31,6 +39,7 @@ Rules this module enforces (exactly-once external execution is NOT claimed):
 
 import asyncio
 import contextlib
+import hashlib
 import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -84,6 +93,8 @@ ALERT_NOT_FINISHED: Final = "tool_attempt_not_finished"
 ALERT_TAKEOVER_NO_RESEND: Final = "tool_takeover_without_resend"
 
 TAKEOVER_NO_GUARANTEE: Final = "takeover_without_resend"
+TAKEOVER_STRICT_NO_RESEND: Final = "takeover_uncertain_never_resent"
+"""F72-D3: the reason recorded for every takeover (no automatic resend, ever)."""
 TAKEOVER_BOUND_TOO_FAR: Final = "takeover_bound_too_far"
 TAKEOVER_RETRY_POLICY: Final = "takeover_retry_policy"
 TAKEOVER_BOUND_NOT_PASSED: Final = "takeover_bound_not_passed"
@@ -117,9 +128,52 @@ class _Attempts:
     uncertain: bool = False
 
 
+def claim_digest(owner_nonce: str) -> str:
+    """The owner-token digest saved as execution evidence (never the token itself); equals
+    the database's ``left(encode(sha256(claim_token), 'hex'), 32)``."""
+    return hashlib.sha256(owner_nonce.encode("utf-8")).hexdigest()[:32]
+
+
+def may_resend(failure: ToolFailureClass, previously_uncertain: bool) -> bool:
+    """D16F F7.2 (P0-4, F72-D3): the ONLY rule deciding whether a failed attempt may be sent
+    again automatically. Only a definite ``NOT_EXECUTED`` (the provider proved nothing was
+    applied) with no earlier uncertainty in this operation; never after ``UNKNOWN`` (the
+    operation may have been applied) and never after ``FAILED`` (definite: returned to the
+    model). Advertised idempotency does not change this."""
+    return failure is ToolFailureClass.NOT_EXECUTED and not previously_uncertain
+
+
 def _backoff(retry: int, draw: Callable[[], float]) -> float:
     cap = min(BACKOFF_CAP_SECONDS, BACKOFF_BASE_SECONDS * float(2 ** max(0, retry - 1)))
     return float(draw() * cap)  # full jitter
+
+
+class _LeaseRenewal:
+    """Renew the attempt's lease while its request is in flight (F7.2). Uses the real event
+    loop clock (never the executor's injectable sleep) so test clocks cannot spin it. A
+    refused renewal marks ownership as lost; the in-flight request is not cancelled."""
+
+    def __init__(self, renew: Callable[[], Awaitable[bool]]) -> None:
+        self._renew = renew
+        self._task: asyncio.Task[None] | None = None
+        self.lost = False
+
+    async def _loop(self) -> None:
+        while True:
+            await asyncio.sleep(LEASE_MARGIN_SECONDS / 2)
+            if not await self._renew():
+                self.lost = True
+                return
+
+    async def __aenter__(self) -> "_LeaseRenewal":
+        self._task = asyncio.create_task(self._loop())
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
 
 
 class ToolCallExecutor:
@@ -146,6 +200,12 @@ class ToolCallExecutor:
         self._now = now
         self._sleep = sleep
         self._draw = draw
+        self.evidence: dict[str, str | int | None] | None = None
+        """D16F F7.2 (P0-2): set when the call ends with a DEFINITE outcome on the operation
+        journal path: which exact attempt produced it (operation id, attempt number, digest of
+        the owner token) and the outcome. The Harness saves it in the run's checkpoint data
+        (never sent to the model, no content), so the sweep can settle an attempt whose
+        finish write was lost instead of opening a false reconciliation item."""
         self.business_state_after_stop: Literal["not_executed", "unknown"] = "unknown"
         """How the call's business claim is settled when the run stops: ``not_executed``
         only when the journal refused before anything could have been sent."""
@@ -250,49 +310,13 @@ class ToolCallExecutor:
         lease: AttemptLease,
         effective: ToolIdempotency,
     ) -> ToolResult:
-        """N8 condition: the earlier owner's request may still be in flight. A resend is a
-        retry: the attempts already recorded count against the retry limit (D-2)."""
-        guarantee = plan.op.idempotency_capability
-        resend = None if guarantee is None else guarantee.takeover_resend
+        """N8 condition: the earlier owner's request may still be in flight, so the outcome
+        is uncertain. F72-D3 (strict): nothing is ever resent automatically, whatever the
+        tool advertises; the attempt becomes unknown with one reconciliation item and the
+        run stops. The reconciliation sweep's lookup or a human resolves it."""
+        del tools, effective  # kept for the signature; a takeover never sends
         state = _Attempts(lease, operation, retries=lease.attempt - 1, uncertain=True)
-        if resend is None or lease.last_attempt_at is None:
-            await self._no_resend(journal, plan, state, TAKEOVER_NO_GUARANTEE)
-        since = (lease.db_now - lease.last_attempt_at).total_seconds()
-        wait = max(0.0, resend.stale_request_bound_s - since)
-        if wait > MAX_TAKEOVER_WAIT_SECONDS:
-            await self._no_resend(journal, plan, state, TAKEOVER_BOUND_TOO_FAR)
-        if not await self._may_retry(tools, plan, state, effective, wait=wait):
-            await self._no_resend(journal, plan, state, TAKEOVER_RETRY_POLICY)
-        await self._wait_holding_lease(journal, plan, state, wait)
-        # Fresh database time: the stale bound is measured again, then the same pre-send
-        # checks as every retry (key, capability, window, deadline, activation).
-        last = state.lease.last_attempt_at
-        if last is None or (
-            (state.lease.db_now - last).total_seconds() < resend.stale_request_bound_s
-        ):
-            await self._no_resend(journal, plan, state, TAKEOVER_BOUND_NOT_PASSED)
-        refusal = await self._send_refusal(tools, plan, state, effective)
-        if refusal is not None:
-            await self._no_resend(journal, plan, state, refusal)
-        if not await self._record(journal, plan, state, state.lease.attempt + 1):
-            await self._ownership_lost(plan)
-        return await self._attempt_loop(journal, tools, plan, state, effective)
-
-    async def _wait_holding_lease(
-        self, journal: OperationJournal, plan: ToolCallPlan, state: _Attempts, wait: float
-    ) -> None:
-        """Sleep ``wait`` seconds without losing the lease (T2 refuses an expired lease,
-        D-3): renew at least every ``LEASE_MARGIN_SECONDS / 2``, and once at the end for
-        fresh database time."""
-        remaining = wait
-        while True:
-            chunk = min(remaining, LEASE_MARGIN_SECONDS / 2)
-            await self._sleep(chunk)
-            remaining -= chunk
-            if not await self._record(journal, plan, state, state.lease.attempt):
-                await self._ownership_lost(plan)
-            if remaining <= 0:
-                return
+        await self._no_resend(journal, plan, state, TAKEOVER_STRICT_NO_RESEND)
 
     async def _no_resend(
         self, journal: OperationJournal, plan: ToolCallPlan, state: _Attempts, reason: str
@@ -312,13 +336,20 @@ class ToolCallExecutor:
         call = plan.call
         while True:
             operation = state.operation.model_copy(update={"attempt": state.lease.attempt})
-            result, error = await self._send(tools, plan, operation, effective)
+            renewal = _LeaseRenewal(lambda: self._record(journal, plan, state, state.lease.attempt))
+            async with renewal:
+                result, error = await self._send(tools, plan, operation, effective)
+            if renewal.lost:
+                # F7.2 fencing: another owner (or the sweep) holds the attempt now; this
+                # worker's result is never used and nothing is finished by it
+                await self._ownership_lost(plan)
             extra: dict[str, str | int] = {
                 "operation_id": operation.operation_id,
                 "attempt": operation.attempt,
                 "idempotency": effective.value,
             }
             if result is not None and result.outcome is ToolOutcome.SUCCESS:
+                self._evidence(state, operation, ToolOutcome.SUCCESS, None)
                 await self._finish(journal, plan, state.lease, ToolOutcome.SUCCESS, None)
                 await self._audit(AuditEventType.TOOL_INVOKED, call, AuditResult.SUCCESS, extra)
                 return result
@@ -326,12 +357,14 @@ class ToolCallExecutor:
             extra["failure_class"] = failure.value
             await self._audit(AuditEventType.TOOL_FAILED, call, AuditResult.ERROR, extra)
             if failure is ToolFailureClass.FAILED:
+                self._evidence(state, operation, ToolOutcome.ERROR, failure)
                 await self._finish(journal, plan, state.lease, ToolOutcome.ERROR, failure)
                 return ToolResult(
                     call_id=call.call_id, outcome=ToolOutcome.ERROR, reason_code=TOOL_REJECTED
                 )
+            resendable = may_resend(failure, state.uncertain)
             state.uncertain = state.uncertain or failure is ToolFailureClass.UNKNOWN
-            if await self._may_retry(tools, plan, state, effective):
+            if resendable and await self._may_retry(tools, plan, state, effective):
                 state.retries += 1
                 await self._sleep(_backoff(state.retries, self._draw))
                 # Fresh DATABASE time (a lease renewal) right before deciding: the window
@@ -345,13 +378,30 @@ class ToolCallExecutor:
                     continue
             if failure is ToolFailureClass.NOT_EXECUTED and not state.uncertain:
                 if result is not None and result.outcome is ToolOutcome.DENIED:
+                    self._evidence(state, operation, ToolOutcome.DENIED, failure)
                     await self._finish(journal, plan, state.lease, ToolOutcome.DENIED, failure)
                     return result
+                self._evidence(state, operation, ToolOutcome.ERROR, failure)
                 await self._finish(journal, plan, state.lease, ToolOutcome.ERROR, failure)
                 return ToolResult(
                     call_id=call.call_id, outcome=ToolOutcome.ERROR, reason_code=TOOL_NOT_EXECUTED
                 )
             await self._unknown(journal, plan, state.lease, operation, TOOL_OUTCOME_UNKNOWN)
+
+    def _evidence(
+        self,
+        state: "_Attempts",
+        operation: ToolOperation,
+        outcome: ToolOutcome,
+        failure: ToolFailureClass | None,
+    ) -> None:
+        self.evidence = {
+            "operation_id": operation.operation_id,
+            "attempt": state.lease.attempt,
+            "claim_digest": claim_digest(state.lease.owner_nonce),
+            "outcome": outcome.value,
+            "failure_class": None if failure is None else failure.value,
+        }
 
     async def _may_retry(
         self,
@@ -619,8 +669,11 @@ __all__ = [
     "LEASE_MARGIN_SECONDS",
     "LOOKUP_NOT_YET_AUTHORITATIVE",
     "MAX_RETRIES",
+    "TAKEOVER_STRICT_NO_RESEND",
     "WINDOW_FRACTION",
     "ToolCallExecutor",
     "ToolCallPlan",
+    "claim_digest",
     "honoured_lookup",
+    "may_resend",
 ]

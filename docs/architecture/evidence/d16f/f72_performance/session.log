@@ -1,0 +1,22 @@
+selftest exit=0
+pg-create exit=0
+up sweep-acq0.5s exit=0
+run sweep-acq0.5s exit=0
+up sweep-acq1s exit=0
+run sweep-acq1s exit=0
+up sweep-acq2s exit=0
+run sweep-acq2s exit=0
+up sweep-acq5s exit=0
+run sweep-acq5s exit=0
+up sweep-acq0.25s exit=1
+acq0.25 refused (expected)
+up interrupt-budget2-res1-acq0.5s exit=0
+run interrupt-budget2-res1-acq0.5s exit=0
+up tool-3t-c12 exit=0
+run tool-3t-c12 exit=0
+up replicas-2r-budget4 exit=0
+run replicas-2r-budget4 exit=0
+up audit-3t-c12 exit=0
+run audit-3t-c12 exit=0
+pg-drop exit=0
+session done

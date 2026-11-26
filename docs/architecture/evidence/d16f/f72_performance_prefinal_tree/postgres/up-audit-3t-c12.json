@@ -1,0 +1,32 @@
+{
+  "manifest": "E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\docs\\architecture\\evidence\\d16f\\f72_performance\\hosts\\audit-3t-c12\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ldf9af96-t1",
+      "replica": 0,
+      "pid": 10112,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ldf9af96-t2",
+      "replica": 0,
+      "pid": 3368,
+      "base_url": "http://127.0.0.1:18701",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ldf9af96-t3",
+      "replica": 0,
+      "pid": 18608,
+      "base_url": "http://127.0.0.1:18702",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

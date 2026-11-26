@@ -16,7 +16,7 @@ transaction runs on the requesting tenant's OWN pool (``TenantPools``)."""
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -66,6 +66,7 @@ from panasa_providers_postgres.pools import (
     TenantPools,
     UnknownTenantError,
     retry_ambiguous,
+    retry_exhausted,
     tenant_tx,
 )
 
@@ -78,8 +79,10 @@ def _utc(value: datetime) -> datetime:
 
 
 class PgStateProvider:
-    def __init__(self, pools: TenantPools) -> None:
+    def __init__(self, pools: TenantPools, *, runtime_version: int | None = None) -> None:
         self._pools = pools
+        self._version = runtime_version
+        """Stored next to audit events committed by ``finalize`` (same as ``PgAuditSink``)."""
 
     async def save(self, checkpoint: Checkpoint, expected_sequence: int | None) -> None:
         """Compare-and-set on the sequence: exactly one winner among concurrent writers,
@@ -87,6 +90,38 @@ class PgStateProvider:
         THIS call's retry after an ambiguous commit recognises its committed write."""
         token = uuid.uuid4().hex
         await retry_ambiguous(lambda: self._save(checkpoint, expected_sequence, token))
+
+    async def finalize(
+        self,
+        checkpoint: Checkpoint,
+        expected_sequence: int,
+        events: Sequence[AuditEvent],
+        payload: bytes | None = None,
+    ) -> None:
+        """D16F F7.2 (``RunFinalizer``): the final checkpoint and its mandatory audit events
+        in ONE transaction on the critical reserve. An ambiguous commit is reconciled through
+        the write token first (``_written_by`` recognises this call's own committed write,
+        audit included, and nothing is repeated); the events are also deduplicated by
+        ``event_id`` in the database. ``PoolExhaustedError`` raised before the transaction
+        started is retried a bounded number of times (nothing executed)."""
+        from panasa_providers_postgres.audit_stores import audit_document
+
+        if any(e.tenant_id != checkpoint.tenant_id for e in events):
+            raise CheckpointConflictError()  # never another tenant's chain (fail closed)
+        token = uuid.uuid4().hex
+        documents = tuple(audit_document(e, self._version) for e in events)
+        await retry_exhausted(
+            lambda: retry_ambiguous(
+                lambda: self._save(
+                    checkpoint,
+                    expected_sequence,
+                    token,
+                    audit=documents,
+                    payload=payload,
+                    critical=True,
+                )
+            )
+        )
 
     @staticmethod
     async def _written_by(
@@ -104,11 +139,28 @@ class PgStateProvider:
         )
 
     async def _save(
-        self, checkpoint: Checkpoint, expected_sequence: int | None, token: str
+        self,
+        checkpoint: Checkpoint,
+        expected_sequence: int | None,
+        token: str,
+        *,
+        audit: tuple[str, ...] = (),
+        payload: bytes | None = None,
+        critical: bool = False,
     ) -> None:
         key = (checkpoint.tenant_id, checkpoint.agent_id, checkpoint.run_id)
         try:
-            async with tenant_tx(self._pools, checkpoint.tenant_id) as db:
+            async with tenant_tx(self._pools, checkpoint.tenant_id, critical=critical) as db:
+                if payload is not None:  # same transaction as the checkpoint that names it
+                    await db.execute(
+                        "INSERT INTO panasa.checkpoint_payloads (tenant_id, agent_id, ref, body) "
+                        "VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, agent_id, ref) "
+                        "DO UPDATE SET body = excluded.body",
+                        checkpoint.tenant_id,
+                        checkpoint.agent_id,
+                        checkpoint.payload_ref,
+                        payload,
+                    )
                 if expected_sequence is None:
                     if checkpoint.sequence != 0:
                         raise CheckpointConflictError()
@@ -125,6 +177,8 @@ class PgStateProvider:
                         if await self._written_by(db, key, checkpoint, token):
                             return  # this call's own committed write (ambiguous retry)
                         raise CheckpointConflictError()
+                    for document in audit:  # same transaction as the checkpoint
+                        await db.fetchval("SELECT panasa.append_audit_event($1)", document)
                     return
                 row = await db.fetchrow(
                     "SELECT sequence FROM panasa.checkpoints WHERE tenant_id = $1 AND "
@@ -149,6 +203,8 @@ class PgStateProvider:
                     checkpoint.model_dump_json(),
                     token,
                 )
+                for document in audit:  # same transaction: committed with the checkpoint
+                    await db.fetchval("SELECT panasa.append_audit_event($1)", document)
         except UnknownTenantError:
             raise CheckpointConflictError() from None
 
@@ -179,6 +235,58 @@ class PgStateProvider:
                 _utc(saved_before),
             )
         return [str(r["run_id"]) for r in rows]
+
+    async def run_states(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        *,
+        saved_before: datetime | None = None,
+        agent_version: str | None = None,
+        unfinalized_only: bool = False,
+        limit: int = 500,
+        critical: bool = False,
+    ) -> list[dict[str, Any]]:
+        """D16F F7.2: the latest durable state of each run, codes only (operator visibility
+        and the terminal-state sweep): run id, sequence, last save, execution status, the
+        pending pause kind and whether the run's final state and audit were committed
+        (``finalized``). Never message content: only fixed JSON paths are read."""
+        clauses = ["c.tenant_id = $1", "c.agent_id = $2"]
+        args: list[Any] = [tenant_id, agent_id]
+        if saved_before is not None:
+            args.append(_utc(saved_before))
+            clauses.append(f"c.created_at < ${len(args)}")
+        if agent_version is not None:
+            args.append(agent_version)
+            clauses.append(f"c.body ->> 'agent_version' = ${len(args)}")
+        args.append(max(1, min(limit, 5000)))
+        query = (
+            "SELECT run_id, sequence, created_at, status, pending_kind, finalized FROM ("  # noqa: S608 - fixed clauses; every value is a bound parameter
+            "SELECT c.run_id, c.sequence, c.created_at, "
+            "j.doc #>> '{execution,status}' AS status, "
+            "j.doc #>> '{pending,kind}' AS pending_kind, "
+            "coalesce(jsonb_exists(j.doc -> 'data', 'finalized'), false) AS finalized "
+            "FROM panasa.checkpoints c "
+            "LEFT JOIN panasa.checkpoint_payloads p ON p.tenant_id = c.tenant_id "
+            "AND p.agent_id = c.agent_id AND p.ref = c.body ->> 'payload_ref' "
+            "LEFT JOIN LATERAL (SELECT convert_from(p.body, 'UTF8')::jsonb AS doc) j ON true "
+            f"WHERE {' AND '.join(clauses)}) s "
+            + ("WHERE NOT finalized " if unfinalized_only else "")
+            + f"ORDER BY created_at DESC LIMIT ${len(args)}"
+        )
+        async with tenant_tx(self._pools, tenant_id, critical=critical) as db:
+            rows = await db.fetch(query, *args)
+        return [
+            {
+                "run_id": str(r["run_id"]),
+                "sequence": int(r["sequence"]),
+                "saved_at": _utc(r["created_at"]).isoformat(),
+                "status": r["status"],
+                "pending_kind": r["pending_kind"],
+                "finalized": bool(r["finalized"]),
+            }
+            for r in rows
+        ]
 
 
 class PgPayloadStore:

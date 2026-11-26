@@ -1,4 +1,5 @@
-"""Explicit subject-key revocation with an audit delivery guarantee (G4; Task 1 items 2-3).
+"""Explicit subject-key revocation with audit delivery that is never silent (G4; Task 1
+items 2-3).
 
 Order of operations:
 
@@ -6,8 +7,12 @@ Order of operations:
    has changed and the error propagates (no audit event for a revocation that didn't happen).
 2. Core ``revoke_subject_key`` makes it effective in this process and writes
    ``subject_key.revoked`` through ``GuaranteedAuditSink``.
-3. If the primary audit sink fails, the event goes to a durable retry outbox. If the outbox
-   also fails, an operational alert is raised. In every case the revocation stays in force.
+3. If the primary audit sink cannot CONFIRM the event (its mandatory path,
+   ``RequiredAuditSink.write_required``, raised; D16F F7.2), the event is handed to the
+   customer-provided outbox and an alert is raised; if the outbox also refuses, an alert is
+   raised and ``AuditDeliveryError`` propagates. In every case the revocation stays in force.
+   D16F F7.2 (F72-D2): no durable outbox is provided by Panasa and none is claimed; delivery
+   is never silent, but it is NOT guaranteed while the customer's stores are unavailable.
 4. Other replicas are told through ``KeyInvalidationPublisher`` (optional, best effort).
 
 Normal rotation and expiry are NOT revocations and emit no ``subject_key.revoked`` event.
@@ -18,6 +23,7 @@ from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from panasa_runtime_core.contracts import AuditEvent, AuditSink
+from panasa_runtime_core.contracts.audit import RequiredAuditSink
 from panasa_runtime_core.contracts.subject import revoke_subject_key
 
 from agent_harness.invalidation import KeyInvalidationPublisher, announce_key_change
@@ -26,7 +32,8 @@ from agent_harness.key_ring import SecretStoreKeyRing, SubjectKeySecretStore
 
 @runtime_checkable
 class AuditOutbox(Protocol):
-    """Durable store of audit events awaiting delivery (retried by an operator job)."""
+    """A CUSTOMER-PROVIDED store of audit events awaiting delivery (retried by the customer's
+    operator job). Panasa ships no implementation; its durability is the customer's (F72-D2)."""
 
     async def enqueue(self, event: AuditEvent) -> None: ...
 
@@ -43,7 +50,9 @@ class AuditDeliveryError(RuntimeError):
 
 
 class GuaranteedAuditSink:
-    """``AuditSink`` that never loses a security event silently."""
+    """``AuditSink`` that never loses a security event SILENTLY. The name is kept for
+    compatibility; it guarantees no persistence (F72-D2): a primary that cannot confirm the
+    event hands it to the outbox and alerts, and an outbox that refuses too raises."""
 
     def __init__(self, primary: AuditSink, outbox: AuditOutbox, alerts: OperationalAlerts) -> None:
         self._primary = primary
@@ -56,9 +65,14 @@ class GuaranteedAuditSink:
             "event_id": event.event_id,
         }
         try:
-            await self._primary.write(event)
+            # F7.2: the confirmed path when the primary offers it; ``write`` never raises by
+            # contract, so it could never trigger the outbox (the F7.1 defect)
+            if isinstance(self._primary, RequiredAuditSink):
+                await self._primary.write_required(event)
+            else:
+                await self._primary.write(event)
             return
-        except Exception:  # noqa: S110 - falls through to the guaranteed outbox below
+        except Exception:  # noqa: S110 - falls through to the outbox below
             pass
         try:
             await self._outbox.enqueue(event)

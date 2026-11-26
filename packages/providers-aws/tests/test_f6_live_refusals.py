@@ -599,7 +599,10 @@ def test_cleanup_applies_the_same_gate(tmp_path: Path, capsys: pytest.CaptureFix
     assert f6_live_cleanup.main(args, env=out_of_scope) == 2
     assert "refused: bucket_out_of_scope" in capsys.readouterr().err
     shared = ["--break-glass-profile", "p", *args]  # the publisher's own profile
-    assert f6_live_cleanup.main(shared, env=_env(tmp_path)) == 2
+    # the cleanup reads the REAL clock: an approval that is still valid today, so the refusal
+    # comes from the profile check (the fixed 2026-11-25 fixture expiry passed; F7.2 fix)
+    valid_now = _env(tmp_path, approval={**APPROVAL, "expires_at": "2099-01-01T00:00:00Z"})
+    assert f6_live_cleanup.main(shared, env=valid_now) == 2
     assert "refused: break_glass_profile_invalid" in capsys.readouterr().err
 
 

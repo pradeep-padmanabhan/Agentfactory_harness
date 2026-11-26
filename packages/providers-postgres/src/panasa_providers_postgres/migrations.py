@@ -158,6 +158,13 @@ GATED: Final[dict[int, tuple[str, str]]] = {
         "agent_publications",
         "a87b428b44cffcb09a0241bff43f6ee86485dd81af1737634382a908816460f0",
     ),
+    # 0028 (D16F F7.2, F72-D4, 2026-11-26): the audit evidence exporter's read-only tenant role
+    # and the run-state sweeps' index. Approved for PREPARATION AND TESTING on disposable
+    # databases only; never applied by a routine run or to a persistent database.
+    28: (
+        "audit_evidence_export",
+        "5a0cad7b796bb07b4e16b8cc3f8a2e988d8b199e4cb69623fa023c409e34981f",
+    ),
 }
 
 

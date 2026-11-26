@@ -67,9 +67,8 @@ the pipeline role(s) and break-glass only (`aws:PrincipalArn`).
   live. The Python matcher in `packages/providers-aws/tests/test_iac_nonprod.py` checks only the
   intended semantics against sample events.
 - The trust resource policies and the revocation ledger require the customer security-bootstrap
-  role. The logging stack (which now contains the ledger) cannot be applied by the logging
-  pipeline role; whether it moves to the security-bootstrap role or the ledger gets its own
-  stack is an open decision.
+  role. *(Resolved in F7.2, F72-D1: the ledger moved to its own `security-evidence` stack,
+  applied only by the security-bootstrap role; see "Security-evidence boundary" below.)*
 - The activation-table CMK (when created by the platform stack) cannot be used by the workload
   pipeline for table creation (key policy never allowed it; pre-existing); the enterprise path
   should create the key with the security-bootstrap role and pass its ARN.
@@ -81,3 +80,14 @@ irreversible per object (break-glass and root included); cost is small (KB objec
 checkpoints) but KMS requests are per object because bucket keys are off (per-tenant encryption
 context); a wrong entry is superseded, never deleted; loss of the key fails every runtime closed.
 Non-production default: 1 day. No bucket has been created.
+
+## Security-evidence boundary (F7.2, F72-D1)
+
+| Resource | Owner (applies) | Who is denied | Enforced by |
+|---|---|---|---|
+| Revocation ledger (bucket, key policy, Object Lock) | customer security-bootstrap role, `environments/nonprod/security-evidence` | logging pipeline (`RevocationLedgerOnlyBySecurityBootstrap`); workload pipeline (cannot assume roles into the logging account) | IAM policy templates (`cicd_roles/policies`); COMPLIANCE retention; bucket policy |
+| Evidence alarms (`panasa-<env>-evidence-*`) | customer security-bootstrap role | logging pipeline (`EvidenceAlarmsOnlyBySecurityBootstrap`); bootstrap itself cannot delete or disable them (`NeverDeleteEvidenceOrWeakenRetention`) | IAM policy templates |
+| Audit evidence bucket | logging pipeline creates it (unchanged) | everyone except the named retention admin: deletion and any lock/versioning/encryption/lifecycle/policy change (`ProtectRetentionControls`) | bucket policy (prepared, not applied) |
+| Exporter identity (per tenant) | customer IAM administrator attaches the `tenant_exporter_policy_json` output (the bootstrap role holds no IAM permission) | another tenant's prefix (`NeverAnotherTenant`); every deletion or retention change (`NeverAlterEvidence`) | identity policy + bucket write-once (If-None-Match) + Object Lock |
+
+Nothing here is applied; enforcement in a real account is unverified until customer evidence.

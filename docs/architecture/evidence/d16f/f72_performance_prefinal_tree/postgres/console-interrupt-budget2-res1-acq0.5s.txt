@@ -1,0 +1,92 @@
+{
+  "scenario": "interrupt",
+  "label": "interrupt-budget2-res1-acq0.5s",
+  "refused": null,
+  "requests": 7240,
+  "throughput_rps": 325.51,
+  "error_rate": 0.9845,
+  "statuses": {
+    "200": 112,
+    "429": 7128
+  },
+  "latency_ok": {
+    "count": 112,
+    "min_ms": 2548.85,
+    "p50_ms": 3218.09,
+    "p95_ms": 3607.33,
+    "p99_ms": 3663.79,
+    "max_ms": 3682.91,
+    "mean_ms": 3225.42
+  },
+  "busy": {
+    "count": 7128,
+    "with_retry_after": 7128,
+    "statuses": {
+      "429": 7128
+    }
+  },
+  "samples": {
+    "resources_peak": {},
+    "pg_client_backends_peak": 3,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ldf9af96-t1": 2
+    },
+    "pg_ungranted_locks_peak": 0,
+    "processes": {}
+  },
+  "controls": {
+    "ok": 112,
+    "controlled_total": 7128,
+    "controlled": {
+      "429:runtime_busy": 7128
+    },
+    "unexpected_5xx_total": 0,
+    "unexpected_5xx": {},
+    "transport_total": 0,
+    "retry_safe_refusals": 7128,
+    "retry_safe_without_retry_after": 0,
+    "dependency_unavailable_refusals": 0,
+    "post_side_effect_refusals": 0,
+    "post_side_effect_with_retry_after": 0,
+    "post_side_effect_retry_safe_not_false": 0,
+    "post_side_effect_without_run_id": 0
+  },
+  "identity": {
+    "responses_checked": 112,
+    "session_mismatch": 0,
+    "run_id_missing": 0,
+    "citations": 0,
+    "citations_foreign_kb": 0,
+    "citations_foreign_canary": 0,
+    "responses_with_own_canary": 0
+  },
+  "run_verification": {
+    "run_ids_sampled": 112,
+    "resolved_in_own_tenant_view": 112,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 112,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "tool_journal": {
+    "before": {
+      "rows": 0,
+      "runs": 0,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0,
+      "rows_with_more_than_one_attempt": 0
+    },
+    "after": {
+      "rows": 112,
+      "runs": 112,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0,
+      "rows_with_more_than_one_attempt": 0
+    },
+    "new_started_not_finished_told_to_caller": {}
+  }
+}

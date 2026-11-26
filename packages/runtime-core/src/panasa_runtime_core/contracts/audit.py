@@ -110,6 +110,11 @@ class AuditEventType(StrEnum):
     ids, reason code (rule index, no_route, llm, round_robin cursor). Never the input."""
     ORCHESTRATION_RECOVERED = "agent.orchestration.recovered"
     ORCHESTRATION_MODEL_ATTEMPT_CHARGED = "agent.orchestration.model_attempt_charged"
+    TOOL_OUTCOME_RECONCILED = "tool.outcome_reconciled"
+    """New (D16F F7.2, additive): a ``started`` tool attempt whose owner's finish write was
+    lost was settled from the run's saved execution evidence, which proved the exact attempt
+    (operation id, attempt number, owner-token digest) and its definite outcome. Ids and
+    codes only. Never an execution: nothing is sent."""
     KB_RETRIEVAL = "kb.retrieval"
     """draft.15: a knowledge-base retrieval for a run (kb id, evidence status, counts and
     chunk references only; never content)."""
@@ -186,3 +191,81 @@ class AuditSink(Protocol):
     async def write(self, event: AuditEvent) -> None:
         """Best-effort durable write; must never raise into the request path."""
         ...
+
+
+# --- D16F F7.2 (additive): mandatory execution audit vs best-effort telemetry -------------
+
+
+class AuditDurability(StrEnum):
+    """How a runtime must treat the write of an audit event (D16F F7.2, P0-1)."""
+
+    MANDATORY = "mandatory"
+    """Execution audit: a response is released only if every mandatory event of the request
+    was committed (F72-D5); a failed mandatory write is never silent."""
+    INFORMATIONAL = "informational"
+    """Best effort: a lost event never changes the request's outcome."""
+
+
+MANDATORY_AUDIT_EVENTS: Final[frozenset[AuditEventType]] = frozenset(
+    {
+        AuditEventType.AGENT_INVOKED,
+        AuditEventType.TOOL_INVOKED,
+        AuditEventType.TOOL_FAILED,
+        AuditEventType.TOOL_DENIED,
+        AuditEventType.TOOL_OUTCOME_RECONCILED,
+        AuditEventType.HUMAN_APPROVAL_REQUESTED,
+        AuditEventType.HUMAN_APPROVAL_GRANTED,
+        AuditEventType.HUMAN_APPROVAL_REJECTED,
+        AuditEventType.HUMAN_APPROVAL_TIMEOUT,
+        AuditEventType.RUN_RESUME_REFUSED,
+        AuditEventType.RUN_RECOVERED,
+        AuditEventType.GUARDRAIL_INPUT_BLOCKED,
+        AuditEventType.GUARDRAIL_OUTPUT_BLOCKED,
+        AuditEventType.GUARDRAIL_CONTEXT_BLOCKED,
+        AuditEventType.GUARDRAIL_EXCEPTION_USED,
+        AuditEventType.TOOL_MIGRATION_EXCEPTION_USED,
+        AuditEventType.DELEGATION_REQUESTED,
+        AuditEventType.DELEGATION_RECEIVED,
+        AuditEventType.DELEGATION_COMPLETED,
+        AuditEventType.DELEGATION_PENDING,
+        AuditEventType.DELEGATION_DENIED,
+        AuditEventType.DELEGATION_LIMIT_EXCEEDED,
+        AuditEventType.DELEGATION_CANCELLED,
+        AuditEventType.SPECIALIST_WAIT_OPENED,
+        AuditEventType.SPECIALIST_WAIT_SETTLED,
+        AuditEventType.SPECIALIST_WAIT_EXPIRED,
+        AuditEventType.ORCHESTRATION_ROUTED,
+        AuditEventType.ORCHESTRATION_RECOVERED,
+    }
+)
+"""Events that record what a run did (execution audit). Everything else (retrieval
+statistics, model-attempt charging, quota bookkeeping, rate-limit refusals of requests that
+never ran) stays best effort."""
+
+
+def audit_durability(event_type: AuditEventType) -> AuditDurability:
+    return (
+        AuditDurability.MANDATORY
+        if event_type in MANDATORY_AUDIT_EVENTS
+        else AuditDurability.INFORMATIONAL
+    )
+
+
+class AuditUnavailableError(ConnectionError):
+    """A required audit write was NOT confirmed committed (D16F F7.2). Carries a code only.
+    Raised by ``RequiredAuditSink.write_required``; never by ``AuditSink.write``."""
+
+    def __init__(self, code: str = "audit_unavailable") -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@runtime_checkable
+class RequiredAuditSink(Protocol):
+    """Optional capability of an ``AuditSink`` (D16F F7.2, additive). ``write`` keeps its
+    best-effort contract unchanged; ``write_required`` returns only after the event is
+    durably committed (deduplicated by ``event_id``, so a retry never adds a second record)
+    and raises ``AuditUnavailableError`` otherwise. No persistence is claimed while the
+    store itself is unavailable."""
+
+    async def write_required(self, event: AuditEvent) -> None: ...

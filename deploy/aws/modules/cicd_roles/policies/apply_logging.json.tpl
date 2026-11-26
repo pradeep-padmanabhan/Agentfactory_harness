@@ -60,6 +60,15 @@
       "Resource": "*"
     },
     {
+      "Sid": "EvidenceAlarmsOnlyBySecurityBootstrap",
+      "Effect": "Deny",
+      "Action": [
+        "cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:DisableAlarmActions",
+        "cloudwatch:SetAlarmState", "cloudwatch:TagResource", "cloudwatch:UntagResource"
+      ],
+      "Resource": ["arn:aws:cloudwatch:${region}:${account_id}:alarm:panasa-${environment}-evidence-*"]
+    },
+    {
       "Sid": "RevocationLedgerOnlyBySecurityBootstrap",
       "Effect": "Deny",
       "Action": ["s3:*"],

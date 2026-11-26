@@ -129,6 +129,7 @@ from agent_harness.execution import (
     EngineFactory,
     HarnessExecutionLoop,
     _add_usage,
+    _cross_side_effect_boundary,
     _model_options,
     _tree_ref,
 )
@@ -1155,6 +1156,17 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
     async def resume_specialists(
         self, run_id: RunId, security_context: SecurityContext
     ) -> LoopResult:
+        """D16F F7.2 (P0-3): inside the interruption handling (boundary: the first specialist
+        STATUS request, which may resume a specialist run, or the wait claim)."""
+        return await self._interruptible(
+            security_context,
+            run_id,
+            lambda: self._resume_specialists(run_id, security_context),
+        )
+
+    async def _resume_specialists(
+        self, run_id: RunId, security_context: SecurityContext
+    ) -> LoopResult:
         """Resume a parent paused on WAITING_ON_SPECIALISTS. Each pending specialist is
         asked for its status with a FRESH assertion (a decided specialist review resumes
         the specialist run once, in its own Harness). Nothing is claimed while any is still
@@ -1174,6 +1186,9 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
                 parent = self._parent(ctx, state, orch)
                 reserved = {i.key: i.envelope for i in orch.batch.items} if orch.batch else {}
                 for entry in wait.pending:
+                    # F7.2: a STATUS request may resume a decided specialist review (an
+                    # action in the specialist): never retry-safe from here on
+                    _cross_side_effect_boundary()
                     polled = await self._orchestration.issuer.send(
                         DelegationOperation.STATUS,
                         parent,
@@ -1192,6 +1207,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             if effective is SpecialistWaitStatus.SETTLED:
                 if not await waits.claim_wait(wait.wait_id, run_id, security_context):
                     raise ResumeRefusedError(ResumeRefusalReason.ALREADY_RESUMED)
+                _cross_side_effect_boundary()  # F7.2: the single-use claim is consumed
                 decision = ReviewStatus.APPROVED
             elif effective is SpecialistWaitStatus.EXPIRED:
                 decision = ReviewStatus.TIMED_OUT
@@ -1199,7 +1215,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
                 decision = ReviewStatus.REJECTED
             outcome = await self._engine(capabilities).resume(
                 self._graph,
-                self._steps(capabilities),
+                self._run_steps(capabilities),
                 run_id,
                 ResumeInput(review_id=wait.wait_id, status=decision),
                 ctx,
@@ -1211,6 +1227,13 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         return await self._finish(capabilities, outcome, security_context, definition)
 
     async def cancel(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+        """D16F F7.2 (P0-3): inside the interruption handling (boundary: the first CANCEL
+        request to a specialist)."""
+        return await self._interruptible(
+            security_context, run_id, lambda: self._cancel(run_id, security_context)
+        )
+
+    async def _cancel(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
         """Cancel a parent waiting on specialists: every pending specialist delegation is
         cancelled (fresh assertions), the wait is cancelled, and the parent ends CANCELLED."""
         ensure_agent_run_principal(security_context)
@@ -1222,6 +1245,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             orch = _orch(state.data)
             parent = self._parent(ctx, state, orch)
             for entry in wait.pending:
+                _cross_side_effect_boundary()  # F7.2: a cancellation acts on the specialist
                 await self._orchestration.issuer.send(
                     DelegationOperation.CANCEL,
                     parent,
@@ -1232,7 +1256,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             await self._orchestration.waits.cancel_wait(wait.wait_id, run_id, security_context)
             outcome = await self._engine(capabilities).resume(
                 self._graph,
-                self._steps(capabilities),
+                self._run_steps(capabilities),
                 run_id,
                 ResumeInput(review_id=wait.wait_id, status=ReviewStatus.REJECTED),
                 ctx,
@@ -1274,6 +1298,13 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         )
 
     async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+        """D16F F7.2 (P0-3): inside the interruption handling (boundary: the recovery
+        claim, which takes ownership of the run's continuation)."""
+        return await self._interruptible(
+            security_context, run_id, lambda: self._recover(run_id, security_context)
+        )
+
+    async def _recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
         """Continue an orchestrator run whose process crashed mid-step (draft.12 engine
         ``recover``). Only after the lease (one engine call's timeout plus a margin) has
         passed since its last checkpoint; claimed exactly once. A re-run ``dispatch`` re-sends
@@ -1299,10 +1330,11 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             stale_before = self._runtime.now() - (
                 timedelta(seconds=self._settings.timeout_seconds) + RECOVERY_MARGIN
             )
+            _cross_side_effect_boundary()  # F7.2: the recovery claim takes ownership
             try:
                 outcome = await self._engine(capabilities).recover(
                     self._graph,
-                    self._steps(capabilities),
+                    self._run_steps(capabilities),
                     run_id,
                     ctx,
                     self._settings,
