@@ -286,8 +286,8 @@ via `git hash-object` with the repository's filters) or the committed tree (`hea
 - Tested tree (recorded after gate attempt 3; no code edited during the gate, only documentation):
   `598a64cfb1b88d723e2b1c99b41b6770b8cf0d4fd136abc948dbf1af3c4673a5`, 1399 files. Unchanged after
   the performance session, emulator suite and Terraform runs.
-- Committed tree: ⟨HEAD DIGEST⟩.
-- Final commit: ⟨SHA⟩ on `p0/runtime-delegation-slice` (parent `bc83777`). Not pushed.
+- Committed tree (`tree_digest.py head` on `138d549`): `598a64cfb1b88d723e2b1c99b41b6770b8cf0d4fd136abc948dbf1af3c4673a5`, 1399 files — **identical to the tested tree**.
+- Implementation commit: `138d5491944dcc851a0e4bbe370df7c1c21a560b` on `p0/runtime-delegation-slice` (parent `bc83777`). This report section was then filled in by a documentation-only follow-up commit (no file outside `docs/` changed, so the code digest is unchanged); its SHA is given in the hand-over message. Not pushed.
 
 The pre-attempt-2 digest in `f72/code_tree_digest_before_gate.txt` used an earlier ad-hoc method
 and predates the gate fix; it is not comparable and is kept only as a record.
