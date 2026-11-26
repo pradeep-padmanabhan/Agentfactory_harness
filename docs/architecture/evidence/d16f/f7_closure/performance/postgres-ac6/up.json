@@ -1,0 +1,14 @@
+{
+  "manifest": "C:\\Users\\panasa156user\\AppData\\Local\\Temp\\claude\\6be4b4e87ff7031c\\adc1099b-b152-4c8a-9fda-3f8e3a4675af\\scratchpad\\closure_hosts\\ac6\\run\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ld458f89-t1",
+      "replica": 0,
+      "pid": 19408,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

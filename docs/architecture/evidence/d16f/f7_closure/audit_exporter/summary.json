@@ -1,0 +1,121 @@
+{
+  "database": "panasa_f_7fd20a13db70",
+  "passed": true,
+  "steps": {
+    "1_cluster_group": "ok (idempotent, maintenance database)",
+    "2_disposable_database": {
+      "tenants": [
+        "ld70483c-t1",
+        "ld70483c-t2"
+      ]
+    },
+    "3_migration_0028": {
+      "applied": [
+        28
+      ]
+    },
+    "4_database_connect": "ok",
+    "5_exporter_logins": {
+      "provisioned": 2
+    },
+    "6_events_written": 10,
+    "7_verification": {
+      "group_privileges": [
+        "audit_chain_heads:SELECT",
+        "audit_events:SELECT",
+        "schema_migrations:SELECT"
+      ],
+      "group_privileges_exact": true,
+      "tenants": {
+        "ld70483c-t1": {
+          "foreign_head_visible": 0,
+          "foreign_rows_visible": 0,
+          "own_head_visible": 1,
+          "own_rows_visible": 5,
+          "refused": {
+            "append_function": true,
+            "checkpoints": true,
+            "delete": true,
+            "insert": true,
+            "reviews": true,
+            "update": true
+          },
+          "rows_visible_without_tenant_setting": 0
+        },
+        "ld70483c-t2": {
+          "foreign_head_visible": 0,
+          "foreign_rows_visible": 0,
+          "own_head_visible": 1,
+          "own_rows_visible": 5,
+          "refused": {
+            "append_function": true,
+            "checkpoints": true,
+            "delete": true,
+            "insert": true,
+            "reviews": true,
+            "update": true
+          },
+          "rows_visible_without_tenant_setting": 0
+        }
+      }
+    },
+    "8_reconciliation": {
+      "ld70483c-t1": {
+        "clean_listing": {
+          "chain_breaks": [],
+          "clean": true,
+          "conflicting_duplicates": [],
+          "harmless_duplicates": [],
+          "missing": [],
+          "unknown": []
+        },
+        "faulty_listing": {
+          "chain_breaks": [],
+          "clean": false,
+          "conflicting_duplicates": [
+            3
+          ],
+          "harmless_duplicates": [
+            2
+          ],
+          "missing": [
+            1
+          ],
+          "unknown": [
+            105
+          ]
+        }
+      },
+      "ld70483c-t2": {
+        "clean_listing": {
+          "chain_breaks": [],
+          "clean": true,
+          "conflicting_duplicates": [],
+          "harmless_duplicates": [],
+          "missing": [],
+          "unknown": []
+        },
+        "faulty_listing": {
+          "chain_breaks": [],
+          "clean": false,
+          "conflicting_duplicates": [
+            3
+          ],
+          "harmless_duplicates": [
+            2
+          ],
+          "missing": [
+            1
+          ],
+          "unknown": [
+            105
+          ]
+        }
+      }
+    },
+    "9_cleanup": {
+      "dropped_database": "panasa_f_7fd20a13db70",
+      "dropped_exporters": 2
+    }
+  }
+}

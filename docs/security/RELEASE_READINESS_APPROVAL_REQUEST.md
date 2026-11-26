@@ -3,6 +3,13 @@
 > **Status:** architecturally recommended for approval (AR-1124-9). **Nothing below has been
 > performed.** Actual network operations wait for explicit project-owner authorisation.
 >
+> **Updated 2026-11-26 against the final F7 source tree** (F7 closure, AR-1124-13; the exact
+> commit and code-tree digest are in `docs/architecture/D16F_F7_CONSOLIDATED_ACCEPTANCE.md`).
+> Changes in this update: the current pins and tool versions are listed exactly (§0); cosign
+> signing and verification (N-4b) and signed build provenance (N-1b) are added as explicit
+> items; the release build targets the final closure tree, not the F7.1 tree. No network
+> operation is authorised by this update.
+>
 > **Out of scope:** pushing images or code, CI/CD activation, AWS access, vulnerability
 > exceptions (Debian `wont-fix` findings included), and promoting the F7 evaluation image
 > `panasa/agent-runtime:f7-eval-profile`. That image is local evaluation only and **must never
@@ -10,6 +17,19 @@
 >
 > **Gates:** grype stays the container vulnerability gate; Trivy remains an additional
 > scanner.
+
+## 0. Current state of the final source tree (read locally, no network)
+
+| Item | Current value in the tree | Source |
+|---|---|---|
+| Base image (all three release images) | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` (Debian 13) | `runtime/`, `control-plane/`, `decision-authority/Dockerfile` (`ARG PYTHON_IMAGE`, `org.opencontainers.image.base.digest`) |
+| uv build image | `ghcr.io/astral-sh/uv:0.12.3@sha256:2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc` | same Dockerfiles (`ARG UV_IMAGE`) |
+| Local compose Python image (not a release image) | `python:3.12-slim@sha256:2c941e86…` | `deploy/local/compose.yaml` (kept unless the review extends N-1) |
+| Release build | `deploy/containers/build.sh`, `--provenance=false` (reproducible image IDs, D16E G2) | build script |
+| Action references to pin | `@PIN_REQUIRED` ×19 in `d16e-verify.yml`, ×16 in `d16e-deploy-nonprod.yml` (13 actions + 3 images, unchanged list in N-2) | workflows (inactive) |
+| Last local scanner evidence | grype 0.120.1, DB schema v6.1.10 built 2026-11-16 (stale); syft 1.54.1 | `evidence/d16f/f6_container/`, `f7_toolchain/high_findings_review.md` |
+| Fixable HIGH findings awaiting N-1 | `zlib1g` (2 CVEs, fixed in `+deb13u1`); 59 further HIGH rows have no Debian fix | `f7_toolchain/high_findings_review.md` |
+| Python dependency locks | 11 `uv.lock` files, hash-pinned, consistent (`uv lock --check --offline`) | `evidence/d16f/lock_check_f72.txt` and the closure lock check |
 
 Common rules for every item:
 
@@ -32,6 +52,27 @@ Common rules for every item:
 | Integrity | Digest pinning (the Dockerfile `ARG PYTHON_IMAGE=…@sha256:`). Compare the resolved digest against the Docker Official Images metadata (`docker-library/repo-info`) for the same tag. `uv sync --frozen` refuses any wheel whose hash differs from `uv.lock`. Reproducibility check: two builds of the same tree give the same image ID (as D16E G2) |
 | Expected repository changes | `runtime/Dockerfile`, `control-plane/Dockerfile`, `decision-authority/Dockerfile` (`PYTHON_IMAGE` digest and the `org.opencontainers.image.base.digest` label). `deploy/local/compose.yaml` and `deploy/local/c2/compose.yaml` keep their own pin unless the review extends the refresh to them. Evidence files. **No `uv.lock` change** |
 | Acceptance | `zlib1g` HIGH findings gone; no new CRITICAL; residual HIGH findings listed individually for separate review. **No exception is drafted or accepted.** `vuln_gate` result recorded as is |
+
+## N-1b: build provenance (signed, separate from the image)
+
+| Field | Content |
+|---|---|
+| Purpose | Record how each release image was built (source commit, clean tree, builder, base digest, lock digests) without changing the reproducible image itself |
+| Destinations | none beyond N-1 and N-4b (provenance is generated locally) |
+| Operations | After each N-1 build: generate an in-toto SLSA v1 provenance statement (subject = image digest; materials = source commit, Dockerfile digest, base-image digest, uv image digest, `uv.lock` digests; builder = `deploy/containers/build.sh` with its digest); attach it with `cosign attest --type slsaprovenance1` (N-4b). BuildKit's inline `--provenance` stays off so image IDs remain reproducible |
+| Integrity | `cosign verify-attestation` against the same key; the statement's subject digest must equal the scanned and signed image digest |
+| Expected repository changes | evidence only (provenance JSON, verification output); optionally a small generator script under `deploy/containers/` if the review prefers it to a manual step |
+
+## N-4b: cosign signing and verification (rehearsal)
+
+| Field | Content |
+|---|---|
+| Purpose | Prove the sign → verify path of F11 on the rebuilt images and attestations (image signature, SBOM attestation, provenance attestation) |
+| Destinations | the cosign release (N-4). **Key-based signing needs no network.** Keyless signing would contact `fulcio.sigstore.dev`, `rekor.sigstore.dev` and `oauth2.sigstore.dev`; it is **not proposed** for this rehearsal |
+| Key | A local, rehearsal-only key pair generated for this run (`cosign generate-key-pair`), password from the operator, never committed; destroyed after the run. **Not** the Panasa production signing key (which never leaves Panasa's release system) and **not** a customer key (no customer key enters the Factory or the Harness) |
+| Operations | `cosign sign --key` by digest (local registry or OCI layout only; **no push** to any remote registry); `cosign attest` for the syft SBOM (SPDX) and the N-1b provenance; `cosign verify` / `verify-attestation` with the public key; a negative test: a modified image digest and a wrong key must both fail verification |
+| Integrity | signatures bound to digests only, never tags; verification output recorded |
+| Expected repository changes | evidence only; the public rehearsal key may be recorded in the evidence with a clear "rehearsal, not trusted" label |
 
 ## N-2: verified GitHub Action commit-SHA pinning
 
@@ -70,8 +111,10 @@ dates, scan outputs). No project dependency or lock change.
 
 ## Order and verification after approval
 
-N-3/N-4 (tools and databases) → N-1 (base refresh, clean rebuild, scan with the current
-database) → N-2 (pins).
+N-3/N-4 (tools and databases) → N-1 (base refresh, clean rebuild of the final closure tree,
+SBOM, scan with the current database, Grype gate, Trivy secondary) → N-1b/N-4b (provenance,
+signing and verification) → secret and code scans of the final tree (Gitleaks, TruffleHog
+`--no-verification`, Bandit, Semgrep `--metrics=off`) → N-2 (pins).
 
 After that: the full project gate, the emulator suite, and a comparison of the final
 committed tree with the tested tree. All results are reported, including residual findings,
@@ -90,5 +133,8 @@ for the separate exception review.
 - Dependency locks and reproducibility checks are never weakened. No vulnerability exception
   is approved.
 - **Order once authorised:** tools and databases → base-image refresh → build all three
-  images from the clean, final approved F7.1 tree → SBOMs and scans → action SHAs and image
-  digests → CI deployment workflows stay inactive.
+  images from the clean, final approved F7 closure tree → SBOMs and scans → provenance and
+  signatures (rehearsal key) → action SHAs and image digests → CI deployment workflows stay
+  inactive.
+- The F7 evaluation image `panasa/agent-runtime:f7-eval-profile` is never promoted, signed or
+  attested.

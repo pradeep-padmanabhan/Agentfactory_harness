@@ -320,3 +320,64 @@ async def test_mismatched_evidence_is_fenced_as_before(world: PgWorld, data_dir:
         assert [i.run_id for i in opened] == [body["run_id"]]
     finally:
         await composition.aclose()
+
+
+# --- D16F F7 closure: expired paused executions (real PostgreSQL) --------------------------
+
+TRANSFER = '#tool wire_transfer {"amount": 10}'
+
+
+async def test_an_expired_review_is_settled_by_the_terminal_sweep_and_never_resumed(
+    world: PgWorld, data_dir: Path
+) -> None:
+    """A run paused on a real HITL review whose deadline passed (expiry evaluated by the
+    PostgreSQL HITL store) is settled exactly once by the existing terminal sweep:
+    ``failed`` / ``review_expired`` with its final event committed atomically; the late
+    resume is refused and nothing executes. An unexpired pause is never touched."""
+    composition, app, token = await _pg(world, data_dir)
+    try:
+        status, paused = await call(
+            app, "POST", "/chat", body={"message": TRANSFER, "session_id": "s-x"}, token=token
+        )
+        assert status == 202 and paused["hitl_pending"] is True
+        run_id, review = paused["run_id"], paused["approval_review_id"]
+        await _bootstrap(
+            world,
+            "UPDATE panasa.checkpoints SET created_at = now() - interval '2 hours', "
+            "body = jsonb_set(body, '{created_at}', to_jsonb(now() - interval '2 hours')) "
+            "WHERE run_id = $1",
+            run_id,
+        )
+        assert await composition.terminal_sweep() == []  # paused, review not expired
+        await _bootstrap(
+            world,
+            "UPDATE panasa.reviews SET requested_at = now() - interval '26 hours', "
+            "expires_at = now() - interval '1 hour' WHERE review_id = $1",
+            review,
+        )
+        assert await composition.terminal_sweep() == [run_id]
+        assert await composition.terminal_sweep() == []  # exactly once
+        _, settled = await _latest(composition, run_id)
+        assert settled.execution.status.value == "failed" and settled.pending is None
+        rows = await world.query(
+            "SELECT event::jsonb AS e FROM panasa.audit_events WHERE "
+            "event::jsonb ->> 'event_id' = $1",
+            settled.data[FINALIZED_DATA_KEY]["event_id"],
+        )
+        [event] = [json.loads(r["e"]) for r in rows]
+        assert event["attributes"]["reason_code"] == "review_expired"
+        assert event["attributes"]["pause_kind"] == "tool_approval"
+        claimed = await world.query(
+            "SELECT claimed FROM panasa.reviews WHERE review_id = $1", review
+        )
+        assert claimed == [{"claimed": True}]  # no late resume can take it
+        status, late = await call(app, "POST", f"/approvals/{review}/resume", token=token)
+        assert status == 409, late
+        journal = await world.query(
+            "SELECT count(*) AS n FROM panasa.tool_attempts WHERE run_id = $1", run_id
+        )
+        assert journal == [{"n": 0}]  # the approval-gated tool never started
+        status, view = await call(app, "GET", f"/operator/runs/{run_id}", token=OPERATOR)
+        assert status == 200 and view["finalized"] is True and view["unresolved"] is False
+    finally:
+        await composition.aclose()

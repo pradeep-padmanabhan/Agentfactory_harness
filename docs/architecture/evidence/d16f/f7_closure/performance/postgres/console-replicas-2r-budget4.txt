@@ -1,0 +1,106 @@
+{
+  "scenario": "replicas",
+  "label": "replicas-2r-budget4",
+  "refused": null,
+  "requests": 281,
+  "throughput_rps": 13.75,
+  "error_rate": 0.0,
+  "statuses": {
+    "200": 281
+  },
+  "latency_ok": {
+    "count": 281,
+    "min_ms": 414.48,
+    "p50_ms": 562.05,
+    "p95_ms": 674.89,
+    "p99_ms": 713.02,
+    "max_ms": 723.42,
+    "mean_ms": 566.52
+  },
+  "busy": {
+    "count": 0,
+    "with_retry_after": 0,
+    "statuses": {}
+  },
+  "samples": {
+    "resources_peak": {
+      "ldda6138-t1": {
+        "inflight": 4,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 4,
+        "db_waiting": 2,
+        "db_exhausted": 0,
+        "db_cluster_exhausted": 0
+      },
+      "ldda6138-t1#r1": {
+        "inflight": 4,
+        "rejected_busy": 0,
+        "db_open": 4,
+        "db_in_use": 4,
+        "db_waiting": 2,
+        "db_exhausted": 0,
+        "db_cluster_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": 9,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ldda6138-t1": 8
+    },
+    "pg_ungranted_locks_peak": 2,
+    "processes": {}
+  },
+  "controls": {
+    "ok": 281,
+    "controlled_total": 0,
+    "controlled": {},
+    "unexpected_5xx_total": 0,
+    "unexpected_5xx": {},
+    "transport_total": 0,
+    "retry_safe_refusals": 0,
+    "retry_safe_without_retry_after": 0,
+    "dependency_unavailable_refusals": 0,
+    "post_side_effect_refusals": 0,
+    "post_side_effect_with_retry_after": 0,
+    "post_side_effect_retry_safe_not_false": 0,
+    "post_side_effect_without_run_id": 0
+  },
+  "identity": {
+    "responses_checked": 321,
+    "session_mismatch": 0,
+    "run_id_missing": 0,
+    "citations": 0,
+    "citations_foreign_kb": 0,
+    "citations_foreign_canary": 0,
+    "responses_with_own_canary": 0
+  },
+  "run_verification": {
+    "run_ids_sampled": 321,
+    "resolved_in_own_tenant_view": 321,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 321,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "tool_journal": {
+    "before": {
+      "rows": 558,
+      "runs": 558,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0,
+      "rows_with_more_than_one_attempt": 0
+    },
+    "after": {
+      "rows": 879,
+      "runs": 879,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0,
+      "rows_with_more_than_one_attempt": 0
+    },
+    "new_started_not_finished_told_to_caller": {}
+  }
+}

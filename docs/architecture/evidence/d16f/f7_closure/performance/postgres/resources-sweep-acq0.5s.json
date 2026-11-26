@@ -1,0 +1,68 @@
+{
+  "ldda6138-t1": {
+    "audit": {
+      "best_effort": 191,
+      "mandatory_committed": 0,
+      "mandatory_failed": 1
+    },
+    "database": {
+      "acquire_timeout_seconds": 0.5,
+      "budget": 10,
+      "cluster_exhausted": 419,
+      "critical_acquire_timeout_seconds": 5.0,
+      "critical_exhausted": 23,
+      "exhausted": 0,
+      "idle": 5,
+      "in_use": 0,
+      "max": 10,
+      "open": 5,
+      "reserved": 2,
+      "waiting": 0
+    },
+    "rejected_busy": 0
+  },
+  "ldda6138-t2": {
+    "audit": {
+      "best_effort": 180,
+      "mandatory_committed": 0,
+      "mandatory_failed": 2
+    },
+    "database": {
+      "acquire_timeout_seconds": 0.5,
+      "budget": 10,
+      "cluster_exhausted": 416,
+      "critical_acquire_timeout_seconds": 5.0,
+      "critical_exhausted": 26,
+      "exhausted": 0,
+      "idle": 5,
+      "in_use": 0,
+      "max": 10,
+      "open": 5,
+      "reserved": 2,
+      "waiting": 0
+    },
+    "rejected_busy": 0
+  },
+  "ldda6138-t3": {
+    "audit": {
+      "best_effort": 173,
+      "mandatory_committed": 0,
+      "mandatory_failed": 0
+    },
+    "database": {
+      "acquire_timeout_seconds": 0.5,
+      "budget": 10,
+      "cluster_exhausted": 369,
+      "critical_acquire_timeout_seconds": 5.0,
+      "critical_exhausted": 15,
+      "exhausted": 0,
+      "idle": 5,
+      "in_use": 0,
+      "max": 10,
+      "open": 5,
+      "reserved": 2,
+      "waiting": 0
+    },
+    "rejected_busy": 0
+  }
+}

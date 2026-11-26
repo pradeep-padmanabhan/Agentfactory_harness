@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\load\local_tenant.py", line 610, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\load\local_tenant.py", line 589, in main
+    result = up(args)
+             ^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\load\local_tenant.py", line 339, in up
+    tenant["startup_seconds"] = round(_wait_health(tenant["base_url"]), 3)
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\load\local_tenant.py", line 209, in _wait_health
+    raise RuntimeError(f"tenant runtime at {base} never became healthy")
+RuntimeError: tenant runtime at http://127.0.0.1:18700 never became healthy

@@ -1,0 +1,46 @@
+{
+  "ldda6138-t1": {
+    "audit": {
+      "best_effort": 0,
+      "mandatory_committed": 161,
+      "mandatory_failed": 0
+    },
+    "database": {
+      "acquire_timeout_seconds": 2.0,
+      "budget": 4,
+      "cluster_exhausted": 0,
+      "critical_acquire_timeout_seconds": 5.0,
+      "critical_exhausted": 0,
+      "exhausted": 0,
+      "idle": 4,
+      "in_use": 0,
+      "max": 4,
+      "open": 4,
+      "reserved": 2,
+      "waiting": 0
+    },
+    "rejected_busy": 0
+  },
+  "ldda6138-t1#1": {
+    "audit": {
+      "best_effort": 0,
+      "mandatory_committed": 160,
+      "mandatory_failed": 0
+    },
+    "database": {
+      "acquire_timeout_seconds": 2.0,
+      "budget": 4,
+      "cluster_exhausted": 0,
+      "critical_acquire_timeout_seconds": 5.0,
+      "critical_exhausted": 0,
+      "exhausted": 0,
+      "idle": 4,
+      "in_use": 0,
+      "max": 4,
+      "open": 4,
+      "reserved": 2,
+      "waiting": 0
+    },
+    "rejected_busy": 0
+  }
+}

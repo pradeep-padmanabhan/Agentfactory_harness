@@ -315,7 +315,9 @@ class RuntimeComposition:
         older than its lease and that was never finalised gets ONE terminal state with its
         mandatory final audit event (``HarnessExecutionLoop.settle_run``): an ended run whose
         response was never released becomes ``interrupted``; a ``RUNNING`` run nobody
-        continued becomes ``failed`` (``run_abandoned``). Runs after the recovery sweep in
+        continued becomes ``failed`` (``run_abandoned``); a paused run whose review or
+        specialist wait expired becomes ``failed`` (``review_expired`` /
+        ``specialist_wait_expired``). Runs after the recovery sweep in
         each pass, so a recoverable run is recovered first. PostgreSQL only."""
         lister = getattr(self.providers.state, "run_states", None)
         if lister is None:
@@ -335,8 +337,8 @@ class RuntimeComposition:
         context = local_recovery_context(self.tenant_id, self.agent_id)
         done: list[str] = []
         for row in rows:
-            if row.get("pending_kind") is not None:
-                continue  # paused: ends through resume, expiry or cancellation
+            # D16F F7 closure: paused runs are included; ``settle_run`` settles one only
+            # when its pause has EXPIRED (review TIMED_OUT, or specialist wait expired)
             try:
                 code = await self.loop.settle_run(row["run_id"], context, stale_before=stale_before)
             except (PanasaRuntimeError, LookupError, OSError):

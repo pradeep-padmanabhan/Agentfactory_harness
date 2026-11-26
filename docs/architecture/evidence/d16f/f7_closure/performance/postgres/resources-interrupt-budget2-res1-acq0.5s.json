@@ -1,0 +1,24 @@
+{
+  "ldda6138-t1": {
+    "audit": {
+      "best_effort": 0,
+      "mandatory_committed": 81,
+      "mandatory_failed": 0
+    },
+    "database": {
+      "acquire_timeout_seconds": 0.5,
+      "budget": 2,
+      "cluster_exhausted": 0,
+      "critical_acquire_timeout_seconds": 2.0,
+      "critical_exhausted": 0,
+      "exhausted": 1,
+      "idle": 2,
+      "in_use": 0,
+      "max": 2,
+      "open": 2,
+      "reserved": 1,
+      "waiting": 0
+    },
+    "rejected_busy": 5345
+  }
+}

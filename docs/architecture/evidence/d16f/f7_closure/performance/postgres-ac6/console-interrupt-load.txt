@@ -1,0 +1,102 @@
+{
+  "scenario": "interrupt",
+  "label": "interrupt-load",
+  "refused": null,
+  "requests": 5295,
+  "throughput_rps": 256.83,
+  "error_rate": 0.9845,
+  "statuses": {
+    "200": 82,
+    "429": 5213
+  },
+  "latency_ok": {
+    "count": 82,
+    "min_ms": 692.95,
+    "p50_ms": 4098.97,
+    "p95_ms": 4310.7,
+    "p99_ms": 4407.96,
+    "max_ms": 4407.96,
+    "mean_ms": 4009.11
+  },
+  "busy": {
+    "count": 5213,
+    "with_retry_after": 5213,
+    "statuses": {
+      "429": 5213
+    }
+  },
+  "samples": {
+    "resources_peak": {
+      "ld458f89-t1": {
+        "inflight": 16,
+        "rejected_busy": 5082,
+        "db_open": 2,
+        "db_in_use": 2,
+        "db_waiting": 16,
+        "db_exhausted": 0,
+        "db_cluster_exhausted": 0
+      }
+    },
+    "pg_client_backends_peak": 3,
+    "pg_by_application_peak": {
+      "panasa-tenant-runtime-ld458f89-t1": 2
+    },
+    "pg_ungranted_locks_peak": 0,
+    "processes": {}
+  },
+  "controls": {
+    "ok": 82,
+    "controlled_total": 5213,
+    "controlled": {
+      "429:runtime_busy": 5213
+    },
+    "unexpected_5xx_total": 0,
+    "unexpected_5xx": {},
+    "transport_total": 0,
+    "retry_safe_refusals": 5213,
+    "retry_safe_without_retry_after": 0,
+    "dependency_unavailable_refusals": 0,
+    "post_side_effect_refusals": 0,
+    "post_side_effect_with_retry_after": 0,
+    "post_side_effect_retry_safe_not_false": 0,
+    "post_side_effect_without_run_id": 0
+  },
+  "identity": {
+    "responses_checked": 82,
+    "session_mismatch": 0,
+    "run_id_missing": 0,
+    "citations": 0,
+    "citations_foreign_kb": 0,
+    "citations_foreign_canary": 0,
+    "responses_with_own_canary": 0
+  },
+  "run_verification": {
+    "run_ids_sampled": 82,
+    "resolved_in_own_tenant_view": 82,
+    "unresolved_ok_responses": 0,
+    "unresolved_refused_responses": 0,
+    "cross_tenant_run_leaks": 0,
+    "leaked_into_tenants": {},
+    "runs_with_tool_invoked": 82,
+    "runs_with_duplicate_tool_invoked": 0,
+    "replica_view_gaps": 0,
+    "operator_view_errors": {}
+  },
+  "tool_journal": {
+    "before": {
+      "rows": 0,
+      "runs": 0,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0,
+      "rows_with_more_than_one_attempt": 0
+    },
+    "after": {
+      "rows": 82,
+      "runs": 82,
+      "started_not_finished": 0,
+      "duplicate_run_tool_rows": 0,
+      "rows_with_more_than_one_attempt": 0
+    },
+    "new_started_not_finished_told_to_caller": {}
+  }
+}

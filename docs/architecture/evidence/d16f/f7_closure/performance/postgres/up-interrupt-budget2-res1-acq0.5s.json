@@ -1,0 +1,14 @@
+{
+  "manifest": "C:\\Users\\panasa156user\\AppData\\Local\\Temp\\claude\\6be4b4e87ff7031c\\adc1099b-b152-4c8a-9fda-3f8e3a4675af\\scratchpad\\closure_hosts\\interrupt-budget2-res1-acq0.5s\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ldda6138-t1",
+      "replica": 0,
+      "pid": 23396,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

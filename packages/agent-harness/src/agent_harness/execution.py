@@ -236,6 +236,11 @@ class _RunPhase:
     """True once the run crossed its first side-effect boundary in this request: a tool call
     started (its write-ahead journal entry written), a HITL review or a delegation was
     created, or a resume claimed its review."""
+    admitted: bool = False
+    """D16F F7 closure: True once the run is known to have a durable identity (the engine
+    saved its first checkpoint and entered a step, or this request loaded the run's existing
+    checkpoint). An admitted run's interruption is mandatory audit even when no external
+    operation started; only a request refused before admission is recorded best effort."""
     audit: AuditSink | None = None
 
 
@@ -254,6 +259,12 @@ TOOL_ATTEMPTS_DATA_KEY: Final = "tool_attempts"
 outcome (operation id, attempt number, owner-token digest, outcome). Saved in the run's
 checkpoint with the step; never part of the model context; no content."""
 ABANDONED: Final = "run_abandoned"
+REVIEW_EXPIRED: Final = "review_expired"
+"""D16F F7 closure: a run paused on a human review whose review read ``TIMED_OUT``
+(monotonic expiry) and that nobody resumed is settled ``failed`` by the terminal sweep."""
+SPECIALIST_WAIT_EXPIRED: Final = "specialist_wait_expired"
+"""D16F F7 closure: an orchestrator run waiting on specialists whose wait expired and that
+nobody resumed is settled ``failed`` by the terminal sweep."""
 FINALIZATION_INCOMPLETE: Final = "finalization_incomplete"
 """D16F F7.2: present in the run data of a run whose final state and mandatory audit were
 committed together (the response may only leave after this commit)."""
@@ -276,6 +287,24 @@ def _cross_side_effect_boundary() -> None:
     phase = _PHASE.get()
     if phase is not None:
         phase.side_effects_possible = True
+
+
+def _mark_admitted() -> None:
+    """Mark the current request's run as admitted: its durable checkpoint exists (idempotent)."""
+    phase = _PHASE.get()
+    if phase is not None:
+        phase.admitted = True
+
+
+def _admitting(step: ExecutionStep) -> ExecutionStep:
+    """A step marks admission when entered: both engines save the run's first checkpoint
+    before entering any step, so a running step proves the run's durable identity."""
+
+    async def admitting(ctx: StepContext, state: RunState) -> StepResult:
+        _mark_admitted()
+        return await step(ctx, state)
+
+    return admitting
 
 
 def _caused_by_os_error(error: BaseException) -> bool:
@@ -624,13 +653,20 @@ class HarnessExecutionLoop:
                     interrupted = _interruption(error, phase)
                     if interrupted is None:
                         raise
-                    await self._audit_interruption(sc, interrupted, phase.audit)
+                    await self._audit_interruption(
+                        sc, interrupted, phase.audit, admitted=phase.admitted
+                    )
                     raise interrupted from error
         finally:
             _PHASE.reset(token)
 
     async def _audit_interruption(
-        self, sc: SecurityContext, interrupted: RunInterruptedError, audit: AuditSink | None
+        self,
+        sc: SecurityContext,
+        interrupted: RunInterruptedError,
+        audit: AuditSink | None,
+        *,
+        admitted: bool = False,
     ) -> None:
         """Mandatory (D16F F7.2) through the run's own audit sink; never raises. When the
         store itself is unavailable the event cannot be committed: that is counted and
@@ -638,8 +674,17 @@ class HarnessExecutionLoop:
         (``run_states``). No guaranteed fallback is claimed (F71-D8, F72-D2)."""
         if interrupted.run_id is None:
             return  # no run was created: nothing to attribute
-        # Before the boundary nothing of the run executed: the refusal is recorded best
-        # effort so it never waits on the critical reserve (F7.2); after it, mandatory.
+        if audit is None:
+            # D16F F7 closure: entry points other than start/resume (specialist resume,
+            # cancellation, recovery) bind no sink to the phase; use the runtime's own.
+            with contextlib.suppress(Exception):
+                active = self._runtime.resolve_resume_capabilities(self._registry)
+                if active.is_bound(CapabilityName.AUDIT):
+                    audit = active.audit
+        # Mandatory for every ADMITTED run (durable checkpoint exists), with or without
+        # external side effects; one critical-reserve attempt, never a timeout retry, so the
+        # refusal stays bounded by the critical acquire timeout. Only a request refused
+        # before admission (its first checkpoint was never saved) is recorded best effort.
         await write_audit(
             audit,
             self._event(
@@ -656,14 +701,14 @@ class HarnessExecutionLoop:
                 },
             ),
             alert=self._raise_alert,
-            best_effort=not interrupted.side_effects_possible,
+            best_effort=not (admitted or interrupted.side_effects_possible),
         )
 
     def _run_steps(self, capabilities: ResolvedCapabilities) -> Mapping[str, ExecutionStep]:
         """This loop's steps mark the boundary precisely (tool journal, HITL review). A
         subclass with its own steps (orchestrator delegations) is marked conservatively:
         entering any of its steps crosses the boundary."""
-        steps = self._steps(capabilities)
+        steps = {name: _admitting(step) for name, step in self._steps(capabilities).items()}
         if type(self)._steps is HarnessExecutionLoop._steps:
             return steps
         return {name: _crossing(step) for name, step in steps.items()}
@@ -778,6 +823,7 @@ class HarnessExecutionLoop:
                 checkpoint = await active.state.load(run_id, security_context)
             except (LookupError, ValueError):
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
+            _mark_admitted()  # the run's durable checkpoint exists
             definition = await runtime.resume_definition(checkpoint)
             capabilities = runtime.resolve_capabilities(self._registry, definition)
             ctx = await runtime.resume_step_context(security_context, capabilities, checkpoint)
@@ -853,6 +899,7 @@ class HarnessExecutionLoop:
             raise AuthorizationError()
         try:
             checkpoint = await active.state.load(run_id, security_context)
+            _mark_admitted()  # the run's durable checkpoint exists
             state = run_state_from_payload(
                 await self._payloads.get(security_context, checkpoint.payload_ref)
             )
@@ -1079,9 +1126,16 @@ class HarnessExecutionLoop:
         - ``RUNNING`` and not paused (no recovery continued it): ``failed`` /
           ``run_abandoned``. Open tool attempts stay with reconciliation; nothing executes.
 
-        Paused runs are left alone (they end through resume, expiry or cancellation).
-        Returns the settlement code, or ``None`` when nothing was settled (fresh, finalised,
-        paused, or another writer won the compare-and-set)."""
+        - paused (D16F F7 closure) and its pause EXPIRED (``_expired_pause``: a human review
+          read ``TIMED_OUT``, which is monotonic, or a specialist wait expired) and nobody
+          resumed it: ``failed`` / ``review_expired`` or ``specialist_wait_expired``. The
+          pause is cleared, so a late approval or resume can never reactivate the run.
+
+        A paused run whose pause has not expired is left alone. Concurrent sweeps, resumes
+        and recoveries are serialised by the checkpoint compare-and-set: exactly one writer
+        finalises, with one deterministic final event. Returns the settlement code, or
+        ``None`` when nothing was settled (fresh, finalised, paused and unexpired, or another
+        writer won the compare-and-set)."""
         found = await self._recovery_state(run_id, security_context)
         if found is None:
             return None
@@ -1096,6 +1150,11 @@ class HarnessExecutionLoop:
             code, final_status = FINALIZATION_INCOMPLETE, "interrupted"
         elif status is ExecutionStatus.RUNNING and state.pending is None:
             code, final_status = ABANDONED, LoopStatus.FAILED.value
+        elif state.pending is not None:
+            expired = await self._expired_pause(checkpoint, state, security_context)
+            if expired is None:
+                return None  # paused and not expired: it ends through resume or cancellation
+            code, final_status = expired, LoopStatus.FAILED.value
         else:
             return None
         event = self._event(
@@ -1111,8 +1170,14 @@ class HarnessExecutionLoop:
                 "iteration": state.execution.iteration,
                 "definition_version": state.execution.agent_version,
                 "settled_by": "terminal_sweep",
+                **({"pause_kind": state.pending.kind.value} if state.pending is not None else {}),
             },
-            event_id=final_event_id(run_id, state.sequence),
+            # A paused run already recorded its pause under ``final_event_id(run, sequence)``
+            # (``_finish``); the expiry settlement is keyed on the FINAL checkpoint's sequence,
+            # still deterministic (concurrent sweeps share it) and never deduplicated away.
+            event_id=final_event_id(
+                run_id, state.sequence + 1 if state.pending is not None else state.sequence
+            ),
         )
         execution = state.execution.model_copy(
             update={"status": ExecutionStatus.FAILED, "updated_at": utc_now()}
@@ -1121,6 +1186,7 @@ class HarnessExecutionLoop:
             update={
                 "sequence": state.sequence + 1,
                 "execution": execution,
+                "pending": None,  # an expired pause can never be resumed afterwards
                 "data": {
                     **state.data,
                     FINALIZED_DATA_KEY: {"event_id": event.event_id, "status": final_status},
@@ -1144,6 +1210,33 @@ class HarnessExecutionLoop:
         except CheckpointConflictError:
             return None  # another writer (a recovery, a late finalisation) won
         return code
+
+    async def _expired_pause(
+        self, checkpoint: Checkpoint, state: RunState, security_context: SecurityContext
+    ) -> str | None:
+        """D16F F7 closure: the settlement code for a paused run whose HUMAN REVIEW expired,
+        else ``None``. Expiry is read through the HITL provider (``TIMED_OUT`` is monotonic:
+        a decision arriving later changes nothing). The review's single-use resume claim is
+        then taken, so no late resume can continue the run; the checkpoint compare-and-set
+        still decides if a resume claimed it first. Read-only otherwise; nothing executes."""
+        pending = state.pending
+        if pending is None or not pending.kind.is_human_review:
+            return None
+        try:
+            definition = await self._runtime.resume_definition(checkpoint)
+            capabilities = self._runtime.resolve_capabilities(self._registry, definition)
+        except PanasaRuntimeError:
+            return None  # the run's version cannot be resolved here: leave it visible
+        if not capabilities.is_bound(CapabilityName.HITL):
+            return None
+        try:
+            decision = await capabilities.hitl.get_decision(pending.review_id, security_context)
+        except LookupError:
+            return None
+        if decision.status is not ReviewStatus.TIMED_OUT:
+            return None  # pending, or decided in time: the caller resumes it
+        await capabilities.hitl.claim_resume(pending.review_id, security_context)
+        return REVIEW_EXPIRED
 
     async def _recovery_audit(
         self,

@@ -17,8 +17,8 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal, cast
 
-Workload = Literal["factory", "runtime", "decider", "relay"]
-WORKLOADS: Final = ("factory", "runtime", "decider", "relay")
+Workload = Literal["factory", "runtime", "decider", "relay", "exporter"]
+WORKLOADS: Final = ("factory", "runtime", "decider", "relay", "exporter")
 GROUP: Final = {
     "factory": "panasa_factory",
     "runtime": "panasa_runtime",
@@ -27,15 +27,20 @@ GROUP: Final = {
     # D16-C D3: the customer approval relay (brings customer-SIGNED activation records and
     # revocations in; verifies them, cannot mint them; reads nothing else)
     "relay": "panasa_record_relay",
+    # D16F F7.2/F7 closure (F72-D4): the audit evidence exporter (read-only on its OWN
+    # tenant's audit chain). Its login can be registered only in a database where gated
+    # migration 0028 is active (``register_tenant_role`` refuses the kind elsewhere).
+    "exporter": "panasa_audit_exporter",
 }
 SESSION_LIMITS: Final = {
     "factory": {"statement_timeout": "60s", "idle_in_transaction_session_timeout": "30s"},
     "runtime": {"statement_timeout": "10s", "idle_in_transaction_session_timeout": "15s"},
     "decider": {"statement_timeout": "10s", "idle_in_transaction_session_timeout": "15s"},
     "relay": {"statement_timeout": "10s", "idle_in_transaction_session_timeout": "15s"},
+    "exporter": {"statement_timeout": "10s", "idle_in_transaction_session_timeout": "15s"},
 }
-CONNECTIONS: Final = {"factory": 20, "runtime": 40, "decider": 10, "relay": 2}
-_ROLES_PATTERN: Final = "^pt_[0-9a-f]{20}_(factory|runtime|decider|relay)$"
+CONNECTIONS: Final = {"factory": 20, "runtime": 40, "decider": 10, "relay": 2, "exporter": 2}
+_ROLES_PATTERN: Final = "^pt_[0-9a-f]{20}_(factory|runtime|decider|relay|exporter)$"
 _ROLE: Final = re.compile(_ROLES_PATTERN)
 _PASSWORD: Final = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 
@@ -190,7 +195,9 @@ async def enforce_limits(connection: Any, *, grace_seconds: int = 5) -> Enforcem
         "AND pid <> pg_backend_pid() AND now() - query_start > make_interval(secs => "
         "CASE WHEN usename LIKE '%\\_factory' THEN $1::int ELSE $2::int END + $3::int)",
         LIMIT_SECONDS["factory"]["statement_timeout"],
-        LIMIT_SECONDS["runtime"]["statement_timeout"],  # runtime, decider, relay: the same
+        LIMIT_SECONDS["runtime"][
+            "statement_timeout"
+        ],  # runtime, decider, relay, exporter: the same
         grace_seconds,
         _ROLES_PATTERN,
     )

@@ -1,0 +1,23 @@
+{
+  "manifest": "C:\\Users\\panasa156user\\AppData\\Local\\Temp\\claude\\6be4b4e87ff7031c\\adc1099b-b152-4c8a-9fda-3f8e3a4675af\\scratchpad\\closure_hosts\\replicas-2r-budget4\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ldda6138-t1",
+      "replica": 0,
+      "pid": 29560,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ldda6138-t1",
+      "replica": 1,
+      "pid": 16248,
+      "base_url": "http://127.0.0.1:18701",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

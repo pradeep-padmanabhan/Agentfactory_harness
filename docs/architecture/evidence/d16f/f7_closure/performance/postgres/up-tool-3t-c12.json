@@ -1,0 +1,32 @@
+{
+  "manifest": "C:\\Users\\panasa156user\\AppData\\Local\\Temp\\claude\\6be4b4e87ff7031c\\adc1099b-b152-4c8a-9fda-3f8e3a4675af\\scratchpad\\closure_hosts\\tool-3t-c12\\manifest.json",
+  "tenants": [
+    {
+      "tenant_id": "ldda6138-t1",
+      "replica": 0,
+      "pid": 11388,
+      "base_url": "http://127.0.0.1:18700",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ldda6138-t2",
+      "replica": 0,
+      "pid": 24788,
+      "base_url": "http://127.0.0.1:18701",
+      "agents": [
+        "agent-1"
+      ]
+    },
+    {
+      "tenant_id": "ldda6138-t3",
+      "replica": 0,
+      "pid": 15888,
+      "base_url": "http://127.0.0.1:18702",
+      "agents": [
+        "agent-1"
+      ]
+    }
+  ]
+}

@@ -30,6 +30,7 @@ from panasa_providers_postgres.migrations import (
     routine,
     verify_schema,
 )
+from panasa_providers_postgres.tenancy import provision
 from tests.conftest import (
     LOCAL,
     ProvisionedDatabase,
@@ -110,22 +111,16 @@ async def _seed_audit(db: ProvisionedDatabase, tenant: str, event_id: str) -> No
 
 
 async def _exporter_login(db: ProvisionedDatabase, tenant: str) -> asyncpg.Connection:
-    role = f"pt_{secrets.token_hex(10)}_exporter"
-    password = secrets.token_urlsafe(32)
+    """The tenant's exporter login, provisioned through the production path
+    (``tenancy.provision(..., "exporter")``): own login, group, connection and session
+    limits, registered by ``register_tenant_role`` (which accepts the kind only after 0028).
+    Database CONNECT comes from the group (provision_audit_exporter_database.sql)."""
     provisioner = await db.connection("panasa_provisioner")
     try:
-        await provisioner.execute(
-            f"CREATE ROLE {role} LOGIN PASSWORD '{password}' NOSUPERUSER NOCREATEDB "
-            "NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2"
-        )
-        await provisioner.execute(f"GRANT panasa_audit_exporter TO {role}")
-        await provisioner.execute(f'GRANT CONNECT ON DATABASE "{db.name}" TO {role}')
-        await provisioner.execute(
-            "SELECT panasa.register_tenant_role($1, $2, 'exporter')", role, tenant
-        )
+        credential = await provision(provisioner, tenant, "exporter")
     finally:
         await provisioner.close()
-    settings = role_settings("panasa_ops", db.name).with_user(role, password)
+    settings = role_settings("panasa_ops", db.name).with_user(credential.role, credential.password)
     return await connect(settings, application_name="test-exporter")
 
 
@@ -286,3 +281,19 @@ async def test_the_sweeps_query_uses_the_index(db: ProvisionedDatabase) -> None:
             ),
             encoding="utf-8",
         )
+
+
+async def test_exporter_provisioning_is_refused_where_0028_is_not_active() -> None:
+    """The production provisioning path cannot register an exporter login in a database
+    whose gated migration 0028 was never activated (persistent databases stay untouched)."""
+    database = await create_database()  # routine migrations only
+    try:
+        provisioner = await database.connection("panasa_provisioner")
+        try:
+            with pytest.raises(asyncpg.PostgresError):
+                await provision(provisioner, OTHER, "exporter")
+        finally:
+            await provisioner.close()
+    finally:
+        await drop_database(database)
+        await _drop_exporter_logins()

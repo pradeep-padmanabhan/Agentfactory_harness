@@ -40,7 +40,7 @@ from tests.delegation_fixtures import HIGH_SCOPE
 from tests.loop_fixtures import Deployment, deployment, tool_call
 from tests.orchestration_fixtures import Orchestra
 from tests.security.test_orchestrator_graph import _paused
-from tests.security.test_run_interruption import _with_status
+from tests.security.test_run_interruption import HIGH, JWT, _failing_quota, _with_status
 
 LOOKUP = ModelReply(tool_calls=(tool_call("lookup", "c1"),))
 
@@ -479,3 +479,76 @@ async def test_a_refusal_before_the_boundary_is_recorded_best_effort() -> None:
     interrupted = [a for a in _invoked(sink) if a.get("status") == "interrupted"]
     assert len(interrupted) == 1
     assert not [e for e in sink.required if e.attributes.get("status") == "interrupted"]
+
+
+# --- D16F F7 closure: mandatory audit for every ADMITTED run --------------------------------
+
+
+def _required_interruptions(events: list[AuditEvent]) -> list[dict[str, Any]]:
+    return [dict(e.attributes) for e in events if e.attributes.get("status") == "interrupted"]
+
+
+async def test_an_admitted_run_failing_before_any_external_operation_is_mandatory_audit() -> None:
+    """A resume loaded the run's durable checkpoint (admitted) and failed before its claim:
+    still retry-safe, nothing executed, but the interruption goes through the MANDATORY path:
+    absence of side effects never downgrades an admitted run's audit."""
+    d = await deployment(HIGH, "done")
+    sink, _ = _with(d)
+    paused = await d.loop.start(d.request(), make_ctx(**JWT))  # type: ignore[union-attr]
+    assert paused.status is LoopStatus.PENDING_REVIEW and paused.review_id is not None
+    await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
+    healthy = d.quota.check
+    _failing_quota(d)
+    with pytest.raises(RunInterruptedError) as raised:
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))  # type: ignore[union-attr]
+    assert raised.value.side_effects_possible is False and raised.value.retryable is True
+    required = _required_interruptions(sink.required)
+    assert len(required) == 1 and required[0]["run_id"] == paused.run_id
+    assert d.tools.calls == []
+    d.quota.check = healthy  # type: ignore[method-assign]
+    done = await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))  # type: ignore[union-attr]
+    assert done.status is LoopStatus.COMPLETED  # the claim was kept; the safe retry succeeds
+
+
+async def test_a_request_refused_before_admission_stays_best_effort() -> None:
+    """The first checkpoint was never saved: no durable run exists, so the refusal is recorded
+    best effort and never waits on the critical reserve."""
+    d = await deployment(LOOKUP, "done")
+    sink, _ = _with(d)
+    original = d.state.save
+
+    async def first_save_fails(checkpoint: Any, expected: int | None) -> None:
+        if expected is None:
+            raise ConnectionError("connection_budget_exhausted")
+        await original(checkpoint, expected)
+
+    d.state.save = first_save_fails  # type: ignore[method-assign]
+    with pytest.raises(RunInterruptedError):
+        await d.loop.start(d.request(), make_ctx())  # type: ignore[union-attr]
+    assert len(_required_interruptions(sink.events)) == 1
+    assert _required_interruptions(sink.required) == []
+
+
+async def test_an_admitted_specialist_resume_failing_before_the_boundary_is_mandatory() -> None:
+    """Orchestrator: the specialist resume loaded the run's durable checkpoint (admitted) and
+    failed before its boundary: retry-safe, and the interruption is mandatory audit."""
+    o = Orchestra()
+    paused, child, _ = await _paused(o)
+    await o.specialists["payer"].hitl.decide(child["child_review_id"], ReviewStatus.APPROVED)
+    required: list[AuditEvent] = []
+
+    async def write_required(event: AuditEvent) -> None:
+        required.append(event)
+        await o.audit.write(event)
+
+    o.audit.write_required = write_required  # type: ignore[attr-defined]
+    assert o.waits is not None
+
+    async def down(*_: Any, **__: Any) -> Any:
+        raise ConnectionError("connection_budget_exhausted")
+
+    o.waits.get_wait = down  # type: ignore[method-assign]
+    with pytest.raises(RunInterruptedError) as raised:
+        await o.loop.resume_specialists(paused.run_id, o.ctx(HIGH_SCOPE))  # type: ignore[union-attr]
+    assert raised.value.retryable is True
+    assert len(_required_interruptions(required)) == 1

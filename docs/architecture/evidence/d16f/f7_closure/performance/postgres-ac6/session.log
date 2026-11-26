@@ -1,0 +1,5 @@
+up exit=0
+load exit=0
+census exit=0
+pg-drop exit=0
+done

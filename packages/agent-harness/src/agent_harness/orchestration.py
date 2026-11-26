@@ -126,10 +126,12 @@ from agent_harness.delegated_run import TREE_REF_DATA_KEY
 from agent_harness.delegation_issuer import DelegationIssuer, ParentContext
 from agent_harness.errors import HarnessStartupError
 from agent_harness.execution import (
+    SPECIALIST_WAIT_EXPIRED,
     EngineFactory,
     HarnessExecutionLoop,
     _add_usage,
     _cross_side_effect_boundary,
+    _mark_admitted,
     _model_options,
     _tree_ref,
 )
@@ -1124,6 +1126,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             checkpoint = await active.state.load(run_id, security_context)
         except (LookupError, ValueError):
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
+        _mark_admitted()  # the run's durable checkpoint exists
         definition = await runtime.resume_definition(checkpoint)
         capabilities = runtime.resolve_capabilities(self._registry, definition)
         ctx = await runtime.resume_step_context(security_context, capabilities, checkpoint)
@@ -1267,6 +1270,39 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             raise
         return await self._finish(capabilities, outcome, security_context, definition)
 
+    async def _expired_pause(
+        self, checkpoint: Checkpoint, state: RunState, security_context: SecurityContext
+    ) -> str | None:
+        """D16F F7 closure: an orchestrator run WAITING_ON_SPECIALISTS whose wait expired
+        (latched on read, CS-1 margin) settles ``specialist_wait_expired``; human reviews
+        follow the base rule. The wait is read as the run's original initiator (the wait
+        store is owner-only), rebuilt from the checkpoint exactly as recovery does. Pending
+        specialists are not contacted: each ends through its own expiry or reconciliation."""
+        pending = state.pending
+        if pending is None or pending.kind is not PauseKind.WAITING_ON_SPECIALISTS:
+            return await super()._expired_pause(checkpoint, state, security_context)
+        d = self._runtime.definition.definition
+        try:
+            initiator = _orch(state.data).initiator
+        except InternalError:
+            return None
+        owner = recovered_initiator_context(
+            security_context,
+            initiator,
+            tenant_id=d.tenant_id,
+            agent_id=d.agent_id,
+            now=self._runtime.now(),
+        )
+        try:
+            wait = await self._orchestration.waits.get_wait(
+                pending.review_id, state.execution.run_id, owner
+            )
+        except LookupError:
+            return None
+        if wait.effective_status(self._runtime.now()) is not SpecialistWaitStatus.EXPIRED:
+            return None
+        return SPECIALIST_WAIT_EXPIRED
+
     async def _recovered_context(self, run_id: RunId, recovery: SecurityContext) -> SecurityContext:
         """draft.14: a RECOVERY principal (operator, ``run:recover`` only, this tenant/agent)
         continues the run as its ORIGINAL initiator, rebuilt from the checkpoint with no
@@ -1278,6 +1314,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         active = self._runtime.resolve_resume_capabilities(self._registry)
         try:
             checkpoint = await active.state.load(run_id, recovery)
+            _mark_admitted()  # the run's durable checkpoint exists
             state = run_state_from_payload(
                 await self._payloads.get(recovery, checkpoint.payload_ref)
             )
