@@ -335,8 +335,8 @@ All on the final evidence-delivery tree. Evidence under `docs/architecture/evide
 | Dependency locks (11 projects, offline) | all consistent; no lock or pyproject change | `f7_evidence_delivery/lock_check.txt` |
 | Secret pattern scan (37 changed/added files) | 0 matches; evidence free of credentials | `f7_evidence_delivery/secret_scan.txt` |
 | Persistent databases | unchanged: `panasa` empty (`e3b0c442…b855`); `panasa_devact_0019` 23 migrations, 55 tables, 89 rows, `5cead44c…2052`; no disposable database left | `f7_evidence_delivery/db_fingerprint_after.txt` |
-| Tested vs committed code tree | tested `c1149a7ea1a93c8ceb92ea2466c4d01aa8049eac062b8d59f9cbee787f34a143` (1406 files, excludes `docs/`), unchanged from before the gate to after the emulator and Terraform runs; committed: ⟨HEAD DIGEST⟩ | `f7_evidence_delivery/code_tree_digest_before_gate.txt` |
-| Commits | ⟨COMMITS⟩ | — |
+| Tested vs committed code tree | tested `c1149a7ea1a93c8ceb92ea2466c4d01aa8049eac062b8d59f9cbee787f34a143` (1406 files, excludes `docs/`), unchanged from before the gate to after the emulator and Terraform runs; committed (`tree_digest.py head` on `abddf03`): **identical** | `f7_evidence_delivery/code_tree_digest_before_gate.txt` |
+| Commits | evidence-delivery implementation `abddf03ce1ece72e6cfcd452752534e0b3748ad8` on `p0/runtime-delegation-slice` (parent `aa8c747`); this row was filled by a documentation-only follow-up commit (nothing outside `docs/` changed). Not pushed | — |
 
 **Emulator versus real AWS:** moto and the AWS Emulator show policy structure, write-once,
 checksums, Object Lock metadata and the verifier's reconciliation. They do **not** enforce
