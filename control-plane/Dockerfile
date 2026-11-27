@@ -10,7 +10,7 @@
 
 # Reviewed base (D16-E G2 re-pin, approved 2026-11-17; D16C2_DEPENDENCY_REVIEW.md §11):
 # python:3.12-slim = 3.12.16-slim-trixie, Debian 13. (compose keeps its own older pin.)
-ARG PYTHON_IMAGE=python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+ARG PYTHON_IMAGE=python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 # uv 0.12.3 (the version every uv.lock requires, >=0.12.3), linux/amd64 image digest.
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.3@sha256:2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc
 
@@ -59,7 +59,7 @@ LABEL org.opencontainers.image.title="panasa-factory-control-plane" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.base.name="docker.io/library/python:3.12-slim" \
-      org.opencontainers.image.base.digest="sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b"
+      org.opencontainers.image.base.digest="sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b"
 
 RUN groupadd --system --gid 10001 panasa \
     && useradd --system --uid 10001 --gid 10001 --no-create-home \

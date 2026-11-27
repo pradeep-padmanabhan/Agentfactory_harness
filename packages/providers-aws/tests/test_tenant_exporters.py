@@ -267,3 +267,54 @@ def test_a_run_audit_chain_is_stored_and_verified_from_its_genesis(
         "synthetic-a", "run-audit.production", acknowledged
     )
     assert report.ok, report.findings
+
+
+# --- AR-1124-15: tenant-to-bucket mapping and actual policy size -------------------------
+
+
+def test_the_bucket_plan_maps_each_tenant_once_and_measures_each_generated_policy() -> None:
+    from panasa_providers_aws.trust_audit_s3 import plan_evidence_buckets
+
+    first, second = _destination("evidence-cohort-1"), _destination("evidence-cohort-2")
+    plan = plan_evidence_buckets(
+        {first.bucket: first, second.bucket: second},
+        {
+            first.bucket: {"synthetic-a": TENANTS["synthetic-a"]},
+            second.bucket: {"synthetic-b": TENANTS["synthetic-b"]},
+        },
+        exporter_role_arn=EXPORTER,
+        migration_role_arn=MIGRATION,
+    )
+    assert plan.tenant_bucket == {"synthetic-a": first.bucket, "synthetic-b": second.bucket}
+    assert all(0 < size <= S3_BUCKET_POLICY_MAX_BYTES for size in plan.policy_bytes.values())
+
+
+def test_a_tenant_in_two_buckets_or_an_unknown_bucket_is_refused() -> None:
+    from panasa_providers_aws.trust_audit_s3 import plan_evidence_buckets
+
+    first, second = _destination("evidence-cohort-1"), _destination("evidence-cohort-2")
+    with pytest.raises(AuditDestinationError, match="evidence"):
+        plan_evidence_buckets(
+            {first.bucket: first},
+            {second.bucket: {"synthetic-a": TENANTS["synthetic-a"]}},
+            exporter_role_arn=EXPORTER,
+        )
+    with pytest.raises(AuditDestinationError):
+        plan_evidence_buckets(
+            {first.bucket: first, second.bucket: second},
+            {
+                first.bucket: {"synthetic-a": TENANTS["synthetic-a"]},
+                second.bucket: {"synthetic-a": TENANTS["synthetic-a"]},
+            },
+            exporter_role_arn=EXPORTER,
+        )
+
+
+def test_the_actual_generated_size_is_enforced_not_only_the_count() -> None:
+    """Very long role paths make even fewer than 25 tenants exceed 20 KB: refused by size."""
+    huge = {
+        f"t{i:02d}": f"arn:aws:iam::{WORKLOAD}:role/{'p' * 400}/exporter-t{i:02d}"
+        for i in range(MAX_TENANT_EXPORTERS_PER_BUCKET)
+    }
+    with pytest.raises(AuditDestinationError, match="too_large"):
+        iam_policies(_destination(), EXPORTER, tenant_exporter_role_arns=huge)

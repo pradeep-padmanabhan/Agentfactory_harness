@@ -138,3 +138,25 @@ for the separate exception review.
   inactive.
 - The F7 evaluation image `panasa/agent-runtime:f7-eval-profile` is never promoted, signed or
   attested.
+
+## Authorisation and recorded content-delivery destinations (AR-1124-15, 2026-11-27)
+
+N-1 to N-4 were **authorised** by the project owner (AR-1124-15), limited to the destinations,
+tools, versions, dependency artefacts, integrity checks and repository changes above. Recorded
+here BEFORE access, as the conditions require: the content-delivery hosts that the documented
+destinations redirect to (same publishers; no other operation):
+
+| Documented destination | Content delivery it redirects to |
+|---|---|
+| Docker Hub (`registry-1.docker.io`, `auth.docker.io`) | `production.cloudflare.docker.com` (Docker Hub content CDN) |
+| `ghcr.io` | `pkg-containers.githubusercontent.com` (GHCR blob storage) |
+| `github.com/<publisher>/releases` | `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (release asset storage) |
+| `grype.anchore.io` | the database archive URL named in its own `latest.json` listing (recorded with the download) |
+| Trivy image cosign signature (keyless `aquasecurity` identity, documented integrity check) | Sigstore public-good trust root and transparency log: `tuf-repo-cdn.sigstore.dev`, `rekor.sigstore.dev` (verification only; no signing, no upload) |
+
+Trivy's own version check and telemetry are disabled (`--skip-version-check`); its databases are
+pulled only from the documented `ghcr.io` repositories (explicit `--db-repository`,
+`--java-db-repository`, `--checks-bundle-repository`), never from Trivy's default mirror.
+Semgrep rule packs are fetched once from `semgrep.dev` and run from the saved files with
+`--metrics=off` and the version check disabled. No repository source code, credential, customer
+information or secret is transmitted.

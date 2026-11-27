@@ -805,6 +805,47 @@ def iam_policies(
     return {"exporter": exporter, "verifier": verifier, "bucket": bucket_policy}
 
 
+@dataclass(frozen=True, slots=True)
+class EvidenceBucketPlan:
+    """D16F F7 final acceptance (AR-1124-15): the tenant-to-evidence-bucket mapping and the
+    ACTUAL generated bucket-policy size per bucket."""
+
+    tenant_bucket: dict[str, str]
+    policy_bytes: dict[str, int]
+
+
+def plan_evidence_buckets(
+    destinations: Mapping[str, AuditDestination],
+    assignments: Mapping[str, Mapping[str, str]],
+    *,
+    exporter_role_arn: str,
+    migration_role_arn: str | None = None,
+) -> EvidenceBucketPlan:
+    """Validate a sharded evidence layout before provisioning: every bucket in ``assignments``
+    (bucket -> {tenant -> exporter role}) has a destination; a tenant is assigned to exactly
+    ONE bucket; each bucket's policy is GENERATED and its real compact size checked against
+    the 20 KB limit (the 25-per-bucket count is a provisional implementation cap, not an AWS
+    limit). Returns the reliable tenant -> bucket mapping."""
+    tenant_bucket: dict[str, str] = {}
+    sizes: dict[str, int] = {}
+    for bucket, tenants in sorted(assignments.items()):
+        destination = destinations.get(bucket)
+        if destination is None or destination.bucket != bucket:
+            raise _misconfigured("evidence_bucket_unknown")
+        for tenant in tenants:
+            if tenant in tenant_bucket:
+                raise _misconfigured("tenant_assigned_to_two_buckets")
+            tenant_bucket[tenant] = bucket
+        policy = iam_policies(
+            destination,
+            exporter_role_arn,
+            migration_role_arn=migration_role_arn,
+            tenant_exporter_role_arns=tenants,
+        )["bucket"]
+        sizes[bucket] = compact_size(policy)
+    return EvidenceBucketPlan(tenant_bucket, sizes)
+
+
 def bucket_policy_findings(
     s3_client: Any, destination: AuditDestination, expected: Mapping[str, Any]
 ) -> list[str]:
@@ -890,6 +931,7 @@ __all__ = [
     "AuditDestination",
     "AuditDestinationError",
     "AuditObject",
+    "EvidenceBucketPlan",
     "Finding",
     "S3ObjectLockAuditStore",
     "ScheduledVerification",
@@ -901,6 +943,7 @@ __all__ = [
     "compact_size",
     "custody_findings",
     "iam_policies",
+    "plan_evidence_buckets",
     "run_audit_objects",
     "tenant_exporter_policy",
 ]

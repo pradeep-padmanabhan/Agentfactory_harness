@@ -50,6 +50,11 @@ variable "retention_days" {
   default = 1
 }
 
+output "tenant_evidence_buckets" {
+  description = "D16F F7 final acceptance: tenant => evidence bucket (each tenant in exactly one bucket; shards add their own module instance and merge into this map)"
+  value       = { for tenant in sort(keys(var.tenant_exporter_role_arns)) : tenant => module.audit.bucket_name }
+}
+
 output "audit_bucket_name" {
   value = module.audit.bucket_name
 }
