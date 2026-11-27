@@ -390,3 +390,16 @@ sign/verify mechanics. **It does not prove that production signing or deployment
 | Full local regression gate | **FAILED** (3 attempts; root cause of the recovery-test failures open) |
 | Release | **not release-ready and not production-ready** |
 | Next milestone | controlled Git push and CI verification, after the container remediation decision |
+
+## 16. Commit record
+
+- **Validation commit:** `d362a70bd0f0b459da07dc95c3a381bc652b866b`, local branch
+  `p0/runtime-delegation-slice`; not pushed.
+- **Committed code tree:** `tree_digest.py head` on that commit gives `b6ddc365…`, 1406 files. This
+  is **identical** to the tested tree.
+- **Image build source:** commit `f84e427`. Image digests:
+  - runtime `094617af…`;
+  - control-plane `348e4949…`;
+  - decision-authority `b773fe1d…`.
+
+  The validation commit changes only workflows, a test and docs. None of these is part of an image.
