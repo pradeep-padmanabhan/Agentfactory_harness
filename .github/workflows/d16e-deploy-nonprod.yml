@@ -1,7 +1,8 @@
 # D16E Panasa non-production deployment (PREPARED, NOT ACTIVATED).
 #
 # Manual trigger only. Nothing here may run until the deployment approval (D16E §7, approvals
-# A-E) is recorded and every `@PIN_REQUIRED` is replaced with a reviewed commit SHA.
+# A-E) is recorded. Actions are pinned to reviewed full commit SHAs and images to verified
+# digests (N-2, AR-1124-15, 2026-11-27).
 #
 # - No stored AWS access keys: each job federates with GitHub OIDC into a role created by the
 #   cicd-workload stack, bound to ONE GitHub environment.
@@ -54,15 +55,15 @@ jobs:
     outputs:
       plan_sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@PIN_REQUIRED
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.NONPROD_PLAN_ROLE_ARN }}
           aws-region: eu-west-2
           role-session-name: panasa-nonprod-plan-${{ github.run_id }}
-      - uses: hashicorp/setup-terraform@PIN_REQUIRED
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: "1.15.8"
       - name: plan
@@ -76,7 +77,7 @@ jobs:
       - id: digest
         working-directory: ${{ env.STACK_DIR }}
         run: echo "sha256=$(sha256sum plan.bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@PIN_REQUIRED
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plan-${{ inputs.stack }}
           path: |
@@ -97,12 +98,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.NONPROD_SIGNER_ROLE_ARN }}
           aws-region: eu-west-2
-      - uses: aws-actions/amazon-ecr-login@PIN_REQUIRED
-      - uses: sigstore/cosign-installer@PIN_REQUIRED
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: every reference to sign is a digest
         run: |
           refs="${{ vars.NONPROD_IMAGE_REFERENCES }}"
@@ -119,7 +120,7 @@ jobs:
       - name: attest the SBOM (syft SPDX) to each signed digest
         run: |
           for ref in ${{ vars.NONPROD_IMAGE_REFERENCES }}; do
-            docker run --rm -v "${HOME}/.docker:/root/.docker:ro" anchore/syft@PIN_REQUIRED \
+            docker run --rm -v "${HOME}/.docker:/root/.docker:ro" anchore/syft@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa \
               "$ref" -o spdx-json > sbom.spdx.json
             cosign attest --yes --key "awskms:///${{ vars.NONPROD_IMAGE_SIGNING_KEY_ARN }}" \
               --type spdxjson --predicate sbom.spdx.json "$ref"
@@ -145,12 +146,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.NONPROD_SIGNER_ROLE_ARN }}
           aws-region: eu-west-2
-      - uses: aws-actions/amazon-ecr-login@PIN_REQUIRED
-      - uses: sigstore/cosign-installer@PIN_REQUIRED
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: cosign verify + verify-attestation (digest, signature, SBOM attestation)
         run: |
           refs="${{ vars.NONPROD_IMAGE_REFERENCES }}"
@@ -180,22 +181,22 @@ jobs:
         run: |
           test "${{ needs.plan.outputs.plan_sha256 }}" = "${{ inputs.approved_plan_sha256 }}" \
             || { echo "plan digest differs from the approved digest: refusing"; exit 1; }
-      - uses: actions/checkout@PIN_REQUIRED
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@PIN_REQUIRED
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plan-${{ inputs.stack }}
           path: ${{ env.STACK_DIR }}
       - name: re-check the downloaded plan digest
         working-directory: ${{ env.STACK_DIR }}
         run: echo "${{ inputs.approved_plan_sha256 }}  plan.bin" | sha256sum -c -
-      - uses: aws-actions/configure-aws-credentials@PIN_REQUIRED
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.NONPROD_APPLY_ROLE_ARN }}
           aws-region: eu-west-2
           role-session-name: panasa-nonprod-apply-${{ github.run_id }}
-      - uses: hashicorp/setup-terraform@PIN_REQUIRED
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: "1.15.8"
       - name: apply exactly the approved plan, then prove no drift remains

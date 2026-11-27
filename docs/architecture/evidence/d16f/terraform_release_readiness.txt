@@ -1,0 +1,38 @@
+Terraform v1.15.8
+provider dir (offline): E:/Generic Agent Creation/Worspace/Agent Hareness/Panasa Agent Factory/deploy/aws/modules/tenant_runtime/.terraform/providers; init -lockfile=readonly
+validate environments/nonprod/agent-runtime-example/: Success! The configuration is valid.  
+validate environments/nonprod/cicd-logging/: Success! The configuration is valid.  
+validate environments/nonprod/cicd-workload/: Success! The configuration is valid.  
+validate environments/nonprod/logging/: Success! The configuration is valid.  
+validate environments/nonprod/network/: Success! The configuration is valid.  
+validate environments/nonprod/platform/: Success! The configuration is valid.  
+validate environments/nonprod/security-evidence/: Success! The configuration is valid.  
+validate environments/nonprod/security-keys/: Success! The configuration is valid.  
+init FAILED environments/nonprod/security-trust/: [31m│[0m [0mversions are specified, run the following command:
+[31m│[0m [0m    terraform providers
+[31m╵[0m[0m
+validate environments/nonprod/security-trust/: Success! The configuration is valid.  
+validate environments/nonprod/state/: Success! The configuration is valid.  
+validate environments/nonprod/tenant-runtime/: Success! The configuration is valid.  
+test modules/activation_trust/: Success! 15 passed, 0 failed.
+test modules/agent_runtime/: Success! 3 passed, 0 failed.
+test modules/artifact_store/: Success! 5 passed, 0 failed.
+test modules/audit_bucket/: Success! 8 passed, 0 failed.
+test modules/cicd_roles/: Success! 6 passed, 0 failed.
+test modules/deployment_guard/: Success! 12 passed, 0 failed.
+test modules/ecr/: Success! 2 passed, 0 failed.
+test modules/ecs_service/: Success! 12 passed, 0 failed.
+test modules/evidence_monitoring/: Success! 4 passed, 0 failed.
+test modules/network/: Success! 4 passed, 0 failed.
+test modules/revocation_ledger/: Success! 8 passed, 0 failed.
+test modules/tenant_runtime/: Success! 28 passed, 0 failed.
+fmt -check: clean
+exit=1
+
+Note (pre-existing, not a regression): environments/nonprod/security-trust/.terraform.lock.hcl pins
+hashicorp/aws 5.100.0 (committed in c62294e, D16E), while the other ten stacks and the offline
+provider directory use 6.73.0. An offline `init -lockfile=readonly` therefore cannot install the
+locked version; `validate` ran against the 5.100.0 provider already present in the stack's local
+.terraform directory, exactly as in the earlier runs (whose loops did not record init output).
+No lockfile was changed (`git status deploy` clean). Proposed: align security-trust to 6.73.0 in a
+reviewed change (not done here).

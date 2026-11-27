@@ -1,0 +1,88 @@
+# Network operations log (AR-1124-15). One line per external operation: UTC time, destination, purpose.
+- 2026-11-27T11:43:26Z grype.anchore.io GET /databases/v6/latest.json (grype DB listing)
+- 2026-11-27T11:44:05Z grype.anchore.io GET /databases/v6/vulnerability-db_v6.1.10_2026-11-27T00:21:50Z_1795760531.tar.zst (grype DB archive)
+- 2026-11-27T11:54:27Z github.com HEAD /sigstore/cosign/releases/latest (latest release tag)
+- 2026-11-27T11:54:28Z github.com HEAD /gitleaks/gitleaks/releases/latest (latest release tag)
+- 2026-11-27T11:54:28Z github.com HEAD /trufflesecurity/trufflehog/releases/latest (latest release tag)
+- 2026-11-27T11:54:47Z github.com GET sigstore/cosign/releases/download/v3.1.6/cosign_checksums.txt (cosign checksums)
+- 2026-11-27T11:54:49Z github.com GET gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt (gitleaks checksums)
+- 2026-11-27T11:54:50Z github.com GET trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_checksums.txt (trufflehog checksums)
+- 2026-11-27T11:55:32Z github.com GET sigstore/cosign/releases/download/v3.1.6/cosign-windows-amd64.exe (cosign binary) -> 200
+- 2026-11-27T11:55:33Z github.com GET sigstore/cosign/releases/download/v3.1.6/cosign-windows-amd64.exe.sigstore.json (cosign signature material) -> 200
+- 2026-11-27T11:55:34Z github.com GET sigstore/cosign/releases/download/v3.1.6/cosign-windows-amd64.exe-keyless.sig (cosign signature material) -> 404
+- 2026-11-27T11:55:35Z github.com GET sigstore/cosign/releases/download/v3.1.6/cosign-windows-amd64.exe-keyless.pem (cosign signature material) -> 404
+- 2026-11-27T11:55:38Z github.com GET gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip (gitleaks binary) -> 200
+- 2026-11-27T11:55:51Z github.com GET trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_windows_amd64.tar.gz (trufflehog binary) -> 200
+- 2026-11-27T11:55:52Z github.com GET trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_checksums.txt.pem (trufflehog checksum signature) -> 200
+- 2026-11-27T11:55:53Z github.com GET trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_checksums.txt.sig (trufflehog checksum signature) -> 200
+- 2026-11-27T11:55:54Z github.com GET trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_checksums.txt.sigstore.json (trufflehog checksum signature) -> 404
+- 2026-11-27T11:56:34Z tuf-repo-cdn.sigstore.dev / rekor.sigstore.dev (cosign keyless verification of the cosign and trufflehog release signatures)
+- 2026-11-27T11:57:53Z ghcr.io manifest aquasecurity/trivy:latest (resolve current release digest)
+- 2026-11-27T11:58:09Z ghcr.io + tuf-repo-cdn.sigstore.dev / rekor.sigstore.dev (cosign verify of the Trivy image signature)
+- 2026-11-27T11:59:11Z ghcr.io pull aquasecurity/trivy@sha256:8f6bb947… (Trivy v0.76.2 image)
+- 2026-11-27T12:04:36Z ghcr.io aquasecurity/trivy-db and trivy-java-db (Trivy databases, explicit repositories)
+- 2026-11-27T12:06:21Z pypi.org / files.pythonhosted.org (bandit and semgrep wheels for an isolated tool environment)
+- 2026-11-27T12:07:25Z pypi.org / files.pythonhosted.org (setuptools 80.9.0 wheel: semgrep runtime dependency, pkg_resources)
+- 2026-11-27T12:08:11Z semgrep.dev GET /c/p/python (Semgrep rule pack) -> 200
+- 2026-11-27T12:08:13Z semgrep.dev GET /c/p/security-audit (Semgrep rule pack) -> 200
+- 2026-11-27T12:08:25Z registry-1.docker.io / auth.docker.io manifest library/python:3.12-slim (resolve base digest)
+- 2026-11-27T12:08:45Z github.com git clone (shallow, sparse) docker-library/repo-info (base digest cross-check)
+- 2026-11-27T12:09:12Z registry-1.docker.io + Docker Hub CDN pull library/python@sha256:191083cd… (refreshed base image)
+- 2026-11-27T12:11:00Z pypi.org / files.pythonhosted.org + Docker Hub/ghcr.io (release image builds: locked wheels by hash, base and uv images by digest)
+- 2026-11-27T12:29:39Z github.com HEAD /actions/checkout/releases/latest
+- 2026-11-27T12:29:40Z github.com git ls-remote actions/checkout refs/tags/v7.0.1
+- 2026-11-27T12:29:41Z api.github.com GET /repos/actions/checkout/commits/v7.0.1
+- 2026-11-27T12:29:41Z github.com HEAD /actions/upload-artifact/releases/latest
+- 2026-11-27T12:29:42Z github.com git ls-remote actions/upload-artifact refs/tags/v7.0.2
+- 2026-11-27T12:29:43Z api.github.com GET /repos/actions/upload-artifact/commits/v7.0.2
+- 2026-11-27T12:29:43Z github.com HEAD /actions/download-artifact/releases/latest
+- 2026-11-27T12:29:44Z github.com git ls-remote actions/download-artifact refs/tags/v8.0.2
+- 2026-11-27T12:29:45Z api.github.com GET /repos/actions/download-artifact/commits/v8.0.2
+- 2026-11-27T12:29:45Z github.com HEAD /astral-sh/setup-uv/releases/latest
+- 2026-11-27T12:29:46Z github.com git ls-remote astral-sh/setup-uv refs/tags/v10.4.0
+- 2026-11-27T12:29:47Z api.github.com GET /repos/astral-sh/setup-uv/commits/v10.4.0
+- 2026-11-27T12:29:47Z github.com HEAD /aws-actions/configure-aws-credentials/releases/latest
+- 2026-11-27T12:29:48Z github.com git ls-remote aws-actions/configure-aws-credentials refs/tags/v6.3.1
+- 2026-11-27T12:29:49Z api.github.com GET /repos/aws-actions/configure-aws-credentials/commits/v6.3.1
+- 2026-11-27T12:29:49Z github.com HEAD /aws-actions/amazon-ecr-login/releases/latest
+- 2026-11-27T12:29:50Z github.com git ls-remote aws-actions/amazon-ecr-login refs/tags/v2.2.0
+- 2026-11-27T12:29:51Z api.github.com GET /repos/aws-actions/amazon-ecr-login/commits/v2.2.0
+- 2026-11-27T12:29:51Z github.com HEAD /hashicorp/setup-terraform/releases/latest
+- 2026-11-27T12:29:52Z github.com git ls-remote hashicorp/setup-terraform refs/tags/v4.0.1
+- 2026-11-27T12:29:53Z api.github.com GET /repos/hashicorp/setup-terraform/commits/v4.0.1
+- 2026-11-27T12:29:53Z github.com HEAD /gitleaks/gitleaks-action/releases/latest
+- 2026-11-27T12:29:54Z github.com git ls-remote gitleaks/gitleaks-action refs/tags/v3.0.0
+- 2026-11-27T12:29:55Z api.github.com GET /repos/gitleaks/gitleaks-action/commits/v3.0.0
+- 2026-11-27T12:29:55Z github.com HEAD /google/osv-scanner-action/releases/latest
+- 2026-11-27T12:29:56Z github.com git ls-remote google/osv-scanner-action refs/tags/v2.7.1
+- 2026-11-27T12:29:56Z api.github.com GET /repos/google/osv-scanner-action/commits/v2.7.1
+- 2026-11-27T12:29:57Z github.com HEAD /sigstore/cosign-installer/releases/latest
+- 2026-11-27T12:29:58Z github.com git ls-remote sigstore/cosign-installer refs/tags/v4.1.4
+- 2026-11-27T12:29:58Z api.github.com GET /repos/sigstore/cosign-installer/commits/v4.1.4
+- 2026-11-27T12:29:59Z github.com HEAD /aquasecurity/trivy-action/releases/latest
+- 2026-11-27T12:30:00Z github.com git ls-remote aquasecurity/trivy-action refs/tags/v0.36.0
+- 2026-11-27T12:30:00Z api.github.com GET /repos/aquasecurity/trivy-action/commits/v0.36.0
+- 2026-11-27T12:30:01Z github.com HEAD /trufflesecurity/trufflehog/releases/latest
+- 2026-11-27T12:30:01Z github.com git ls-remote trufflesecurity/trufflehog refs/tags/v3.100.1
+- 2026-11-27T12:30:02Z api.github.com GET /repos/trufflesecurity/trufflehog/commits/v3.100.1
+- 2026-11-27T12:30:03Z github.com HEAD /docker/setup-buildx-action/releases/latest
+- 2026-11-27T12:30:04Z github.com git ls-remote docker/setup-buildx-action refs/tags/v4.4.1
+- 2026-11-27T12:30:04Z api.github.com GET /repos/docker/setup-buildx-action/commits/v4.4.1
+- 2026-11-27T12:30:15Z github.com git clone (shallow) actions/checkout@v7.0.1 (action review)
+- 2026-11-27T12:30:17Z github.com git clone (shallow) actions/upload-artifact@v7.0.2 (action review)
+- 2026-11-27T12:30:20Z github.com git clone (shallow) actions/download-artifact@v8.0.2 (action review)
+- 2026-11-27T12:30:22Z github.com git clone (shallow) astral-sh/setup-uv@v10.4.0 (action review)
+- 2026-11-27T12:30:25Z github.com git clone (shallow) aws-actions/configure-aws-credentials@v6.3.1 (action review)
+- 2026-11-27T12:30:27Z github.com git clone (shallow) aws-actions/amazon-ecr-login@v2.2.0 (action review)
+- 2026-11-27T12:30:29Z github.com git clone (shallow) hashicorp/setup-terraform@v4.0.1 (action review)
+- 2026-11-27T12:30:31Z github.com git clone (shallow) gitleaks/gitleaks-action@v3.0.0 (action review)
+- 2026-11-27T12:30:32Z github.com git clone (shallow) google/osv-scanner-action@v2.7.1 (action review)
+- 2026-11-27T12:30:34Z github.com git clone (shallow) sigstore/cosign-installer@v4.1.4 (action review)
+- 2026-11-27T12:30:36Z github.com git clone (shallow) aquasecurity/trivy-action@v0.36.0 (action review)
+- 2026-11-27T12:30:50Z github.com git clone (shallow) trufflesecurity/trufflehog@v3.100.1 (action review)
+- 2026-11-27T12:30:54Z github.com git clone (shallow) docker/setup-buildx-action@v4.4.1 (action review)
+- 2026-11-27T12:31:40Z github.com git fetch (depth 1) aquasecurity/setup-trivy@3fb12ec1 (transitive action review)
+- 2026-11-27T12:32:11Z registry-1.docker.io manifest anchore/grype:v0.120.1 (image digest for N-2 pin)
+- 2026-11-27T12:32:14Z registry-1.docker.io manifest anchore/syft:v1.54.1 (image digest for N-2 pin)
+- 2026-11-27T12:32:16Z registry-1.docker.io manifest aquasec/trivy:0.76.2 (image digest for N-2 pin)
+- 2026-11-27T12:32:43Z registry-1.docker.io manifest anchore/grype@sha256:2b09e745… (confirm the validated digest is published)

@@ -1,0 +1,5191 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.76.2"
+  },
+  "ReportID": "01a21cf9-fd4e-764a-b849-0a0ad6e0ad30",
+  "CreatedAt": "2026-11-27T12:27:55.086415708Z",
+  "ArtifactName": "/src",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "control-plane/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-factory-api@0.7.2",
+          "Name": "panasa-factory-api",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-factory-api@0.7.2",
+            "UID": "ba454b49cc36003e"
+          },
+          "Version": "0.7.2",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "fastapi@0.141.1",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-factory-api@0.7.2",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-postgres@0.5.0",
+            "panasa-rag-engine@0.4.1",
+            "starlette@1.6.0",
+            "uvicorn@0.52.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "e5f2977de3aabb34"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fastapi@0.141.1",
+          "Name": "fastapi",
+          "Identifier": {
+            "PURL": "pkg:pypi/fastapi@0.141.1",
+            "UID": "4c8623ffec737c05"
+          },
+          "Version": "0.141.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "pydantic@2.14.1",
+            "starlette@1.6.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "e5654fe720690ea8"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "d413a591fb79f393"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "e72313cc2c5fce3c"
+          },
+          "Version": "0.5.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "714b7a770c7240ba"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "starlette@1.6.0",
+          "Name": "starlette",
+          "Identifier": {
+            "PURL": "pkg:pypi/starlette@1.6.0",
+            "UID": "2813ec755dcbe447"
+          },
+          "Version": "1.6.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uvicorn@0.52.4",
+          "Name": "uvicorn",
+          "Identifier": {
+            "PURL": "pkg:pypi/uvicorn@0.52.4",
+            "UID": "97dcc6f8e4f83e1"
+          },
+          "Version": "0.52.4",
+          "Relationship": "direct",
+          "DependsOn": [
+            "click@8.4.2",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "397848f545d8dfdb"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "889de9b37146f2ba"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "122248e95e5c5074"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "befa3f79b256fbd3"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "813672339c819e5e"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "cb89a96156e87269"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "3f70f233ad754548"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.4.2",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.4.2",
+            "UID": "e58bfe4a0a1f1aa6"
+          },
+          "Version": "8.4.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "a43c48b43f123598"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "9faa868ce3ced79d"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "7fb1861f7b13066a"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "1b9fedc36ca3fdc0"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "84686f229de02076"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "a623fa94d430ac36"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "7d42e75312fb104b"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "82bf959189d2aaf5"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "4b02fd79c42f91aa"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "fb34b99181c6e208"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "782b7f6b6c1b8c17"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "93d1200d82ab8abd"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "aa0767ee7d1936db"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "decision-authority/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-decision-authority@0.1.0",
+          "Name": "panasa-decision-authority",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-decision-authority@0.1.0",
+            "UID": "a5264675ba6b7a50"
+          },
+          "Version": "0.1.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "fastapi@0.141.1",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-postgres@0.5.0",
+            "starlette@1.6.0",
+            "uvicorn@0.52.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "edcf84a8c24287a"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fastapi@0.141.1",
+          "Name": "fastapi",
+          "Identifier": {
+            "PURL": "pkg:pypi/fastapi@0.141.1",
+            "UID": "b6d39c02cc7a38f7"
+          },
+          "Version": "0.141.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "pydantic@2.14.1",
+            "starlette@1.6.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "e21a672be6a0eefe"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "4bfe14e3f8c9c179"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "9bfc3a4860742fa5"
+          },
+          "Version": "0.5.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "starlette@1.6.0",
+          "Name": "starlette",
+          "Identifier": {
+            "PURL": "pkg:pypi/starlette@1.6.0",
+            "UID": "517be53a4b6a1fb5"
+          },
+          "Version": "1.6.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uvicorn@0.52.4",
+          "Name": "uvicorn",
+          "Identifier": {
+            "PURL": "pkg:pypi/uvicorn@0.52.4",
+            "UID": "c7184d43f3c212fb"
+          },
+          "Version": "0.52.4",
+          "Relationship": "direct",
+          "DependsOn": [
+            "click@8.4.2",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "91fa327bfe59bb0d"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "3eb97f5e4fafc1f8"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "8308f421317c24de"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "4193b76746d107c1"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "5c4f1adfd33ef8ac"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "c918dabfb7635f97"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "68e4d7c085be144c"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.4.2",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.4.2",
+            "UID": "99c3030c57b27070"
+          },
+          "Version": "8.4.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "b137260094ad3e82"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "ab530b89805f12df"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "56ad44c610fcb28"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "9fa74572d122527e"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.11",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.11",
+            "UID": "73f10d927298e7f0"
+          },
+          "Version": "3.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "3abbd75972a10734"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "eec13cb3b872c151"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "4b11993be6828de7"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "2ad7d24f7d64ba08"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "738261f139ee677a"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "78b181a6d9c1131"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "e254c1f35176b78b"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "5b91d44850c3d2e1"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/agent-harness/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "bec087b63ad6f135"
+          },
+          "Version": "0.16.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "2e40aab9d30a89da"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "165a64ef7cffd51e"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "2990d5cd9233da00"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "a2b1ca75fbba3c0e"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "2a7e87563ae6ee4"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "2e9885ce05c68a76"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "4b37a541fcf633f3"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "63251c5cf98b333d"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "eeaee2701dcb9f47"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/langgraph-adapter/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-langgraph-adapter@0.3.7",
+          "Name": "panasa-langgraph-adapter",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-langgraph-adapter@0.3.7",
+            "UID": "3389b69723a851be"
+          },
+          "Version": "0.3.7",
+          "Relationship": "root",
+          "DependsOn": [
+            "langgraph-checkpoint@4.3.0",
+            "langgraph@1.2.15",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph@1.2.15",
+          "Name": "langgraph",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph@1.2.15",
+            "UID": "4d97db381bc88c3d"
+          },
+          "Version": "1.2.15",
+          "Relationship": "direct",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0",
+            "langgraph-prebuilt@1.1.1",
+            "langgraph-sdk@0.4.7",
+            "pydantic@2.14.1",
+            "xxhash@4.0.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-checkpoint@4.3.0",
+          "Name": "langgraph-checkpoint",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-checkpoint@4.3.0",
+            "UID": "faca891f3d245398"
+          },
+          "Version": "4.3.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "ormsgpack@1.12.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "41fbc41919548ff6"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "4d064881191f621c"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "34613d868f501522"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "certifi@2026.10.19",
+          "Name": "certifi",
+          "Identifier": {
+            "PURL": "pkg:pypi/certifi@2026.10.19",
+            "UID": "42e979e88b2e8dc3"
+          },
+          "Version": "2026.10.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "charset-normalizer@3.5.2",
+          "Name": "charset-normalizer",
+          "Identifier": {
+            "PURL": "pkg:pypi/charset-normalizer@3.5.2",
+            "UID": "b482329eabe2d5fe"
+          },
+          "Version": "3.5.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "distro@1.9.0",
+          "Name": "distro",
+          "Identifier": {
+            "PURL": "pkg:pypi/distro@1.9.0",
+            "UID": "3dfb8ec035b6d008"
+          },
+          "Version": "1.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "8d65e6f31b0df9f"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore@1.0.9",
+          "Name": "httpcore",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore@1.0.9",
+            "UID": "16d2d97d7a703155"
+          },
+          "Version": "1.0.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore2@2.13.1",
+          "Name": "httpcore2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore2@2.13.1",
+            "UID": "b091bf7b635bf708"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "h11@0.16.0",
+            "truststore@0.10.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx@0.28.1",
+          "Name": "httpx",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx@0.28.1",
+            "UID": "9998d05222a2e790"
+          },
+          "Version": "0.28.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "certifi@2026.10.19",
+            "httpcore@1.0.9",
+            "idna@3.20"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2@2.13.1",
+          "Name": "httpx2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2@2.13.1",
+            "UID": "35b2e9f605ab6fca"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "httpcore2@2.13.1",
+            "httpx2-jsfetch@1.0",
+            "idna@3.20",
+            "truststore@0.10.5",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2-jsfetch@1.0",
+          "Name": "httpx2-jsfetch",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2-jsfetch@1.0",
+            "UID": "e3e2eae8ff9ffc32"
+          },
+          "Version": "1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "20f505f61926d684"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpatch@1.35",
+          "Name": "jsonpatch",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpatch@1.35",
+            "UID": "5870b880f4dc6db1"
+          },
+          "Version": "1.35",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jsonpointer@3.2.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpointer@3.2.1",
+          "Name": "jsonpointer",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpointer@3.2.1",
+            "UID": "ff30b82b51db3df8"
+          },
+          "Version": "3.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-core@1.6.11",
+          "Name": "langchain-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-core@1.6.11",
+            "UID": "cf43c4535e5486b1"
+          },
+          "Version": "1.6.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "jsonpatch@1.35",
+            "langchain-protocol@0.0.19",
+            "langsmith@0.14.9",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "pyyaml@6.0.3",
+            "tenacity@9.2.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-protocol@0.0.19",
+          "Name": "langchain-protocol",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-protocol@0.0.19",
+            "UID": "3b911f78323a1b4e"
+          },
+          "Version": "0.0.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-prebuilt@1.1.1",
+          "Name": "langgraph-prebuilt",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-prebuilt@1.1.1",
+            "UID": "cb79eed9eaba5adc"
+          },
+          "Version": "1.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-sdk@0.4.7",
+          "Name": "langgraph-sdk",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-sdk@0.4.7",
+            "UID": "d78f3c3165c49229"
+          },
+          "Version": "0.4.7",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "langchain-core@1.6.11",
+            "langchain-protocol@0.0.19",
+            "orjson@3.13.0",
+            "websockets@16.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langsmith@0.14.9",
+          "Name": "langsmith",
+          "Identifier": {
+            "PURL": "pkg:pypi/langsmith@0.14.9",
+            "UID": "b56505b912cdc18a"
+          },
+          "Version": "0.14.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "distro@1.9.0",
+            "httpx2@2.13.1",
+            "orjson@3.13.0",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "requests-toolbelt@1.0.0",
+            "requests@2.34.2",
+            "sniffio@1.3.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1",
+            "websockets@16.1.1",
+            "xxhash@4.0.1",
+            "zstandard@0.25.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "orjson@3.13.0",
+          "Name": "orjson",
+          "Identifier": {
+            "PURL": "pkg:pypi/orjson@3.13.0",
+            "UID": "a9e4ce000b4ac8ed"
+          },
+          "Version": "3.13.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "ormsgpack@1.12.2",
+          "Name": "ormsgpack",
+          "Identifier": {
+            "PURL": "pkg:pypi/ormsgpack@1.12.2",
+            "UID": "1bf0820b7a1578fa"
+          },
+          "Version": "1.12.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "packaging@26.3",
+          "Name": "packaging",
+          "Identifier": {
+            "PURL": "pkg:pypi/packaging@26.3",
+            "UID": "cf337e9a50faa134"
+          },
+          "Version": "26.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "9a3ca21b8a1f6cc"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "9b8d86d2dcff1c89"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pyyaml@6.0.3",
+          "Name": "pyyaml",
+          "Identifier": {
+            "PURL": "pkg:pypi/pyyaml@6.0.3",
+            "UID": "ed7c6d22c72c340c"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests@2.34.2",
+          "Name": "requests",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests@2.34.2",
+            "UID": "38e30a895f4492fa"
+          },
+          "Version": "2.34.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "charset-normalizer@3.5.2",
+            "idna@3.20",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests-toolbelt@1.0.0",
+          "Name": "requests-toolbelt",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests-toolbelt@1.0.0",
+            "UID": "2576855c8fc711ee"
+          },
+          "Version": "1.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "requests@2.34.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "sniffio@1.3.1",
+          "Name": "sniffio",
+          "Identifier": {
+            "PURL": "pkg:pypi/sniffio@1.3.1",
+            "UID": "88498ee21afd5166"
+          },
+          "Version": "1.3.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tenacity@9.2.1",
+          "Name": "tenacity",
+          "Identifier": {
+            "PURL": "pkg:pypi/tenacity@9.2.1",
+            "UID": "c7489b977a041773"
+          },
+          "Version": "9.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "truststore@0.10.5",
+          "Name": "truststore",
+          "Identifier": {
+            "PURL": "pkg:pypi/truststore@0.10.5",
+            "UID": "ac94324925d9d20c"
+          },
+          "Version": "0.10.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "30bb0f29c78078d1"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "901835711b9ff487"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "81c6eeb5721c2dd1"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uuid-utils@0.17.1",
+          "Name": "uuid-utils",
+          "Identifier": {
+            "PURL": "pkg:pypi/uuid-utils@0.17.1",
+            "UID": "b882da59fe683a1d"
+          },
+          "Version": "0.17.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "websockets@16.1.1",
+          "Name": "websockets",
+          "Identifier": {
+            "PURL": "pkg:pypi/websockets@16.1.1",
+            "UID": "947afbcc10b13ae9"
+          },
+          "Version": "16.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "xxhash@4.0.1",
+          "Name": "xxhash",
+          "Identifier": {
+            "PURL": "pkg:pypi/xxhash@4.0.1",
+            "UID": "326be0d3febf2643"
+          },
+          "Version": "4.0.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "zstandard@0.25.0",
+          "Name": "zstandard",
+          "Identifier": {
+            "PURL": "pkg:pypi/zstandard@0.25.0",
+            "UID": "b25cb93b1f3e84c1"
+          },
+          "Version": "0.25.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/model-gateway/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "dbe41888555da651"
+          },
+          "Version": "0.4.1",
+          "Relationship": "root",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "393ec74c8f0f84c9"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "ee4f6cc43a646eac"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "2ba8e2df951b5fca"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "f5284c53f20d2de4"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "62be0778fe07db3b"
+          },
+          "Version": "50.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "7acf05a40eae66"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "3332a23729fe5984"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "1607b34073373945"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "6f4990a3603ba34f"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "41eb7f4dfe0ead31"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/providers-aws/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "d6ddc193624e9619"
+          },
+          "Version": "0.3.11",
+          "Relationship": "root",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-aws@0.3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "5657ff880af75846"
+          },
+          "Version": "1.43.78",
+          "Relationship": "direct",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "e8e620f7f8207fd6"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "6b6459d5c4b4e747"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "3eb7605375c48f26"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "70a81fb4641250db"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "ae1164ef885c2898"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "5683973b41432eb3"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "d1f21ce84f1d05d6"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "b23646143a1f735a"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "5848de23a6d90c8"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "2b4cd4fd83cac692"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "ce95c4df1c68e5ab"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "810416c39b9ddf9b"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "e7edb5dfd58cb8"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "e7f429b9e827322e"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "51d22fce055bd075"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "3e2427d93927a2c3"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "27939340e9b08ed5"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/providers-local/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-providers-local@0.12.0",
+          "Name": "panasa-providers-local",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-local@0.12.0",
+            "UID": "603d500e3b598f29"
+          },
+          "Version": "0.12.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-postgres@0.5.0",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "7072539ae102edf8"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "44fca021668e123d"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "d6ea80b38a70c54"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "7ad0cc94a2a2849d"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "3ccd82290d574b05"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "8df5a14d7663177b"
+          },
+          "Version": "0.5.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "e2afa0cce336e942"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "19923e567c2e6e52"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "804400c5ac0e2b83"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "59803400707c7d32"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "db7e7ac3b5b5d60d"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "97b3a5f853323214"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "1684da49e1221ba0"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "af67bc30bf0d99da"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "1ed3ec1901688d10"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "1d3b9b845a65c8c5"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "3d59c8281ad808a1"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "547a1521f248d25a"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "c9ab75d5d1d704e4"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "c531dc9d72e70337"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "e770d82ef1ecc949"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "88427771d86880d3"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/providers-postgres/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "2b5119382565e937"
+          },
+          "Version": "0.5.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "d638f6767f0b2fa5"
+          },
+          "Version": "0.31.0",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "2f40908e5aa9cc4d"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "a2a6679e1848bc01"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "ae911c66692b8144"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "91119a17a0ed0c9b"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "c04203441b6a93ef"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "b2ffa984d7e4b23b"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "3c3aab473475a2bb"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.11",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.11",
+            "UID": "474b43493b11028f"
+          },
+          "Version": "3.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "259d5b7112222e19"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "21710500b443fcd4"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "8d2c234c1ddc5212"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "8c39650debd6a0f8"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/rag-engine/evaluation/semantic/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-semantic-eval@0.1.0",
+          "Name": "panasa-semantic-eval",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-semantic-eval@0.1.0",
+            "UID": "12bd64c570607c2b"
+          },
+          "Version": "0.1.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "numpy@2.5.3",
+            "panasa-rag-engine@0.4.1",
+            "psutil@7.2.2",
+            "torch@2.14.1+cpu",
+            "transformers@5.19.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "certifi@2026.10.19",
+          "Name": "certifi",
+          "Identifier": {
+            "PURL": "pkg:pypi/certifi@2026.10.19",
+            "UID": "8e4a568f8575cde"
+          },
+          "Version": "2026.10.19",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "numpy@2.5.3",
+          "Name": "numpy",
+          "Identifier": {
+            "PURL": "pkg:pypi/numpy@2.5.3",
+            "UID": "6baf321fcce0f23"
+          },
+          "Version": "2.5.3",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "529328c1374c2bca"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "psutil@7.2.2",
+          "Name": "psutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/psutil@7.2.2",
+            "UID": "3bb7d48d78453309"
+          },
+          "Version": "7.2.2",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "torch@2.14.1",
+          "Name": "torch",
+          "Identifier": {
+            "PURL": "pkg:pypi/torch@2.14.1",
+            "UID": "4abbe5c123ba6bd3"
+          },
+          "Version": "2.14.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "filelock@4.0.12",
+            "fsspec@2026.9.0",
+            "jinja2@3.1.6",
+            "networkx@3.7",
+            "setuptools@84.0.0",
+            "sympy@1.14.0",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "torch@2.14.1+cpu",
+          "Name": "torch",
+          "Identifier": {
+            "PURL": "pkg:pypi/torch@2.14.1%2Bcpu",
+            "UID": "393d9df174208f02"
+          },
+          "Version": "2.14.1+cpu",
+          "Relationship": "direct",
+          "DependsOn": [
+            "filelock@4.0.12",
+            "fsspec@2026.9.0",
+            "jinja2@3.1.6",
+            "networkx@3.7",
+            "setuptools@84.0.0",
+            "sympy@1.14.0",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "transformers@5.19.0",
+          "Name": "transformers",
+          "Identifier": {
+            "PURL": "pkg:pypi/transformers@5.19.0",
+            "UID": "281e77eafbcc1e3a"
+          },
+          "Version": "5.19.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "huggingface-hub@1.33.0",
+            "numpy@2.5.3",
+            "packaging@26.3",
+            "pyyaml@6.0.3",
+            "regex@2026.9.29",
+            "safetensors@0.8.0",
+            "tokenizers@0.23.2",
+            "tqdm@4.70.1",
+            "typer@0.27.3"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "a8ae52db8fc35bb7"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "e33dc55b98c99b6a"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "b8fb522fcfcd2ee4"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.5.0",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.5.0",
+            "UID": "21d7667325591ce0"
+          },
+          "Version": "8.5.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "e1d9b15724df630c"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "filelock@4.0.12",
+          "Name": "filelock",
+          "Identifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "Version": "4.0.12",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fsspec@2026.9.0",
+          "Name": "fsspec",
+          "Identifier": {
+            "PURL": "pkg:pypi/fsspec@2026.9.0",
+            "UID": "e02aafe84659d169"
+          },
+          "Version": "2026.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "685a0c632c0ea181"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "hf-xet@1.7.0",
+          "Name": "hf-xet",
+          "Identifier": {
+            "PURL": "pkg:pypi/hf-xet@1.7.0",
+            "UID": "96a1af77e34317e2"
+          },
+          "Version": "1.7.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore@1.0.9",
+          "Name": "httpcore",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore@1.0.9",
+            "UID": "b31a9896dd2ad313"
+          },
+          "Version": "1.0.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx@0.28.1",
+          "Name": "httpx",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx@0.28.1",
+            "UID": "71799562f5cf79ba"
+          },
+          "Version": "0.28.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "certifi@2026.10.19",
+            "httpcore@1.0.9",
+            "idna@3.20"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "huggingface-hub@1.33.0",
+          "Name": "huggingface-hub",
+          "Identifier": {
+            "PURL": "pkg:pypi/huggingface-hub@1.33.0",
+            "UID": "5e2380b14ab6e5c1"
+          },
+          "Version": "1.33.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "click@8.5.0",
+            "filelock@4.0.12",
+            "fsspec@2026.9.0",
+            "hf-xet@1.7.0",
+            "httpx@0.28.1",
+            "packaging@26.3",
+            "pyyaml@6.0.3",
+            "tqdm@4.70.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "2b7c5012e924ff1a"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jinja2@3.1.6",
+          "Name": "jinja2",
+          "Identifier": {
+            "PURL": "pkg:pypi/jinja2@3.1.6",
+            "UID": "97f9c2c951f223c1"
+          },
+          "Version": "3.1.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "markupsafe@3.0.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "markdown-it-py@4.2.0",
+          "Name": "markdown-it-py",
+          "Identifier": {
+            "PURL": "pkg:pypi/markdown-it-py@4.2.0",
+            "UID": "c13062fed7722be9"
+          },
+          "Version": "4.2.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "mdurl@0.1.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "markupsafe@3.0.4",
+          "Name": "markupsafe",
+          "Identifier": {
+            "PURL": "pkg:pypi/markupsafe@3.0.4",
+            "UID": "feebbbe75b762b07"
+          },
+          "Version": "3.0.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "mdurl@0.1.2",
+          "Name": "mdurl",
+          "Identifier": {
+            "PURL": "pkg:pypi/mdurl@0.1.2",
+            "UID": "edb9d6a1455164d"
+          },
+          "Version": "0.1.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "mpmath@1.3.0",
+          "Name": "mpmath",
+          "Identifier": {
+            "PURL": "pkg:pypi/mpmath@1.3.0",
+            "UID": "cafdf402f304460f"
+          },
+          "Version": "1.3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "networkx@3.7",
+          "Name": "networkx",
+          "Identifier": {
+            "PURL": "pkg:pypi/networkx@3.7",
+            "UID": "5aec8ce27ff9c1b5"
+          },
+          "Version": "3.7",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "packaging@26.3",
+          "Name": "packaging",
+          "Identifier": {
+            "PURL": "pkg:pypi/packaging@26.3",
+            "UID": "65edacf282bad2b2"
+          },
+          "Version": "26.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "d1b4e8336ad2eb1a"
+          },
+          "Version": "0.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pydantic@2.14.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.0",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.0",
+            "UID": "b72cdbfbe9744ca2"
+          },
+          "Version": "2.14.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.0",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.0",
+            "UID": "a3b067568f73864b"
+          },
+          "Version": "2.50.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pygments@2.21.0",
+          "Name": "pygments",
+          "Identifier": {
+            "PURL": "pkg:pypi/pygments@2.21.0",
+            "UID": "1ae4f7f6b27de5a2"
+          },
+          "Version": "2.21.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pyyaml@6.0.3",
+          "Name": "pyyaml",
+          "Identifier": {
+            "PURL": "pkg:pypi/pyyaml@6.0.3",
+            "UID": "de04b46fc521a82a"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "regex@2026.9.29",
+          "Name": "regex",
+          "Identifier": {
+            "PURL": "pkg:pypi/regex@2026.9.29",
+            "UID": "de2333b90ff337f8"
+          },
+          "Version": "2026.9.29",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "rich@15.0.0",
+          "Name": "rich",
+          "Identifier": {
+            "PURL": "pkg:pypi/rich@15.0.0",
+            "UID": "4690c6559f7508f6"
+          },
+          "Version": "15.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "markdown-it-py@4.2.0",
+            "pygments@2.21.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "safetensors@0.8.0",
+          "Name": "safetensors",
+          "Identifier": {
+            "PURL": "pkg:pypi/safetensors@0.8.0",
+            "UID": "5e86e77b54c2da6f"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "setuptools@84.0.0",
+          "Name": "setuptools",
+          "Identifier": {
+            "PURL": "pkg:pypi/setuptools@84.0.0",
+            "UID": "4d87528fed803984"
+          },
+          "Version": "84.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "shellingham@1.5.4",
+          "Name": "shellingham",
+          "Identifier": {
+            "PURL": "pkg:pypi/shellingham@1.5.4",
+            "UID": "6c7b14f3312ddddb"
+          },
+          "Version": "1.5.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "sympy@1.14.0",
+          "Name": "sympy",
+          "Identifier": {
+            "PURL": "pkg:pypi/sympy@1.14.0",
+            "UID": "ad8a462a5bdb0e1e"
+          },
+          "Version": "1.14.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "mpmath@1.3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tokenizers@0.23.2",
+          "Name": "tokenizers",
+          "Identifier": {
+            "PURL": "pkg:pypi/tokenizers@0.23.2",
+            "UID": "6b0150b52d680fae"
+          },
+          "Version": "0.23.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "huggingface-hub@1.33.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tqdm@4.70.1",
+          "Name": "tqdm",
+          "Identifier": {
+            "PURL": "pkg:pypi/tqdm@4.70.1",
+            "UID": "4949e3c42e5d05a2"
+          },
+          "Version": "4.70.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typer@0.27.3",
+          "Name": "typer",
+          "Identifier": {
+            "PURL": "pkg:pypi/typer@0.27.3",
+            "UID": "61abb930067cb8bb"
+          },
+          "Version": "0.27.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "colorama@0.4.6",
+            "rich@15.0.0",
+            "shellingham@1.5.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "7addfd25c9e90dd7"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "77ee9798f19fa4d5"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-112940",
+          "VendorIDs": [
+            "GHSA-v4x8-3wr5-3wq8"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112940",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:c464de86d1e1c7ebe3cc6af9272c74b4fdb4c9b35f4836ceebcd731b79b823d2",
+          "Title": "filelock: filelock: Arbitrary file overwrite via insecure database file reopening",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.20.4 until 4.2.1, ReadWriteLock let SQLite reopen the database and side files by name; on POSIX systems an attacker with rename access in a non-sticky parent can swap those names to cause overwrite or unlink operations, while a writable adjacent hot journal is additionally required for attacker-chosen content overwrites. This issue is fixed in version 4.2.1.",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-363",
+            "CWE-59"
+          ],
+          "VendorSeverity": {
+            "ghsa": 3,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:H",
+              "V3Score": 7.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:H",
+              "V3Score": 6.3
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112940",
+            "https://advisory.echohq.com/cve/CVE-2026-112940",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/5e3f2ec0c5fb17cb2635b60b2b68bc63ab81ca2d",
+            "https://github.com/tox-dev/filelock/pull/834",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-v4x8-3wr5-3wq8",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112940",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112940"
+          ],
+          "PublishedDate": "2026-10-20T15:17:16.827Z",
+          "LastModifiedDate": "2026-10-22T22:18:02.827Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112908",
+          "VendorIDs": [
+            "GHSA-6627-m3xw-93mp"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112908",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:6f83b6ff5c2d2215cf91b300489344cbcf2a9f19933dc2edd3a6b26b4b6721a6",
+          "Title": "filelock: filelock: unauthorized concurrent access via insecure claim directory permissions",
+          "Description": "filelock is a platform-independent file lock for Python. From version 3.30.0 until version 4.2.1,  StrictSoftFileLock  and  AsyncStrictSoftFileLock  on POSIX systems create coordination and claim directories without applying the caller’s restrictive lock mode. A permissive umask or inherited default ACL can leave these directories writable by another local user, allowing that user to delete an active holder’s claims. Another authorized process can then acquire the lock while the original holder remains in its critical section. An attacker can also plant malformed claims to prevent acquisition. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-732"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:L",
+              "V3Score": 5.3
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:L",
+              "V3Score": 5.3
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112908",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/8cf51802158b9cf7e1fc560c2da30491a662cfde",
+            "https://github.com/tox-dev/filelock/commit/bfa066d65a1ba9106f86ee9d027f7588b9c77e03",
+            "https://github.com/tox-dev/filelock/pull/839",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-6627-m3xw-93mp",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112908",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112908"
+          ],
+          "PublishedDate": "2026-11-05T22:17:46.693Z",
+          "LastModifiedDate": "2026-11-10T20:17:50.82Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112909",
+          "VendorIDs": [
+            "GHSA-69hj-f68j-2879"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112909",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:c797214dd9bd3a2dbc5422e32c0d4c544e3dfad96430edfb521865ff0ec3a9f2",
+          "Title": "filelock: filelock: arbitrary file truncation via lock path replacement",
+          "Description": "filelock is a platform-independent file lock for Python. Prior to 4.2.1, UnixFileLock can truncate a regular file renamed onto the lock path when another local user has actual rename permission, or hard-linked there under a permissive hard-link policy; when an explicit mode is requested, affected versions from 3.10.2 can also change that file's mode. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-706"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:N",
+              "V3Score": 6.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:N",
+              "V3Score": 6.1
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112909",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/e1e825b1992f69fb6b346dc395d5ae4893536c0a",
+            "https://github.com/tox-dev/filelock/pull/835",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-69hj-f68j-2879",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112909",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112909"
+          ],
+          "PublishedDate": "2026-10-20T15:17:15.313Z",
+          "LastModifiedDate": "2026-10-27T21:04:56.09Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112910",
+          "VendorIDs": [
+            "GHSA-8mx5-7m5m-r77g"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112910",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:bd8719eb688245e55db2dcd3b3d8eca60e1efa4f9b39ceaa9726f77747c9751f",
+          "Title": "filelock: filelock: Denial of Service via improper lock file permissions on Windows",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.10.0 until 4.2.1, filelock on Windows ignores the mode argument for WindowsFileLock files and the ReadWriteLock SQLite database. A lock created with mode=0o600 receives the parent directory's inheritable ACL because _open_non_reparse_fd and _nt_open do not create an owner-only security descriptor. Another local account with inherited access can read holder metadata or the lock database, modify those files where the ACL permits writes, or take the byte-range lock after release and delay later acquisitions. UnixFileLock is not affected, and mutual exclusion between cooperating processes continues to hold. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-732"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L",
+              "V3Score": 5.3
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L",
+              "V3Score": 5.3
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112910",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/72786d41aa25159ad28c1bcf4291738b135b2c6c",
+            "https://github.com/tox-dev/filelock/commit/e1e825b1992f69fb6b346dc395d5ae4893536c0a",
+            "https://github.com/tox-dev/filelock/pull/835",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-8mx5-7m5m-r77g",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112910",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112910"
+          ],
+          "PublishedDate": "2026-11-05T22:17:46.877Z",
+          "LastModifiedDate": "2026-11-09T19:16:41.707Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112911",
+          "VendorIDs": [
+            "GHSA-9c4x-gm8v-wgc4"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112911",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:43ed85bd1b4da6b9fb34f8222f18ea90330a675d577cd38a3d78afceac70af31",
+          "Title": "filelock: filelock: Lock bypass via pre-created shared protocol directory",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.30.0 until 4.2.1, StrictSoftFileLock versions from 3.30.0 and SoftReadWriteLock versions from 4.0.0 can adopt a protocol directory created first by another local user in a shared parent directory, allowing that user to alter protocol state and admit concurrent holders. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-283"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:H",
+              "V3Score": 6.3
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:H",
+              "V3Score": 6.3
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112911",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/bfa066d65a1ba9106f86ee9d027f7588b9c77e03",
+            "https://github.com/tox-dev/filelock/pull/839",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-9c4x-gm8v-wgc4",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112911",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112911"
+          ],
+          "PublishedDate": "2026-10-20T15:17:15.473Z",
+          "LastModifiedDate": "2026-10-28T16:17:02.69Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112915",
+          "VendorIDs": [
+            "GHSA-cwqr-hh33-gh44"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112915",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:12051a2586a1d439760bf5396f0ab8e6a30b47aecdc4415959705415cb37a4b1",
+          "Title": "filelock: filelock: Denial of Service via crafted SQLite lock database",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.20.4 until 4.2.1, ReadWriteLock can open a crafted SQLite lock database without bounding schema and query work, allowing another local user who can replace the database to make acquisition stall or hang; versions from 3.20.4 expose this on initial per-instance opening, and versions from 3.30.0 repeat the exposure on every acquisition. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-400"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+              "V3Score": 5.5
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+              "V3Score": 5.5
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112915",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/5e3f2ec0c5fb17cb2635b60b2b68bc63ab81ca2d",
+            "https://github.com/tox-dev/filelock/pull/834",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-cwqr-hh33-gh44",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112915",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112915"
+          ],
+          "PublishedDate": "2026-10-20T15:17:15.953Z",
+          "LastModifiedDate": "2026-10-21T21:15:34.3Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112934",
+          "VendorIDs": [
+            "GHSA-fj95-fr6c-h845"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112934",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:7b5c48149053cd600453aff853dd158a0ac12bd26b2bfa7b7e8b4f961d2003f7",
+          "Title": "filelock: filelock: Denial of Service via insecure holder record refresh",
+          "Description": "filelock is a platform-independent file lock for Python. From 4.0.0 until 4.2.1, SoftReadWriteLock refreshes holder records by name, allowing another local user with rename access to the lock directory to replace a record with a named pipe and stall the lock, or under a permissive hard-link policy to link a reachable target file and cause the lock user to write through it. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-62"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:H",
+              "V3Score": 6.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:H",
+              "V3Score": 6.1
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112934",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/bfa066d65a1ba9106f86ee9d027f7588b9c77e03",
+            "https://github.com/tox-dev/filelock/pull/842",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-fj95-fr6c-h845",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112934",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112934"
+          ],
+          "PublishedDate": "2026-10-20T15:17:16.1Z",
+          "LastModifiedDate": "2026-10-22T22:18:02.68Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112935",
+          "VendorIDs": [
+            "GHSA-fq56-3cx3-fjxp"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112935",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:76aa5548b7edc0532afa77a5d20aa68cf5c5a70268012754b5b199f4a63de2a2",
+          "Title": "filelock: filelock: Unauthorized concurrent access via stale lock cleanup race condition",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.22.0 until 4.2.1, SoftFileLock can break a stale marker after an attacker frees its own marker following the stale read, an honest contender creates a live successor on the reused inode, and the successor's modification time is not newer than the saved observation, causing the live marker to be removed and two holders to be admitted. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-367"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:N",
+              "V3Score": 4.7
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:N",
+              "V3Score": 4.7
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112935",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/740ff666b62a88496c8d7394e4e6230605e4d62b",
+            "https://github.com/tox-dev/filelock/pull/843",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-fq56-3cx3-fjxp",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112935",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112935"
+          ],
+          "PublishedDate": "2026-10-20T15:17:16.243Z",
+          "LastModifiedDate": "2026-10-28T15:17:02.94Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112938",
+          "VendorIDs": [
+            "GHSA-m462-7rxw-wvpg"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112938",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:b0d705aed167993d5101a7fb36dd8849075d93c027e132ec5d7cb025987f1fd9",
+          "Title": "filelock: filelock: Denial of Service (DoS) via symbolic link race condition",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.30.0 until 4.2.1, On POSIX platforms, StrictSoftFileLock and AsyncStrictSoftFileLock validate the coordination directory in _ensure_protocol_directory but later reach the claims directory through _open_directory by pathname, allowing a local account that can rename the coordination name to swap in a symbolic link between check and use during acquisition. That race can create and leave claim files in another writable directory or strand claims in a different strict lock so the second lock times out. Separately, the claims property and force_break follow a resting symbolic link without a race when the lock user inspects or recovers the lock. Claims inspection discloses a file name to the other account only if the resulting exception text or claim_name reaches that account through a shared log, CI output, or error report. A blind force_break recovery that removes live claims from another strict lock can allow two processes into that lock's critical section; this path reaches other strict locks, not arbitrary files. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-363"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:H",
+              "V3Score": 5.8
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:H",
+              "V3Score": 5.8
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112938",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/aaa18595d29795fab599a69d6b184d9a505dab4b",
+            "https://github.com/tox-dev/filelock/commit/bfa066d65a1ba9106f86ee9d027f7588b9c77e03",
+            "https://github.com/tox-dev/filelock/pull/839",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-m462-7rxw-wvpg",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112938",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112938"
+          ],
+          "PublishedDate": "2026-11-05T22:17:47.213Z",
+          "LastModifiedDate": "2026-11-09T18:17:20.733Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112939",
+          "VendorIDs": [
+            "GHSA-rfpc-qcw5-3pc4"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112939",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:ce2367c56c28e457c26740dab895d1e8742980cc4b151f8546d3a5e6bc975f51",
+          "Title": "filelock: filelock: Unauthorized lock acquisition via forged process identifier in SoftFileLock",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.22.0 until 4.2.1, SoftFileLock can trust a forged process identifier in a marker that an attacker can modify but cannot remove, allowing an authorized contender such as another process of the holder's account or root to act as a confused deputy, remove the live marker, and admit another holder. This issue is fixed in version 4.2.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-345"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:N",
+              "V3Score": 4.7
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:N",
+              "V3Score": 4.7
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112939",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/eeceaa846cbe4df72718d94c8371ca1ab8f5b3cc",
+            "https://github.com/tox-dev/filelock/pull/836",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-rfpc-qcw5-3pc4",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112939",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112939"
+          ],
+          "PublishedDate": "2026-10-20T15:17:16.663Z",
+          "LastModifiedDate": "2026-10-21T18:02:59.067Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112907",
+          "VendorIDs": [
+            "GHSA-567q-5qvw-pf92"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112907",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:34f94976211fc02faa57d35217441768e2023c5a2925e14e23c6ad2559ec7d02",
+          "Title": "filelock: filelock: Denial of Service via Windows opportunistic lock on lock markers",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.22.0 until 4.2.1, soft lock classes on Windows read an existing marker with _read_lock_file and remove a stale marker through break_lock_file using pathname operations that wait for an oplock break. Another local account with read access to an unheld marker can keep a Level 1 or batch oplock unanswered, causing SoftFileLock.acquire and related async or fallback locks to wait beyond timeout, blocking=False, and cancel_check. A stale marker under the oplock cannot be broken, but mutual exclusion remains intact and no file other than the marker is accessed. This issue is fixed in version 4.2.1.",
+          "Severity": "LOW",
+          "CweIDs": [
+            "CWE-667"
+          ],
+          "VendorSeverity": {
+            "ghsa": 1,
+            "redhat": 1
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:N/A:L",
+              "V3Score": 2.5
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:N/A:L",
+              "V3Score": 2.5
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112907",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/97d694a9a3ee1721d6c79a480174dfd9b060a080",
+            "https://github.com/tox-dev/filelock/commit/e1e825b1992f69fb6b346dc395d5ae4893536c0a",
+            "https://github.com/tox-dev/filelock/pull/835",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-567q-5qvw-pf92",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112907",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112907"
+          ],
+          "PublishedDate": "2026-11-05T22:17:46.513Z",
+          "LastModifiedDate": "2026-11-10T05:17:42.503Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112912",
+          "VendorIDs": [
+            "GHSA-9j6q-wvj5-jgjg"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112912",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:c4bf73c86979569c7ce810de5d0ebc98b217a1d1b4bea36eef30f4e2ab9cc027",
+          "Title": "filelock: filelock: Information disclosure via symbolic link following in SoftFileLock",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.32.6 until 4.2.1, SoftFileLock can follow a swapped symbolic link during the conditional os.access writability check for a node without its owner-write bit, allowing another local user on a platform and directory configuration that follows the link to infer whether a chosen path exists and is writable from the observable acquisition result. This issue is fixed in version 4.2.1.",
+          "Severity": "LOW",
+          "CweIDs": [
+            "CWE-59"
+          ],
+          "VendorSeverity": {
+            "ghsa": 1,
+            "redhat": 1
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N",
+              "V3Score": 2.5
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N",
+              "V3Score": 2.5
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112912",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/e1e825b1992f69fb6b346dc395d5ae4893536c0a",
+            "https://github.com/tox-dev/filelock/pull/835",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-9j6q-wvj5-jgjg",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112912",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112912"
+          ],
+          "PublishedDate": "2026-10-20T15:17:15.657Z",
+          "LastModifiedDate": "2026-10-21T21:18:18.623Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-112913",
+          "VendorIDs": [
+            "GHSA-9vhv-jxww-xfm5"
+          ],
+          "PkgID": "filelock@4.0.12",
+          "PkgName": "filelock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/filelock@4.0.12",
+            "UID": "b235439abae83d65"
+          },
+          "InstalledVersion": "4.0.12",
+          "FixedVersion": "4.2.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-112913",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:f26a7c98afcd5ce39c4bc924065b887257870932e281aab98e67f0c7564b01a3",
+          "Title": "filelock: filelock: Denial of service via pre-created SQLite side files",
+          "Description": "filelock is a platform-independent file lock for Python. From 3.20.4 until 4.2.1, ReadWriteLock and AsyncReadWriteLock on Windows use _connect to attach SQLite to the lock database by pathname, allowing another local account that can create adjacent names to place a database-wal or database-journal side file before acquisition. An undeletable WAL file makes each read or write acquisition fail immediately with sqlite3.OperationalError regardless of timeout. Separately, when the database contains at least one table, a hot journal that grants the lock account modify rights can cause SQLite recovery to delete a file named by that journal only when the lock account has permission to delete the target. The issue requires a directory writable by another account, such as a shared Windows temporary directory, and does not affect private directories. This issue is fixed in version 4.2.1.",
+          "Severity": "LOW",
+          "CweIDs": [
+            "CWE-367"
+          ],
+          "VendorSeverity": {
+            "ghsa": 1,
+            "redhat": 1
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L",
+              "V3Score": 3.3
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L",
+              "V3Score": 3.3
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-112913",
+            "https://github.com/tox-dev/filelock",
+            "https://github.com/tox-dev/filelock/commit/1f582d02c7e5cb4aa7e41ddae211d32d31778f3b",
+            "https://github.com/tox-dev/filelock/commit/5e3f2ec0c5fb17cb2635b60b2b68bc63ab81ca2d",
+            "https://github.com/tox-dev/filelock/pull/834",
+            "https://github.com/tox-dev/filelock/pull/854",
+            "https://github.com/tox-dev/filelock/releases/tag/4.2.1",
+            "https://github.com/tox-dev/filelock/security/advisories/GHSA-9vhv-jxww-xfm5",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-112913",
+            "https://www.cve.org/CVERecord?id=CVE-2026-112913"
+          ],
+          "PublishedDate": "2026-11-05T22:17:47.043Z",
+          "LastModifiedDate": "2026-11-06T21:40:43.45Z"
+        },
+        {
+          "VulnerabilityID": "GHSA-xmj3-9gf7-h52w",
+          "PkgID": "setuptools@84.0.0",
+          "PkgName": "setuptools",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/setuptools@84.0.0",
+            "UID": "4d87528fed803984"
+          },
+          "InstalledVersion": "84.0.0",
+          "FixedVersion": "84.1.0",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://github.com/advisories/GHSA-xmj3-9gf7-h52w",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory pip",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+          },
+          "Fingerprint": "sha256:f5f3f6486f8451ed0d347e45ef923749c6ccf9f88843c7f0a524533dee43d5d4",
+          "Title": "setuptools: Windows path escape via namespace_packages.txt during legacy wheel installation  Description",
+          "Description": "### Summary\n\nOn Windows, attacker-controlled content in a wheel's\n`.dist-info/namespace_packages.txt` can cause setuptools' legacy wheel\ninstallation path to create an `__init__.py` outside the requested\n`destination_eggdir`.\n\nThe attacker can influence the destination path, but not the contents of\nthe created file.\n\n### Details\n\nTested setuptools commit:\n\n`6ead555c5fb29bc57fe6105b1bffc163f56fd558`\n\nRelevant source:\n\n`setuptools/wheel.py`\n\nSHA-256:\n\n`359b7e0d5dd8c3135653abe08a8ed5dc0352eadfd7df22cb5e2b5303b7c3cafd`\n\nThe relevant call path is:\n\n`Wheel(wheel_path).install_as_egg(destination)`\n→ `_install_as_egg`\n→ `_convert_metadata`\n→ `_fix_namespace_packages`\n\nA wheel can provide attacker-controlled content in:\n\n`\u003cdistribution\u003e.dist-info/namespace_packages.txt`\n\nThe namespace value is eventually used approximately as:\n\n```python\nmod_dir = os.path.join(destination_eggdir, *mod.split('.'))\nmod_init = os.path.join(mod_dir, '__init__.py')\n\nIf mod is a Windows drive-qualified absolute path containing no dots,\nmod.split('.') preserves it as a single component.\nOn Windows, os.path.join(destination_eggdir, absolute_component) discards\nthe original base directory and resolves to the attacker-supplied absolute\npath.\nThe existing wheel filename and ZIP traversal checks do not validate this\nmetadata value before it is subsequently interpreted as a filesystem path.\n\n```markdown\n### PoC\n\nThe reproduction was performed entirely inside a disposable temporary\ndirectory.\n\nLayout:\n\n```text\nsandbox/\n    destination/\n    outside/\n    input/\n    canary.txt\n```\n\nA synthetic wheel was created containing:\n\n`demo_pkg-1.0.dist-info/namespace_packages.txt`\n\nwhose content was the absolute path of:\n\n`sandbox\\outside`\n\nThe real acquired setuptools implementation was then invoked:\n\n```python\nsetuptools.wheel.Wheel(synthetic_wheel).install_as_egg(\n    sandbox_destination\n)\n```\n\nThe operation completed without exception.\n\nExpected metadata was created under:\n\n`sandbox\\destination\\EGG-INFO`\n\nbut setuptools also created:\n\n`sandbox\\outside\\__init__.py`\n\nThe file did not exist before execution.\n\nIts contents were:\n\n```python\n__import__('pkg_resources').declare_namespace(__name__)\n```\n\nThe unrelated canary remained byte-identical.\n\nThe sandbox was deleted after recording the evidence.\n```\n\n\n### Impact\n\nA crafted wheel can cause setuptools to create a fixed-content\n`__init__.py` outside the intended installation directory at a\nfilesystem path influenced by the wheel, with the permissions of the\nprocess performing the installation.\n\nThe demonstrated reproduction required the target parent directory to\nalready exist.",
+          "Severity": "LOW",
+          "VendorSeverity": {
+            "ghsa": 1
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:L/UI:A/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
+              "V40Score": 1
+            }
+          },
+          "References": [
+            "https://advisory.echohq.com/cve/GHSA-xmj3-9gf7-h52w",
+            "https://github.com/advisories/GHSA-xmj3-9gf7-h52w",
+            "https://github.com/pypa/setuptools",
+            "https://github.com/pypa/setuptools/commit/6d07b8d17890dda58d944ac51e58f54af92d52af",
+            "https://github.com/pypa/setuptools/pull/5329",
+            "https://github.com/pypa/setuptools/releases/tag/v84.1.0",
+            "https://github.com/pypa/setuptools/security/advisories/GHSA-xmj3-9gf7-h52w"
+          ],
+          "PublishedDate": "2026-10-23T21:44:11Z",
+          "LastModifiedDate": "2026-10-23T21:44:11Z"
+        }
+      ]
+    },
+    {
+      "Target": "packages/rag-engine/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "878e7c65365bea41"
+          },
+          "Version": "0.4.1",
+          "Relationship": "root",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "79df555388bf78a5"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "a28fcb74672620a3"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "a3ab8652da2a0a39"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "b3c681d0fb4288f8"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "4d74e6cb25dcd392"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "8acac3744c2f65c4"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/runtime-core/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "d0854c292e9fcd85"
+          },
+          "Version": "0.9.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "ddbd668677a51c37"
+          },
+          "Version": "2.13.5",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "77889ef0a0d30107"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "5627d7a7226708e8"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "f2e99356e255a2b6"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "b940dc2ee58b199c"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "runtime/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-runtime-api@0.6.0",
+          "Name": "panasa-runtime-api",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-runtime-api@0.6.0",
+            "UID": "45ce8071a96132e5"
+          },
+          "Version": "0.6.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "fastapi@0.141.1",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-langgraph-adapter@0.3.7",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-local@0.12.0",
+            "panasa-rag-engine@0.4.1",
+            "panasa-runtime-api@0.6.0",
+            "starlette@1.6.0",
+            "uvicorn@0.52.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fastapi@0.141.1",
+          "Name": "fastapi",
+          "Identifier": {
+            "PURL": "pkg:pypi/fastapi@0.141.1",
+            "UID": "53c70f49384873d2"
+          },
+          "Version": "0.141.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "pydantic@2.14.1",
+            "starlette@1.6.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "3ddba0976b64107e"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "2974c8e996daa403"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-langgraph-adapter@0.3.7",
+          "Name": "panasa-langgraph-adapter",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-langgraph-adapter@0.3.7",
+            "UID": "4e71938f6482b665"
+          },
+          "Version": "0.3.7",
+          "Relationship": "direct",
+          "DependsOn": [
+            "langgraph-checkpoint@4.3.0",
+            "langgraph@1.2.15",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "fdef3e17049d015a"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "c81d8642a915f7ba"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-local@0.12.0",
+          "Name": "panasa-providers-local",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-local@0.12.0",
+            "UID": "e8fdefa7828944a4"
+          },
+          "Version": "0.12.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-postgres@0.5.0",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "4542e31abc59c379"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "starlette@1.6.0",
+          "Name": "starlette",
+          "Identifier": {
+            "PURL": "pkg:pypi/starlette@1.6.0",
+            "UID": "6cf36b3a96bd8a40"
+          },
+          "Version": "1.6.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uvicorn@0.52.4",
+          "Name": "uvicorn",
+          "Identifier": {
+            "PURL": "pkg:pypi/uvicorn@0.52.4",
+            "UID": "1161e6143f1b8b32"
+          },
+          "Version": "0.52.4",
+          "Relationship": "direct",
+          "DependsOn": [
+            "click@8.4.2",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "298092f247137218"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "52ce4cf756c25419"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "18f43a7b6dc69457"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "5658de3cfb59aff8"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "18f3765b20a4dccd"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "5296725858af1bfe"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "certifi@2026.10.19",
+          "Name": "certifi",
+          "Identifier": {
+            "PURL": "pkg:pypi/certifi@2026.10.19",
+            "UID": "e74a0123d54258e2"
+          },
+          "Version": "2026.10.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "99593198de37920d"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "charset-normalizer@3.5.2",
+          "Name": "charset-normalizer",
+          "Identifier": {
+            "PURL": "pkg:pypi/charset-normalizer@3.5.2",
+            "UID": "6fd5cb7f256cb013"
+          },
+          "Version": "3.5.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.4.2",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.4.2",
+            "UID": "1f03b72660d605b5"
+          },
+          "Version": "8.4.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "52a59bae49cddbff"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "5f4c8895567f80e4"
+          },
+          "Version": "50.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "distro@1.9.0",
+          "Name": "distro",
+          "Identifier": {
+            "PURL": "pkg:pypi/distro@1.9.0",
+            "UID": "cfc8c1486a7acfdd"
+          },
+          "Version": "1.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "b4de7f1675f13822"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore@1.0.9",
+          "Name": "httpcore",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore@1.0.9",
+            "UID": "ae7154f94033e1d8"
+          },
+          "Version": "1.0.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore2@2.13.1",
+          "Name": "httpcore2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore2@2.13.1",
+            "UID": "676bfe7f342820d9"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "h11@0.16.0",
+            "truststore@0.10.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx@0.28.1",
+          "Name": "httpx",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx@0.28.1",
+            "UID": "baf701838cf71a4d"
+          },
+          "Version": "0.28.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "certifi@2026.10.19",
+            "httpcore@1.0.9",
+            "idna@3.20"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2@2.13.1",
+          "Name": "httpx2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2@2.13.1",
+            "UID": "819d41bff5f2b21f"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "httpcore2@2.13.1",
+            "httpx2-jsfetch@1.0",
+            "idna@3.20",
+            "truststore@0.10.5",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2-jsfetch@1.0",
+          "Name": "httpx2-jsfetch",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2-jsfetch@1.0",
+            "UID": "afaed15c6c1de1b"
+          },
+          "Version": "1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "96c4714633531ca1"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "176ace6ccc749a0f"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpatch@1.35",
+          "Name": "jsonpatch",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpatch@1.35",
+            "UID": "621b9b411fa1f988"
+          },
+          "Version": "1.35",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jsonpointer@3.2.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpointer@3.2.1",
+          "Name": "jsonpointer",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpointer@3.2.1",
+            "UID": "3b5fe8c8413107d9"
+          },
+          "Version": "3.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-core@1.6.11",
+          "Name": "langchain-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-core@1.6.11",
+            "UID": "668a06aef5763c14"
+          },
+          "Version": "1.6.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "jsonpatch@1.35",
+            "langchain-protocol@0.0.19",
+            "langsmith@0.14.9",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "pyyaml@6.0.3",
+            "tenacity@9.2.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-protocol@0.0.19",
+          "Name": "langchain-protocol",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-protocol@0.0.19",
+            "UID": "abce30b3e6312b97"
+          },
+          "Version": "0.0.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph@1.2.15",
+          "Name": "langgraph",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph@1.2.15",
+            "UID": "364b9dc9b30394ec"
+          },
+          "Version": "1.2.15",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0",
+            "langgraph-prebuilt@1.1.1",
+            "langgraph-sdk@0.4.7",
+            "pydantic@2.14.1",
+            "xxhash@4.0.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-checkpoint@4.3.0",
+          "Name": "langgraph-checkpoint",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-checkpoint@4.3.0",
+            "UID": "c34f156e54026f25"
+          },
+          "Version": "4.3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "ormsgpack@1.12.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-prebuilt@1.1.1",
+          "Name": "langgraph-prebuilt",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-prebuilt@1.1.1",
+            "UID": "c475a6820fe78131"
+          },
+          "Version": "1.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-sdk@0.4.7",
+          "Name": "langgraph-sdk",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-sdk@0.4.7",
+            "UID": "7e54a7cb8580ce88"
+          },
+          "Version": "0.4.7",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "langchain-core@1.6.11",
+            "langchain-protocol@0.0.19",
+            "orjson@3.13.0",
+            "websockets@16.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langsmith@0.14.9",
+          "Name": "langsmith",
+          "Identifier": {
+            "PURL": "pkg:pypi/langsmith@0.14.9",
+            "UID": "60f9be2857a0ee07"
+          },
+          "Version": "0.14.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "distro@1.9.0",
+            "httpx2@2.13.1",
+            "orjson@3.13.0",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "requests-toolbelt@1.0.0",
+            "requests@2.34.2",
+            "sniffio@1.3.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1",
+            "websockets@16.1.1",
+            "xxhash@4.0.1",
+            "zstandard@0.25.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "orjson@3.13.0",
+          "Name": "orjson",
+          "Identifier": {
+            "PURL": "pkg:pypi/orjson@3.13.0",
+            "UID": "775694b20230bd4"
+          },
+          "Version": "3.13.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "ormsgpack@1.12.2",
+          "Name": "ormsgpack",
+          "Identifier": {
+            "PURL": "pkg:pypi/ormsgpack@1.12.2",
+            "UID": "8650ecb050d5b313"
+          },
+          "Version": "1.12.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "packaging@26.3",
+          "Name": "packaging",
+          "Identifier": {
+            "PURL": "pkg:pypi/packaging@26.3",
+            "UID": "aed17b587e482c09"
+          },
+          "Version": "26.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "aa8ec7c46fd1bfd4"
+          },
+          "Version": "0.5.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.11",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.11",
+            "UID": "90497ee7fd3c3f49"
+          },
+          "Version": "3.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "7eb4361fcf05bfa9"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "9b86976a7d68db04"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "b6ea6085678ef64a"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pyyaml@6.0.3",
+          "Name": "pyyaml",
+          "Identifier": {
+            "PURL": "pkg:pypi/pyyaml@6.0.3",
+            "UID": "86d90d3aceea7f51"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests@2.34.2",
+          "Name": "requests",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests@2.34.2",
+            "UID": "cd83e2163758de77"
+          },
+          "Version": "2.34.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "charset-normalizer@3.5.2",
+            "idna@3.20",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests-toolbelt@1.0.0",
+          "Name": "requests-toolbelt",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests-toolbelt@1.0.0",
+            "UID": "b5777151121534f7"
+          },
+          "Version": "1.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "requests@2.34.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "ea289227c976977d"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "cb16cbb42479f39f"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "sniffio@1.3.1",
+          "Name": "sniffio",
+          "Identifier": {
+            "PURL": "pkg:pypi/sniffio@1.3.1",
+            "UID": "cba9a6f9910cc2cf"
+          },
+          "Version": "1.3.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tenacity@9.2.1",
+          "Name": "tenacity",
+          "Identifier": {
+            "PURL": "pkg:pypi/tenacity@9.2.1",
+            "UID": "c9e9c029fdaeaed2"
+          },
+          "Version": "9.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "truststore@0.10.5",
+          "Name": "truststore",
+          "Identifier": {
+            "PURL": "pkg:pypi/truststore@0.10.5",
+            "UID": "7e6eb49ab5456905"
+          },
+          "Version": "0.10.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "40fe3d244433385c"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "86430fa88933df9e"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "c850f882508640a8"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uuid-utils@0.17.1",
+          "Name": "uuid-utils",
+          "Identifier": {
+            "PURL": "pkg:pypi/uuid-utils@0.17.1",
+            "UID": "31760f5342ef8e18"
+          },
+          "Version": "0.17.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "websockets@16.1.1",
+          "Name": "websockets",
+          "Identifier": {
+            "PURL": "pkg:pypi/websockets@16.1.1",
+            "UID": "a0aa4821e5106e18"
+          },
+          "Version": "16.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "xxhash@4.0.1",
+          "Name": "xxhash",
+          "Identifier": {
+            "PURL": "pkg:pypi/xxhash@4.0.1",
+            "UID": "c576724e62427efa"
+          },
+          "Version": "4.0.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "zstandard@0.25.0",
+          "Name": "zstandard",
+          "Identifier": {
+            "PURL": "pkg:pypi/zstandard@0.25.0",
+            "UID": "f08b0beed693cd2c"
+          },
+          "Version": "0.25.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    }
+  ]
+}

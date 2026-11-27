@@ -4,6 +4,10 @@
 > DEVELOPMENT BASELINE. It is **not** AWS deployment acceptance, production security
 > acceptance or formal QA acceptance.
 >
+> **Status (AR-1124-15, 2026-11-27): CLOSED.** F7, F7.1, F7.2 and the evidence-delivery
+> integration are closed as local development milestones (accepted baseline `abddf03` /
+> `423d294`). Release security validation (N-1..N-4): `D16F_RELEASE_SECURITY_VALIDATION_REPORT.md`.
+>
 > **Basis:** AR-1124-5/6 (F7), AR-1124-9/10 (F7.1), AR-1124-11/12 (F7.2), AR-1124-13 (F7.2
 > conditionally accepted; F7 closure), AR-1124-14 (closure accepted as the local development
 > baseline; Option A per-tenant exporter roles; audit exporter worker; outage verification). Detailed reports: `D16F_F7_IMPLEMENTATION_REPORT.md`,
@@ -358,3 +362,22 @@ the S3 Bucket Keys encryption-context behaviour, remain customer-account accepta
 5. **Release security validation (N-1..N-4) was not executed:** recommended for project-owner
    approval, but no explicit authorisation for external network operations was given. No tool,
    database, image or action pin was downloaded or changed.
+
+## 10. Final acceptance and closure (AR-1124-15)
+
+- **Closed as local development milestones:** F7, F7.1, F7.2 and the evidence-delivery
+  integration; no further broad F7 phase.
+- **Evidence-bucket scalability accepted** with conditions now implemented: the 25 tenants per
+  bucket is a provisional implementation cap (not an AWS limit); `plan_evidence_buckets` validates
+  the ACTUAL generated bucket-policy size of every bucket and that each tenant maps to exactly one
+  bucket (tests: `PA/tests/test_tenant_exporters.py`, incl. a case where fewer than 25 tenants
+  exceed 20 KB and are refused by size); the logging stack outputs `tenant_evidence_buckets`.
+  Explicit per-tenant principals and prefix restrictions are retained.
+- **Real-AWS acceptance scope (not claimed from emulation):** cross-account exporter
+  authorization; cross-tenant read/write denial; run-audit vs reset-evidence isolation; KMS
+  encryption context with S3 Bucket Keys; Object Lock retention enforcement; independent custody
+  verification; tenant onboarding/offboarding; evidence delivery and reconciliation.
+- **Release security validation:** executed under the N-1..N-4 authorisation — results, the
+  failing container gate and the proposed remediation are in
+  `D16F_RELEASE_SECURITY_VALIDATION_REPORT.md`; no exception approved.
+- **Next milestone:** controlled Git and CI verification, then AWS non-production acceptance.

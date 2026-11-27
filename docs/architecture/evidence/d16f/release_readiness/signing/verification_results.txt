@@ -1,0 +1,21 @@
+runtime signature verifies: pass (expected pass)
+runtime provenance attestation verifies: pass (expected pass)
+runtime SBOM attestation verifies: pass (expected pass)
+runtime modified manifest is refused: fail (expected fail)
+runtime wrong key is refused: fail (expected fail)
+runtime provenance on modified manifest is refused: fail (expected fail)
+runtime sha256:094617af2c08c7f28ddd65da8dd429809c703e172673c1e80b93eca578ffa132 signed, attested, verified
+control-plane signature verifies: pass (expected pass)
+control-plane provenance attestation verifies: pass (expected pass)
+control-plane SBOM attestation verifies: pass (expected pass)
+control-plane modified manifest is refused: fail (expected fail)
+control-plane wrong key is refused: fail (expected fail)
+control-plane provenance on modified manifest is refused: fail (expected fail)
+control-plane sha256:348e4949ac20fd2280c2cca3e60944ba613406648a88cd9cc51a23d4c2c0c404 signed, attested, verified
+decision-authority signature verifies: pass (expected pass)
+decision-authority provenance attestation verifies: pass (expected pass)
+decision-authority SBOM attestation verifies: pass (expected pass)
+decision-authority modified manifest is refused: fail (expected fail)
+decision-authority wrong key is refused: fail (expected fail)
+decision-authority provenance on modified manifest is refused: fail (expected fail)
+decision-authority sha256:b773fe1d23cc8f0d2f190831087bd28973b98fe28faf5eb9a74f6322a0028e19 signed, attested, verified

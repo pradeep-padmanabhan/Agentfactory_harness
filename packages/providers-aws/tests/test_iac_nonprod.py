@@ -872,3 +872,16 @@ def test_the_evidence_stack_exporter_policy_matches_the_generator() -> None:
     assert hcl_sids == [s["Sid"] for s in generated["Statement"]]
     assert block.count("${t}/run-audit.*") == 2  # the Allow and the NotResource deny
     assert '"kms:EncryptionContext:aws:s3:arn" = local.evidence_bucket' in block
+
+
+def test_workflows_pin_every_action_and_scanner_image() -> None:
+    """N-2 (AR-1124-15): no placeholder remains; every action is a full 40-hex commit SHA with
+    its reviewed tag as a comment; every scanner image is referenced by digest only."""
+    for name in ("d16e-verify.yml", "d16e-deploy-nonprod.yml"):
+        text = (WORKFLOWS / name).read_text("utf-8")
+        assert "@PIN_REQUIRED" not in text, name
+        for line in text.splitlines():
+            if re.match(r"\s*-?\s*uses:\s*", line):
+                assert re.search(r"@[0-9a-f]{40} # v[0-9][\w.]*\s*$", line), (name, line)
+        for image in re.findall(r"(?:anchore/grype|anchore/syft|aquasec/trivy)[@:][^\s\\]+", text):
+            assert re.fullmatch(r"[\w/]+@sha256:[0-9a-f]{64}", image), (name, image)

@@ -1,0 +1,168 @@
+{
+  "actions_checkout": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [
+      "src\\misc\\licensed-download.sh: curl -Lfs -o licensed.tar.gz https://github.com/github/licensed/releases/download/3.6.0/licensed-3.6.0-darwin-x64.tar.gz",
+      "src\\misc\\licensed-download.sh: curl -Lfs -o licensed.tar.gz https://github.com/github/licensed/releases/download/3.6.0/licensed-3.6.0-linux-x64.tar.gz"
+    ],
+    "hosts_in_action_and_scripts": [
+      "https://gh.io",
+      "https://github.com",
+      "https://help.github.com",
+      "https://my-ghes-server.example.com"
+    ]
+  },
+  "actions_download-artifact": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": []
+  },
+  "actions_upload-artifact": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": [
+      "https://docs.github.com"
+    ]
+  },
+  "aquasecurity_trivy-action": {
+    "action_file": "action.yaml",
+    "runs_using": "composite",
+    "transitive_uses": [
+      "actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae",
+      "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514"
+    ],
+    "images": [],
+    "download_commands": [
+      "entrypoint.sh: curl -H 'Accept: application/vnd.github+json' -H \"Authorization: token ${INPUT_GITHUB_PAT}\" \\"
+    ],
+    "hosts_in_action_and_scripts": [
+      "https://api.github.com",
+      "https://aquasecurity.github.io",
+      "https://docs.github.com",
+      "https://github.com"
+    ]
+  },
+  "astral-sh_setup-uv": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": []
+  },
+  "aws-actions_amazon-ecr-login": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": []
+  },
+  "aws-actions_configure-aws-credentials": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": []
+  },
+  "docker_setup-buildx-action": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": [
+      "https://help.github.com"
+    ]
+  },
+  "gitleaks_gitleaks-action": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": [
+      "https://gitleaks.io"
+    ]
+  },
+  "google_osv-scanner-action": {
+    "action_file": "osv-scanner-action\\action.yml",
+    "runs_using": "docker",
+    "transitive_uses": [],
+    "images": [
+      "docker://ghcr.io/google/osv-scanner-action:v2.7.1"
+    ],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": [
+      "http://www.apache.org"
+    ]
+  },
+  "hashicorp_setup-terraform": {
+    "action_file": "action.yml",
+    "runs_using": "node24",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [],
+    "hosts_in_action_and_scripts": []
+  },
+  "sigstore_cosign-installer": {
+    "action_file": "action.yml",
+    "runs_using": "composite",
+    "transitive_uses": [],
+    "images": [],
+    "download_commands": [
+      "action.yml: curl-retries:",
+      "action.yml: input_curl_retries: ${{ inputs.curl-retries }}",
+      "action.yml: # ~15-20s, outlasting curl's default exponential backoff (~7s across 3",
+      "action.yml: ## curl -sL https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign_checksums.txt |\\",
+      "action.yml: $SUDO curl \"${CURL_RETRY_OPTS[@]}\" -fsSL \"https://github.com/sigstore/cosign/releases/download/${bootstrap_version}/${bootstrap_filename}\" -o \"${boots",
+      "action.yml: $SUDO curl \"${CURL_RETRY_OPTS[@]}\" -fsSL \"https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${desired_cosign_filename}\" -o ",
+      "action.yml: $SUDO curl \"${CURL_RETRY_OPTS[@]}\" -fsSL \"$RELEASE_COSIGN_PUB_KEY\" -o public.key",
+      "action.yml: $SUDO curl \"${CURL_RETRY_OPTS[@]}\" -fsSLO \"https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${keyless_signature_file}\"",
+      "action.yml: $SUDO curl \"${CURL_RETRY_OPTS[@]}\" -fsSLO \"https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${kms_signature_file}\"",
+      "action.yml: $SUDO curl \"${CURL_RETRY_OPTS[@]}\" -fsSLO \"https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${signature_file}\""
+    ],
+    "hosts_in_action_and_scripts": [
+      "https://accounts.google.com",
+      "https://github.com",
+      "https://raw.githubusercontent.com"
+    ]
+  },
+  "trufflesecurity_trufflehog": {
+    "action_file": "action.yml",
+    "runs_using": "composite",
+    "transitive_uses": [],
+    "images": [
+      "default:"
+    ],
+    "download_commands": [
+      "scripts\\install.sh: # if a curl|bash cuts off the end of the script due to",
+      "scripts\\install.sh: code=$(curl -w '%{http_code}' -sL -o \"$local_file\" \"$source_url\")",
+      "scripts\\install.sh: code=$(curl -w '%{http_code}' -sL -H \"$header\" -o \"$local_file\" \"$source_url\")",
+      "scripts\\install.sh: wget -q -O \"$local_file\" \"$source_url\"",
+      "scripts\\install.sh: wget -q --header \"$header\" -O \"$local_file\" \"$source_url\"",
+      "scripts\\install.sh: if is_command curl; then",
+      "scripts\\install.sh: elif is_command wget; then",
+      "scripts\\install.sh: log_crit \"http_download unable to find wget or curl\"",
+      "scripts\\lint.sh: curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b \"${GOBIN}\" \"${GOLANGCI_LINT_VERSION}\""
+    ],
+    "hosts_in_action_and_scripts": [
+      "http://unlicense.org",
+      "https://docs.sigstore.dev",
+      "https://github",
+      "https://github.com",
+      "https://raw.githubusercontent.com",
+      "https://token.actions.githubusercontent.com"
+    ]
+  }
+}

@@ -1,0 +1,106 @@
+Fri Nov 27 17:34:17 UTC 2026
+.....F.....................                                              [100%]
+================================== FAILURES ===================================
+________ test_a_confirmed_failure_is_replayed_never_resent[langgraph] _________
+
+cluster = <tests.pg_support.PgCluster object at 0x000001093B024CB0>
+
+    def test_a_confirmed_failure_is_replayed_never_resent(cluster: PgCluster) -> None:
+        deploy(cluster)
+        crash(cluster, "exit_after_finish:1", script="reject")
+        assert len(external(cluster)["received"]) == 1 and external(cluster)["effects"] == []
+        start(cluster)
+>       assert wait_for(lambda: bool(recovered(cluster, "completed")), LEASE_WAIT), cluster.log(AGENT)
+E       AssertionError: pin-only definition loading outside production
+E         pin-only definition loading outside production
+E         
+E       assert False
+E        +  where False = wait_for(<function test_a_confirmed_failure_is_replayed_never_resent.<locals>.<lambda> at 0x000001093AFD5580>, 55.0)
+
+tests\test_processes_standard_recovery.py:146: AssertionError
+============================== slowest durations ==============================
+151.97s call     tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+74.42s call     tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+73.91s call     tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+65.73s call     tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+61.02s call     tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+60.76s call     tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+44.99s call     tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+44.92s call     tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+44.87s call     tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+43.43s call     tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+41.97s call     tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+40.86s call     tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+40.25s call     tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+40.01s call     tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+39.54s call     tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+39.26s call     tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+39.18s call     tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+38.49s call     tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+38.38s call     tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+38.28s call     tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+7.08s call     tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+6.96s setup    tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+5.47s call     tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+4.83s call     tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+4.72s call     tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+2.27s call     tests/test_processes_standard_recovery.py::test_a_database_without_0024_is_refused
+1.71s call     tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+1.63s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+1.54s call     tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+1.53s setup    tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+1.44s setup    tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+1.29s setup    tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+1.24s teardown tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+1.18s setup    tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+1.17s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+1.15s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+1.13s setup    tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+1.13s setup    tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+1.13s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+1.12s setup    tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+1.01s setup    tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+0.94s setup    tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+0.90s setup    tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+0.90s setup    tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+0.89s setup    tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+0.89s setup    tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+0.85s setup    tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+0.85s setup    tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+0.83s setup    tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+0.82s setup    tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+0.74s setup    tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+0.71s setup    tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+0.71s setup    tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+0.66s setup    tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+0.41s teardown tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+0.35s teardown tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+0.31s teardown tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+0.30s teardown tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+0.29s teardown tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+0.27s teardown tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+0.26s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+0.26s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+0.24s teardown tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+0.24s teardown tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+0.23s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+0.23s teardown tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+0.22s teardown tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+0.22s teardown tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+0.22s teardown tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+0.22s teardown tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+0.21s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+0.21s teardown tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+0.17s teardown tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+0.17s teardown tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+0.16s teardown tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+0.15s teardown tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+0.15s teardown tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+0.14s teardown tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+0.13s teardown tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+
+(2 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ===========================
+FAILED tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+1 failed, 26 passed in 1134.58s (0:18:54)
+Fri Nov 27 17:53:16 UTC 2026

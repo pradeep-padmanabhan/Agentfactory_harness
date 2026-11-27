@@ -1,0 +1,14 @@
+runner: token f27afc40; started 2026-11-27T12:39:46+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 7.62s
+rag-engine: 65 passed in 18.10s
+agent-harness: 735 passed, 3 skipped in 14.26s
+model-gateway: 109 passed in 5.85s
+providers-local: 108 passed in 12.16s
+providers-aws: 735 passed, 42 skipped in 115.31s (0:01:55)
+langgraph-adapter: 42 passed in 6.05s
+runtime: 1 failed, 383 passed, 1 skipped, 1 error in 11208.36s (3:06:48)
+runner: cleanup after: dropped 1 ['panasa_rt_eb40c2e2beaf']; kept []
+host stall: 973 s from 2026-11-27T12:53:06+00:00
+host stall: 8011 s from 2026-11-27T13:09:31+00:00
+GATE INVALID (host stalled): pytest (runtime) failed during a recorded host stall; rerun

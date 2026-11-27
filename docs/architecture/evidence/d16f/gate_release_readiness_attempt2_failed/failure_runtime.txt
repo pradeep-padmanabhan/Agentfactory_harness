@@ -1,0 +1,54 @@
+........................................................................ [ 18%]
+........................................................................ [ 37%]
+...................F....F............................................... [ 55%]
+........................................................................ [ 74%]
+.......................................................................s [ 93%]
+..........................                                               [100%]
+================================== FAILURES ===================================
+_ test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph] _
+
+cluster = <tests.pg_support.PgCluster object at 0x000002251EADD730>
+
+    def test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation(
+        cluster: PgCluster,
+    ) -> None:
+        deploy(cluster)
+        crash(cluster, "exit_after_tool:1")
+        start(cluster)
+        assert wait_for(lambda: bool(_reconciliations(cluster, AGENT)), LEASE_WAIT), cluster.log(AGENT)
+        assert recovered(cluster, "completed") == []
+>       assert any(e["attributes"]["recovery_case"] == "D" for e in recovered(cluster, "refused"))
+E       assert False
+E        +  where False = any(<generator object test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation.<locals>.<genexpr> at 0x000002251E4236B0>)
+
+tests\test_processes_standard_recovery.py:164: AssertionError
+____ test_a_revocation_after_the_recovery_check_stops_the_tool_call[local] ____
+
+cluster = <tests.pg_support.PgCluster object at 0x000002251EB25010>
+
+    def test_a_revocation_after_the_recovery_check_stops_the_tool_call(cluster: PgCluster) -> None:
+        """P5 (deterministic): the principal is authorised at the recovery check and revoked
+        immediately afterwards; the recovered run's tool-time revalidation (F3T-D3) refuses, so
+        the external system receives NOTHING."""
+        deploy(cluster)
+        crash(cluster, "exit_before_begin:1")
+        start(cluster, PANASA_FAULT_INJECTION="revoke_principal_after:1")
+>       assert wait_for(
+            lambda: any(
+                e.get("attributes", {}).get("reason_code") == "recovery_principal_inactive"
+                for e in cluster.audit(AGENT)
+            ),
+            LEASE_WAIT,
+        ), cluster.log(AGENT)
+E       AssertionError: pin-only definition loading outside production
+E         pin-only definition loading outside production
+E         
+E       assert False
+E        +  where False = wait_for(<function test_a_revocation_after_the_recovery_check_stops_the_tool_call.<locals>.<lambda> at 0x000002251E6B9620>, 55.0)
+
+tests\test_processes_standard_recovery.py:204: AssertionError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_tenant_s3_signed_pg.py:590: moto does not model KMS key state on S3 reads
+FAILED tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+FAILED tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+2 failed, 383 passed, 1 skipped in 2178.29s (0:36:18)

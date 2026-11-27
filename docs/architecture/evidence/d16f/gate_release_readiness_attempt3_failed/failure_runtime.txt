@@ -1,0 +1,74 @@
+........................................................................ [ 18%]
+........................................................................ [ 37%]
+....................F.........F......................................... [ 55%]
+........................................................................ [ 74%]
+.......................................................................s [ 93%]
+..........................                                               [100%]
+================================== FAILURES ===================================
+__ test_a_missing_principal_status_service_refuses_and_sends_nothing[local] ___
+
+cluster = <tests.pg_support.PgCluster object at 0x000001D1D4A3AF00>
+
+    def test_a_missing_principal_status_service_refuses_and_sends_nothing(
+        cluster: PgCluster,
+    ) -> None:
+        deploy(cluster, status=False)  # no principal_status.json: the service is unavailable
+        crash(cluster, "exit_before_begin:1")
+        start(cluster)
+>       assert wait_for(lambda: bool(recovered(cluster, "refused")), LEASE_WAIT), cluster.log(AGENT)
+E       AssertionError: pin-only definition loading outside production
+E         pin-only definition loading outside production
+E         
+E       assert False
+E        +  where False = wait_for(<function test_a_missing_principal_status_service_refuses_and_sends_nothing.<locals>.<lambda> at 0x000001D1D4A7BBA0>, 55.0)
+
+tests\test_processes_standard_recovery.py:178: AssertionError
+___ test_a_crash_during_recovery_is_recovered_again_and_applied_once[local] ___
+
+cluster = <tests.pg_support.PgCluster object at 0x000001D1D4A68AD0>
+
+    def test_a_crash_during_recovery_is_recovered_again_and_applied_once(
+        cluster: PgCluster,
+    ) -> None:
+        deploy(cluster)
+        crash(cluster, "exit_on_model_call:1")
+        # the recovering process itself dies before the tool's write-ahead record
+        start(cluster, PANASA_FAULT_INJECTION="exit_before_begin:1")
+>       assert cluster.wait_exit(AGENT, timeout=LEASE_WAIT + 30) == 86, cluster.log(AGENT)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_processes_standard_recovery.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\cluster.py:274: in wait_exit
+    return proc.popen.wait(timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\subprocess.py:1264: in wait
+    return self._wait(timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Popen: returncode: None args: ['E:\\Generic Agent Creation\\Worspace\\Agent...>
+timeout = 85.0
+
+    def _wait(self, timeout):
+        """Internal implementation of wait() on Windows."""
+        if timeout is None:
+            timeout_millis = _winapi.INFINITE
+        elif timeout <= 0:
+            timeout_millis = 0
+        else:
+            timeout_millis = int(timeout * 1000)
+        if self.returncode is None:
+            # API note: Returns immediately if timeout_millis == 0.
+            result = _winapi.WaitForSingleObject(self._handle,
+                                                 timeout_millis)
+            if result == _winapi.WAIT_TIMEOUT:
+>               raise TimeoutExpired(self.args, timeout)
+E               subprocess.TimeoutExpired: Command '['E:\\Generic Agent Creation\\Worspace\\Agent Hareness\\Panasa Agent Factory\\runtime\\.venv\\Scripts\\python.exe', '-m', 'panasa_runtime_api']' timed out after 85.0 seconds
+
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\subprocess.py:1593: TimeoutExpired
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_tenant_s3_signed_pg.py:590: moto does not model KMS key state on S3 reads
+FAILED tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+FAILED tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+2 failed, 383 passed, 1 skipped in 2213.82s (0:36:53)
