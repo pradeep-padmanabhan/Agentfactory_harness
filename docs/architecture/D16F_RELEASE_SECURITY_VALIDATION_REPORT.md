@@ -402,4 +402,8 @@ sign/verify mechanics. **It does not prove that production signing or deployment
   - control-plane `348e4949…`;
   - decision-authority `b773fe1d…`.
 
-  The validation commit changes only workflows, a test and docs. None of these is part of an image.
+  The validation commit changes only workflows, one test file
+  (`packages/providers-aws/tests/test_iac_nonprod.py`) and docs. The control-plane and
+  decision-authority builds copy the whole `packages/providers-aws` directory into their build
+  stage, so whether a rebuild at `d362a70` reproduces the same image digests is **not verified**.
+  The validated digests belong to `f84e427`.
