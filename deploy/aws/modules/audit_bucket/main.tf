@@ -47,6 +47,34 @@ variable "exporter_role_arn" {
   type        = string
 }
 
+variable "tenant_exporter_role_arns" {
+  description = <<-EOT
+    D16F F7 closure (AR-1124-14, Option A): one audit evidence exporter role PER TENANT, in the
+    WORKLOAD account (tenant id => role ARN). Created by the customer's IAM administrator with the
+    security-evidence stack's tenant_exporter_policy_json. Each may write once and read back ONLY
+    under <key_prefix><tenant>/run-audit.* and use the key only through S3 for this bucket. At
+    most 25 per bucket (policy size); more tenants are sharded onto further evidence buckets.
+    Empty = behaviour unchanged. Removing a tenant never deletes its retained evidence.
+  EOT
+  type        = map(string)
+  default     = {}
+  validation {
+    condition     = length(var.tenant_exporter_role_arns) <= 25
+    error_message = "At most 25 tenant exporters per evidence bucket; shard further tenants onto another bucket."
+  }
+  validation {
+    condition = alltrue([
+      for tenant, arn in var.tenant_exporter_role_arns :
+      can(regex("^[A-Za-z0-9._-]{1,128}$", tenant)) && can(regex("^arn:aws:iam::${var.workload_account_id}:role/[A-Za-z0-9+=,.@_/-]{1,512}$", arn))
+    ])
+    error_message = "tenant_exporter_role_arns must map tenant ids to IAM roles in the workload account."
+  }
+  validation {
+    condition     = length(distinct(values(var.tenant_exporter_role_arns))) == length(var.tenant_exporter_role_arns)
+    error_message = "Each tenant needs its own exporter role (no role may serve two tenants)."
+  }
+}
+
 variable "migration_role_arn" {
   description = "Database migration job role (denied every S3 action here, K2E2-N2)"
   type        = string
@@ -83,6 +111,25 @@ variable "tags" {
 }
 
 locals {
+  tenant_exporters = [
+    for i, tenant in sort(keys(var.tenant_exporter_role_arns)) : {
+      sid    = "TenantExporterWrite${i}"
+      tenant = tenant
+      arn    = var.tenant_exporter_role_arns[tenant]
+    }
+  ]
+  # Identical to panasa_providers_aws.trust_audit_s3.iam_policies(): one principal stays a plain
+  # string; with tenant exporters every writer is named explicitly (never a wildcard).
+  exporter_principals = length(local.tenant_exporters) == 0 ? jsonencode(var.exporter_role_arn) : jsonencode(concat([var.exporter_role_arn], [for e in local.tenant_exporters : e.arn]))
+  tenant_exporter_statements = join("", [
+    for e in local.tenant_exporters : "${jsonencode({
+      Sid       = e.sid
+      Effect    = "Allow"
+      Principal = { AWS = e.arn }
+      Action    = ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"]
+      Resource  = ["${local.bucket_arn}/${var.key_prefix}${e.tenant}/run-audit.*"]
+    })},\n    "
+  ])
   account    = data.aws_caller_identity.current.account_id
   partition  = data.aws_partition.current.partition
   bucket_arn = "arn:${local.partition}:s3:::${var.bucket_name}"
@@ -101,7 +148,7 @@ resource "aws_kms_key" "audit" {
   deletion_window_in_days = 30
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Sid       = "KeyAdministration"
         Effect    = "Allow"
@@ -146,7 +193,22 @@ resource "aws_kms_key" "audit" {
         Resource  = "*"
         Condition = { ArnEquals = { "aws:PrincipalArn" = var.migration_role_arn } }
       },
-    ]
+      ], length(local.tenant_exporters) == 0 ? [] : [{
+        # D16F F7 closure: each tenant exporter may use the key ONLY through S3 for THIS bucket
+        # (bucket keys are enabled, so the encryption context is the bucket ARN); prefix
+        # confinement is the bucket policy's and the exporter's identity policy's.
+        Sid       = "TenantExportersEncryptViaS3"
+        Effect    = "Allow"
+        Principal = { AWS = [for e in local.tenant_exporters : e.arn] }
+        Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = {
+            "kms:ViaService"                   = "s3.${data.aws_region.current.region}.amazonaws.com"
+            "kms:EncryptionContext:aws:s3:arn" = local.bucket_arn
+          }
+        }
+    }])
   })
   tags = var.tags
 }
@@ -207,13 +269,31 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "audit" {
 resource "aws_s3_bucket_policy" "audit" {
   bucket = aws_s3_bucket.audit.id
   policy = templatefile("${path.module}/bucket_policy.json.tpl", {
-    bucket_arn               = local.bucket_arn
-    key_prefix               = var.key_prefix
-    exporter_role_arn        = var.exporter_role_arn
-    migration_role_arn       = var.migration_role_arn
-    kms_key_arn              = aws_kms_key.audit.arn
-    retention_admin_role_arn = var.retention_admin_role_arn
+    bucket_arn                 = local.bucket_arn
+    key_prefix                 = var.key_prefix
+    exporter_role_arn          = var.exporter_role_arn
+    exporter_principals        = local.exporter_principals
+    tenant_exporter_statements = local.tenant_exporter_statements
+    migration_role_arn         = var.migration_role_arn
+    kms_key_arn                = aws_kms_key.audit.arn
+    retention_admin_role_arn   = var.retention_admin_role_arn
   })
+  lifecycle {
+    precondition {
+      # AWS bucket policy limit (measured compactly, as trust_audit_s3.compact_size does)
+      condition = length(jsonencode(jsondecode(templatefile("${path.module}/bucket_policy.json.tpl", {
+        bucket_arn                 = local.bucket_arn
+        key_prefix                 = var.key_prefix
+        exporter_role_arn          = var.exporter_role_arn
+        exporter_principals        = local.exporter_principals
+        tenant_exporter_statements = local.tenant_exporter_statements
+        migration_role_arn         = var.migration_role_arn
+        kms_key_arn                = aws_kms_key.audit.arn
+        retention_admin_role_arn   = var.retention_admin_role_arn
+      })))) <= 20480
+      error_message = "The evidence bucket policy would exceed 20 KB: shard tenants onto another evidence bucket."
+    }
+  }
   # Lock, versioning and encryption first: the policy then forbids changing them.
   depends_on = [
     aws_s3_bucket_object_lock_configuration.audit,

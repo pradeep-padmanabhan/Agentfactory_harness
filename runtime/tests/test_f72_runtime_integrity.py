@@ -7,6 +7,7 @@ The PostgreSQL tests compose the REAL runtime in-process on an isolated disposab
 component is replaced. Lease expiry and staleness are produced by moving the stored database
 times back with the bootstrap role (time travel only; nothing else is written)."""
 
+import contextlib
 import json
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -379,5 +380,116 @@ async def test_an_expired_review_is_settled_by_the_terminal_sweep_and_never_resu
         assert journal == [{"n": 0}]  # the approval-gated tool never started
         status, view = await call(app, "GET", f"/operator/runs/{run_id}", token=OPERATOR)
         assert status == 200 and view["finalized"] is True and view["unresolved"] is False
+    finally:
+        await composition.aclose()
+
+
+# --- D16F F7 closure (section 4): complete database outage of the tenant database ----------
+
+
+async def _database_available(world: PgWorld, available: bool) -> None:
+    """A REAL outage of the disposable database only (never the shared cluster): new
+    connections are refused and every existing session is ended."""
+    admin = await connect(admin_settings("postgres", "postgres"), application_name="test")
+    try:
+        await admin.execute(
+            f'ALTER DATABASE "{world.name}" ALLOW_CONNECTIONS {"true" if available else "false"}'
+        )
+        if not available:
+            await admin.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = $1 AND pid <> pg_backend_pid()",
+                world.name,
+            )
+    finally:
+        await admin.close()
+
+
+async def test_after_a_complete_outage_admitted_runs_are_found_and_nothing_is_resent(
+    world: PgWorld, data_dir: Path
+) -> None:
+    """While the tenant database is unavailable no request answers 500 and nothing is claimed
+    to be persisted; when it returns, the admitted (crashed) run is discoverable and settled
+    with its final event, and the uncertain tool attempt is resolved from evidence, never
+    sent again."""
+    composition, app, token = await _pg(world, data_dir)
+    try:
+        # 1. an uncertain external operation: the tool ran, its finish write was lost
+        journal = composition.providers.stores.tool_journal
+        real_finish = journal.finish_operation
+        journal.finish_operation = _raising(PoolExhaustedError("critical_connections_exhausted"))
+        status, body = await call(
+            app, "POST", "/chat", body={"message": LOOKUP, "session_id": "s-1"}, token=token
+        )
+        assert status == 200
+        journal.finish_operation = real_finish
+        tool_run = body["run_id"]
+        # 2. an admitted run whose process died (RUNNING, never finalised)
+        checkpoint, state = await _latest(composition, tool_run)
+        crashed_id = "run-" + "d" * 32
+        execution = state.execution.model_copy(
+            update={"run_id": crashed_id, "status": ExecutionStatus.RUNNING}
+        )
+        data = {k: v for k, v in state.data.items() if k != FINALIZED_DATA_KEY}
+        crashed = state.model_copy(update={"execution": execution, "data": data, "sequence": 0})
+        context = local_recovery_context(composition.tenant_id, composition.agent_id)
+        ref = await composition.providers.payloads.put(
+            context, crashed_id, 0, run_state_payload(crashed)
+        )
+        await composition.providers.state.save(
+            checkpoint.model_copy(update={"run_id": crashed_id, "sequence": 0, "payload_ref": ref}),
+            None,
+        )
+        # 3. complete outage of the tenant database
+        await _database_available(world, False)
+        try:
+            status, refused = await call(
+                app, "POST", "/chat", body={"message": "hello", "session_id": "s-2"}, token=token
+            )
+            assert status == 503, refused  # controlled refusal, never 500
+            status, _ = await call(app, "GET", f"/operator/runs/{crashed_id}", token=OPERATOR)
+            assert status != 500
+            # the sweep cannot read state: it settles nothing and retries later
+            with contextlib.suppress(OSError):
+                assert await composition.terminal_sweep() == []
+        finally:
+            await _database_available(world, True)
+        # 4. availability returns: the admitted run is discoverable, then settled once
+        await _bootstrap(
+            world,
+            "UPDATE panasa.checkpoints SET created_at = now() - interval '2 hours', "
+            "body = jsonb_set(body, '{created_at}', to_jsonb(now() - interval '2 hours')) "
+            "WHERE run_id = $1",
+            crashed_id,
+        )
+        view: dict[str, Any] = {}
+        for _ in range(5):  # broken pooled connections are replaced on use
+            status, view = await call(app, "GET", f"/operator/runs/{crashed_id}", token=OPERATOR)
+            if status == 200:
+                break
+        assert status == 200 and view["unresolved"] is True
+        assert await composition.terminal_sweep() == [crashed_id]
+        assert await composition.terminal_sweep() == []
+        # 5. the uncertain operation is resolved from evidence, never re-sent
+        await _bootstrap(
+            world,
+            "UPDATE panasa.tool_attempts SET lease_until = now() - interval '1 hour', "
+            "started_at = now() - interval '2 hours' WHERE run_id = $1",
+            tool_run,
+        )
+        settled = await composition._settle_from_evidence(
+            composition.providers.stores.reconciliation, utc_now() + timedelta(hours=1)
+        )
+        assert settled == 1
+        attempts = await world.query(
+            "SELECT state, attempts FROM panasa.tool_attempts WHERE run_id = $1", tool_run
+        )
+        assert [(r["state"], r["attempts"]) for r in attempts] == [("finished", 1)]
+        invoked = await world.query(
+            "SELECT count(*) AS n FROM panasa.audit_events WHERE event::jsonb ->> 'event_type' = "
+            "'tool.invoked' AND event::jsonb -> 'attributes' ->> 'run_id' = $1",
+            tool_run,
+        )
+        assert invoked[0]["n"] == 1  # one send, ever
     finally:
         await composition.aclose()

@@ -122,6 +122,29 @@ ENDED_BY_SERVER: Final = (
 )
 """A pooled connection the server ended (rotation, deprovisioning, restart)."""
 
+NOT_ACCEPTING: Final = (
+    asyncpg.ObjectNotInPrerequisiteStateError,  # 55000 at login: database not accepting connections
+    asyncpg.InvalidCatalogNameError,  # 3D000 at login: the database is gone
+    asyncpg.CannotConnectNowError,  # 57P03: starting up / shutting down
+    asyncpg.PostgresConnectionError,  # connection failure / does not exist
+)
+"""Errors with which the server refuses to OPEN a connection (D16F F7 closure)."""
+
+
+class DatabaseUnavailableError(ConnectionError):
+    """D16F F7 closure (AR-1124-14 section 4): the tenant database could not be reached.
+
+    An ``OSError``, so the Harness and the runtime classify it as a store failure (retry-safe
+    before a run's side-effect boundary, ``run_interrupted`` after it) instead of an
+    unhandled error. ``ended_by_server`` is True when an open transaction's connection ended
+    (its COMMIT outcome may be ambiguous: ``retry_ambiguous`` repeats only idempotent
+    operations); False when no connection could be opened (nothing executed)."""
+
+    def __init__(self, reason: str, *, ended_by_server: bool) -> None:
+        super().__init__(f"database unavailable: {reason}")
+        self.reason = reason
+        self.ended_by_server = ended_by_server
+
 
 async def begin(pool: Any, scope: TenantScope) -> tuple[Any, Any]:
     """Acquire, start a transaction and set the tenant context. A connection the server
@@ -130,7 +153,12 @@ async def begin(pool: Any, scope: TenantScope) -> tuple[Any, Any]:
     expired (after a server restart they are all dead). The fresh connection logs in with
     the CURRENT credential (``DatabaseSettings.password_file``)."""
     for attempt in (1, 2):
-        connection = await pool.acquire()
+        try:
+            connection = await pool.acquire()
+        except NOT_ACCEPTING as refused:
+            raise DatabaseUnavailableError(
+                type(refused).__name__, ended_by_server=False
+            ) from refused
         transaction = connection.transaction()
         try:
             await transaction.start()
@@ -138,10 +166,13 @@ async def begin(pool: Any, scope: TenantScope) -> tuple[Any, Any]:
                 SET_CONTEXT, scope.tenant_id, list(scope.principals), list(scope.scopes)
             )
             return connection, transaction
-        except ENDED_BY_SERVER:
+        except ENDED_BY_SERVER as ended:
             await pool.release(connection)
             if attempt == 2:
-                raise
+                # a fresh connection ended before any statement ran: nothing executed
+                raise DatabaseUnavailableError(
+                    type(ended).__name__, ended_by_server=False
+                ) from ended
             # every pooled connection is suspect (a restart or termination ends them
             # all): replace them so the retry gets a FRESH connection
             await pool.expire_connections()
@@ -174,7 +205,9 @@ def tenant_scope(
 
 __all__ = [
     "ENDED_BY_SERVER",
+    "NOT_ACCEPTING",
     "SEARCH_PATH",
+    "DatabaseUnavailableError",
     "SessionLimits",
     "TenantContextError",
     "TenantScope",

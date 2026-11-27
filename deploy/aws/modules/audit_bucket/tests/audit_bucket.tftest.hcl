@@ -60,3 +60,123 @@ run "same_account_custody_is_refused" {
   }
   expect_failures = [check.separate_accounts]
 }
+
+# --- D16F F7 closure (AR-1124-14, Option A): per-tenant exporter roles -----------------------
+
+run "without_tenant_exporters_the_policy_is_unchanged" {
+  command = apply
+  assert {
+    condition = one([
+      for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s.Principal.AWS
+      if s.Sid == "ExporterCheckDestination"
+    ]) == "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+    error_message = "One exporter principal stays a plain string, as before."
+  }
+  assert {
+    condition     = length([for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s if startswith(s.Sid, "TenantExporter")]) == 0
+    error_message = "No tenant statement without tenant exporters."
+  }
+  assert {
+    condition     = length([for s in jsondecode(aws_kms_key.audit.policy).Statement : s if s.Sid == "TenantExportersEncryptViaS3"]) == 0
+    error_message = "No tenant key statement without tenant exporters."
+  }
+}
+
+run "each_tenant_exporter_is_confined_to_its_own_run_audit_stream" {
+  command = apply
+  variables {
+    tenant_exporter_role_arns = {
+      "synthetic-b" = "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-b"
+      "synthetic-a" = "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a"
+    }
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s.Resource
+      if s.Sid == "TenantExporterWrite0"
+    ]) == ["arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/synthetic-a/run-audit.*"]
+    error_message = "Tenant A (sorted first) writes only under its own run-audit stream."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s.Principal.AWS
+      if s.Sid == "TenantExporterWrite1"
+    ]) == "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-b"
+    error_message = "Tenant B's statement names tenant B's role only."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s.Condition.ArnNotEquals["aws:PrincipalArn"]
+      if s.Sid == "OnlyTheExporterWrites"
+      ]) == [
+      "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+      "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+      "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-b",
+    ]
+    error_message = "The single-writer deny excepts exactly the trust-audit exporter and the named tenant exporters."
+  }
+  assert {
+    condition     = length([for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s if s.Effect == "Allow" && try(s.Principal.AWS == "*", false)]) == 0
+    error_message = "No Allow to a wildcard principal."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_kms_key.audit.policy).Statement : s.Condition.StringEquals["kms:EncryptionContext:aws:s3:arn"]
+      if s.Sid == "TenantExportersEncryptViaS3"
+    ]) == "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222"
+    error_message = "Tenant exporters use the key only through S3 for this bucket."
+  }
+  assert {
+    condition = length(one([
+      for s in jsondecode(aws_kms_key.audit.policy).Statement : s.Principal.AWS
+      if s.Sid == "TenantExportersEncryptViaS3"
+    ])) == 2
+    error_message = "Exactly the tenant exporters are key principals."
+  }
+  assert {
+    condition     = contains([for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s.Sid], "ProtectRetentionControls")
+    error_message = "Retention controls stay protected from every exporter."
+  }
+}
+
+run "twenty_five_tenants_fit_the_bucket_policy_limit" {
+  command = apply
+  variables {
+    tenant_exporter_role_arns = {
+      for i in range(25) : format("tenant-with-a-long-identifier-for-sizing-%02d", i) => format("arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-tenant-with-a-long-identifier-for-sizing-%02d", i)
+    }
+  }
+  assert {
+    condition     = length(jsonencode(jsondecode(aws_s3_bucket_policy.audit.policy))) <= 20480
+    error_message = "25 tenant exporters stay within the 20 KB bucket policy limit."
+  }
+}
+
+run "a_twenty_sixth_tenant_is_refused" {
+  command = plan
+  variables {
+    tenant_exporter_role_arns = {
+      for i in range(26) : format("t%02d", i) => format("arn:aws:iam::111111111111:role/exporter-t%02d", i)
+    }
+  }
+  expect_failures = [var.tenant_exporter_role_arns]
+}
+
+run "a_tenant_exporter_from_another_account_is_refused" {
+  command = plan
+  variables {
+    tenant_exporter_role_arns = { "synthetic-a" = "arn:aws:iam::999999999999:role/exporter-a" }
+  }
+  expect_failures = [var.tenant_exporter_role_arns]
+}
+
+run "one_role_for_two_tenants_is_refused" {
+  command = plan
+  variables {
+    tenant_exporter_role_arns = {
+      "synthetic-a" = "arn:aws:iam::111111111111:role/shared-exporter"
+      "synthetic-b" = "arn:aws:iam::111111111111:role/shared-exporter"
+    }
+  }
+  expect_failures = [var.tenant_exporter_role_arns]
+}

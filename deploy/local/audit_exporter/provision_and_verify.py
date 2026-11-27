@@ -14,10 +14,13 @@ What it does, in the order an operator would in an approved environment:
    "exporter")`` (own login, group, connection and session limits, registered binding);
 6. audit events written through each tenant's runtime login (``panasa.append_audit_event``);
 7. verification with the exporter logins: own-tenant read, no foreign rows (RLS), no write,
-   no other table, exact privilege inventory of the group, chain continuity;
+   no other table, exact privilege inventory of the group, chain continuity; index usability
+   of the exporter read (primary key) and the run-state sweep (0028 ``checkpoints_saved_at``);
 8. missing-record and duplicate-export reconciliation (``reconcile``) against a simulated
    export listing: a clean listing reports nothing; a missing record, a harmless duplicate, a
-   conflicting duplicate and an unknown object are each reported;
+   conflicting duplicate and an unknown object are each reported; then the PRODUCT exporter
+   (``panasa_providers_postgres.run_audit_export``) delivers every committed record once into
+   a local Object Lock store, and a rerun delivers nothing;
 9. the database and the exporter logins are dropped (``--keep`` keeps them for inspection).
 
 It never applies 0028 to a persistent database, creates no IAM role, calls no AWS API and
@@ -346,9 +349,15 @@ async def run(out: Path, *, keep: bool) -> dict[str, Any]:
                 "clean_listing": clean.summary(),
                 "faulty_listing": faulty.summary(),
             }
+        verification["index_plans"] = await _index_plans(lt, connect, name, tenants[0])
         report["steps"]["7_verification"] = verification
         report["steps"]["8_reconciliation"] = reconciliations
-        report["passed"] = _passed(verification, reconciliations)
+        report["steps"]["8b_product_exporter"] = await _product_export(
+            exporters, tenants, secrets_dir
+        )
+        report["passed"] = _passed(verification, reconciliations) and _exported(
+            report["steps"]["8b_product_exporter"], verification["index_plans"]
+        )
     finally:
         if not keep:
             await lt._pg_drop(record)
@@ -371,6 +380,98 @@ async def run(out: Path, *, keep: bool) -> dict[str, Any]:
         json.dumps(report, indent=2, sort_keys=True), "utf-8"
     )
     return report
+
+
+async def _index_plans(
+    lt: Any, connect: Any, name: str, tenant: dict[str, Any]
+) -> dict[str, Any]:
+    """Index USABILITY on the 0028 database (sequential scans disabled so the planner shows
+    whether a usable index exists): the exporter's read uses the audit chain's primary key,
+    the run-state sweep uses 0028's ``checkpoints_saved_at``. Volume performance is
+    baseline-gated (approved environment), not measured here."""
+    admin = await connect(
+        lt._admin("postgres", name), application_name="f7-exporter-plan"
+    )
+
+    def indexes(node: Any) -> set[str]:
+        found = {node["Index Name"]} if "Index Name" in node else set()
+        for child in node.get("Plans", []):
+            found |= indexes(child)
+        return found
+
+    try:
+        await admin.execute("SET enable_seqscan = off")
+        exporter_plan = await admin.fetchval(
+            "EXPLAIN (FORMAT JSON) SELECT sequence, event, previous_hash, event_hash, "
+            "recorded_at FROM panasa.audit_events WHERE tenant_id = $1 AND sequence > $2 "
+            "ORDER BY sequence LIMIT 500",
+            tenant["tenant_id"],
+            0,
+        )
+        sweep_plan = await admin.fetchval(
+            "EXPLAIN (FORMAT JSON) SELECT run_id FROM panasa.checkpoints WHERE tenant_id = $1 "
+            "AND agent_id = $2 AND created_at < now() ORDER BY created_at DESC LIMIT 500",
+            tenant["tenant_id"],
+            "agent-x",
+        )
+    finally:
+        await admin.close()
+    exporter_indexes = indexes(json.loads(exporter_plan)[0]["Plan"])
+    sweep_indexes = indexes(json.loads(sweep_plan)[0]["Plan"])
+    return {
+        "exporter_read_indexes": sorted(exporter_indexes),
+        "sweep_indexes": sorted(sweep_indexes),
+        "exporter_uses_primary_key": "audit_events_pkey" in exporter_indexes,
+        "sweep_uses_checkpoints_saved_at": "checkpoints_saved_at" in sweep_indexes,
+    }
+
+
+async def _product_export(
+    exporters: dict[str, Any], tenants: list[dict[str, Any]], work: Path
+) -> dict[str, Any]:
+    """The product exporter (``run_audit_export``) through each tenant's exporter login into a
+    local Object Lock store: every committed record delivered once, a rerun delivers nothing."""
+    from panasa_providers_postgres.run_audit_export import (
+        FileExportProgress,
+        PgRunAuditSource,
+        RunAuditExporter,
+    )
+    from panasa_providers_postgres.trust_audit_export import LocalObjectLockStore
+
+    store = LocalObjectLockStore(work / "store")
+    out: dict[str, Any] = {}
+    for entry in tenants:
+        tenant = entry["tenant_id"]
+        exporter = RunAuditExporter(
+            PgRunAuditSource(exporters[tenant], tenant),
+            store,
+            FileExportProgress(work / "progress"),
+            tenant_id=tenant,
+            environment="local",
+        )
+        first = await exporter.run_once()
+        again = await exporter.run_once()
+        out[tenant] = {
+            "delivered": len(first.delivered),
+            "alert": first.alert,
+            "rerun_delivered": len(again.delivered),
+            "rerun_alert": again.alert,
+        }
+    return out
+
+
+def _exported(product: dict[str, Any], plans: dict[str, Any]) -> bool:
+    if not (
+        plans["exporter_uses_primary_key"] and plans["sweep_uses_checkpoints_saved_at"]
+    ):
+        return False
+    return all(
+        r["delivered"] == EVENTS_PER_TENANT
+        and r["alert"] is None
+        and r["rerun_delivered"] == 0
+        and r["rerun_alert"] is None
+        for r in product.values()
+    )
 
 
 def _passed(verification: dict[str, Any], reconciliations: dict[str, Any]) -> bool:

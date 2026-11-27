@@ -8,10 +8,10 @@
       "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
       "Resource": ["${bucket_arn}/${key_prefix}*"]
     },
-    {
+    ${tenant_exporter_statements}{
       "Sid": "ExporterCheckDestination",
       "Effect": "Allow",
-      "Principal": {"AWS": "${exporter_role_arn}"},
+      "Principal": {"AWS": ${exporter_principals}},
       "Action": ["s3:GetBucketObjectLockConfiguration", "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration"],
       "Resource": ["${bucket_arn}"]
     },
@@ -21,7 +21,7 @@
       "Principal": "*",
       "Action": ["s3:PutObject", "s3:PutObjectRetention"],
       "Resource": ["${bucket_arn}/${key_prefix}*"],
-      "Condition": {"ArnNotEquals": {"aws:PrincipalArn": "${exporter_role_arn}"}}
+      "Condition": {"ArnNotEquals": {"aws:PrincipalArn": ${exporter_principals}}}
     },
     {
       "Sid": "MigrationRoleNoAccess",

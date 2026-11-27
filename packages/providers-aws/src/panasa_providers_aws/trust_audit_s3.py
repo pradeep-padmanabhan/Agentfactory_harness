@@ -28,7 +28,7 @@ import base64
 import hashlib
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -47,6 +47,25 @@ META_PREV: Final = "panasa-prev-digest"
 NO_PREV: Final = "none"
 MIN_RETENTION: Final = timedelta(days=1)
 MAX_LIST_PAGES: Final = 10_000
+RUN_AUDIT_STREAM: Final = "run-audit."
+"""D16F F7 closure (AR-1124-14): the run-audit evidence stream of a tenant lives under
+``panasa-trust-audit/<tenant>/run-audit.<environment>/``; a tenant's exporter role may write only
+there, never into the tenant's trust-audit (emergency-reset) stream."""
+RUN_AUDIT_GENESIS: Final = "0" * 64
+"""The run-audit chain's genesis ``previous_hash`` (``panasa.append_audit_event``): the first
+record of a run-audit stream links to it, not to "no previous digest"."""
+TENANT_ID: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+S3_BUCKET_POLICY_MAX_BYTES: Final = 20_480
+"""AWS limit on a bucket policy. Policies are measured compactly here (no whitespace); the
+Terraform module refuses a rendered policy above this size too."""
+KMS_KEY_POLICY_MAX_BYTES: Final = 32_768
+MAX_TENANT_EXPORTERS_PER_BUCKET: Final = 25
+"""Per-tenant exporter principals one evidence bucket accepts. Each tenant adds an Allow
+statement and two principal entries (about 0.6 KB with long tenant ids) to the bucket policy;
+25 such tenants measure 17.2 KB, inside the 20 KB limit with room for the template's
+additional Deny (tests and the Terraform precondition check it). More tenants are
+SHARDED onto additional evidence buckets (one ``audit_bucket`` module instance per tenant
+cohort); no wildcard principal is ever used to save space."""
 
 
 def chain_digest(prev_digest: str | None, body: str) -> str:
@@ -413,7 +432,7 @@ class TrustAuditVerifier(_Bucket):
                 elif read.retain_until is None or read.retain_until < minimum:
                     report.findings.append(Finding("retention_insufficient", seq, "retain_until"))
             read = reads[0]
-            if first and read.prev_digest is not None:
+            if first and read.prev_digest not in (None, RUN_AUDIT_GENESIS):
                 # the bucket keeps the whole history (retention): the genesis row must be here
                 report.findings.append(Finding("chain_gap", seq, "earliest_record_missing"))
             elif not first and read.prev_digest != previous:
@@ -437,6 +456,7 @@ def custody_findings(
     exporter_role_arn: str,
     verifier_role_arn: str,
     migration_role_arn: str,
+    tenant_exporter_role_arns: Mapping[str, str] | None = None,
 ) -> list[str]:
     """K2E2-N2: the database MIGRATION role (which owns the evidence tables and can tamper
     with them) must have no part in the external evidence: it is neither the exporter nor the
@@ -463,7 +483,140 @@ def custody_findings(
         reasons.append("migration_role_in_logging_account")
     if "verifier" in accounts and accounts["verifier"] != destination.logging_account_id:
         reasons.append("verifier_not_in_logging_account")
+    reasons += _tenant_exporter_findings(
+        destination,
+        tenant_exporter_role_arns or {},
+        others={
+            "exporter": exporter_role_arn,
+            "verifier": verifier_role_arn,
+            "migration": migration_role_arn,
+        },
+    )
     return reasons
+
+
+def _tenant_exporter_findings(
+    destination: AuditDestination, tenants: Mapping[str, str], *, others: Mapping[str, str]
+) -> list[str]:
+    """D16F F7 closure (Option A): one exporter role PER TENANT, in the workload account, used
+    by nobody else (no other tenant, not the trust-audit exporter, verifier or migration
+    role), and at most ``MAX_TENANT_EXPORTERS_PER_BUCKET`` per bucket."""
+    reasons: list[str] = []
+    if len(tenants) > MAX_TENANT_EXPORTERS_PER_BUCKET:
+        reasons.append("too_many_tenant_exporters_for_one_bucket")
+    seen: dict[str, str] = {}
+    for tenant, arn in sorted(tenants.items()):
+        if not TENANT_ID.fullmatch(tenant):
+            reasons.append("tenant_id_invalid")
+            continue
+        match = ROLE_ARN.fullmatch(arn)
+        if match is None:
+            reasons.append("tenant_exporter_role_arn_invalid")
+            continue
+        if match["account"] != destination.workload_account_id:
+            reasons.append("tenant_exporter_not_in_workload_account")
+        for name, other in others.items():
+            if arn == other:
+                reasons.append(f"tenant_exporter_is_{name}")
+        if arn in seen:
+            reasons.append("tenant_exporter_role_shared_by_tenants")
+        seen[arn] = tenant
+    return reasons
+
+
+@dataclass(frozen=True, slots=True)
+class TenantExporter:
+    tenant_id: str
+    role_arn: str
+
+
+def _tenant_exporters(tenants: Mapping[str, str] | None) -> list[TenantExporter]:
+    out = [TenantExporter(t, arn) for t, arn in sorted((tenants or {}).items())]
+    if len(out) > MAX_TENANT_EXPORTERS_PER_BUCKET:
+        raise _misconfigured("too_many_tenant_exporters_for_one_bucket")
+    for e in out:
+        if not TENANT_ID.fullmatch(e.tenant_id) or ROLE_ARN.fullmatch(e.role_arn) is None:
+            raise _misconfigured("tenant_exporter_invalid")
+    return out
+
+
+def run_audit_objects(destination: AuditDestination, tenant_id: str) -> str:
+    """The object ARN pattern of one tenant's run-audit stream."""
+    return f"arn:aws:s3:::{destination.bucket}/{KEY_PREFIX}{tenant_id}/{RUN_AUDIT_STREAM}*"
+
+
+def compact_size(policy: Mapping[str, Any]) -> int:
+    return len(json.dumps(policy, separators=(",", ":")).encode("utf-8"))
+
+
+def tenant_exporter_policy(
+    destination: AuditDestination, tenant_id: str, region: str
+) -> dict[str, Any]:
+    """The identity policy the customer's IAM administrator attaches to ONE tenant's exporter
+    role (mirrors the security-evidence stack output ``tenant_exporter_policy_json``): write
+    once and read back under that tenant's run-audit stream only; destination checks; the
+    customer key only through S3 for this bucket; never another tenant; never alter evidence.
+    The key's encryption context is the BUCKET ARN because the bucket uses S3 Bucket Keys."""
+    if not TENANT_ID.fullmatch(tenant_id):
+        raise _misconfigured("tenant_id_invalid")
+    bucket = f"arn:aws:s3:::{destination.bucket}"
+    own = run_audit_objects(destination, tenant_id)
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Sid": "WriteOnceAndReadBackOwnTenantOnly",
+                "Effect": "Allow",
+                "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
+                "Resource": [own],
+            },
+            {
+                "Sid": "CheckDestination",
+                "Effect": "Allow",
+                "Action": [
+                    "s3:GetBucketObjectLockConfiguration",
+                    "s3:GetBucketVersioning",
+                    "s3:GetEncryptionConfiguration",
+                ],
+                "Resource": [bucket],
+            },
+            {
+                "Sid": "CustomerKeyThroughS3ForThisBucketOnly",
+                "Effect": "Allow",
+                "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+                "Resource": [destination.kms_key_arn],
+                "Condition": {
+                    "StringEquals": {
+                        "kms:ViaService": f"s3.{region}.amazonaws.com",
+                        "kms:EncryptionContext:aws:s3:arn": bucket,
+                    }
+                },
+            },
+            {
+                "Sid": "NeverAnotherTenant",
+                "Effect": "Deny",
+                "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
+                "NotResource": [own],
+            },
+            {
+                "Sid": "NeverAlterEvidence",
+                "Effect": "Deny",
+                "Action": [
+                    "s3:DeleteObject",
+                    "s3:DeleteObjectVersion",
+                    "s3:BypassGovernanceRetention",
+                    "s3:PutObjectLegalHold",
+                    "s3:PutBucketObjectLockConfiguration",
+                    "s3:PutBucketVersioning",
+                    "s3:PutEncryptionConfiguration",
+                    "s3:PutBucketPolicy",
+                    "s3:DeleteBucketPolicy",
+                    "s3:PutLifecycleConfiguration",
+                ],
+                "Resource": "*",
+            },
+        ],
+    }
 
 
 def iam_policies(
@@ -471,6 +624,7 @@ def iam_policies(
     exporter_role_arn: str,
     *,
     migration_role_arn: str | None = None,
+    tenant_exporter_role_arns: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Least-privilege policy documents for the customer to review and apply (Terraform). The
     exporter writes and reads back under the prefix; the verifier reads; NOBODY may delete,
@@ -479,6 +633,22 @@ def iam_policies(
     action on the bucket (K2E2-N2)."""
     bucket = f"arn:aws:s3:::{destination.bucket}"
     objects = f"{bucket}/{KEY_PREFIX}*"
+    tenants = _tenant_exporters(tenant_exporter_role_arns)
+    # One principal (the trust-audit exporter) stays a plain string, exactly as before; with
+    # per-tenant exporters (D16F F7 closure, Option A) every principal is named explicitly.
+    writers: str | list[str] = (
+        [exporter_role_arn, *(e.role_arn for e in tenants)] if tenants else exporter_role_arn
+    )
+    tenant_statements = [
+        {
+            "Sid": f"TenantExporterWrite{index}",
+            "Effect": "Allow",
+            "Principal": {"AWS": e.role_arn},
+            "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
+            "Resource": [run_audit_objects(destination, e.tenant_id)],
+        }
+        for index, e in enumerate(tenants)
+    ]
     never = [
         "s3:DeleteObject",
         "s3:DeleteObjectVersion",
@@ -563,10 +733,11 @@ def iam_policies(
                 "Action": ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"],
                 "Resource": [objects],
             },
+            *tenant_statements,
             {
                 "Sid": "ExporterCheckDestination",
                 "Effect": "Allow",
-                "Principal": {"AWS": exporter_role_arn},
+                "Principal": {"AWS": writers},
                 "Action": [
                     "s3:GetBucketObjectLockConfiguration",
                     "s3:GetBucketVersioning",
@@ -580,7 +751,7 @@ def iam_policies(
                 "Principal": "*",
                 "Action": ["s3:PutObject", "s3:PutObjectRetention"],
                 "Resource": [objects],
-                "Condition": {"ArnNotEquals": {"aws:PrincipalArn": exporter_role_arn}},
+                "Condition": {"ArnNotEquals": {"aws:PrincipalArn": writers}},
             },
             *(
                 [
@@ -629,7 +800,41 @@ def iam_policies(
             },
         ],
     }
+    if compact_size(bucket_policy) > S3_BUCKET_POLICY_MAX_BYTES:
+        raise _misconfigured("bucket_policy_too_large")
     return {"exporter": exporter, "verifier": verifier, "bucket": bucket_policy}
+
+
+def bucket_policy_findings(
+    s3_client: Any, destination: AuditDestination, expected: Mapping[str, Any]
+) -> list[str]:
+    """Custody check of the LIVE bucket policy (D16F F7 closure): every statement the
+    generator expects (``iam_policies(...)["bucket"]``) must be present and identical by Sid,
+    and no Allow statement may exist that the generator does not expect (an added principal
+    is a finding, never accepted). Additional Deny statements (e.g. the template's
+    retention-control protection) are allowed. Reason codes only."""
+    try:
+        raw = s3_client.get_bucket_policy(
+            Bucket=destination.bucket, ExpectedBucketOwner=destination.logging_account_id
+        )["Policy"]
+        live = json.loads(raw)
+    except Exception as exc:
+        raise AuditDestinationError(_code(exc) or "bucket_policy_unreadable") from None
+    by_sid = {s.get("Sid"): s for s in live.get("Statement", [])}
+    expected_sids = {s["Sid"] for s in expected["Statement"]}
+    findings: list[str] = []
+    for statement in expected["Statement"]:
+        found = by_sid.get(statement["Sid"])
+        if found is None:
+            findings.append(f"statement_missing:{statement['Sid']}")
+        elif found != statement:
+            findings.append(f"statement_changed:{statement['Sid']}")
+    for sid, statement in sorted(by_sid.items(), key=lambda kv: str(kv[0])):
+        if statement.get("Effect") == "Allow" and sid not in expected_sids:
+            findings.append(f"unexpected_allow:{sid}")
+    if compact_size(live) > S3_BUCKET_POLICY_MAX_BYTES:
+        findings.append("bucket_policy_too_large")
+    return findings
 
 
 @dataclass
@@ -688,9 +893,14 @@ __all__ = [
     "Finding",
     "S3ObjectLockAuditStore",
     "ScheduledVerification",
+    "TenantExporter",
     "TrustAuditVerifier",
     "VerificationReport",
+    "bucket_policy_findings",
     "chain_digest",
+    "compact_size",
     "custody_findings",
     "iam_policies",
+    "run_audit_objects",
+    "tenant_exporter_policy",
 ]

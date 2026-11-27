@@ -1,0 +1,26 @@
+Terraform v1.15.8
+provider dir (offline): E:/Generic Agent Creation/Worspace/Agent Hareness/Panasa Agent Factory/deploy/aws/modules/tenant_runtime/.terraform/providers; init -lockfile=readonly
+validate environments/nonprod/agent-runtime-example/: Success! The configuration is valid.  
+validate environments/nonprod/cicd-logging/: Success! The configuration is valid.  
+validate environments/nonprod/cicd-workload/: Success! The configuration is valid.  
+validate environments/nonprod/logging/: Success! The configuration is valid.  
+validate environments/nonprod/network/: Success! The configuration is valid.  
+validate environments/nonprod/platform/: Success! The configuration is valid.  
+validate environments/nonprod/security-evidence/: Success! The configuration is valid.  
+validate environments/nonprod/security-keys/: Success! The configuration is valid.  
+validate environments/nonprod/security-trust/: Success! The configuration is valid.  
+validate environments/nonprod/state/: Success! The configuration is valid.  
+validate environments/nonprod/tenant-runtime/: Success! The configuration is valid.  
+test modules/activation_trust/: Success! 15 passed, 0 failed.
+test modules/agent_runtime/: Success! 3 passed, 0 failed.
+test modules/artifact_store/: Success! 5 passed, 0 failed.
+test modules/audit_bucket/: Success! 8 passed, 0 failed.
+test modules/cicd_roles/: Success! 6 passed, 0 failed.
+test modules/deployment_guard/: Success! 12 passed, 0 failed.
+test modules/ecr/: Success! 2 passed, 0 failed.
+test modules/ecs_service/: Success! 12 passed, 0 failed.
+test modules/evidence_monitoring/: Success! 4 passed, 0 failed.
+test modules/network/: Success! 4 passed, 0 failed.
+test modules/revocation_ledger/: Success! 8 passed, 0 failed.
+test modules/tenant_runtime/: Success! 28 passed, 0 failed.
+fmt -check: clean

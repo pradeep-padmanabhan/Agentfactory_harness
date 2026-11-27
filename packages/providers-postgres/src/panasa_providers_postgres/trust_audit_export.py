@@ -38,6 +38,7 @@ restarted exporter resumes from the first unacknowledged row)."""
 import asyncio
 import hashlib
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -106,6 +107,9 @@ class LocalObjectLockStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self._clock = clock or (lambda: datetime.now(UTC))
         self.down = False
+        # S3 writes are atomic; this stand-in writes two files, so writes and read-backs are
+        # serialised to give concurrent exporters the same view S3 would (D16F F7 closure)
+        self._atomic = threading.Lock()
 
     def _paths(self, key: str) -> tuple[Path, Path]:
         safe = key.replace("/", "__")
@@ -122,6 +126,17 @@ class LocalObjectLockStore:
     ) -> StoredObject:
         if self.down:
             raise ConnectionError("audit store unavailable")
+        with self._atomic:
+            return self._put(key, body, digest, retain_until, prev_digest)
+
+    def _put(
+        self,
+        key: str,
+        body: bytes,
+        digest: str,
+        retain_until: datetime,
+        prev_digest: str | None,
+    ) -> StoredObject:
         data, lock = self._paths(key)
         if data.exists():
             raise FileExistsError(key)
@@ -145,6 +160,10 @@ class LocalObjectLockStore:
     def head(self, key: str) -> StoredObject | None:
         if self.down:
             raise ConnectionError("audit store unavailable")
+        with self._atomic:
+            return self._head(key)
+
+    def _head(self, key: str) -> StoredObject | None:
         data, lock = self._paths(key)
         if not data.exists() or not lock.exists():
             return None

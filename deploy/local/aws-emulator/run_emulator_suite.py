@@ -50,6 +50,7 @@ def main() -> int:
     runtime = [
         uv, "run", "--offline", "pytest", "-q", "-p", "no:cacheprovider", "-rfEs",
         f"--junitxml={out / 'runtime_junit.xml'}", "tests/test_tenant_s3_signed_pg.py",
+        "tests/test_run_audit_export_pg.py",  # D16F F7 closure: evidence delivery end to end
     ]  # fmt: skip
     with (out / "runtime_pytest.txt").open("w", encoding="utf-8") as log:
         second = subprocess.run(

@@ -33,6 +33,10 @@ VALUES = {
     "bucket_arn": f"arn:aws:s3:::panasa-nonprod-trust-audit-{LOGGING}",
     "key_prefix": KEY_PREFIX,
     "exporter_role_arn": f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-trust-audit-exporter-task",
+    "exporter_principals": json.dumps(
+        f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-trust-audit-exporter-task"
+    ),
+    "tenant_exporter_statements": "",
     "migration_role_arn": f"arn:aws:iam::{WORKLOAD}:role/panasa-nonprod-db-migration-task",
     "kms_key_arn": f"arn:aws:kms:eu-west-2:{LOGGING}:key/audit",
     "retention_admin_role_arn": f"arn:aws:iam::{LOGGING}:role/panasa-logging-retention-admin",
@@ -689,13 +693,15 @@ def test_d16f_f72_the_security_evidence_stack_is_owned_by_the_security_bootstrap
 
 def test_d16f_f72_exporter_policies_are_tenant_scoped_write_once_and_never_delete() -> None:
     stack = (ENVS / "security-evidence" / "main.tf").read_text("utf-8")
-    assert '"${local.evidence_bucket}/${local.evidence_prefix}${t}/*"' in stack
+    # D16F F7 closure (AR-1124-14): narrowed to the tenant's run-audit stream; the key context
+    # is the BUCKET ARN (S3 Bucket Keys), the object-ARN context could never match
+    assert '"${local.evidence_bucket}/${local.evidence_prefix}${t}/run-audit.*"' in stack
     assert 'Sid         = "NeverAnotherTenant"' in stack
-    assert 'NotResource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/*"]' in stack
     assert (
-        '"kms:EncryptionContext:aws:s3:arn" = '
-        '"${local.evidence_bucket}/${local.evidence_prefix}${t}/*"' in stack
+        'NotResource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/run-audit.*"]'
+        in stack
     )
+    assert '"kms:EncryptionContext:aws:s3:arn" = local.evidence_bucket' in stack
     assert 'Sid    = "NeverAlterEvidence"' in stack
     assert (
         'local.evidence_prefix = "panasa-trust-audit/"' in stack
@@ -843,3 +849,26 @@ def test_d16f_f71_iam_rule_watches_panasa_roles_and_organisation_policies() -> N
         pattern, _event("aws.iam", "PutRolePolicy", OPERATOR, {"roleName": "other"})
     )
     assert _matches(pattern, _event("aws.organizations", "DetachPolicy", OPERATOR))
+
+
+def test_the_evidence_stack_exporter_policy_matches_the_generator() -> None:
+    """D16F F7 closure (AR-1124-14): the security-evidence stack's per-tenant exporter identity
+    policy (HCL) and ``trust_audit_s3.tenant_exporter_policy`` declare the same statements, the
+    same run-audit-only scope and the same bucket-ARN key condition."""
+    from panasa_providers_aws.trust_audit_s3 import tenant_exporter_policy
+
+    text = (MODULES.parent / "environments/nonprod/security-evidence/main.tf").read_text("utf-8")
+    block = text[text.index("tenant_exporter_policies") :]
+    block = block[: block.index("\n}\n")]
+    hcl_sids = re.findall(r'Sid\s*=\s*"(\w+)"', block)
+    destination = AuditDestination(
+        bucket=VALUES["audit_bucket_name"],
+        logging_account_id=LOGGING,
+        workload_account_id=WORKLOAD,
+        kms_key_arn=VALUES["kms_key_arn"],
+        min_retention=timedelta(days=1),
+    )
+    generated = tenant_exporter_policy(destination, "synthetic-a", "eu-west-2")
+    assert hcl_sids == [s["Sid"] for s in generated["Statement"]]
+    assert block.count("${t}/run-audit.*") == 2  # the Allow and the NotResource deny
+    assert '"kms:EncryptionContext:aws:s3:arn" = local.evidence_bucket' in block

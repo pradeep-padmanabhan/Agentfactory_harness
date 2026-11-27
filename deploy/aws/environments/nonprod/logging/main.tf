@@ -1,14 +1,17 @@
 # Immutable audit storage in the separate logging account (logging-account apply role only).
 module "audit" {
-  source                   = "../../../modules/audit_bucket"
-  environment              = var.environment
-  bucket_name              = "panasa-${var.environment}-trust-audit-${var.logging_account_id}"
-  workload_account_id      = var.workload_account_id
-  exporter_role_arn        = var.exporter_role_arn
-  migration_role_arn       = var.migration_role_arn
-  retention_admin_role_arn = var.retention_admin_role_arn
-  key_admin_role_arns      = var.key_admin_role_arns
-  retention_days           = var.retention_days
+  source              = "../../../modules/audit_bucket"
+  environment         = var.environment
+  bucket_name         = "panasa-${var.environment}-trust-audit-${var.logging_account_id}"
+  workload_account_id = var.workload_account_id
+  exporter_role_arn   = var.exporter_role_arn
+  migration_role_arn  = var.migration_role_arn
+  # D16F F7 closure (AR-1124-14, Option A): per-tenant evidence exporter roles, created by the
+  # customer IAM administrator; adding one after creation is a retention-admin policy change
+  tenant_exporter_role_arns = var.tenant_exporter_role_arns
+  retention_admin_role_arn  = var.retention_admin_role_arn
+  key_admin_role_arns       = var.key_admin_role_arns
+  retention_days            = var.retention_days
 }
 
 # D16F F7.2 (F72-D1): the customer's revocation ledger moved to the SECURITY-EVIDENCE stack
@@ -22,6 +25,12 @@ variable "workload_account_id" {
 
 variable "exporter_role_arn" {
   type = string
+}
+
+variable "tenant_exporter_role_arns" {
+  description = "Per-tenant audit evidence exporter roles in the workload account (tenant => role ARN; at most 25 per bucket)"
+  type        = map(string)
+  default     = {}
 }
 
 variable "migration_role_arn" {

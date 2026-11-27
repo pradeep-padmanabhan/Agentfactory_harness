@@ -16,6 +16,8 @@ import asyncpg
 
 from panasa_providers_postgres.connection import (
     ENDED_BY_SERVER,
+    NOT_ACCEPTING,
+    DatabaseUnavailableError,
     SessionLimits,
     TenantScope,
     create_pool,
@@ -244,6 +246,11 @@ class ResolvedTenantPools:
                     # F7.1 (D1, performance finding 1): the cluster refused the pool's FIRST
                     # connections: nothing executed, the same backpressure as at acquire
                     raise PoolExhaustedError("cluster_connections_exhausted") from None
+                except NOT_ACCEPTING as refused:
+                    # D16F F7 closure: the tenant database refuses connections (outage)
+                    raise DatabaseUnavailableError(
+                        type(refused).__name__, ended_by_server=False
+                    ) from refused
                 if self._check_schema:  # never run against a schema this release was not built for
                     try:
                         async with pool.acquire() as connection:
@@ -356,6 +363,10 @@ async def retry_ambiguous[T](operation: Callable[[], Awaitable[T]]) -> T:
         return await operation()
     except ENDED_BY_SERVER:
         return await operation()
+    except DatabaseUnavailableError as unavailable:
+        if not unavailable.ended_by_server:
+            raise  # nothing executed: no ambiguity to resolve
+        return await operation()
 
 
 @asynccontextmanager
@@ -374,8 +385,13 @@ async def tenant_tx(
     pool = await pools.pool(tenant_id)
     if critical and isinstance(pool, _BudgetedPool):
         pool = pool.critical()
-    async with scoped(pool, scope) as connection:
-        yield connection
+    try:
+        async with scoped(pool, scope) as connection:
+            yield connection
+    except ENDED_BY_SERVER as ended:
+        # D16F F7 closure: the connection ended inside the transaction (database outage,
+        # termination): a typed, classifiable store failure whose COMMIT may be ambiguous
+        raise DatabaseUnavailableError(type(ended).__name__, ended_by_server=True) from ended
 
 
 async def retry_exhausted[T](

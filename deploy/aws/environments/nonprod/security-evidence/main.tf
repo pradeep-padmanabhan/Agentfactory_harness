@@ -56,10 +56,12 @@ locals {
       Version = "2012-10-17"
       Statement = [
         {
+          # D16F F7 closure (AR-1124-14): the tenant's RUN-AUDIT stream only, never the tenant's
+          # trust-audit (reset) stream; identical to trust_audit_s3.tenant_exporter_policy()
           Sid      = "WriteOnceAndReadBackOwnTenantOnly"
           Effect   = "Allow"
           Action   = ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"]
-          Resource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/*"]
+          Resource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/run-audit.*"]
         },
         {
           Sid      = "CheckDestination"
@@ -68,20 +70,24 @@ locals {
           Resource = [local.evidence_bucket]
         },
         {
-          Sid      = "CustomerKeyForOwnTenantObjectsOnly"
+          # The bucket uses S3 Bucket Keys, so the encryption context is the BUCKET ARN (an
+          # object-ARN condition would never match); prefix confinement is the S3 policies'.
+          Sid      = "CustomerKeyThroughS3ForThisBucketOnly"
           Effect   = "Allow"
           Action   = ["kms:GenerateDataKey", "kms:Decrypt"]
           Resource = [var.audit_kms_key_arn]
           Condition = {
-            StringEquals = { "kms:ViaService" = "s3.${var.region}.amazonaws.com" }
-            StringLike   = { "kms:EncryptionContext:aws:s3:arn" = "${local.evidence_bucket}/${local.evidence_prefix}${t}/*" }
+            StringEquals = {
+              "kms:ViaService"                   = "s3.${var.region}.amazonaws.com"
+              "kms:EncryptionContext:aws:s3:arn" = local.evidence_bucket
+            }
           }
         },
         {
           Sid         = "NeverAnotherTenant"
           Effect      = "Deny"
           Action      = ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"]
-          NotResource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/*"]
+          NotResource = ["${local.evidence_bucket}/${local.evidence_prefix}${t}/run-audit.*"]
         },
         {
           Sid    = "NeverAlterEvidence"

@@ -5,7 +5,8 @@
 > acceptance or formal QA acceptance.
 >
 > **Basis:** AR-1124-5/6 (F7), AR-1124-9/10 (F7.1), AR-1124-11/12 (F7.2), AR-1124-13 (F7.2
-> conditionally accepted; F7 closure). Detailed reports: `D16F_F7_IMPLEMENTATION_REPORT.md`,
+> conditionally accepted; F7 closure), AR-1124-14 (closure accepted as the local development
+> baseline; Option A per-tenant exporter roles; audit exporter worker; outage verification). Detailed reports: `D16F_F7_IMPLEMENTATION_REPORT.md`,
 > `D16F_F7_1_IMPLEMENTATION_REPORT.md`, `D16F_F7_2_IMPLEMENTATION_REPORT.md`; closure
 > integration: `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md`.
 >
@@ -44,7 +45,10 @@ providers, never applied. **Designed** = specified only. "Local" never means "ve
 | F72-D7 | AC-1..AC-11 | Measured locally (§5) | `D16F_PERFORMANCE_TEST_PLAN.md` §6 |
 | Closure §2 | Mandatory audit for every admitted run | Implemented (corrected) | §3.1 below |
 | Closure §3 | Expired paused execution closure | Implemented | §3.2 below |
-| Closure §4 | Security evidence deployment integration | Prepared; one open decision | `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md` |
+| Closure §4 | Security evidence deployment integration | Implemented (exporter identity, procedure); Terraform prepared | `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md` |
+| AR-1124-14 §2 | Option A: per-tenant exporter IAM roles (generator, bucket and key policies, identity policy, custody checks, drift and negative tests) | Implemented (generator, custody); Terraform prepared | §3.4 below |
+| AR-1124-14 §3 | Audit exporter worker (incremental, durable progress, idempotent, gap-safe, monitored) | Implemented (local) | §3.4 below |
+| AR-1124-14 §4 | Complete database outage: classified refusal, admitted runs found afterwards, no resend | Implemented (corrected) | §3.5 below |
 
 ## 2. Control areas
 
@@ -61,7 +65,8 @@ providers, never applied. **Designed** = specified only. "Local" never means "ve
 | **Journal and execution recovery** | Write-ahead tool journal; lease renewal and fencing; evidence-based settlement of lost finish writes; terminal sweep (`run_abandoned`, `finalization_incomplete`); **closure:** expired pauses (`review_expired`, `specialist_wait_expired`) | — | F7.2 report; §3.2 |
 | **External operation no-resend** | `may_resend`: resend only after a definite `NOT_EXECUTED`; never after `UNKNOWN`, never on takeover, whatever a tool advertises | A real HTTP/Lambda executor (DEP-INF-05) must add no client-level retries | `AH/src/agent_harness/tool_execution.py` |
 | **Standard and orchestrator consistency** | Same interruption, audit, finalisation and expiry rules for start, resume, standard recovery, specialist resume, cancellation and orchestrator recovery | H-6 production orchestrator activation stays prohibited | F7.2 report §1.1; §3 |
-| **Security evidence ownership** | Exporter database identity via `tenancy.provision(…, "exporter")` (closure) | Bucket in the logging stack (accepted); ledger, alarms, exporter policies in the security-bootstrap stack; per-tenant cross-account delivery: **decision required** | `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md` |
+| **Security evidence ownership** | Exporter database identity via `tenancy.provision(…, "exporter")`; per-tenant exporter policies in the generator; custody checks (`custody_findings`, `bucket_policy_findings`) | Bucket in the logging stack (accepted); ledger, alarms and exporter identity policies in the security-bootstrap stack; tenant exporter principals in bucket and key policies (Terraform, mocked) | `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md` |
+| **Evidence delivery** | Run-audit exporter (`run_audit_export.py`): committed records in order, never skipped, write-once + read-back before progress, idempotent re-delivery, concurrent-instance safe, lag/failure metrics; independent reconciliation with the existing verifier | Customer scheduling of the exporter; real cross-account IAM/KMS/Object Lock enforcement | §3.4 |
 | **AI security coverage matrix** | — | 43 control rows; status changes recorded per phase (§F7.1, §10, §11) | `docs/security/AI_SECURITY_COVERAGE_MATRIX.md` |
 
 ## 3. Changes made in the F7 closure
@@ -130,6 +135,57 @@ paused run per pass (bounded by the existing 500-row limit).
 `exporter` workload in `tenancy.py`; executable provisioning/verification procedure with
 reconciliation; runbook separating Terraform from customer IAM-administrator actions; one open
 decision (per-tenant cross-account principal). See `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md`.
+
+### 3.4 Evidence delivery integration (AR-1124-14 sections 2 and 3)
+
+**Option A (approved): per-tenant exporter IAM roles.** Changed together:
+
+| Component | Change |
+|---|---|
+| Policy generator `trust_audit_s3.iam_policies(..., tenant_exporter_role_arns=...)` | one `TenantExporterWrite<i>` Allow per tenant, confined to `panasa-trust-audit/<tenant>/run-audit.*` (never the tenant's trust-audit stream, never another tenant); every writer named explicitly in `ExporterCheckDestination` and the `OnlyTheExporterWrites` exception list; with no tenants the policy is byte-for-byte as before; refuses more than 25 tenants or a policy above 20 KB |
+| Bucket policy template | the same statements through plain `${var}` placeholders (existing drift tests retained and passing; new placeholders rendered by the existing test harness) |
+| KMS key policy | `TenantExportersEncryptViaS3`: tenant roles may use the key only via S3 for this bucket (`kms:EncryptionContext:aws:s3:arn` = bucket ARN, because the bucket uses S3 Bucket Keys) |
+| Identity policy (security-evidence output, `tenant_exporter_policy`) | run-audit-only scope; the F7.2 object-ARN key condition (which could never match with Bucket Keys) corrected to the bucket ARN; `NeverAnotherTenant`, `NeverAlterEvidence` |
+| Custody verifier | `custody_findings(..., tenant_exporter_role_arns=...)`: one role per tenant, in the workload account, never the trust-audit exporter/verifier/migration role, at most 25; `bucket_policy_findings`: live policy vs generator (missing/changed statements, unexpected Allow, size) |
+| Tenant provisioning | `exporter` workload in `tenancy.provision`; Terraform `tenant_exporter_role_arns` (validated: workload account, distinct roles, at most 25); onboarding/offboarding runbook (removing access never deletes retained evidence) |
+| Tests | `PA/test_tenant_exporters.py` (15), `PA/test_iac_nonprod.py` (+1 drift test, F7.2 scope assertion narrowed), `audit_bucket` tftest (+6 runs) |
+
+**Policy size:** 25 tenants with 43-character ids measure 17.2 KB of the 20 KB bucket-policy
+limit; more tenants are sharded onto additional evidence buckets. No wildcard principal.
+
+**Audit exporter worker** (`packages/providers-postgres/src/panasa_providers_postgres/run_audit_export.py`).
+Reuse confirmed before implementation: no run-audit worker or scheduler existed; the exporter
+reuses the trust-audit exporter's destination contract, the S3 Object Lock store, the chain
+rule (identical) and the independent verifier (extended only for the run-audit genesis); a
+pass is scheduled by the customer's existing scheduled-task mechanism. Properties and tests:
+`D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md` §5 and §7. Exactly-once network delivery is **not**
+claimed: persistence is idempotent and reconciled.
+
+**End to end (local):** runtime-committed mandatory audit on real PostgreSQL → exporter (tenant's
+exporter login) → `S3ObjectLockAuditStore` on moto / the AWS Emulator → `TrustAuditVerifier`
+reconciles with no finding; a second instance re-delivers nothing (one object version per
+record); a committed but unexported record is reported missing, then reconciled
+(`RT/tests/test_run_audit_export_pg.py`).
+
+### 3.5 Complete database outage (AR-1124-14 section 4)
+
+**Defect found and fixed.** A real outage of the tenant database (`ALLOW_CONNECTIONS false` and
+sessions terminated, disposable database only) made `/chat` answer **500**: asyncpg's "database
+not accepting connections" / connection-ended errors are not `OSError`, so they escaped the
+store-failure classification. The PostgreSQL provider now raises `DatabaseUnavailableError`
+(a `ConnectionError`) when no connection can be opened (nothing executed) or when an open
+transaction's connection ends (`ended_by_server`; `retry_ambiguous` still repeats only
+idempotent operations, and never when nothing executed). The runtime then answers a controlled
+refusal.
+
+Verified on real PostgreSQL (`RT/tests/test_f72_runtime_integrity.py`
+`test_after_a_complete_outage_admitted_runs_are_found_and_nothing_is_resent`,
+`PP/tests/test_database_unavailable.py`): during the outage no request answers 500 and the
+sweep settles nothing; when availability returns, the admitted (crashed) run is visible as
+unresolved and is settled once with its final event; the uncertain tool attempt is resolved from
+evidence with `attempts = 1` and exactly one `tool.invoked` — never resent. The documented
+limitation stands: interruption events are not persisted while the database is down (no
+durable outbox; none introduced).
 
 ## 4. Acceptance criteria AC-1 to AC-11 (exact) and results
 
@@ -220,9 +276,14 @@ All on the final closure tree. Evidence under `docs/architecture/evidence/d16f/`
 
 ## 7. Remaining security and operational limitations
 
-1. **Decision required:** per-tenant cross-account exporter principal (closure §3.3; options A/B).
-2. **Run-audit exporter service** not built (design, identity, permissions, key format,
-   reconciliation and monitoring prepared).
+1. **Evidence delivery is verified on emulation only:** cross-account IAM, the KMS key policy
+   and S3 Object Lock COMPLIANCE enforcement need the customer-account acceptance package;
+   exporter scheduling is the customer's (existing mechanism). At most 25 tenant exporters per
+   evidence bucket (sharding beyond); a tenant added after the bucket exists is a retention-admin
+   policy change.
+2. **The S3 Bucket Keys encryption-context behaviour** (bucket ARN) that the corrected KMS
+   conditions rely on is documented AWS behaviour, not verifiable on moto/the emulator; confirm
+   in the acceptance package.
 3. **Migration 0028** prepared and tested on disposable databases only.
 4. **Complete database outage:** interruption events are counted and alerted, not persisted
    (F72-D2, outbox deferred); the run stays visible from its durable checkpoint.
@@ -253,6 +314,47 @@ All on the final closure tree. Evidence under `docs/architecture/evidence/d16f/`
 | IAM apply roles, security-bootstrap, evidence alarms | — | — | ✓ | ✗ |
 | Mandatory audit, finalisation, recovery, no-resend, expiry | ✓ real PostgreSQL | — | — | ✗ |
 | Exporter database identity, 0028 | ✓ disposable databases | — | — | ✗ |
-| Cross-account evidence delivery | — | ✓ trust-audit exporter (emulation) | ✓ bucket policy | ✗ |
+| Cross-account evidence delivery (per-tenant exporters) | ✓ exporter on real PostgreSQL | ✓ end to end on moto and the AWS Emulator (structure, write-once, verifier) | ✓ bucket, key and identity policies | ✗ (IAM, KMS, Object Lock enforcement) |
+| Database outage recovery | ✓ real outage of the disposable database | — | — | ✗ |
 | Container security | ✗ gate FAIL (N-1) | — | — | ✗ |
 | Performance AC-7/AC-8 | informational only | — | — | ✗ baseline-gated |
+
+## 9. Evidence-delivery integration verification (AR-1124-14)
+
+All on the final evidence-delivery tree. Evidence under `docs/architecture/evidence/d16f/`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Complete project gate (first attempt) | **ALL GATES PASSED (including tracing-on)**: runtime-core 1615; rag-engine 65; agent-harness 735 + 3 skipped; model-gateway 109; providers-local 108; providers-aws 731 + 42 skipped; langgraph-adapter 42; runtime 385 + 1 skipped; decision-authority 312; control-plane 362 + 1 skipped; providers-postgres 711; Harness on LangGraph 737 + 1 skipped (643 graph invocations, 0 outbound attempts); tracing-on 372 failures all explained by the guard's refusal, 0 unexplained | `gate_f7_evidence_delivery/`, `gate_f7_evidence_delivery_console.txt` |
+| AWS emulator suite | 749 passed, 24 skipped; runtime suite 24 passed (includes the evidence-delivery end-to-end test on the AWS Emulator) | `emulator_f7_evidence_delivery/` |
+| Terraform (offline `-plugin-dir`, `-lockfile=readonly`) | 11/11 stacks valid; 12 module suites, 107 tests passed (`audit_bucket` 8, incl. 6 tenant-exporter runs); `fmt -check` clean; no lockfile changed | `terraform_f7_evidence_delivery.txt` |
+| Existing drift tests | retained and passing (template vs generator); extended: evidence-stack identity policy vs generator; the F7.2 scope assertion narrowed to the approved run-audit scope (stricter) | `PA/tests/test_iac_nonprod.py` |
+| Cross-tenant exporter negative tests | bucket policy grants no other tenant's stream or the tenant's reset stream; identity policy denies all else; database login reads no foreign rows; custody refuses shared/foreign/privileged roles | `PA/tests/test_tenant_exporters.py`, `PP/tests/test_run_audit_export.py`, tftest |
+| Exporter failure and recovery, duplicates, missing evidence | store outage resume, crash between write and progress, concurrent instances, connection-limit refusal, progress not in store, gap, chain break, conflict; verifier reports an unexported record missing, then clean | `PP/tests/test_run_audit_export.py`, `RT/tests/test_run_audit_export_pg.py` |
+| Real disposable PostgreSQL | exporter (12), database outage (3 + runtime outage test), procedure (0028, grants, isolation, index usability, product exporter) passed with no leftover | gate; `f7_closure/audit_exporter_evidence_delivery/summary.json` |
+| Dependency locks (11 projects, offline) | all consistent; no lock or pyproject change | `f7_evidence_delivery/lock_check.txt` |
+| Secret pattern scan (37 changed/added files) | 0 matches; evidence free of credentials | `f7_evidence_delivery/secret_scan.txt` |
+| Persistent databases | unchanged: `panasa` empty (`e3b0c442…b855`); `panasa_devact_0019` 23 migrations, 55 tables, 89 rows, `5cead44c…2052`; no disposable database left | `f7_evidence_delivery/db_fingerprint_after.txt` |
+| Tested vs committed code tree | tested `c1149a7ea1a93c8ceb92ea2466c4d01aa8049eac062b8d59f9cbee787f34a143` (1406 files, excludes `docs/`), unchanged from before the gate to after the emulator and Terraform runs; committed: ⟨HEAD DIGEST⟩ | `f7_evidence_delivery/code_tree_digest_before_gate.txt` |
+| Commits | ⟨COMMITS⟩ | — |
+
+**Emulator versus real AWS:** moto and the AWS Emulator show policy structure, write-once,
+checksums, Object Lock metadata and the verifier's reconciliation. They do **not** enforce
+cross-account IAM evaluation, KMS key policies or COMPLIANCE retention as AWS does; those, and
+the S3 Bucket Keys encryption-context behaviour, remain customer-account acceptance items.
+
+**Failures and deviations (recorded; no assertion weakened):**
+
+1. The Option A implementation first failed the F7.2 static assertion that
+   pinned the old `<tenant>/*` scope and the object-ARN key condition; the assertion was updated
+   to the approved, narrower scope and the corrected bucket-ARN condition.
+2. The first size check assumed 75 % headroom; the measured 25-tenant policy is 17.2 KB, so the
+   assertion now requires room for the template's extra Deny (≤ 19 KB) and the cap stays 25.
+3. Concurrent-exporter testing exposed that the local filesystem store stand-in was not atomic
+   (S3 is); its writes and read-backs are now serialised. A third concurrent instance is refused
+   by the exporter login's 2-connection limit and stops harmlessly (tested).
+4. Docker Desktop was not running at the start of this work (PostgreSQL unreachable); it was
+   started locally, no network operation.
+5. **Release security validation (N-1..N-4) was not executed:** recommended for project-owner
+   approval, but no explicit authorisation for external network operations was given. No tool,
+   database, image or action pin was downloaded or changed.
