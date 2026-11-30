@@ -137,3 +137,13 @@ The cause cannot be removed offline. Newer signatures need an external download 
   dedicated test in the B6 file.
 - **Not addressed (separately gated):** B7 (including the `panasa_ops` password seen in diagnosis
   output, redacted), dependency upgrades, CI activation, AWS.
+
+## 7. Commit
+
+- Code, tests, evidence and documentation: local commit `b4c63ea` on `p0/runtime-delegation-slice`.
+  **Not pushed.**
+- Committed-tree digest (`../f72/tree_digest.py`, excludes `docs/`):
+  `849c4392d17bd2df827445aa1da7051e2fbb1ab7badd2e668c1c90d3d7314f43`, 1407 files. Identical
+  for `head` and `work`.
+- The temporary diagnostics from the B6 diagnosis (`_diag_timing.py`, the sweep instrumentation,
+  `PANASA_DIAG_SWEEP_TIMING`) are not in the commit.
