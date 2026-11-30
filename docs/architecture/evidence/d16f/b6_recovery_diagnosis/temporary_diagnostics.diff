@@ -1,0 +1,196 @@
+diff --git a/runtime/src/panasa_runtime_api/app.py b/runtime/src/panasa_runtime_api/app.py
+index 5d295bc..60356be 100644
+--- a/runtime/src/panasa_runtime_api/app.py
++++ b/runtime/src/panasa_runtime_api/app.py
+@@ -50,6 +50,7 @@ from panasa_runtime_core.errors import (
+ from pydantic import BaseModel, ConfigDict, Field
+ 
+ from panasa_runtime_api import __version__
++from panasa_runtime_api._diag_timing import diag, since  # B6 TEMPORARY
+ from panasa_runtime_api.composition import RuntimeComposition
+ 
+ MAX_BODY_BYTES: Final = 256 * 1024
+@@ -298,14 +299,28 @@ def create_app(
+             async def sweep() -> None:
+                 # The first pass runs at start-up; each sweep is isolated from the others
+                 # and every run inside a sweep from the other runs (F7.2).
++                pass_no = 0
+                 while True:
+-                    with contextlib.suppress(Exception):
+-                        await c.recovery_sweep()
+-                    with contextlib.suppress(Exception):
+-                        await c.reconciliation_sweep()
+-                    with contextlib.suppress(Exception):
+-                        await c.terminal_sweep()
++                    pass_no += 1
++                    t_pass = time.monotonic()  # B6 TEMPORARY diagnostic
++                    for phase, run in (
++                        ("recovery", c.recovery_sweep),
++                        ("reconciliation", c.reconciliation_sweep),
++                        ("terminal", c.terminal_sweep),
++                    ):
++                        t_phase = time.monotonic()
++                        error = "-"
++                        try:
++                            await run()
++                        except Exception as exc:
++                            error = type(exc).__name__
++                        diag(
++                            "sweep.phase", n=pass_no, phase=phase, took=since(t_phase), error=error
++                        )
++                    diag("sweep.pass", n=pass_no, took=since(t_pass))
++                    t_sleep = time.monotonic()
+                     await asyncio.sleep(recovery_interval)
++                    diag("sweep.sleep", n=pass_no, took=since(t_sleep))
+ 
+             task = asyncio.create_task(sweep())
+         yield
+diff --git a/runtime/src/panasa_runtime_api/composition.py b/runtime/src/panasa_runtime_api/composition.py
+index 69e1681..c078666 100644
+--- a/runtime/src/panasa_runtime_api/composition.py
++++ b/runtime/src/panasa_runtime_api/composition.py
+@@ -14,6 +14,7 @@ milestone; the Harness and the local factory refuse local providers in productio
+ import contextlib
+ import json
+ import os
++import time
+ from collections.abc import Mapping
+ from dataclasses import dataclass, field
+ from datetime import timedelta
+@@ -62,6 +63,8 @@ from panasa_runtime_core.contracts.tool_idempotency import ToolIdempotency, Tool
+ from panasa_runtime_core.errors import PanasaRuntimeError
+ from pydantic import SecretStr
+ 
++from panasa_runtime_api._diag_timing import diag, since  # B6 TEMPORARY
++
+ ENV_TRUST_FILES: Final = "PANASA_DELEGATION_TRUST_FILES"
+ ENV_APPROVED_ORCHESTRATORS: Final = "PANASA_APPROVED_ORCHESTRATORS"
+ ENV_SPECIALIST_ENDPOINTS: Final = "PANASA_SPECIALIST_ENDPOINTS"
+@@ -170,9 +173,30 @@ class RuntimeComposition:
+         if identities is None:
+             return []
+         lease = timedelta(seconds=self.loop.settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
+-        candidates = await self.providers.state.run_ids(
+-            self.tenant_id, self.agent_id, self.runtime.now() - lease
++        cutoff = self.runtime.now() - lease
++        t0 = time.monotonic()  # B6 TEMPORARY diagnostic
++        candidates = await self.providers.state.run_ids(self.tenant_id, self.agent_id, cutoff)
++        diag(
++            "recovery.candidates",
++            cutoff=cutoff.isoformat(timespec="milliseconds"),
++            lease_s=lease.total_seconds(),
++            count=len(candidates),
++            took=since(t0),
+         )
++        if not candidates:  # B6 TEMPORARY: every stored checkpoint, ids/sequence/time only
++            with contextlib.suppress(Exception):
++                states = await self.providers.state.run_states(
++                    self.tenant_id, self.agent_id, limit=5
++                )
++                diag(
++                    "recovery.all_checkpoints",
++                    n=len(states),
++                    rows=";".join(
++                        f"{s['run_id']}/{s['sequence']}/{s['saved_at']}/{s['status']}"
++                        for s in states
++                    )
++                    or "-",
++                )
+         context = local_recovery_context(self.tenant_id, self.agent_id)
+         done: list[str] = []
+         for run_id in candidates:
+@@ -180,18 +204,29 @@ class RuntimeComposition:
+             # retired (and a run that never had one can never be recovered automatically; it
+             # stays with reconciliation, as before F-3T). This keeps the sweep from loading
+             # and refusing every finished run ever made, on every pass.
++            t1 = time.monotonic()
+             try:
+                 if await identities.read(context, run_id) is None:
++                    diag("recovery.identity", run=run_id, result="absent", took=since(t1))
+                     continue
+-            except Exception:  # noqa: S112 - unreadable now: the next sweep tries again
++            except Exception as exc:
++                diag("recovery.identity", run=run_id, result=type(exc).__name__, took=since(t1))
+                 continue
++            diag("recovery.identity", run=run_id, result="present", took=since(t1))
++            t2 = time.monotonic()
+             try:
+                 await self.loop.recover(run_id, context)
+-            except (ResumeRefusedError, PanasaRuntimeError, LookupError):
++            except (ResumeRefusedError, PanasaRuntimeError, LookupError) as exc:
++                diag("recovery.recover", run=run_id, result=type(exc).__name__, took=since(t2))
+                 continue  # not recoverable (paused, B/D, refused): audited by the Harness
+-            except OSError:  # F7.2: a store failure skips this run only, never the pass
++            except OSError as exc:  # F7.2: a store failure skips this run only, never the pass
++                diag("recovery.recover", run=run_id, result=type(exc).__name__, took=since(t2))
+                 self.sweep_errors += 1
+                 continue
++            except BaseException as exc:
++                diag("recovery.recover", run=run_id, result=type(exc).__name__, took=since(t2))
++                raise
++            diag("recovery.recover", run=run_id, result="completed", took=since(t2))
+             done.append(run_id)
+         with contextlib.suppress(Exception):  # cleanup never blocks recovery
+             await identities.prune_all(context)
+@@ -218,6 +253,11 @@ class RuntimeComposition:
+         with contextlib.suppress(Exception):  # F7.2: evidence settlement never blocks detect
+             await self._settle_from_evidence(reconciliation, now - lease)
+         opened = await reconciliation.detect(now - lease, now)
++        diag(
++            "reconciliation.detect",
++            opened=len(opened),
++            ids=",".join(i.run_id for i in opened) or "-",
++        )  # B6 TEMPORARY
+         for item in opened:
+             attributes: dict[str, str | int] = {
+                 "item_id": item.item_id,
+diff --git a/runtime/tests/cluster.py b/runtime/tests/cluster.py
+index e8e0c59..221fc16 100644
+--- a/runtime/tests/cluster.py
++++ b/runtime/tests/cluster.py
+@@ -52,7 +52,17 @@ TENANT = "tenant-local"
+ ORCHESTRATOR = "orchestrator-local"
+ HIGH_SCOPE = "payments:approve"
+ ENGINE_FACTORIES = {"local": "LocalTestEngineFactory", "langgraph": "LangGraphEngineFactory"}
+-_KEEP = ("PATH", "SYSTEMROOT", "SYSTEMDRIVE", "TEMP", "TMP", "USERPROFILE", "WINDIR", "HOME")
++_KEEP = (
++    "PATH",
++    "SYSTEMROOT",
++    "SYSTEMDRIVE",
++    "TEMP",
++    "TMP",
++    "USERPROFILE",
++    "WINDIR",
++    "HOME",
++    "PANASA_DIAG_SWEEP_TIMING",  # B6 TEMPORARY diagnostic (2026-11-28); remove with it
++)
+ 
+ 
+ def _b64(raw: bytes) -> str:
+--- new file runtime/src/panasa_runtime_api/_diag_timing.py
+"""TEMPORARY B6 diagnostic (2026-11-28, D16F release readiness): recovery-sweep timing.
+
+Writes one line per event to stderr ONLY when ``PANASA_DIAG_SWEEP_TIMING=1``. Fields are IDs,
+counts, exception CLASS names and durations only: never a prompt, payload, credential or
+message text. To be removed after the B6 diagnosis; not a product feature.
+"""
+
+import os
+import sys
+import time
+from datetime import UTC, datetime
+
+ENABLED = os.environ.get("PANASA_DIAG_SWEEP_TIMING") == "1"
+
+
+def diag(event: str, **fields: object) -> None:
+    if not ENABLED:
+        return
+    parts = " ".join(f"{k}={v}" for k, v in fields.items())
+    now = datetime.now(UTC).isoformat(timespec="milliseconds")
+    sys.stderr.write(f"DIAG {now} mono={time.monotonic():.3f} {event} {parts}\n")
+    sys.stderr.flush()
+
+
+def since(start: float) -> str:
+    return f"{(time.monotonic() - start) * 1000:.0f}ms"

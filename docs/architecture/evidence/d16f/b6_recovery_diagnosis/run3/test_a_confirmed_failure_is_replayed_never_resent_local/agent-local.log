@@ -1,0 +1,240 @@
+pin-only definition loading outside production
+DIAG 2026-11-28T16:33:37.302+00:00 mono=906465.046 recovery.candidates cutoff=2026-11-28T16:33:02.242+00:00 lease_s=35.0 count=0 took=62ms
+DIAG 2026-11-28T16:33:37.311+00:00 mono=906465.046 sweep.phase n=1 phase=recovery took=62ms error=-
+DIAG 2026-11-28T16:33:37.325+00:00 mono=906465.062 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:37.342+00:00 mono=906465.078 sweep.phase n=1 phase=reconciliation took=32ms error=-
+DIAG 2026-11-28T16:33:37.348+00:00 mono=906465.078 sweep.phase n=1 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:37.348+00:00 mono=906465.078 sweep.pass n=1 took=94ms
+pin-only definition loading outside production
+DIAG 2026-11-28T16:33:39.579+00:00 mono=906467.312 recovery.candidates cutoff=2026-11-28T16:33:04.523+00:00 lease_s=35.0 count=0 took=47ms
+DIAG 2026-11-28T16:33:39.590+00:00 mono=906467.328 sweep.phase n=1 phase=recovery took=63ms error=-
+DIAG 2026-11-28T16:33:39.603+00:00 mono=906467.343 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:39.617+00:00 mono=906467.359 sweep.phase n=1 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:39.622+00:00 mono=906467.359 sweep.phase n=1 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:39.622+00:00 mono=906467.359 sweep.pass n=1 took=94ms
+DIAG 2026-11-28T16:33:40.635+00:00 mono=906468.375 sweep.sleep n=1 took=1016ms
+DIAG 2026-11-28T16:33:40.642+00:00 mono=906468.375 recovery.candidates cutoff=2026-11-28T16:33:05.635+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:40.647+00:00 mono=906468.390 sweep.phase n=2 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:40.655+00:00 mono=906468.390 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:40.665+00:00 mono=906468.406 sweep.phase n=2 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:40.670+00:00 mono=906468.406 sweep.phase n=2 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:40.670+00:00 mono=906468.406 sweep.pass n=2 took=31ms
+DIAG 2026-11-28T16:33:41.689+00:00 mono=906469.421 sweep.sleep n=2 took=1015ms
+DIAG 2026-11-28T16:33:41.695+00:00 mono=906469.437 recovery.candidates cutoff=2026-11-28T16:33:06.689+00:00 lease_s=35.0 count=0 took=16ms
+DIAG 2026-11-28T16:33:41.705+00:00 mono=906469.437 sweep.phase n=3 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:33:41.713+00:00 mono=906469.453 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:41.725+00:00 mono=906469.468 sweep.phase n=3 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:41.729+00:00 mono=906469.468 sweep.phase n=3 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:41.729+00:00 mono=906469.468 sweep.pass n=3 took=47ms
+DIAG 2026-11-28T16:33:42.744+00:00 mono=906470.484 sweep.sleep n=3 took=1016ms
+DIAG 2026-11-28T16:33:42.753+00:00 mono=906470.484 recovery.candidates cutoff=2026-11-28T16:33:07.744+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:42.757+00:00 mono=906470.500 sweep.phase n=4 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:33:42.766+00:00 mono=906470.500 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:42.777+00:00 mono=906470.515 sweep.phase n=4 phase=reconciliation took=15ms error=-
+DIAG 2026-11-28T16:33:42.780+00:00 mono=906470.515 sweep.phase n=4 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:42.780+00:00 mono=906470.515 sweep.pass n=4 took=31ms
+DIAG 2026-11-28T16:33:43.795+00:00 mono=906471.531 sweep.sleep n=4 took=1016ms
+DIAG 2026-11-28T16:33:43.802+00:00 mono=906471.546 recovery.candidates cutoff=2026-11-28T16:33:08.795+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:43.806+00:00 mono=906471.546 sweep.phase n=5 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:43.815+00:00 mono=906471.546 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:43.826+00:00 mono=906471.562 sweep.phase n=5 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:43.829+00:00 mono=906471.562 sweep.phase n=5 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:43.829+00:00 mono=906471.562 sweep.pass n=5 took=31ms
+DIAG 2026-11-28T16:33:44.848+00:00 mono=906472.578 sweep.sleep n=5 took=1016ms
+DIAG 2026-11-28T16:33:44.856+00:00 mono=906472.593 recovery.candidates cutoff=2026-11-28T16:33:09.848+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:44.861+00:00 mono=906472.593 sweep.phase n=6 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:44.871+00:00 mono=906472.609 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:44.885+00:00 mono=906472.625 sweep.phase n=6 phase=reconciliation took=32ms error=-
+DIAG 2026-11-28T16:33:44.889+00:00 mono=906472.625 sweep.phase n=6 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:44.889+00:00 mono=906472.625 sweep.pass n=6 took=47ms
+DIAG 2026-11-28T16:33:45.907+00:00 mono=906473.640 sweep.sleep n=6 took=1015ms
+DIAG 2026-11-28T16:33:45.919+00:00 mono=906473.656 recovery.candidates cutoff=2026-11-28T16:33:10.907+00:00 lease_s=35.0 count=0 took=16ms
+DIAG 2026-11-28T16:33:45.925+00:00 mono=906473.656 sweep.phase n=7 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:33:45.933+00:00 mono=906473.671 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:45.945+00:00 mono=906473.687 sweep.phase n=7 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:45.948+00:00 mono=906473.687 sweep.phase n=7 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:45.948+00:00 mono=906473.687 sweep.pass n=7 took=47ms
+DIAG 2026-11-28T16:33:46.973+00:00 mono=906474.703 sweep.sleep n=7 took=1016ms
+DIAG 2026-11-28T16:33:46.979+00:00 mono=906474.718 recovery.candidates cutoff=2026-11-28T16:33:11.973+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:46.983+00:00 mono=906474.718 sweep.phase n=8 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:46.991+00:00 mono=906474.734 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:47.002+00:00 mono=906474.734 sweep.phase n=8 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:47.004+00:00 mono=906474.734 sweep.phase n=8 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:47.004+00:00 mono=906474.734 sweep.pass n=8 took=31ms
+DIAG 2026-11-28T16:33:48.008+00:00 mono=906475.750 sweep.sleep n=8 took=1016ms
+DIAG 2026-11-28T16:33:48.015+00:00 mono=906475.750 recovery.candidates cutoff=2026-11-28T16:33:13.008+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:48.019+00:00 mono=906475.750 sweep.phase n=9 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:33:48.026+00:00 mono=906475.765 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:48.036+00:00 mono=906475.781 sweep.phase n=9 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:48.039+00:00 mono=906475.781 sweep.phase n=9 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:48.039+00:00 mono=906475.781 sweep.pass n=9 took=31ms
+DIAG 2026-11-28T16:33:49.058+00:00 mono=906476.796 sweep.sleep n=9 took=1015ms
+DIAG 2026-11-28T16:33:49.064+00:00 mono=906476.796 recovery.candidates cutoff=2026-11-28T16:33:14.058+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:49.069+00:00 mono=906476.812 sweep.phase n=10 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:33:49.079+00:00 mono=906476.812 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:49.091+00:00 mono=906476.828 sweep.phase n=10 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:49.095+00:00 mono=906476.828 sweep.phase n=10 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:49.095+00:00 mono=906476.828 sweep.pass n=10 took=32ms
+DIAG 2026-11-28T16:33:50.109+00:00 mono=906477.843 sweep.sleep n=10 took=1015ms
+DIAG 2026-11-28T16:33:50.116+00:00 mono=906477.859 recovery.candidates cutoff=2026-11-28T16:33:15.109+00:00 lease_s=35.0 count=0 took=16ms
+DIAG 2026-11-28T16:33:50.121+00:00 mono=906477.859 sweep.phase n=11 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:33:50.130+00:00 mono=906477.875 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:50.143+00:00 mono=906477.875 sweep.phase n=11 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:50.146+00:00 mono=906477.890 sweep.phase n=11 phase=terminal took=15ms error=-
+DIAG 2026-11-28T16:33:50.146+00:00 mono=906477.890 sweep.pass n=11 took=47ms
+DIAG 2026-11-28T16:33:51.174+00:00 mono=906478.906 sweep.sleep n=11 took=1016ms
+DIAG 2026-11-28T16:33:51.181+00:00 mono=906478.921 recovery.candidates cutoff=2026-11-28T16:33:16.174+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:51.186+00:00 mono=906478.921 sweep.phase n=12 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:51.195+00:00 mono=906478.937 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:51.208+00:00 mono=906478.953 sweep.phase n=12 phase=reconciliation took=32ms error=-
+DIAG 2026-11-28T16:33:51.213+00:00 mono=906478.953 sweep.phase n=12 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:51.213+00:00 mono=906478.953 sweep.pass n=12 took=47ms
+DIAG 2026-11-28T16:33:52.221+00:00 mono=906479.953 sweep.sleep n=12 took=1000ms
+DIAG 2026-11-28T16:33:52.229+00:00 mono=906479.968 recovery.candidates cutoff=2026-11-28T16:33:17.221+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:52.237+00:00 mono=906479.968 sweep.phase n=13 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:52.250+00:00 mono=906479.984 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:52.266+00:00 mono=906480.000 sweep.phase n=13 phase=reconciliation took=32ms error=-
+DIAG 2026-11-28T16:33:52.272+00:00 mono=906480.015 sweep.phase n=13 phase=terminal took=15ms error=-
+DIAG 2026-11-28T16:33:52.272+00:00 mono=906480.015 sweep.pass n=13 took=62ms
+DIAG 2026-11-28T16:33:53.289+00:00 mono=906481.031 sweep.sleep n=13 took=1016ms
+DIAG 2026-11-28T16:33:53.295+00:00 mono=906481.031 recovery.candidates cutoff=2026-11-28T16:33:18.289+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:53.300+00:00 mono=906481.031 sweep.phase n=14 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:33:53.308+00:00 mono=906481.046 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:53.318+00:00 mono=906481.062 sweep.phase n=14 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:53.322+00:00 mono=906481.062 sweep.phase n=14 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:53.322+00:00 mono=906481.062 sweep.pass n=14 took=31ms
+DIAG 2026-11-28T16:33:54.342+00:00 mono=906482.078 sweep.sleep n=14 took=1016ms
+DIAG 2026-11-28T16:33:54.349+00:00 mono=906482.093 recovery.candidates cutoff=2026-11-28T16:33:19.342+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:54.354+00:00 mono=906482.093 sweep.phase n=15 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:54.361+00:00 mono=906482.093 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:54.373+00:00 mono=906482.109 sweep.phase n=15 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:54.377+00:00 mono=906482.109 sweep.phase n=15 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:54.377+00:00 mono=906482.109 sweep.pass n=15 took=31ms
+DIAG 2026-11-28T16:33:55.395+00:00 mono=906483.125 sweep.sleep n=15 took=1016ms
+DIAG 2026-11-28T16:33:55.405+00:00 mono=906483.140 recovery.candidates cutoff=2026-11-28T16:33:20.395+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:33:55.410+00:00 mono=906483.140 sweep.phase n=16 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:33:55.421+00:00 mono=906483.156 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:55.431+00:00 mono=906483.171 sweep.phase n=16 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:55.436+00:00 mono=906483.171 sweep.phase n=16 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:55.436+00:00 mono=906483.171 sweep.pass n=16 took=46ms
+DIAG 2026-11-28T16:33:56.443+00:00 mono=906484.187 sweep.sleep n=16 took=1016ms
+DIAG 2026-11-28T16:33:56.450+00:00 mono=906484.187 recovery.candidates cutoff=2026-11-28T16:33:21.443+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:56.453+00:00 mono=906484.187 sweep.phase n=17 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:33:56.461+00:00 mono=906484.203 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:56.471+00:00 mono=906484.203 sweep.phase n=17 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:33:56.475+00:00 mono=906484.218 sweep.phase n=17 phase=terminal took=15ms error=-
+DIAG 2026-11-28T16:33:56.475+00:00 mono=906484.218 sweep.pass n=17 took=31ms
+DIAG 2026-11-28T16:33:57.479+00:00 mono=906485.218 sweep.sleep n=17 took=1000ms
+DIAG 2026-11-28T16:33:57.484+00:00 mono=906485.218 recovery.candidates cutoff=2026-11-28T16:33:22.479+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:57.489+00:00 mono=906485.218 sweep.phase n=18 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:33:57.497+00:00 mono=906485.234 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:57.508+00:00 mono=906485.250 sweep.phase n=18 phase=reconciliation took=32ms error=-
+DIAG 2026-11-28T16:33:57.511+00:00 mono=906485.250 sweep.phase n=18 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:57.511+00:00 mono=906485.250 sweep.pass n=18 took=32ms
+DIAG 2026-11-28T16:33:58.532+00:00 mono=906486.265 sweep.sleep n=18 took=1015ms
+DIAG 2026-11-28T16:33:58.542+00:00 mono=906486.281 recovery.candidates cutoff=2026-11-28T16:33:23.532+00:00 lease_s=35.0 count=0 took=16ms
+DIAG 2026-11-28T16:33:58.545+00:00 mono=906486.281 sweep.phase n=19 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:33:58.553+00:00 mono=906486.296 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:58.565+00:00 mono=906486.296 sweep.phase n=19 phase=reconciliation took=15ms error=-
+DIAG 2026-11-28T16:33:58.570+00:00 mono=906486.312 sweep.phase n=19 phase=terminal took=16ms error=-
+DIAG 2026-11-28T16:33:58.570+00:00 mono=906486.312 sweep.pass n=19 took=47ms
+DIAG 2026-11-28T16:33:59.587+00:00 mono=906487.328 sweep.sleep n=19 took=1016ms
+DIAG 2026-11-28T16:33:59.594+00:00 mono=906487.328 recovery.candidates cutoff=2026-11-28T16:33:24.587+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:33:59.598+00:00 mono=906487.328 sweep.phase n=20 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:33:59.606+00:00 mono=906487.343 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:33:59.616+00:00 mono=906487.359 sweep.phase n=20 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:33:59.620+00:00 mono=906487.359 sweep.phase n=20 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:33:59.620+00:00 mono=906487.359 sweep.pass n=20 took=31ms
+DIAG 2026-11-28T16:34:00.638+00:00 mono=906488.375 sweep.sleep n=20 took=1016ms
+DIAG 2026-11-28T16:34:00.645+00:00 mono=906488.375 recovery.candidates cutoff=2026-11-28T16:33:25.638+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:00.648+00:00 mono=906488.390 sweep.phase n=21 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:34:00.656+00:00 mono=906488.390 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:00.666+00:00 mono=906488.406 sweep.phase n=21 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:00.670+00:00 mono=906488.406 sweep.phase n=21 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:00.670+00:00 mono=906488.406 sweep.pass n=21 took=31ms
+DIAG 2026-11-28T16:34:01.689+00:00 mono=906489.421 sweep.sleep n=21 took=1015ms
+DIAG 2026-11-28T16:34:01.695+00:00 mono=906489.437 recovery.candidates cutoff=2026-11-28T16:33:26.689+00:00 lease_s=35.0 count=0 took=16ms
+DIAG 2026-11-28T16:34:01.698+00:00 mono=906489.437 sweep.phase n=22 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:34:01.706+00:00 mono=906489.437 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:01.716+00:00 mono=906489.453 sweep.phase n=22 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:01.719+00:00 mono=906489.453 sweep.phase n=22 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:01.719+00:00 mono=906489.453 sweep.pass n=22 took=32ms
+DIAG 2026-11-28T16:34:02.720+00:00 mono=906490.453 sweep.sleep n=22 took=1000ms
+DIAG 2026-11-28T16:34:02.728+00:00 mono=906490.468 recovery.candidates cutoff=2026-11-28T16:33:27.720+00:00 lease_s=35.0 count=0 took=15ms
+DIAG 2026-11-28T16:34:02.731+00:00 mono=906490.468 sweep.phase n=23 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:34:02.738+00:00 mono=906490.468 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:02.748+00:00 mono=906490.484 sweep.phase n=23 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:02.752+00:00 mono=906490.484 sweep.phase n=23 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:02.752+00:00 mono=906490.484 sweep.pass n=23 took=31ms
+DIAG 2026-11-28T16:34:03.763+00:00 mono=906491.500 sweep.sleep n=23 took=1016ms
+DIAG 2026-11-28T16:34:03.768+00:00 mono=906491.500 recovery.candidates cutoff=2026-11-28T16:33:28.763+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:03.771+00:00 mono=906491.515 sweep.phase n=24 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:34:03.778+00:00 mono=906491.515 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:03.788+00:00 mono=906491.531 sweep.phase n=24 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:03.791+00:00 mono=906491.531 sweep.phase n=24 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:03.791+00:00 mono=906491.531 sweep.pass n=24 took=31ms
+DIAG 2026-11-28T16:34:04.787+00:00 mono=906492.531 sweep.sleep n=24 took=1000ms
+DIAG 2026-11-28T16:34:04.797+00:00 mono=906492.531 recovery.candidates cutoff=2026-11-28T16:33:29.787+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:04.800+00:00 mono=906492.531 sweep.phase n=25 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:34:04.808+00:00 mono=906492.546 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:04.819+00:00 mono=906492.562 sweep.phase n=25 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:34:04.823+00:00 mono=906492.562 sweep.phase n=25 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:04.823+00:00 mono=906492.562 sweep.pass n=25 took=31ms
+DIAG 2026-11-28T16:34:05.833+00:00 mono=906493.578 sweep.sleep n=25 took=1016ms
+DIAG 2026-11-28T16:34:05.846+00:00 mono=906493.578 recovery.candidates cutoff=2026-11-28T16:33:30.833+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:05.850+00:00 mono=906493.593 sweep.phase n=26 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:34:05.857+00:00 mono=906493.593 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:05.866+00:00 mono=906493.609 sweep.phase n=26 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:05.871+00:00 mono=906493.609 sweep.phase n=26 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:05.871+00:00 mono=906493.609 sweep.pass n=26 took=31ms
+DIAG 2026-11-28T16:34:06.883+00:00 mono=906494.625 sweep.sleep n=26 took=1016ms
+DIAG 2026-11-28T16:34:06.892+00:00 mono=906494.625 recovery.candidates cutoff=2026-11-28T16:33:31.883+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:06.895+00:00 mono=906494.625 sweep.phase n=27 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:34:06.903+00:00 mono=906494.640 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:06.912+00:00 mono=906494.656 sweep.phase n=27 phase=reconciliation took=31ms error=-
+DIAG 2026-11-28T16:34:06.915+00:00 mono=906494.656 sweep.phase n=27 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:06.915+00:00 mono=906494.656 sweep.pass n=27 took=31ms
+DIAG 2026-11-28T16:34:07.930+00:00 mono=906495.671 sweep.sleep n=27 took=1015ms
+DIAG 2026-11-28T16:34:07.939+00:00 mono=906495.671 recovery.candidates cutoff=2026-11-28T16:33:32.930+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:07.942+00:00 mono=906495.671 sweep.phase n=28 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:34:07.950+00:00 mono=906495.687 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:07.961+00:00 mono=906495.703 sweep.phase n=28 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:07.965+00:00 mono=906495.703 sweep.phase n=28 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:07.965+00:00 mono=906495.703 sweep.pass n=28 took=32ms
+DIAG 2026-11-28T16:34:08.977+00:00 mono=906496.718 sweep.sleep n=28 took=1015ms
+DIAG 2026-11-28T16:34:08.984+00:00 mono=906496.718 recovery.candidates cutoff=2026-11-28T16:33:33.977+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:08.988+00:00 mono=906496.718 sweep.phase n=29 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:34:08.995+00:00 mono=906496.734 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:09.006+00:00 mono=906496.750 sweep.phase n=29 phase=reconciliation took=32ms error=-
+DIAG 2026-11-28T16:34:09.009+00:00 mono=906496.750 sweep.phase n=29 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:09.009+00:00 mono=906496.750 sweep.pass n=29 took=32ms
+DIAG 2026-11-28T16:34:10.011+00:00 mono=906497.750 sweep.sleep n=29 took=1000ms
+DIAG 2026-11-28T16:34:10.020+00:00 mono=906497.750 recovery.candidates cutoff=2026-11-28T16:33:35.011+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:10.024+00:00 mono=906497.765 sweep.phase n=30 phase=recovery took=15ms error=-
+DIAG 2026-11-28T16:34:10.031+00:00 mono=906497.765 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:10.041+00:00 mono=906497.781 sweep.phase n=30 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:10.044+00:00 mono=906497.781 sweep.phase n=30 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:10.044+00:00 mono=906497.781 sweep.pass n=30 took=31ms
+DIAG 2026-11-28T16:34:11.063+00:00 mono=906498.796 sweep.sleep n=30 took=1015ms
+DIAG 2026-11-28T16:34:11.071+00:00 mono=906498.812 recovery.candidates cutoff=2026-11-28T16:33:36.063+00:00 lease_s=35.0 count=0 took=16ms
+DIAG 2026-11-28T16:34:11.075+00:00 mono=906498.812 sweep.phase n=31 phase=recovery took=16ms error=-
+DIAG 2026-11-28T16:34:11.082+00:00 mono=906498.812 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:11.092+00:00 mono=906498.828 sweep.phase n=31 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:11.096+00:00 mono=906498.828 sweep.phase n=31 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:11.096+00:00 mono=906498.828 sweep.pass n=31 took=32ms
+DIAG 2026-11-28T16:34:12.099+00:00 mono=906499.843 sweep.sleep n=31 took=1015ms
+DIAG 2026-11-28T16:34:12.105+00:00 mono=906499.843 recovery.candidates cutoff=2026-11-28T16:33:37.099+00:00 lease_s=35.0 count=0 took=0ms
+DIAG 2026-11-28T16:34:12.109+00:00 mono=906499.843 sweep.phase n=32 phase=recovery took=0ms error=-
+DIAG 2026-11-28T16:34:12.116+00:00 mono=906499.859 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:12.126+00:00 mono=906499.859 sweep.phase n=32 phase=reconciliation took=16ms error=-
+DIAG 2026-11-28T16:34:12.130+00:00 mono=906499.875 sweep.phase n=32 phase=terminal took=16ms error=-
+DIAG 2026-11-28T16:34:12.130+00:00 mono=906499.875 sweep.pass n=32 took=32ms
+DIAG 2026-11-28T16:34:13.134+00:00 mono=906500.875 sweep.sleep n=32 took=1000ms
+DIAG 2026-11-28T16:34:13.143+00:00 mono=906500.875 recovery.candidates cutoff=2026-11-28T16:33:38.134+00:00 lease_s=35.0 count=1 took=0ms
+DIAG 2026-11-28T16:34:13.148+00:00 mono=906500.890 recovery.identity run=run-b8262adce19cac28bb49e7c4ad66b322 result=present took=15ms
+DIAG 2026-11-28T16:34:13.338+00:00 mono=906501.078 recovery.recover run=run-b8262adce19cac28bb49e7c4ad66b322 result=completed took=188ms
+DIAG 2026-11-28T16:34:13.341+00:00 mono=906501.078 sweep.phase n=33 phase=recovery took=203ms error=-
+DIAG 2026-11-28T16:34:13.349+00:00 mono=906501.093 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:34:13.359+00:00 mono=906501.093 sweep.phase n=33 phase=reconciliation took=15ms error=-
+DIAG 2026-11-28T16:34:13.363+00:00 mono=906501.093 sweep.phase n=33 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:34:13.363+00:00 mono=906501.093 sweep.pass n=33 took=218ms

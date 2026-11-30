@@ -1,0 +1,192 @@
+...F.F..F..................                                              [100%]
+================================== FAILURES ===================================
+__________ test_a_confirmed_success_is_never_re_executed[langgraph] ___________
+
+cluster = <tests.pg_support.PgCluster object at 0x000002834540F7D0>
+
+    def test_a_confirmed_success_is_never_re_executed(cluster: PgCluster) -> None:
+        deploy(cluster)
+        crash(cluster, "exit_after_finish:1")
+        assert len(external(cluster)["effects"]) == 1
+        start(cluster)
+>       assert wait_for(lambda: bool(recovered(cluster, "refused")), LEASE_WAIT), cluster.log(AGENT)
+E       AssertionError: AG 2026-11-28T18:17:28.338+00:00 mono=912696.078 sweep.phase n=43 phase=reconciliation took=219ms error=-
+E         DIAG 2026-11-28T18:17:28.366+00:00 mono=912696.109 sweep.phase n=43 phase=terminal took=31ms error=-
+E         DIAG 2026-11-28T18:17:28.366+00:00 mono=912696.109 sweep.pass n=43 took=328ms
+E         DIAG 2026-11-28T18:17:29.386+00:00 mono=912697.125 sweep.sleep n=43 took=1016ms
+E         DIAG 2026-11-28T18:17:29.416+00:00 mono=912697.156 recovery.candidates cutoff=2026-11-28T18:16:54.386+00:00 lease_s=35.0 count=0 took=31ms
+E         DIAG 2026-11-28T18:17:29.436+00:00 mono=912697.171 recovery.all_checkpoints n=1 rows=run-bfb5a32b1ed89895bdec43cafba99347/3/2026-11-28T18:16:58.274924+00:00/failed
+E         DIAG 2026-11-28T18:17:29.447+00:00 mono=912697.187 sweep.phase n=44 phase=recovery took=62ms error=-
+E         DIAG 2026-11-28T18:17:29.465+00:00 mono=912697.203 reconciliation.detect opened=0 ids=-
+E         DIAG 2026-11-28T18:17:29.541+00:00 mono=912697.281 sweep.phase n=44 phase=reconciliation took=94ms error=-
+E         DIAG 2026-11-28T18:17:29.575+00:00 mono=912697.312 sweep.phase n=44 phase=terminal took=31ms error=-
+E         DIAG 2026-11-28T18:17:29.575+00:00 mono=912697.312 sweep.pass n=44 took=187ms
+E         DIAG 2026-11-28T18:17:30.588+00:00 mono=912698.328 sweep.sleep n=44 took=1016ms
+E         DIAG 2026-11-28T18:17:30.598+00:00 mono=912698.328 recovery.candidates cutoff=2026-11-28T18:16:55.588+00:00 lease_s=35.0 count=0 took=0ms
+E         DIAG 2026-11-28T18:17:30.607+00:00 mono=912698.343 recovery.all_checkpoints n=1 rows=run-bfb5a32b1ed89895bdec43cafba99347/3/2026-11-28T18:16:58.274924+00:00/failed
+E         DIAG 2026-11-28T18:17:30.615+00:00 mono=912698.359 sweep.phase n=45 phase=recovery took=31ms error=-
+E         DIAG 2026-11-28T18:17:30.656+00:00 mono=912698.390 reconciliation.detect opened=0 ids=-
+E         DIAG 2026-11-28T18:17:30.686+00:00 mono=912698.421 sweep.phase n=45 phase=reconciliation took=62ms error=-
+E         DIAG 2026-11-28T18:17:30.697+00:00 mono=912698.437 sweep.phase n=45 phase=terminal took=16ms error=-
+E         DIAG 2026-11-28T18:17:30.697+00:00 mono=912698.437 sweep.pass n=45 took=109ms
+E         
+E       assert False
+E        +  where False = wait_for(<function test_a_confirmed_success_is_never_re_executed.<locals>.<lambda> at 0x00000283453FB7E0>, 55.0)
+
+tests\test_processes_standard_recovery.py:130: AssertionError
+________ test_a_confirmed_failure_is_replayed_never_resent[langgraph] _________
+
+cluster = <tests.pg_support.PgCluster object at 0x0000028346BC4770>
+
+    def test_a_confirmed_failure_is_replayed_never_resent(cluster: PgCluster) -> None:
+        deploy(cluster)
+        crash(cluster, "exit_after_finish:1", script="reject")
+        assert len(external(cluster)["received"]) == 1 and external(cluster)["effects"] == []
+        start(cluster)
+>       assert wait_for(lambda: bool(recovered(cluster, "completed")), LEASE_WAIT), cluster.log(AGENT)
+E       AssertionError:  2026-11-28T18:19:42.470+00:00 mono=912830.203 sweep.phase n=41 phase=reconciliation took=110ms error=-
+E         DIAG 2026-11-28T18:19:42.510+00:00 mono=912830.250 sweep.phase n=41 phase=terminal took=47ms error=-
+E         DIAG 2026-11-28T18:19:42.511+00:00 mono=912830.250 sweep.pass n=41 took=250ms
+E         DIAG 2026-11-28T18:19:43.536+00:00 mono=912831.281 sweep.sleep n=41 took=1031ms
+E         DIAG 2026-11-28T18:19:43.612+00:00 mono=912831.343 recovery.candidates cutoff=2026-11-28T18:19:08.536+00:00 lease_s=35.0 count=0 took=62ms
+E         DIAG 2026-11-28T18:19:43.631+00:00 mono=912831.375 recovery.all_checkpoints n=1 rows=run-62ab641191af653019773c884649ce2e/3/2026-11-28T18:19:12.147896+00:00/failed
+E         DIAG 2026-11-28T18:19:43.643+00:00 mono=912831.375 sweep.phase n=42 phase=recovery took=94ms error=-
+E         DIAG 2026-11-28T18:19:43.687+00:00 mono=912831.421 reconciliation.detect opened=0 ids=-
+E         DIAG 2026-11-28T18:19:43.746+00:00 mono=912831.484 sweep.phase n=42 phase=reconciliation took=109ms error=-
+E         DIAG 2026-11-28T18:19:43.782+00:00 mono=912831.515 sweep.phase n=42 phase=terminal took=31ms error=-
+E         DIAG 2026-11-28T18:19:43.782+00:00 mono=912831.515 sweep.pass n=42 took=234ms
+E         DIAG 2026-11-28T18:19:44.781+00:00 mono=912832.515 sweep.sleep n=42 took=1000ms
+E         DIAG 2026-11-28T18:19:44.841+00:00 mono=912832.578 recovery.candidates cutoff=2026-11-28T18:19:09.781+00:00 lease_s=35.0 count=0 took=63ms
+E         DIAG 2026-11-28T18:19:44.858+00:00 mono=912832.593 recovery.all_checkpoints n=1 rows=run-62ab641191af653019773c884649ce2e/3/2026-11-28T18:19:12.147896+00:00/failed
+E         DIAG 2026-11-28T18:19:44.873+00:00 mono=912832.609 sweep.phase n=43 phase=recovery took=94ms error=-
+E         DIAG 2026-11-28T18:19:44.907+00:00 mono=912832.640 reconciliation.detect opened=0 ids=-
+E         DIAG 2026-11-28T18:19:44.965+00:00 mono=912832.703 sweep.phase n=43 phase=reconciliation took=94ms error=-
+E         DIAG 2026-11-28T18:19:44.981+00:00 mono=912832.718 sweep.phase n=43 phase=terminal took=15ms error=-
+E         DIAG 2026-11-28T18:19:44.981+00:00 mono=912832.718 sweep.pass n=43 took=203ms
+E         
+E       assert False
+E        +  where False = wait_for(<function test_a_confirmed_failure_is_replayed_never_resent.<locals>.<lambda> at 0x0000028345421800>, 55.0)
+
+tests\test_processes_standard_recovery.py:146: AssertionError
+__ test_a_missing_principal_status_service_refuses_and_sends_nothing[local] ___
+
+cluster = <tests.pg_support.PgCluster object at 0x0000028345483AA0>
+
+    def test_a_missing_principal_status_service_refuses_and_sends_nothing(
+        cluster: PgCluster,
+    ) -> None:
+        deploy(cluster, status=False)  # no principal_status.json: the service is unavailable
+        crash(cluster, "exit_before_begin:1")
+        start(cluster)
+>       assert wait_for(lambda: bool(recovered(cluster, "refused")), LEASE_WAIT), cluster.log(AGENT)
+E       AssertionError: 2026-11-28T18:22:30.710+00:00 mono=912998.453 sweep.phase n=43 phase=reconciliation took=78ms error=-
+E         DIAG 2026-11-28T18:22:30.723+00:00 mono=912998.468 sweep.phase n=43 phase=terminal took=15ms error=-
+E         DIAG 2026-11-28T18:22:30.723+00:00 mono=912998.468 sweep.pass n=43 took=172ms
+E         DIAG 2026-11-28T18:22:31.740+00:00 mono=912999.484 sweep.sleep n=43 took=1016ms
+E         DIAG 2026-11-28T18:22:31.756+00:00 mono=912999.500 recovery.candidates cutoff=2026-11-28T18:21:56.740+00:00 lease_s=35.0 count=0 took=16ms
+E         DIAG 2026-11-28T18:22:31.783+00:00 mono=912999.515 recovery.all_checkpoints n=1 rows=run-751f766c42550ed8567e2ef49beebd9a/3/2026-11-28T18:22:07.008379+00:00/failed
+E         DIAG 2026-11-28T18:22:31.800+00:00 mono=912999.531 sweep.phase n=44 phase=recovery took=47ms error=-
+E         DIAG 2026-11-28T18:22:31.852+00:00 mono=912999.593 reconciliation.detect opened=0 ids=-
+E         DIAG 2026-11-28T18:22:31.901+00:00 mono=912999.640 sweep.phase n=44 phase=reconciliation took=109ms error=-
+E         DIAG 2026-11-28T18:22:31.934+00:00 mono=912999.671 sweep.phase n=44 phase=terminal took=31ms error=-
+E         DIAG 2026-11-28T18:22:31.934+00:00 mono=912999.671 sweep.pass n=44 took=187ms
+E         DIAG 2026-11-28T18:22:32.953+00:00 mono=913000.687 sweep.sleep n=44 took=1016ms
+E         DIAG 2026-11-28T18:22:33.016+00:00 mono=913000.750 recovery.candidates cutoff=2026-11-28T18:21:57.953+00:00 lease_s=35.0 count=0 took=63ms
+E         DIAG 2026-11-28T18:22:33.044+00:00 mono=913000.781 recovery.all_checkpoints n=1 rows=run-751f766c42550ed8567e2ef49beebd9a/3/2026-11-28T18:22:07.008379+00:00/failed
+E         DIAG 2026-11-28T18:22:33.060+00:00 mono=913000.796 sweep.phase n=45 phase=recovery took=109ms error=-
+E         DIAG 2026-11-28T18:22:33.206+00:00 mono=913000.937 reconciliation.detect opened=0 ids=-
+E         DIAG 2026-11-28T18:22:33.329+00:00 mono=913001.062 sweep.phase n=45 phase=reconciliation took=266ms error=-
+E         DIAG 2026-11-28T18:22:33.348+00:00 mono=913001.078 sweep.phase n=45 phase=terminal took=16ms error=-
+E         DIAG 2026-11-28T18:22:33.348+00:00 mono=913001.078 sweep.pass n=45 took=391ms
+E         
+E       assert False
+E        +  where False = wait_for(<function test_a_missing_principal_status_service_refuses_and_sends_nothing.<locals>.<lambda> at 0x0000028345421BC0>, 55.0)
+
+tests\test_processes_standard_recovery.py:178: AssertionError
+============================== slowest durations ==============================
+94.14s call     tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+87.71s call     tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+82.52s call     tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+82.27s call     tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+81.49s call     tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+76.05s call     tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+68.48s call     tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+61.93s call     tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+55.69s call     tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+52.77s call     tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+50.47s call     tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+49.31s call     tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+48.90s call     tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+48.62s call     tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+47.88s call     tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+46.78s call     tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+45.25s call     tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+44.75s call     tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+43.80s call     tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+42.90s call     tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+14.37s call     tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+11.05s call     tests/test_processes_standard_recovery.py::test_a_database_without_0024_is_refused
+9.42s call     tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+9.20s call     tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+9.20s call     tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+8.88s call     tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+6.93s call     tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+3.54s setup    tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+3.54s setup    tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+3.23s setup    tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+3.04s setup    tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+2.99s setup    tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+2.97s setup    tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+2.90s setup    tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+2.73s setup    tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+2.68s setup    tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+2.65s setup    tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+2.64s setup    tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+2.62s setup    tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+2.62s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+2.61s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+2.55s setup    tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+2.48s setup    tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+2.34s setup    tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+2.20s setup    tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+2.17s setup    tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+2.16s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+2.14s setup    tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+2.12s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+2.11s setup    tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+2.09s setup    tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+2.03s setup    tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+2.01s setup    tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+0.72s teardown tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+0.67s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+0.66s teardown tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+0.65s teardown tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+0.63s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+0.61s teardown tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+0.59s teardown tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+0.57s teardown tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+0.55s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+0.53s teardown tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+0.53s teardown tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+0.52s teardown tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+0.51s teardown tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+0.50s teardown tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+0.49s teardown tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+0.49s teardown tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+0.48s teardown tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+0.48s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+0.47s teardown tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+0.47s teardown tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+0.47s teardown tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+0.45s teardown tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+0.45s teardown tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+0.41s teardown tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+0.40s teardown tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+0.39s teardown tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+
+(2 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ===========================
+FAILED tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+FAILED tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+FAILED tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+3 failed, 24 passed in 1365.21s (0:22:45)

@@ -1,0 +1,7 @@
+_____ test_a_failed_recovery_stage_skips_the_terminal_stage_of_that_pass ______
+    def test_a_failed_recovery_stage_skips_the_terminal_stage_of_that_pass(cluster: PgCluster) -> None:
+FAILED tests/test_b6_sweep_pass.py::test_slow_stages_never_let_the_terminal_stage_overtake_recovery[local]
+FAILED tests/test_b6_sweep_pass.py::test_slow_stages_never_let_the_terminal_stage_overtake_recovery[langgraph]
+FAILED tests/test_b6_sweep_pass.py::test_a_transient_identity_read_failure_defers_the_run_never_settles_it
+FAILED tests/test_b6_sweep_pass.py::test_a_failed_recovery_stage_skips_the_terminal_stage_of_that_pass
+4 failed, 10 passed in 95.50s (0:01:35)

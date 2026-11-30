@@ -34,7 +34,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Final, Literal
 
 from panasa_runtime_core.config import VerifiedDefinition
@@ -1334,14 +1334,29 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             now=self._runtime.now(),
         )
 
-    async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+    async def recover(
+        self,
+        run_id: RunId,
+        security_context: SecurityContext,
+        *,
+        stale_before: datetime | None = None,
+    ) -> LoopResult:
         """D16F F7.2 (P0-3): inside the interruption handling (boundary: the recovery
-        claim, which takes ownership of the run's continuation)."""
+        claim, which takes ownership of the run's continuation). B6: ``stale_before`` is the
+        caller's authoritative per-pass lease cutoff (``None``: the loop's own clock)."""
         return await self._interruptible(
-            security_context, run_id, lambda: self._recover(run_id, security_context)
+            security_context,
+            run_id,
+            lambda: self._recover(run_id, security_context, stale_before=stale_before),
         )
 
-    async def _recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+    async def _recover(
+        self,
+        run_id: RunId,
+        security_context: SecurityContext,
+        *,
+        stale_before: datetime | None = None,
+    ) -> LoopResult:
         """Continue an orchestrator run whose process crashed mid-step (draft.12 engine
         ``recover``). Only after the lease (one engine call's timeout plus a margin) has
         passed since its last checkpoint; claimed exactly once. A re-run ``dispatch`` re-sends
@@ -1364,9 +1379,10 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         try:
             capabilities, ctx, _, _state, definition = await self._load(run_id, security_context)
             await self._entry_checks(capabilities, security_context, definition, run_id)
-            stale_before = self._runtime.now() - (
-                timedelta(seconds=self._settings.timeout_seconds) + RECOVERY_MARGIN
-            )
+            if stale_before is None:
+                stale_before = self._runtime.now() - (
+                    timedelta(seconds=self._settings.timeout_seconds) + RECOVERY_MARGIN
+                )
             _cross_side_effect_boundary()  # F7.2: the recovery claim takes ownership
             try:
                 outcome = await self._engine(capabilities).recover(

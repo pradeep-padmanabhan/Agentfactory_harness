@@ -1,0 +1,7 @@
+pin-only definition loading outside production
+DIAG 2026-11-28T16:06:15.722+00:00 mono=904823.453 recovery.candidates cutoff=2026-11-28T16:05:40.616+00:00 lease_s=35.0 count=0 took=94ms
+DIAG 2026-11-28T16:06:15.741+00:00 mono=904823.484 sweep.phase n=1 phase=recovery took=125ms error=-
+DIAG 2026-11-28T16:06:15.771+00:00 mono=904823.515 reconciliation.detect opened=0 ids=-
+DIAG 2026-11-28T16:06:15.803+00:00 mono=904823.546 sweep.phase n=1 phase=reconciliation took=62ms error=-
+DIAG 2026-11-28T16:06:15.814+00:00 mono=904823.546 sweep.phase n=1 phase=terminal took=0ms error=-
+DIAG 2026-11-28T16:06:15.814+00:00 mono=904823.546 sweep.pass n=1 took=187ms

@@ -16,7 +16,7 @@
 | B2 | CI review items: trivy-action version, trufflehog `latest` image and verification egress, osv image by tag, gitleaks licence | workflow decisions recorded and applied |
 | B3 | Evaluation-only lock `filelock` HIGH | bumped (not shipped, but scanned) |
 | B4 | Registry signing not exercised | signed in the customer's registry with the customer key (step 4.3) |
-| B6 | Full local gate FAILED: intermittent `test_processes_standard_recovery.py` failures (root cause open) | sweep-timing diagnosed, cause fixed, full gate passed — all packages incl. decision-authority, control-plane, providers-postgres |
+| B6 | Full local gate FAILED: intermittent `test_processes_standard_recovery.py` failures. **2026-11-30: root cause fixed locally, awaiting architecture review.** The cause was separate clock reads per sweep stage; each sweep pass now uses one instant, and runs recovery cannot decide are deferred (`evidence/d16f/b6_remediation/REMEDIATION.md`). Recovery file: 10 valid runs, 270/270 passed (2 standby-affected runs excluded, with event-log evidence). Emulator suite passed. Full gate: every package passed except control-plane, where 2 ClamAV tests failed on **stale local signatures** (environmental; refresh needs an external download, on hold). | sweep-timing diagnosed ✔, cause fixed ✔, full gate passed — **open only for the ClamAV signature refresh**, then one full-gate re-run |
 | B7 | `security-trust` aws provider lock 5.100.0 vs 6.73.0; local `panasa_provisioner` password in pytest output | lock aligned; password rotated and masked in test output |
 | B5 | Open gates K-1, K-2, C-1, PV-K1, O1, DB-A, H-6, TS-1 | each closed or explicitly scoped out of non-production by its owner |
 
@@ -160,7 +160,7 @@ access removed. Infrastructure destroy for non-production requires break-glass a
 | Can run in parallel | Depends on |
 |---|---|
 | B1 base remediation decision ∥ B2/B3 CI and lock fixes ∥ customer bootstrap (§3) | — |
-| B6 recovery-test diagnosis ∥ B7 lock/credential hygiene | — (local; B6 needs approval for diagnostics) |
+| B6 recovery-test diagnosis ∥ B7 lock/credential hygiene (B7 now also covers the local `panasa_ops` password seen in B6 diagnosis output) | — (B6 diagnosed and fixed locally on 2026-11-30; full gate re-run waits on the ClamAV signature refresh) |
 | Controlled Git push + CI verification (§2) | B2, B6 |
 | H-6 orchestrator implementation (local) ∥ real tool executor (DEP-INF-05) ∥ RAG/memory/HITL test preparation | — (local work; no AWS) |
 | Stacks 4.1–4.5 (customer + security-bootstrap) | §3 |

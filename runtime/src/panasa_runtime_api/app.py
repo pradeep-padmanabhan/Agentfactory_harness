@@ -296,15 +296,12 @@ def create_app(
         if sweeps_needed and recovery_interval:
 
             async def sweep() -> None:
-                # The first pass runs at start-up; each sweep is isolated from the others
-                # and every run inside a sweep from the other runs (F7.2).
+                # The first pass runs at start-up; each stage is isolated from the others
+                # and every run inside a stage from the other runs (F7.2). B6: one pass, one
+                # authoritative instant; terminal settlement only after recovery decided.
                 while True:
                     with contextlib.suppress(Exception):
-                        await c.recovery_sweep()
-                    with contextlib.suppress(Exception):
-                        await c.reconciliation_sweep()
-                    with contextlib.suppress(Exception):
-                        await c.terminal_sweep()
+                        await c.sweep_pass()
                     await asyncio.sleep(recovery_interval)
 
             task = asyncio.create_task(sweep())

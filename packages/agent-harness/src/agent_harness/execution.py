@@ -874,14 +874,32 @@ class HarnessExecutionLoop:
 
     # --- F-3T: automatic recovery of a crashed STANDARD run ------------------------------
 
-    async def recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+    async def recover(
+        self,
+        run_id: RunId,
+        security_context: SecurityContext,
+        *,
+        stale_before: datetime | None = None,
+    ) -> LoopResult:
         """D16F F7.2 (P0-3): recovery runs inside the same interruption handling as start and
-        resume (side-effect boundary at the recovery claim; never retry-safe after it)."""
+        resume (side-effect boundary at the recovery claim; never retry-safe after it).
+
+        B6 (2026-11-29): ``stale_before`` is the caller's authoritative lease cutoff (one per
+        sweep pass), so the candidate listing, this claim and the terminal-state sweep of the
+        same pass all decide on the SAME instant. ``None`` keeps the loop's own clock."""
         return await self._interruptible(
-            security_context, run_id, lambda: self._recover(run_id, security_context)
+            security_context,
+            run_id,
+            lambda: self._recover(run_id, security_context, stale_before=stale_before),
         )
 
-    async def _recover(self, run_id: RunId, security_context: SecurityContext) -> LoopResult:
+    async def _recover(
+        self,
+        run_id: RunId,
+        security_context: SecurityContext,
+        *,
+        stale_before: datetime | None = None,
+    ) -> LoopResult:
         """Continue a crashed standard run, ONLY in cases A and C of the F-3T policy, as its
         checkpointed initiator, when the caller is the runtime's RECOVERY principal
         (``run:recover`` only). Claimed exactly once (the engine's compare-and-set) and only
@@ -1021,9 +1039,10 @@ class HarnessExecutionLoop:
             if not ctx.subject_binder.matches(initiator_context, run_id, state.subject_binding):
                 raise AuthorizationError()
             await self._entry_checks(capabilities, initiator_context, definition, run_id)
-            stale_before = runtime.now() - (
-                timedelta(seconds=self._settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
-            )
+            if stale_before is None:
+                stale_before = runtime.now() - (
+                    timedelta(seconds=self._settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
+                )
             # "attempted" BEFORE the claim: a crash from here on leaves this event (same id
             # on every retry), and a completed recovery always has its "attempted" first.
             await self._recovery_audit(

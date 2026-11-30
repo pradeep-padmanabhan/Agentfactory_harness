@@ -16,7 +16,7 @@ import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -133,35 +133,74 @@ class RuntimeComposition:
         token = local_token(self.providers.settings.data_dir / "developer_token")
         return await self.authenticate(token)
 
-    async def recovery_sweep(self) -> list[str]:
+    async def sweep_pass(self) -> None:
+        """B6 (2026-11-29): ONE background sweep pass with ONE authoritative instant.
+
+        Recovery, reconciliation and terminal-state settlement all derive their lease cutoffs
+        from the same ``now``, read once here. The terminal cutoff is never later than the
+        recovery cutoff (its margin is the larger one), so every run the terminal stage sees
+        in this pass was offered to recovery first in this pass, at the same instant.
+
+        Recovery-before-terminal is enforced, not assumed:
+        - a run the recovery stage could not DECIDE this pass for a transient reason (its
+          recovery identity was unreadable, or a store failure) is excluded from this pass's
+          terminal stage; the next pass offers it to recovery again;
+        - if the recovery stage fails as a whole, the terminal stage does not run this pass.
+
+        Ownership stays with the existing fencing: a recovery claim and a terminal settlement
+        are both compare-and-set writes on the run's checkpoint sequence, so across runtime
+        instances exactly one of them wins, and a settled (finalised) run is never recovered.
+        Reconciliation never executes anything and runs whatever the recovery outcome."""
+        now = self.runtime.now()
+        deferred: set[str] = set()
+        recovery_decided = True
+        try:
+            await self.recovery_sweep(now=now, deferred=deferred)
+        except Exception:
+            recovery_decided = False
+            self.sweep_errors += 1
+        try:
+            await self.reconciliation_sweep(now=now)
+        except Exception:
+            self.sweep_errors += 1
+        if recovery_decided:
+            try:
+                await self.terminal_sweep(now=now, exclude=frozenset(deferred))
+            except Exception:
+                self.sweep_errors += 1
+
+    async def recovery_sweep(
+        self, *, now: datetime | None = None, deferred: set[str] | None = None
+    ) -> list[str]:
         """Continue orchestrator runs whose process crashed (draft.12 ``recover``): only
         RUNNING, unpaused runs whose last checkpoint is older than the lease; claimed
         once by compare-and-set; never re-executes a specialist (same delegation keys).
         draft.14: the sweep acts as the runtime's least-privilege RECOVERY principal
         (``run:recover`` only); the Harness continues each run as its checkpointed
         initiator, whoever that was (local developer or a verified Factory user)."""
+        now = self.runtime.now() if now is None else now
+        deferred = set() if deferred is None else deferred
         loop = self.orchestrator
         if loop is None:
-            return await self._standard_recovery_sweep()
-        lease = timedelta(seconds=loop.settings.timeout_seconds) + RECOVERY_MARGIN
-        candidates = await self.providers.state.run_ids(
-            self.tenant_id, self.agent_id, self.runtime.now() - lease
-        )
+            return await self._standard_recovery_sweep(now, deferred)
+        cutoff = now - (timedelta(seconds=loop.settings.timeout_seconds) + RECOVERY_MARGIN)
+        candidates = await self.providers.state.run_ids(self.tenant_id, self.agent_id, cutoff)
         context = local_recovery_context(self.tenant_id, self.agent_id)
         done: list[str] = []
         for run_id in candidates:
             try:
-                await loop.recover(run_id, context)
+                await loop.recover(run_id, context, stale_before=cutoff)
             except (ResumeRefusedError, PanasaRuntimeError, LookupError):
                 continue  # not recoverable (fresh, paused, terminal) or refused
             except OSError:  # F7.2: a store failure skips this run only, never the pass
                 self.sweep_errors += 1
+                deferred.add(run_id)  # B6: undecided; never settled in this pass
                 continue
             done.append(run_id)
         self.recovered.extend(done)
         return done
 
-    async def _standard_recovery_sweep(self) -> list[str]:
+    async def _standard_recovery_sweep(self, now: datetime, deferred: set[str]) -> list[str]:
         """F3T-E1: crashed STANDARD runs, only when composed (local, disposable, opt-in).
         The Harness continues cases A and C exactly once (compare-and-set after the lease)
         and leaves B and D to reconciliation; every refusal is audited by the Harness. The
@@ -170,9 +209,8 @@ class RuntimeComposition:
         if identities is None:
             return []
         lease = timedelta(seconds=self.loop.settings.timeout_seconds) + STANDARD_RECOVERY_MARGIN
-        candidates = await self.providers.state.run_ids(
-            self.tenant_id, self.agent_id, self.runtime.now() - lease
-        )
+        cutoff = now - lease
+        candidates = await self.providers.state.run_ids(self.tenant_id, self.agent_id, cutoff)
         context = local_recovery_context(self.tenant_id, self.agent_id)
         done: list[str] = []
         for run_id in candidates:
@@ -183,14 +221,16 @@ class RuntimeComposition:
             try:
                 if await identities.read(context, run_id) is None:
                     continue
-            except Exception:  # noqa: S112 - unreadable now: the next sweep tries again
+            except Exception:  # unreadable now: the next sweep tries again
+                deferred.add(run_id)  # B6: undecided; never settled in this pass
                 continue
             try:
-                await self.loop.recover(run_id, context)
+                await self.loop.recover(run_id, context, stale_before=cutoff)
             except (ResumeRefusedError, PanasaRuntimeError, LookupError):
                 continue  # not recoverable (paused, B/D, refused): audited by the Harness
             except OSError:  # F7.2: a store failure skips this run only, never the pass
                 self.sweep_errors += 1
+                deferred.add(run_id)  # B6: undecided; never settled in this pass
                 continue
             done.append(run_id)
         with contextlib.suppress(Exception):  # cleanup never blocks recovery
@@ -198,7 +238,7 @@ class RuntimeComposition:
         self.recovered.extend(done)
         return done
 
-    async def reconciliation_sweep(self) -> list[dict[str, Any]]:
+    async def reconciliation_sweep(self, *, now: datetime | None = None) -> list[dict[str, Any]]:
         """D16-C recovery review: open a reconciliation item for every tool attempt that
         started and never finished (and whose owner lease expired), and every approved
         review whose claimed resume never reached its tool, once the lease has passed.
@@ -214,7 +254,7 @@ class RuntimeComposition:
         if reconciliation is None:
             return []
         lease = timedelta(seconds=self.loop.settings.timeout_seconds) + RECOVERY_MARGIN
-        now = self.runtime.now()
+        now = self.runtime.now() if now is None else now  # B6: the pass's instant
         with contextlib.suppress(Exception):  # F7.2: evidence settlement never blocks detect
             await self._settle_from_evidence(reconciliation, now - lease)
         opened = await reconciliation.detect(now - lease, now)
@@ -310,7 +350,9 @@ class RuntimeComposition:
                 self.sweep_errors += 1
         return settled
 
-    async def terminal_sweep(self) -> list[str]:
+    async def terminal_sweep(
+        self, *, now: datetime | None = None, exclude: frozenset[str] = frozenset()
+    ) -> list[str]:
         """D16F F7.2 (P0-2): every run of this runtime's version whose latest checkpoint is
         older than its lease and that was never finalised gets ONE terminal state with its
         mandatory final audit event (``HarnessExecutionLoop.settle_run``): an ended run whose
@@ -318,14 +360,18 @@ class RuntimeComposition:
         continued becomes ``failed`` (``run_abandoned``); a paused run whose review or
         specialist wait expired becomes ``failed`` (``review_expired`` /
         ``specialist_wait_expired``). Runs after the recovery sweep in
-        each pass, so a recoverable run is recovered first. PostgreSQL only."""
+        each pass, so a recoverable run is recovered first. PostgreSQL only.
+
+        B6 (2026-11-29): within ``sweep_pass`` the cutoff comes from the pass's single
+        ``now`` (the instant the recovery stage used) and ``exclude`` holds the runs the
+        recovery stage could not decide this pass; they are left for the next pass. Called on
+        its own (``now`` omitted) it reads the clock itself, as before."""
         lister = getattr(self.providers.state, "run_states", None)
         if lister is None:
             return []
         margin = max(RECOVERY_MARGIN, STANDARD_RECOVERY_MARGIN)
-        stale_before = self.runtime.now() - (
-            timedelta(seconds=self.loop.settings.timeout_seconds) + margin
-        )
+        now = self.runtime.now() if now is None else now
+        stale_before = now - (timedelta(seconds=self.loop.settings.timeout_seconds) + margin)
         rows = await lister(
             self.tenant_id,
             self.agent_id,
@@ -337,6 +383,8 @@ class RuntimeComposition:
         context = local_recovery_context(self.tenant_id, self.agent_id)
         done: list[str] = []
         for row in rows:
+            if row["run_id"] in exclude:
+                continue  # B6: recovery could not decide it this pass; never settled now
             # D16F F7 closure: paused runs are included; ``settle_run`` settles one only
             # when its pause has EXPIRED (review TIMED_OUT, or specialist wait expired)
             try:

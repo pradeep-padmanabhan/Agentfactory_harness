@@ -380,4 +380,5 @@ the S3 Bucket Keys encryption-context behaviour, remain customer-account accepta
 - **Release security validation:** executed under the N-1..N-4 authorisation — results, the
   failing container gate and the proposed remediation are in
   `D16F_RELEASE_SECURITY_VALIDATION_REPORT.md`; no exception approved.
+- **B6 recovery race (2026-11-30, local; awaiting architecture review):** each sweep pass now reads one instant, runs recovery cannot decide are deferred, and the F7 guarantees are unchanged (no duplicate tool execution, no automatic replay of uncertain outcomes, mandatory final audit, checkpoint compare-and-set fencing, no resurrection of terminal runs, tenant isolation). Recovery file: 10 valid runs, 270/270 passed. Emulator suite passed. Gate: every stage passed except 2 control-plane ClamAV tests refused on stale local signatures (environmental). Evidence: `evidence/d16f/b6_remediation/REMEDIATION.md`.
 - **Next milestone:** controlled Git and CI verification, then AWS non-production acceptance.

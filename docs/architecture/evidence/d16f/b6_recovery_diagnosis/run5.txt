@@ -1,0 +1,615 @@
+.F.........................                                              [100%]
+================================== FAILURES ===================================
+_ test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph] _
+
+dsn = None, host = '127.0.0.1', port = 55532, user = 'panasa_ops'
+password = '[REDACTED: local panasa_ops password]', passfile = None
+service = None, servicefile = None, database = 'panasa_rt_f184ba13fd69'
+loop = <ProactorEventLoop running=False closed=True debug=False>, timeout = 60
+statement_cache_size = 100, max_cached_statement_lifetime = 300
+max_cacheable_statement_size = 15360, command_timeout = 300, ssl = False
+direct_tls = None, connection_class = <class 'asyncpg.connection.Connection'>
+record_class = <class 'asyncpg.protocol.record.Record'>
+server_settings = {'search_path': 'panasa, extensions', 'application_name': 'test'}
+target_session_attrs = None, krbsrvname = None, gsslib = None
+
+    async def connect(dsn=None, *,
+                      host=None, port=None,
+                      user=None, password=None, passfile=None,
+                      service=None,
+                      servicefile=None,
+                      database=None,
+                      loop=None,
+                      timeout=60,
+                      statement_cache_size=100,
+                      max_cached_statement_lifetime=300,
+                      max_cacheable_statement_size=1024 * 15,
+                      command_timeout=None,
+                      ssl=None,
+                      direct_tls=None,
+                      connection_class=Connection,
+                      record_class=protocol.Record,
+                      server_settings=None,
+                      target_session_attrs=None,
+                      krbsrvname=None,
+                      gsslib=None):
+        r"""A coroutine to establish a connection to a PostgreSQL server.
+    
+        The connection parameters may be specified either as a connection
+        URI in *dsn*, or as specific keyword arguments, or both.
+        If both *dsn* and keyword arguments are specified, the latter
+        override the corresponding values parsed from the connection URI.
+        The default values for the majority of arguments can be specified
+        using `environment variables <postgres envvars_>`_.
+    
+        Returns a new :class:`~asyncpg.connection.Connection` object.
+    
+        :param dsn:
+            Connection arguments specified using as a single string in the
+            `libpq connection URI format`_:
+            ``postgres://user:password@host:port/database?option=value``.
+            The following options are recognized by asyncpg: ``host``,
+            ``port``, ``user``, ``database`` (or ``dbname``), ``password``,
+            ``passfile``, ``sslmode``, ``sslcert``, ``sslkey``, ``sslrootcert``,
+            and ``sslcrl``.  Unlike libpq, asyncpg will treat unrecognized
+            options as `server settings`_ to be used for the connection.
+    
+            .. note::
+    
+               The URI must be *valid*, which means that all components must
+               be properly quoted with :py:func:`urllib.parse.quote_plus`, and
+               any literal IPv6 addresses must be enclosed in square brackets.
+               For example:
+    
+               .. code-block:: text
+    
+                  postgres://dbuser@[fe80::1ff:fe23:4567:890a%25eth0]/dbname
+    
+        :param host:
+            Database host address as one of the following:
+    
+            - an IP address or a domain name;
+            - an absolute path to the directory containing the database
+              server Unix-domain socket (not supported on Windows);
+            - a sequence of any of the above, in which case the addresses
+              will be tried in order, and the first successful connection
+              will be returned.
+    
+            If not specified, asyncpg will try the following, in order:
+    
+            - host address(es) parsed from the *dsn* argument,
+            - the value of the ``PGHOST`` environment variable,
+            - on Unix, common directories used for PostgreSQL Unix-domain
+              sockets: ``"/run/postgresql"``, ``"/var/run/postgresl"``,
+              ``"/var/pgsql_socket"``, ``"/private/tmp"``, and ``"/tmp"``,
+            - ``"localhost"``.
+    
+        :param port:
+            Port number to connect to at the server host
+            (or Unix-domain socket file extension).  If multiple host
+            addresses were specified, this parameter may specify a
+            sequence of port numbers of the same length as the host sequence,
+            or it may specify a single port number to be used for all host
+            addresses.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGPORT`` environment variable, or ``5432`` if
+            neither is specified.
+    
+        :param user:
+            The name of the database role used for authentication.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGUSER`` environment variable, or the
+            operating system name of the user running the application.
+    
+        :param database:
+            The name of the database to connect to.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGDATABASE`` environment variable, or the
+            computed value of the *user* argument.
+    
+        :param password:
+            Password to be used for authentication, if the server requires
+            one.  If not specified, the value parsed from the *dsn* argument
+            is used, or the value of the ``PGPASSWORD`` environment variable.
+            Note that the use of the environment variable is discouraged as
+            other users and applications may be able to read it without needing
+            specific privileges.  It is recommended to use *passfile* instead.
+    
+            Password may be either a string, or a callable that returns a string.
+            If a callable is provided, it will be called each time a new connection
+            is established.
+    
+        :param passfile:
+            The name of the file used to store passwords
+            (defaults to ``~/.pgpass``, or ``%APPDATA%\postgresql\pgpass.conf``
+            on Windows).
+    
+        :param service:
+            The name of the postgres connection service stored in the postgres
+            connection service file.
+    
+        :param servicefile:
+            The location of the connnection service file used to store
+            connection parameters.
+    
+        :param loop:
+            An asyncio event loop instance.  If ``None``, the default
+            event loop will be used.
+    
+        :param float timeout:
+            Connection timeout in seconds.
+    
+        :param int statement_cache_size:
+            The size of prepared statement LRU cache.  Pass ``0`` to
+            disable the cache.
+    
+        :param int max_cached_statement_lifetime:
+            The maximum time in seconds a prepared statement will stay
+            in the cache.  Pass ``0`` to allow statements be cached
+            indefinitely.
+    
+        :param int max_cacheable_statement_size:
+            The maximum size of a statement that can be cached (15KiB by
+            default).  Pass ``0`` to allow all statements to be cached
+            regardless of their size.
+    
+        :param float command_timeout:
+            The default timeout for operations on this connection
+            (the default is ``None``: no timeout).
+    
+        :param ssl:
+            Pass ``True`` or an `ssl.SSLContext <SSLContext_>`_ instance to
+            require an SSL connection.  If ``True``, a default SSL context
+            returned by `ssl.create_default_context() <create_default_context_>`_
+            will be used.  The value can also be one of the following strings:
+    
+            - ``'disable'`` - SSL is disabled (equivalent to ``False``)
+            - ``'prefer'`` - try SSL first, fallback to non-SSL connection
+              if SSL connection fails
+            - ``'allow'`` - try without SSL first, then retry with SSL if the first
+              attempt fails.
+            - ``'require'`` - only try an SSL connection.  Certificate
+              verification errors are ignored
+            - ``'verify-ca'`` - only try an SSL connection, and verify
+              that the server certificate is issued by a trusted certificate
+              authority (CA)
+            - ``'verify-full'`` - only try an SSL connection, verify
+              that the server certificate is issued by a trusted CA and
+              that the requested server host name matches that in the
+              certificate.
+    
+            The default is ``'prefer'``: try an SSL connection and fallback to
+            non-SSL connection if that fails.
+    
+            .. note::
+    
+               *ssl* is ignored for Unix domain socket communication.
+    
+            Example of programmatic SSL context configuration that is equivalent
+            to ``sslmode=verify-full&sslcert=..&sslkey=..&sslrootcert=..``:
+    
+            .. code-block:: pycon
+    
+                >>> import asyncpg
+                >>> import asyncio
+                >>> import ssl
+                >>> async def main():
+                ...     # Load CA bundle for server certificate verification,
+                ...     # equivalent to sslrootcert= in DSN.
+                ...     sslctx = ssl.create_default_context(
+                ...         ssl.Purpose.SERVER_AUTH,
+                ...         cafile="path/to/ca_bundle.pem")
+                ...     # If True, equivalent to sslmode=verify-full, if False:
+                ...     # sslmode=verify-ca.
+                ...     sslctx.check_hostname = True
+                ...     # Load client certificate and private key for client
+                ...     # authentication, equivalent to sslcert= and sslkey= in
+                ...     # DSN.
+                ...     sslctx.load_cert_chain(
+                ...         "path/to/client.cert",
+                ...         keyfile="path/to/client.key",
+                ...     )
+                ...     con = await asyncpg.connect(user='postgres', ssl=sslctx)
+                ...     await con.close()
+                >>> asyncio.run(main())
+    
+            Example of programmatic SSL context configuration that is equivalent
+            to ``sslmode=require`` (no server certificate or host verification):
+    
+            .. code-block:: pycon
+    
+                >>> import asyncpg
+                >>> import asyncio
+                >>> import ssl
+                >>> async def main():
+                ...     sslctx = ssl.create_default_context(
+                ...         ssl.Purpose.SERVER_AUTH)
+                ...     sslctx.check_hostname = False
+                ...     sslctx.verify_mode = ssl.CERT_NONE
+                ...     con = await asyncpg.connect(user='postgres', ssl=sslctx)
+                ...     await con.close()
+                >>> asyncio.run(main())
+    
+        :param bool direct_tls:
+            Pass ``True`` to skip PostgreSQL STARTTLS mode and perform a direct
+            SSL connection. Must be used alongside ``ssl`` param.
+    
+        :param dict server_settings:
+            An optional dict of server runtime parameters.  Refer to
+            PostgreSQL documentation for
+            a `list of supported options <server settings_>`_.
+    
+        :param type connection_class:
+            Class of the returned connection object.  Must be a subclass of
+            :class:`~asyncpg.connection.Connection`.
+    
+        :param type record_class:
+            If specified, the class to use for records returned by queries on
+            this connection object.  Must be a subclass of
+            :class:`~asyncpg.Record`.
+    
+        :param SessionAttribute target_session_attrs:
+            If specified, check that the host has the correct attribute.
+            Can be one of:
+    
+            - ``"any"`` - the first successfully connected host
+            - ``"primary"`` - the host must NOT be in hot standby mode
+            - ``"standby"`` - the host must be in hot standby mode
+            - ``"read-write"`` - the host must allow writes
+            - ``"read-only"`` - the host most NOT allow writes
+            - ``"prefer-standby"`` - first try to find a standby host, but if
+              none of the listed hosts is a standby server,
+              return any of them.
+    
+            If not specified, the value parsed from the *dsn* argument is used,
+            or the value of the ``PGTARGETSESSIONATTRS`` environment variable,
+            or ``"any"`` if neither is specified.
+    
+        :param str krbsrvname:
+            Kerberos service name to use when authenticating with GSSAPI. This
+            must match the server configuration. Defaults to 'postgres'.
+    
+        :param str gsslib:
+            GSS library to use for GSSAPI/SSPI authentication. Can be 'gssapi'
+            or 'sspi'. Defaults to 'sspi' on Windows and 'gssapi' otherwise.
+    
+        :return: A :class:`~asyncpg.connection.Connection` instance.
+    
+        Example:
+    
+        .. code-block:: pycon
+    
+            >>> import asyncpg
+            >>> import asyncio
+            >>> async def run():
+            ...     con = await asyncpg.connect(user='postgres')
+            ...     types = await con.fetch('SELECT * FROM pg_type')
+            ...     print(types)
+            ...
+            >>> asyncio.run(run())
+            [<Record typname='bool' typnamespace=11 ...
+    
+        .. versionadded:: 0.10.0
+           Added ``max_cached_statement_use_count`` parameter.
+    
+        .. versionchanged:: 0.11.0
+           Removed ability to pass arbitrary keyword arguments to set
+           server settings.  Added a dedicated parameter ``server_settings``
+           for that.
+    
+        .. versionadded:: 0.11.0
+           Added ``connection_class`` parameter.
+    
+        .. versionadded:: 0.16.0
+           Added ``passfile`` parameter
+           (and support for password files in general).
+    
+        .. versionadded:: 0.18.0
+           Added ability to specify multiple hosts in the *dsn*
+           and *host* arguments.
+    
+        .. versionchanged:: 0.21.0
+           The *password* argument now accepts a callable or an async function.
+    
+        .. versionchanged:: 0.22.0
+           Added the *record_class* parameter.
+    
+        .. versionchanged:: 0.22.0
+           The *ssl* argument now defaults to ``'prefer'``.
+    
+        .. versionchanged:: 0.24.0
+           The ``sslcert``, ``sslkey``, ``sslrootcert``, and ``sslcrl`` options
+           are supported in the *dsn* argument.
+    
+        .. versionchanged:: 0.25.0
+           The ``sslpassword``, ``ssl_min_protocol_version``,
+           and ``ssl_max_protocol_version`` options are supported in the *dsn*
+           argument.
+    
+        .. versionchanged:: 0.25.0
+           Default system root CA certificates won't be loaded when specifying a
+           particular sslmode, following the same behavior in libpq.
+    
+        .. versionchanged:: 0.25.0
+           The ``sslcert``, ``sslkey``, ``sslrootcert``, and ``sslcrl`` options
+           in the *dsn* argument now have consistent default values of files under
+           ``~/.postgresql/`` as libpq.
+    
+        .. versionchanged:: 0.26.0
+           Added the *direct_tls* parameter.
+    
+        .. versionchanged:: 0.28.0
+           Added the *target_session_attrs* parameter.
+    
+        .. versionchanged:: 0.30.0
+           Added the *krbsrvname* and *gsslib* parameters.
+    
+        .. versionchanged:: 0.31.0
+           Added the *servicefile* and *service* parameters.
+    
+        .. _SSLContext: https://docs.python.org/3/library/ssl.html#ssl.SSLContext
+        .. _create_default_context:
+            https://docs.python.org/3/library/ssl.html#ssl.create_default_context
+        .. _server settings:
+            https://www.postgresql.org/docs/current/static/runtime-config.html
+        .. _postgres envvars:
+            https://www.postgresql.org/docs/current/static/libpq-envars.html
+        .. _libpq connection URI format:
+            https://www.postgresql.org/docs/current/static/
+            libpq-connect.html#LIBPQ-CONNSTRING
+        """
+        if not issubclass(connection_class, Connection):
+            raise exceptions.InterfaceError(
+                'connection_class is expected to be a subclass of '
+                'asyncpg.Connection, got {!r}'.format(connection_class))
+    
+        if record_class is not protocol.Record:
+            _check_record_class(record_class)
+    
+        if loop is None:
+            loop = asyncio.get_event_loop()
+    
+        async with compat.timeout(timeout):
+>           return await connect_utils._connect(
+                loop=loop,
+                connection_class=connection_class,
+                record_class=record_class,
+                dsn=dsn,
+                host=host,
+                port=port,
+                user=user,
+                password=password,
+                passfile=passfile,
+                service=service,
+                servicefile=servicefile,
+                ssl=ssl,
+                direct_tls=direct_tls,
+                database=database,
+                server_settings=server_settings,
+                command_timeout=command_timeout,
+                statement_cache_size=statement_cache_size,
+                max_cached_statement_lifetime=max_cached_statement_lifetime,
+                max_cacheable_statement_size=max_cacheable_statement_size,
+                target_session_attrs=target_session_attrs,
+                krbsrvname=krbsrvname,
+                gsslib=gsslib,
+            )
+
+.venv\Lib\site-packages\asyncpg\connection.py:2443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\asyncpg\connect_utils.py:1218: in _connect
+    conn = await _connect_addr(
+.venv\Lib\site-packages\asyncpg\connect_utils.py:1050: in _connect_addr
+    return await __connect_addr(params, False, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+params = ConnectionParameters(user='panasa_ops', password='[REDACTED: local panasa_ops password]', database='panasa_rt_f1...ions', 'application_name': 'test'}, target_session_attrs=<SessionAttribute.any: 'any'>, krbsrvname=None, gsslib='sspi')
+retry = False, addr = ('127.0.0.1', 55532)
+loop = <ProactorEventLoop running=False closed=True debug=False>
+config = ConnectionConfiguration(command_timeout=300.0, statement_cache_size=100, max_cached_statement_lifetime=300, max_cacheable_statement_size=15360)
+connection_class = <class 'asyncpg.connection.Connection'>
+record_class = <class 'asyncpg.protocol.record.Record'>
+params_input = ConnectionParameters(user='panasa_ops', password='[REDACTED: local panasa_ops password]', database='panasa_rt_f1...ions', 'application_name': 'test'}, target_session_attrs=<SessionAttribute.any: 'any'>, krbsrvname=None, gsslib='sspi')
+
+    async def __connect_addr(
+        params,
+        retry,
+        addr,
+        loop,
+        config,
+        connection_class,
+        record_class,
+        params_input,
+    ):
+        connected = _create_future(loop)
+    
+        proto_factory = lambda: protocol.Protocol(
+            addr, connected, params, record_class, loop)
+    
+        if isinstance(addr, str):
+            # UNIX socket
+            connector = loop.create_unix_connection(proto_factory, addr)
+    
+        elif params.ssl and params.ssl_negotiation is SSLNegotiation.direct:
+            # if ssl and ssl_negotiation is `direct`, skip STARTTLS and perform
+            # direct SSL connection
+            connector = loop.create_connection(
+                proto_factory, *addr, ssl=params.ssl
+            )
+    
+        elif params.ssl:
+            connector = _create_ssl_connection(
+                proto_factory, *addr, loop=loop, ssl_context=params.ssl,
+                ssl_is_advisory=params.sslmode == SSLMode.prefer)
+        else:
+            connector = loop.create_connection(proto_factory, *addr)
+    
+        tr, pr = await connector
+    
+        try:
+>           await connected
+E           asyncio.exceptions.CancelledError
+
+.venv\Lib\site-packages\asyncpg\connect_utils.py:1102: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+cluster = <tests.pg_support.PgCluster object at 0x0000018D87EB2480>
+
+    def test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once(
+        cluster: PgCluster,
+    ) -> None:
+        deploy(cluster)
+        crash(cluster, "exit_before_begin:1")
+        assert external(cluster)["received"] == []  # nothing was sent before the crash
+        start(cluster)
+>       assert wait_for(lambda: bool(recovered(cluster, "completed")), LEASE_WAIT), cluster.log(AGENT)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_processes_standard_recovery.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_processes_recovery.py:21: in wait_for
+    if condition():
+       ^^^^^^^^^^^
+tests\test_processes_standard_recovery.py:113: in <lambda>
+    assert wait_for(lambda: bool(recovered(cluster, "completed")), LEASE_WAIT), cluster.log(AGENT)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_processes_standard_recovery.py:89: in recovered
+    e for e in cluster.audit(AGENT) if "run.recovered" in (e.get("event_type"), e.get("action"))
+               ^^^^^^^^^^^^^^^^^^^^
+tests\pg_support.py:220: in audit
+    rows = asyncio.run(
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\pg_support.py:158: in query
+    ops = await connect(admin_settings("panasa_ops", self.name), application_name="test")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:104: in connect
+    return await asyncpg.connect(
+.venv\Lib\site-packages\asyncpg\connection.py:2442: in connect
+    async with compat.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x0000018D87F78800>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\timeouts.py:115: TimeoutError
+============================== slowest durations ==============================
+1864.32s call     tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+75.34s call     tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+73.06s call     tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+63.50s call     tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+59.61s call     tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+44.64s call     tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+44.19s call     tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+43.37s call     tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+42.58s call     tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+39.81s call     tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+39.46s call     tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+39.30s call     tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+39.21s call     tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+38.97s call     tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+38.90s call     tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+38.80s call     tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+38.33s call     tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+37.98s call     tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+37.96s call     tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+37.56s call     tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+4.82s call     tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+4.65s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+4.49s call     tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+4.47s call     tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+3.67s call     tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+2.59s call     tests/test_processes_standard_recovery.py::test_a_database_without_0024_is_refused
+1.76s call     tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+1.72s call     tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+0.92s setup    tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+0.83s setup    tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+0.80s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+0.80s setup    tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+0.80s teardown tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+0.78s setup    tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+0.77s setup    tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+0.75s setup    tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+0.75s setup    tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+0.74s setup    tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+0.71s setup    tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+0.71s setup    tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+0.71s setup    tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+0.70s setup    tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+0.65s setup    tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+0.64s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+0.64s setup    tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+0.64s setup    tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+0.63s setup    tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+0.62s setup    tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+0.62s setup    tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+0.61s setup    tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+0.61s setup    tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+0.61s setup    tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+0.60s setup    tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+0.57s setup    tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+0.25s teardown tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[langgraph]
+0.22s teardown tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[langgraph]
+0.21s teardown tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[langgraph]
+0.21s teardown tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[langgraph]
+0.20s teardown tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[local]
+0.20s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[local]
+0.19s teardown tests/test_processes_standard_recovery.py::test_a_revocation_after_the_recovery_check_stops_the_tool_call[local]
+0.19s teardown tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[local]
+0.19s teardown tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[langgraph]
+0.18s teardown tests/test_processes_standard_recovery.py::test_a_terminal_run_is_never_recovered[local]
+0.18s teardown tests/test_processes_standard_recovery.py::test_two_runtimes_recovering_the_same_run_have_exactly_one_winner[local]
+0.18s teardown tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[langgraph]
+0.18s teardown tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[local]
+0.18s teardown tests/test_processes_standard_recovery.py::test_a_persistent_unmarked_database_is_refused[langgraph]
+0.17s teardown tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[local]
+0.17s teardown tests/test_processes_standard_recovery.py::test_a_revoked_principal_is_refused[local]
+0.17s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[local]
+0.16s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_success_is_never_re_executed[langgraph]
+0.16s teardown tests/test_processes_standard_recovery.py::test_a_confirmed_failure_is_replayed_never_resent[langgraph]
+0.15s teardown tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[local]
+0.15s teardown tests/test_processes_standard_recovery.py::test_an_unknown_outcome_is_never_resent_and_goes_to_reconciliation[langgraph]
+0.14s teardown tests/test_processes_standard_recovery.py::test_a_crash_during_recovery_is_recovered_again_and_applied_once[local]
+0.13s teardown tests/test_processes_standard_recovery.py::test_a_missing_principal_status_service_refuses_and_sends_nothing[langgraph]
+0.13s teardown tests/test_processes_standard_recovery.py::test_a_persistent_start_up_check_failure_is_refused_with_its_class[local]
+0.13s teardown tests/test_processes_standard_recovery.py::test_a_transient_start_up_check_failure_is_retried[langgraph]
+
+(2 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ===========================
+FAILED tests/test_processes_standard_recovery.py::test_a_crash_before_the_effect_is_recovered_and_applied_exactly_once[langgraph]
+1 failed, 26 passed in 2790.59s (0:46:30)
