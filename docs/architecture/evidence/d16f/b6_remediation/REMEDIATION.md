@@ -147,3 +147,10 @@ The cause cannot be removed offline. Newer signatures need an external download 
   for `head` and `work`.
 - The temporary diagnostics from the B6 diagnosis (`_diag_timing.py`, the sweep instrumentation,
   `PANASA_DIAG_SWEEP_TIMING`) are not in the commit.
+
+## 8. Closure (2026-11-30)
+
+The open full-gate criterion in §5 is now met. After the approved, restricted ClamAV signature
+refresh (daily v28197, verified with `sigtool`), the two ClamAV tests passed. The **complete
+repository gate then passed from the beginning** on the same code tree (digest `849c4392…`),
+with persistent databases unchanged. See `../b6_closure/B6_CLOSURE.md`.

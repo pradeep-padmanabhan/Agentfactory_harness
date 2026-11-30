@@ -1,0 +1,154 @@
+Mon Nov 30 13:40:16 2026 -> Current working dir is /var/lib/clamav/
+Mon Nov 30 13:40:16 2026 -> Can't open freshclam.dat in /var/lib/clamav
+Mon Nov 30 13:40:16 2026 -> It probably doesn't exist yet. That's ok.
+Mon Nov 30 13:40:16 2026 -> Failed to load freshclam.dat; will create a new freshclam.dat
+Mon Nov 30 13:40:16 2026 -> Creating new freshclam.dat
+Mon Nov 30 13:40:16 2026 -> Saved freshclam.dat
+Mon Nov 30 13:40:16 2026 -> ClamAV update process started at Mon Nov 30 13:40:16 2026
+Mon Nov 30 13:40:16 2026 -> Current working dir is /var/lib/clamav/
+Mon Nov 30 13:40:16 2026 -> Querying current.cvd.clamav.net
+Mon Nov 30 13:40:16 2026 -> TTL: 665
+Mon Nov 30 13:40:16 2026 -> fc_dns_query_update_info: Software version from DNS: 1.4.7
+Mon Nov 30 13:40:16 2026 -> Current working dir is /var/lib/clamav/
+Mon Nov 30 13:40:16 2026 -> check_for_new_database_version: Local copy of daily found: daily.cvd.
+Mon Nov 30 13:40:16 2026 -> query_remote_database_version: daily.cvd version from DNS: 28197
+Mon Nov 30 13:40:16 2026 -> daily database available for update (local version: 28184, remote version: 28197)
+Mon Nov 30 13:40:16 2026 -> Retrieving https://database.clamav.net/daily.cvd
+Mon Nov 30 13:40:16 2026 -> downloadFile: Download source:      https://database.clamav.net/daily.cvd
+Mon Nov 30 13:40:16 2026 -> downloadFile: Download destination: /var/lib/clamav/tmp.bc88cc94e0/daily.cvd
+* Host database.clamav.net:443 was resolved.
+* IPv6: (none)
+* IPv4: 104.17.196.15, 104.18.203.90
+*   Trying 104.17.196.15:443...
+* ALPN: curl offers h2,http/1.1
+* SSL Trust Anchors:
+*   CAfile: /etc/ssl/certs/ca-certificates.crt
+*   CApath: /etc/ssl/certs
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*   subject: CN=database.clamav.net
+*   start date: Nov 17 04:05:56 2026 GMT
+*   expire date: Feb 15 05:05:52 2027 GMT
+*   issuer: C=US; O=Google Trust Services; CN=WE1
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   subjectAltName: "database.clamav.net" matches cert's "database.clamav.net"
+* OpenSSL verify result: 0
+* SSL certificate verified via OpenSSL.
+* Established connection to database.clamav.net (104.17.196.15 port 443) from 172.17.0.2 port 43844 
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://database.clamav.net/daily.cvd
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: database.clamav.net]
+* [HTTP/2] [1] [:path: /daily.cvd]
+* [HTTP/2] [1] [user-agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])]
+* [HTTP/2] [1] [accept: */*]
+* [HTTP/2] [1] [if-modified-since: Sun, 15 Nov 2026 06:27:28 GMT]
+> GET /daily.cvd HTTP/2
+Host: database.clamav.net
+User-Agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])
+Accept: */*
+If-Modified-Since: Sun, 15 Nov 2026 06:27:28 GMT
+Connection: close
+
+* Request completely sent off
+< HTTP/2 200 
+< date: Mon, 30 Nov 2026 13:40:14 GMT
+< content-type: application/octet-stream
+< content-length: 23445922
+< server: cloudflare
+< last-modified: Mon, 30 Nov 2026 06:27:00 GMT
+< etag: "6b0d1734-165c1a2"
+< expires: Tue, 01 Dec 2026 01:40:14 GMT
+< cache-control: public, max-age=43200
+< accept-ranges: bytes
+< age: 25822
+< cf-cache-status: HIT
+< strict-transport-security: max-age=15552000
+< x-content-type-options: nosniff
+< vary: accept-encoding
+< set-cookie: __cf_bm=[REDACTED]; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=clamav.net; Expires=Mon, 30 Nov 2026 14:10:14 GMT
+< cf-ray: a62a4348f82c7faf-MAA
+< 
+* Connection #0 to host database.clamav.net:443 left intact
+Mon Nov 30 13:40:21 2026 -> Retrieving https://database.clamav.net/daily-28197.cvd.sign
+Mon Nov 30 13:40:21 2026 -> downloadFile: Download source:      https://database.clamav.net/daily-28197.cvd.sign
+Mon Nov 30 13:40:21 2026 -> downloadFile: Download destination: /var/lib/clamav/tmp.bc88cc94e0/daily-28197.cvd.sign
+* Host database.clamav.net:443 was resolved.
+* IPv6: (none)
+* IPv4: 104.17.196.15, 104.18.203.90
+*   Trying 104.17.196.15:443...
+* ALPN: curl offers h2,http/1.1
+* SSL Trust Anchors:
+*   CAfile: /etc/ssl/certs/ca-certificates.crt
+*   CApath: /etc/ssl/certs
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*   subject: CN=database.clamav.net
+*   start date: Nov 17 04:05:56 2026 GMT
+*   expire date: Feb 15 05:05:52 2027 GMT
+*   issuer: C=US; O=Google Trust Services; CN=WE1
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   subjectAltName: "database.clamav.net" matches cert's "database.clamav.net"
+* OpenSSL verify result: 0
+* SSL certificate verified via OpenSSL.
+* Established connection to database.clamav.net (104.17.196.15 port 443) from 172.17.0.2 port 43848 
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://database.clamav.net/daily-28197.cvd.sign
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: database.clamav.net]
+* [HTTP/2] [1] [:path: /daily-28197.cvd.sign]
+* [HTTP/2] [1] [user-agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])]
+* [HTTP/2] [1] [accept: */*]
+> GET /daily-28197.cvd.sign HTTP/2
+Host: database.clamav.net
+User-Agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])
+Accept: */*
+Connection: close
+
+* Request completely sent off
+< HTTP/2 200 
+< date: Mon, 30 Nov 2026 13:40:20 GMT
+< content-type: application/octet-stream
+< content-length: 9078
+< server: cloudflare
+< last-modified: Mon, 30 Nov 2026 06:27:00 GMT
+< etag: "6b0d1734-2376"
+< accept-ranges: bytes
+< cf-cache-status: DYNAMIC
+< strict-transport-security: max-age=15552000
+< x-content-type-options: nosniff
+< set-cookie: __cf_bm=[REDACTED]; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=clamav.net; Expires=Mon, 30 Nov 2026 14:10:20 GMT
+< cf-ray: a62a436788b49beb-MAA
+< 
+* Connection #0 to host database.clamav.net:443 left intact
+Mon Nov 30 13:40:22 2026 -> Downloaded digital signature file: /var/lib/clamav/tmp.bc88cc94e0/daily-28197.cvd.sign
+Mon Nov 30 13:40:23 2026 -> updatedb: Running g_cb_download_complete callback...
+Mon Nov 30 13:40:23 2026 -> download_complete_callback: Download complete for database : /var/lib/clamav/tmp.bc88cc94e0/daily.cvd
+Mon Nov 30 13:40:23 2026 -> download_complete_callback:   fc_context->bTestDatabases   : 1
+Mon Nov 30 13:40:23 2026 -> download_complete_callback:   fc_context->bBytecodeEnabled : 1
+Mon Nov 30 13:40:23 2026 -> Testing database: '/var/lib/clamav/tmp.bc88cc94e0/daily.cvd' ...
+Mon Nov 30 13:40:23 2026 -> Loading signatures from /var/lib/clamav/tmp.bc88cc94e0/daily.cvd
+Mon Nov 30 13:40:33 2026 -> Properly loaded 355837 signatures from /var/lib/clamav/tmp.bc88cc94e0/daily.cvd
+Mon Nov 30 13:40:33 2026 -> Database test passed.
+Mon Nov 30 13:40:33 2026 -> updatedb: Moving /var/lib/clamav/tmp.bc88cc94e0/daily.cvd to /var/lib/clamav//daily.cvd
+Mon Nov 30 13:40:33 2026 -> updatedb: Moving signature file /var/lib/clamav/tmp.bc88cc94e0/daily-28197.cvd.sign to database directory
+Mon Nov 30 13:40:33 2026 -> daily.cvd updated (version: 28197, sigs: 355837, f-level: 90, builder: svc.clamav-publisher)
+Mon Nov 30 13:40:33 2026 -> fc_update_database: daily.cvd updated.
+Mon Nov 30 13:40:33 2026 -> Current working dir is /var/lib/clamav/
+Mon Nov 30 13:40:33 2026 -> check_for_new_database_version: Local copy of main found: main.cvd.
+Mon Nov 30 13:40:33 2026 -> query_remote_database_version: main.cvd version from DNS: 63
+Mon Nov 30 13:40:33 2026 -> main.cvd database is up-to-date (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+Mon Nov 30 13:40:33 2026 -> fc_update_database: main.cvd already up-to-date.
+Mon Nov 30 13:40:33 2026 -> Current working dir is /var/lib/clamav/
+Mon Nov 30 13:40:33 2026 -> check_for_new_database_version: Local copy of bytecode found: bytecode.cvd.
+Mon Nov 30 13:40:33 2026 -> query_remote_database_version: bytecode.cvd version from DNS: 339
+Mon Nov 30 13:40:33 2026 -> bytecode.cvd database is up-to-date (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+Mon Nov 30 13:40:33 2026 -> fc_update_database: bytecode.cvd already up-to-date.

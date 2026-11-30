@@ -1,0 +1,41 @@
+2026-11-30T13:40:43Z
+10cace362f256252e103cf9f32ad2733fb6bdd8aaaa5ea3ae8d9a341c8a771a8 *daily.cvd
+0c1fdda46981769a1eecd20b032b7a1aeba83b29dcbf216949ae9e248f97e3b3 *daily-28197.cvd.sign
+0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365 *main.cvd
+6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb *bytecode.cvd
+== daily
+File: daily.cvd
+Build time: 30 Nov 2026 06:27 +0000
+Version: 28197
+Signatures: 355837
+Functionality level: 90
+Builder: svc.clamav-publisher
+MD5: 1d21623980864332ee756f8122064612
+Digital signature: waYr69EvzzXi9+Hm8nLSDlIpBsp+hqftzApMGYV6IN1Nsno436ETC/t7QipkiSCY7H7cAE38+wgSrRvzPNEdrWee+qnF6xVgLwLU6Uc9jIYehqjFhzh4gzCshyOHJ+c7KBhkx3XWKiTLlWDq0/r5cLDeVvGztKMj3IRBBdb0C2i
+Verification OK.
+verify: Successfully verified file 'daily.cvd' with signature './daily-28197.cvd.sign', signed by 'ClamAV_datafiles_release'
+verify_exit=0
+== main
+File: main.cvd
+Build time: 16 Dec 2025 23:18 +0000
+Version: 63
+Signatures: 3287027
+Functionality level: 90
+Builder: tomjudge
+MD5: 9c353a6b32555186a45a61c6441f38c0
+Digital signature: gI9w3cezaElJbedEoiykyQeX1f6j9Xbs3a+cf9U/kH5QScGMe2mRz1K2JlYOrqfBuOUMbiKmvkVvAquOsMeDp/ejLVDx5WulC6klZVhLOfBHda29OjaLZwEGR9GPIHDr0mXriv7pivuMH60/loxpASIJHLOszyj95pxVK+EaTCh
+Verification OK.
+verify: Successfully verified file 'main.cvd' with signature './main-63.cvd.sign', signed by 'ClamAV_datafiles_release'
+verify_exit=0
+== bytecode
+File: bytecode.cvd
+Build time: 11 Sep 2025 08:29 -0400
+Version: 339
+Signatures: 80
+Functionality level: 90
+Builder: nrandolp
+MD5: 8bdb03f60b90cfc4c8d500543233de96
+Digital signature: ow+EI2l1J6dXNMseMugc4ZK0cdbnUyDZY7x/Or+pIuzjIaYmWBt6MflLRusmT+y2dQamP0RjLrSAHjeU8DwyuWmTIkoTo1wrY1B3ZEUDC/Ta5vpv0cxYy4MPgMkeNovlXmEKCWX4m3orZS+3VJ/9J9grZ2rxcJubE9RAU5CXmEg
+Verification OK.
+verify: Successfully verified file 'bytecode.cvd' with signature './bytecode-339.cvd.sign', signed by 'ClamAV_datafiles_release'
+verify_exit=0
