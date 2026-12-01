@@ -1,0 +1,7 @@
+D16F B7 local commit record (written after the commit; intentionally not part of it)
+commit: 82d4946 (parent 66d50ad); local only, not pushed, not merged
+tree_digest.py head (82d4946): 6cffb4e0d3bc879de6cf0843622a3becb3e0d47e2f5fca6d2d334da5c5fa0562 files=1415 excludes=docs/
+tree_digest.py work after commit: identical (working tree clean)
+tested tree (gate attempt 4, emulator suite): 52a6b09ce45a6541c448c9b6fdeb2b4d4f872b78493350c2cb6e3b1282251841 files=1415
+difference: deploy/local/secret_exposure_scan.py only (evidence tool, outside every gated
+package, imported by none): --derived-tenants option, one-pass hex matcher, escape fix.
