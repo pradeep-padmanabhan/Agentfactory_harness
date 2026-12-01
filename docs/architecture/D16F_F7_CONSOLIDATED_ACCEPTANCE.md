@@ -395,4 +395,23 @@ the S3 Bucket Keys encryption-context behaviour, remain customer-account accepta
   - Evidence: `evidence/d16f/b6_remediation/REMEDIATION.md`, `evidence/d16f/b6_closure/B6_CLOSURE.md`.
   - Not covered: multi-host clock skew and distributed recovery. They remain AWS acceptance
     requirements (readiness plan §5).
-- **Next milestone:** controlled Git and CI verification, then AWS non-production acceptance.
+- **B6 finally accepted (2026-11-30)** on commits `b4c63ea`, `4950cba` and `66d50ad`; not to be
+  reopened without a new regression.
+- **B7 remediation implemented and validated locally (2026-12-01); credential rotation awaits
+  its own execution approval.**
+  - B7-A: database connection errors are sanitised in one place. The same exception type and
+    SQLSTATE are kept, with the traceback, cause and context cut. Defensive redaction covers
+    logs, pytest reports and gate output. 16 canary regression tests, each with a negative
+    control where applicable.
+  - B7-B: the tenant password derivation is local-only (test helpers and local scripts).
+    Production provisioning uses independent random passwords.
+  - B7-C: the rotation procedure was rehearsed on a disposable cluster; 7 of 7 scenarios passed.
+  - B7-D: `security-trust` and `k2_trust` are aligned to aws provider 6.73.0, the version
+    already locked, with equivalence shown under both versions.
+  - The **complete repository gate passed** (attempt 4). The emulator suite also ran.
+    Persistent data and schema are unchanged.
+  - Report: `D16F_B7_IMPLEMENTATION_REPORT.md`; evidence: `evidence/d16f/b7/`.
+  - Until rotation is executed, the affected local credentials stay restricted to the loopback
+    cluster and are never used for AWS or external deployment.
+- **Next milestone:** B7 credential rotation (approval requested), then controlled Git and CI
+  verification, then AWS non-production acceptance.

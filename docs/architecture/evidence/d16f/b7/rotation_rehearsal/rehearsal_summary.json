@@ -1,0 +1,157 @@
+{
+  "cluster": "panasa-rotation-rehearsal-postgres-1",
+  "cluster_removed": true,
+  "distinct_secret_values_checked": 910,
+  "finished_at": "2026-11-30T16:21:24.255576+00:00",
+  "image": "pgvector/pgvector:0.8.7-pg17-trixie (pinned digest, as the local environment)",
+  "outputs_checked": 36,
+  "result": "PASS",
+  "secret_occurrences_in_outputs": 0,
+  "secrets": "synthetic, generated for this rehearsal only",
+  "started_at": "2026-11-30T16:19:21.663808+00:00",
+  "steps": [
+    {
+      "by_workload": {
+        "decider": 5,
+        "exporter": 5,
+        "factory": 5,
+        "relay": 5,
+        "runtime": 5
+      },
+      "ok": true,
+      "other_logins": [
+        "rehearsal_other"
+      ],
+      "scenario": "s0_dry_run",
+      "tenant_logins": 25
+    },
+    {
+      "catalog_unchanged": true,
+      "committed": false,
+      "credentials_changed": false,
+      "current_files_authenticate": true,
+      "data_unchanged": true,
+      "execute_exit": 1,
+      "execute_result": "FAIL",
+      "fail_at": "in_transaction",
+      "held_sessions_alive_after_interruption": [
+        true,
+        true
+      ],
+      "held_sessions_kept": true,
+      "ok": true,
+      "recover_exit": 0,
+      "recover_outcome": "the transaction never committed: staging discarded, nothing changed",
+      "scenario": "s1_failure_inside_transaction",
+      "staged_after_interruption": true,
+      "staging_left": false,
+      "unrelated_login_untouched": true
+    },
+    {
+      "catalog_unchanged": true,
+      "committed": false,
+      "credentials_changed": false,
+      "current_files_authenticate": true,
+      "data_unchanged": true,
+      "execute_exit": 3,
+      "execute_result": "INTERRUPTED",
+      "fail_at": "after_pending",
+      "held_sessions_alive_after_interruption": [
+        true,
+        true
+      ],
+      "held_sessions_kept": true,
+      "ok": true,
+      "recover_exit": 0,
+      "recover_outcome": "the transaction never committed: staging discarded, nothing changed",
+      "scenario": "s2_interrupted_after_staging",
+      "staged_after_interruption": true,
+      "staging_left": false,
+      "unrelated_login_untouched": true
+    },
+    {
+      "catalog_unchanged": true,
+      "committed": true,
+      "credentials_changed": true,
+      "current_files_authenticate": true,
+      "data_unchanged": true,
+      "execute_exit": 3,
+      "execute_result": "INTERRUPTED",
+      "fail_at": "after_commit",
+      "held_sessions_alive_after_interruption": [
+        true,
+        true
+      ],
+      "held_sessions_ended": true,
+      "ok": true,
+      "old_admin_refused": true,
+      "recover_exit": 0,
+      "recover_outcome": "the transaction had committed: completing files, sessions, staging",
+      "scenario": "s3_interrupted_after_commit",
+      "staged_after_interruption": true,
+      "staging_left": false,
+      "unrelated_login_untouched": true
+    },
+    {
+      "catalog_unchanged": true,
+      "committed": true,
+      "credentials_changed": true,
+      "current_files_authenticate": true,
+      "data_unchanged": true,
+      "execute_exit": 3,
+      "execute_result": "INTERRUPTED",
+      "fail_at": "mid_files",
+      "held_sessions_alive_after_interruption": [
+        true,
+        true
+      ],
+      "held_sessions_ended": true,
+      "ok": true,
+      "old_admin_refused": true,
+      "recover_exit": 0,
+      "recover_outcome": "the transaction had committed: completing files, sessions, staging",
+      "scenario": "s4_interrupted_mid_file_rewrite",
+      "staged_after_interruption": true,
+      "staging_left": false,
+      "unrelated_login_untouched": true
+    },
+    {
+      "catalog_unchanged": true,
+      "committed": true,
+      "credentials_changed": true,
+      "current_files_authenticate": true,
+      "data_unchanged": true,
+      "execute_exit": 3,
+      "execute_result": "INTERRUPTED",
+      "fail_at": "after_files",
+      "held_sessions_alive_after_interruption": [
+        true,
+        true
+      ],
+      "held_sessions_ended": true,
+      "ok": true,
+      "old_admin_refused": true,
+      "recover_exit": 0,
+      "recover_outcome": "the transaction had committed: completing files, sessions, staging",
+      "scenario": "s5_interrupted_after_file_rewrite",
+      "staged_after_interruption": true,
+      "staging_left": false,
+      "unrelated_login_untouched": true
+    },
+    {
+      "catalog_unchanged": true,
+      "credentials_changed": true,
+      "current_files_authenticate": true,
+      "data_unchanged": true,
+      "execute_exit": 0,
+      "execute_result": "PASS",
+      "fail_at": null,
+      "held_sessions_ended": true,
+      "ok": true,
+      "old_admin_refused": true,
+      "scenario": "s6_full_rotation_with_restart",
+      "staging_left": false,
+      "unrelated_login_untouched": true
+    }
+  ]
+}

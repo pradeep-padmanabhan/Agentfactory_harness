@@ -1,7 +1,7 @@
 # K-2 trust distribution (security-owned stack, D16E W5). Applied by the security owner after
 # the platform stack has created the workload roles it attaches the read policy to. Kept as
-# its own root because deploy/aws/k2_trust pins the AWS provider ~> 5.0 while the other stacks
-# use ~> 6.0; separate state also keeps the publisher role out of the pipeline's reach.
+# its own root: separate state keeps the publisher role out of the pipeline's reach.
+# (D16F B7-D: k2_trust now uses AWS provider ~> 6.0 like every other stack, locked to 6.73.0.)
 
 module "k2" {
   source                   = "../../../k2_trust"

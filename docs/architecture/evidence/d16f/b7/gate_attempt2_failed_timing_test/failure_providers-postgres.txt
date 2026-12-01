@@ -1,0 +1,47 @@
+........................................................................ [  9%]
+........................................................................ [ 19%]
+......................................................................F. [ 29%]
+........................................................................ [ 39%]
+........................................................................ [ 49%]
+........................................................................ [ 59%]
+........................................................................ [ 69%]
+........................................................................ [ 79%]
+........................................................................ [ 89%]
+........................................................................ [ 99%]
+.......                                                                  [100%]
+================================== FAILURES ===================================
+___________ test_mandatory_audit_raises_when_it_cannot_be_committed ___________
+
+database = ProvisionedDatabase(name='panasa_test_d28eaa925cb3', pools={}, bound={('tenant-ar-298f2cc6', 'decider'): TenantCredent...'runtime', role='pt_2b1611cacbe5e5a165d4_runtime')}, lock=<asyncio.locks.Lock object at 0x000002714E14D460 [unlocked]>)
+
+    async def test_mandatory_audit_raises_when_it_cannot_be_committed(
+        database: ProvisionedDatabase,
+    ) -> None:
+        pools = await _reserved_pools(database, max_size=2, reserved=1, critical_wait=0.1)
+        try:
+            pool = await pools.pool(TENANT)
+>           held = [await pool.acquire(), await pool.acquire(critical=True)]  # reserve full too
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_f72_reserve_and_finalize.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\panasa_providers_postgres\pools.py:122: in _acquire
+    return await self._open(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <panasa_providers_postgres.pools._BudgetedPool object at 0x000002714FD391C0>
+wait = 0.1, critical = True
+
+    async def _open(self, wait: float, critical: bool) -> Any:
+        try:
+            return await self._pool.acquire(timeout=wait)
+        except TimeoutError:
+            if critical:
+                self.critical_exhausted += 1
+>               raise PoolExhaustedError("critical_connections_exhausted") from None
+E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted
+
+src\panasa_providers_postgres\pools.py:149: PoolExhaustedError
+=========================== short test summary info ===========================
+FAILED tests/test_f72_reserve_and_finalize.py::test_mandatory_audit_raises_when_it_cannot_be_committed
+1 failed, 726 passed in 870.96s (0:14:30)

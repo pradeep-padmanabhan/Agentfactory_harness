@@ -13,13 +13,14 @@ arguments or query text.
 
 import contextlib
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Final
 
 import asyncpg
 
+from panasa_providers_postgres.redaction import sanitize_connect_error
 from panasa_providers_postgres.settings import DatabaseSettings
 
 SEARCH_PATH: Final = "panasa, extensions"
@@ -81,36 +82,60 @@ async def create_pool(
     limits: SessionLimits | None = None,
 ) -> Any:
     """An ``asyncpg`` pool for ONE role. ``search_path`` is fixed by the client, never taken
-    from the role or the database; ``limits`` are applied to every session."""
-    return await asyncpg.create_pool(
-        host=settings.host,
-        port=settings.port,
-        database=settings.database,
-        user=settings.user,
-        password=settings.password_source(),
-        ssl=settings.ssl_context(),
-        min_size=min_size,
-        max_size=max_size,
-        command_timeout=60,
-        server_settings={
-            "search_path": SEARCH_PATH,
-            "application_name": application_name,
-            **(limits.server_settings() if limits is not None else {}),
-        },
-    )
+    from the role or the database; ``limits`` are applied to every session.
+
+    D16F B7-A: every connection the pool opens, at creation and later on demand, goes through
+    ``_pool_connector``, so a failure is sanitised at the boundary (same exception type, no
+    credential in its message, chain or frames)."""
+    try:
+        return await asyncpg.create_pool(
+            host=settings.host,
+            port=settings.port,
+            database=settings.database,
+            user=settings.user,
+            password=settings.password_source(),
+            ssl=settings.ssl_context(),
+            min_size=min_size,
+            max_size=max_size,
+            command_timeout=60,
+            server_settings={
+                "search_path": SEARCH_PATH,
+                "application_name": application_name,
+                **(limits.server_settings() if limits is not None else {}),
+            },
+            connect=_pool_connector(settings),
+        )
+    except Exception as failed:
+        raise sanitize_connect_error(failed, operation="create_pool", settings=settings) from None
+
+
+def _pool_connector(settings: DatabaseSettings) -> Callable[..., Awaitable[Any]]:
+    async def open_connection(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return await asyncpg.connect(*args, **kwargs)
+        except Exception as failed:
+            raise sanitize_connect_error(
+                failed, operation="pool_connect", settings=settings
+            ) from None
+
+    return open_connection
 
 
 async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
-    return await asyncpg.connect(
-        host=settings.host,
-        port=settings.port,
-        database=settings.database,
-        user=settings.user,
-        password=settings.password_source(),
-        ssl=settings.ssl_context(),
-        command_timeout=300,
-        server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
-    )
+    """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+    try:
+        return await asyncpg.connect(
+            host=settings.host,
+            port=settings.port,
+            database=settings.database,
+            user=settings.user,
+            password=settings.password_source(),
+            ssl=settings.ssl_context(),
+            command_timeout=300,
+            server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+        )
+    except Exception as failed:
+        raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
 
 
 ENDED_BY_SERVER: Final = (

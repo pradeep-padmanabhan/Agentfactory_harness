@@ -1,0 +1,2 @@
+12b413fada9bad9125f344749181020bb373f45726c7879790a95999eff19e7d */e/pgt/b7_tf_mirror/registry.terraform.io/hashicorp/aws/5.100.0/windows_amd64/terraform-provider-aws_v5.100.0_x5.exe
+d9744e00a6e793db6503b48ac09a2c3e7041861720e1a50fd558367d7b343188 */e/pgt/b7_tf_mirror/registry.terraform.io/hashicorp/aws/6.73.0/windows_amd64/terraform-provider-aws_v6.73.0_x5.exe

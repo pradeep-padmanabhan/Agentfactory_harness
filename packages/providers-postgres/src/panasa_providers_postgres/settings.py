@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
+from panasa_providers_postgres.redaction import scrub_text
+
 SslMode = Literal["disable", "require", "verify-full"]
 SSL_MODES: Final = ("disable", "require", "verify-full")
 LOOPBACK_NAMES: Final = frozenset({"localhost"})
@@ -53,6 +55,14 @@ class DatabaseSettings:
     password_file: str | None = field(default=None, repr=False, compare=False)
     """When set, every NEW connection re-reads the password from this file (a secret
     manager mount): after a rotation, pools reconnect with the new credential."""
+
+    def __repr__(self) -> str:
+        """No password, and host/database/user scrubbed too (D16F B7-A): a misconfigured
+        value such as a URL with embedded credentials never reaches a traceback."""
+        return scrub_text(
+            f"DatabaseSettings(host={self.host!r}, database={self.database!r}, "
+            f"user={self.user!r}, port={self.port!r}, sslmode={self.sslmode!r})"
+        )
 
     def __post_init__(self) -> None:
         if self.sslmode not in SSL_MODES:
@@ -94,10 +104,17 @@ class DatabaseSettings:
             password_file=env["PANASA_DB_PASSWORD_FILE"],
         )
 
-    def password_source(self) -> str | Callable[[], str]:
-        """The password, or a reader of the mounted secret evaluated per connection."""
+    def password_source(self) -> Callable[[], str]:
+        """A callable asyncpg evaluates per connection: the mounted secret's reader, or the
+        in-memory value. Never the plaintext itself (D16F B7-A): a frame that receives it
+        shows a function object, not the password, in a traceback."""
         if self.password_file is None:
-            return self.password
+            value = self.password
+
+            def held() -> str:
+                return value
+
+            return held
         path = Path(self.password_file)
 
         def read() -> str:

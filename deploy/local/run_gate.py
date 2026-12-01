@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,7 @@ def main(evidence: Path, start: str | None = None) -> int:
     sys.path.insert(0, str(REPO / "packages/providers-postgres"))
     from tests.conftest import role_settings
 
+    from panasa_providers_postgres.redaction import scrub_text
     from panasa_providers_postgres.shared_cluster_lock import (
         TOKEN_ENV,
         hold_for_gate,
@@ -76,15 +78,20 @@ def main(evidence: Path, start: str | None = None) -> int:
 
     token = uuid.uuid4().hex
     hold_for_gate(role_settings("postgres", "panasa"), token)  # refuses a second runner
+    from panasa_providers_postgres.pytest_redaction import register_local_secret_directory
+
+    # D16F B7-A: every child's output, every report line and every evidence file is scrubbed
+    register_local_secret_directory(REPO / "deploy/local/secrets")
     env = {**os.environ, TOKEN_ENV: token, "PYTHONDONTWRITEBYTECODE": "1"}
     env.setdefault("UV_PYTHON_DOWNLOADS", "never")
     env.setdefault("PANASA_CLAMD_TESTS", "required")
-    children = _Children()
+    children = _Children(scrub_text)
     watchdog = _Watchdog()
     _keep_awake(True)
     log = (evidence / "gate_run.txt").open("w", encoding="utf-8")
 
     def say(line: str) -> None:
+        line = scrub_text(line)
         print(line, flush=True)
         log.write(line + "\n")
         log.flush()
@@ -191,6 +198,8 @@ def _langgraph(children: "_Children", env: dict[str, str], evidence: Path, say: 
     )
     if result.returncode != 0:
         return "harness on langgraph tracing-on"
+    written = report.read_text(encoding="utf-8")
+    report.write_text(children.scrub(written), encoding="utf-8")  # D16F B7-A
     json.loads(report.read_text(encoding="utf-8"))  # the classification was written
     return None
 
@@ -207,7 +216,8 @@ def _grep(text: str, needle: str) -> str:
 class _Children:
     """Every child dies with this runner (Windows: a kill-on-close Job Object)."""
 
-    def __init__(self) -> None:
+    def __init__(self, scrub: Callable[[str], str] = lambda text: text) -> None:
+        self.scrub = scrub
         self._job = _kill_on_close_job() if WINDOWS else None
         self._current: subprocess.Popen[str] | None = None
         if not WINDOWS:
@@ -232,7 +242,10 @@ class _Children:
         self._current = process
         out, err = process.communicate()
         self._current = None
-        return subprocess.CompletedProcess(command, process.returncode, out, err)
+        # D16F B7-A: credentials never reach a report line or an evidence file
+        return subprocess.CompletedProcess(
+            command, process.returncode, self.scrub(out or ""), self.scrub(err or "")
+        )
 
     def close(self) -> None:
         if self._current is not None and self._current.poll() is None:

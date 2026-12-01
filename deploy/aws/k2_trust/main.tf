@@ -13,14 +13,14 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.0"
+      version = "~> 6.0" # D16F B7-D: aligned with every other stack (6.73.0 locked)
     }
   }
 }
 
 locals {
   parameter_name = "/panasa/${var.deployment}/operator-assertion-trust"
-  parameter_arn  = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter${local.parameter_name}"
+  parameter_arn  = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.parameter_name}"
 }
 
 data "aws_partition" "current" {}

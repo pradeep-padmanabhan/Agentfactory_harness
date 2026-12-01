@@ -1,0 +1,70 @@
+{
+  "approval_ref": null,
+  "before_old_credentials": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "cluster": "panasa-rotation-rehearsal-postgres-1",
+  "committed": {
+    "administrative_logins": 5,
+    "method": "SCRAM-SHA-256 verifiers, peer psql stdin, one transaction",
+    "tenant_logins": 25
+  },
+  "fail_at": "after_commit",
+  "finished_at": "2026-11-30T16:20:03.153836+00:00",
+  "interrupted_at": "after_commit",
+  "mode": "execute",
+  "persistent_cluster": false,
+  "recovery_path": "local peer authentication as OS user postgres: verified",
+  "result": "INTERRUPTED",
+  "scope": {
+    "active_sessions": [
+      [
+        "panasa_ops",
+        "held-ops",
+        "1"
+      ],
+      [
+        "postgres",
+        "-",
+        "1"
+      ],
+      [
+        "tenant",
+        "held-tenant",
+        "1"
+      ]
+    ],
+    "administrative_logins": [
+      "panasa_migrator",
+      "panasa_ops",
+      "panasa_provisioner",
+      "panasa_secadmin_login",
+      "postgres"
+    ],
+    "administrative_logins_missing": [],
+    "other_logins_not_rotated": [
+      "rehearsal_other"
+    ],
+    "secret_files": [
+      "pg_bootstrap",
+      "pg_migrator",
+      "pg_ops",
+      "pg_provisioner",
+      "pg_secadmin"
+    ],
+    "tenant_logins": 25,
+    "tenant_logins_by_workload": {
+      "decider": 5,
+      "exporter": 5,
+      "factory": 5,
+      "relay": 5,
+      "runtime": 5
+    }
+  },
+  "secret_values_recorded": false,
+  "started_at": "2026-11-30T16:19:59.242719+00:00"
+}

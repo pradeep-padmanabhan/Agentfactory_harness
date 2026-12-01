@@ -1,0 +1,99 @@
+........................................................................ [ 19%]
+...........s.............F.............................................. [ 39%]
+........................................................................ [ 59%]
+........................................................................ [ 79%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+================================== FAILURES ===================================
+_ test_after_the_contract_an_outage_fails_closed_and_recovery_resumes[local] __
+
+routed = <tests.test_decision_authority_routing.Routed object at 0x0000020879B951C0>
+
+    async def test_after_the_contract_an_outage_fails_closed_and_recovery_resumes(
+        routed: Routed,
+    ) -> None:
+        """CT-2 service recovery: with the contract in place, a Decision Authority outage
+        answers 503 and records nothing (no runtime fallback exists, at any privilege level);
+        restarting the authority resumes decisions for the SAME pending review."""
+        _, review = await routed.pending_review()
+        await routed.enable()
+        await routed.contract()
+        assert routed.authority is not None
+        routed.authority.stop()
+        status, answer = await routed.f.call(
+            "reviewer", "POST", f"/api/v1/hitl/reviews/{review}/approve"
+        )
+        assert (status, answer) == (503, {"detail": "decision_authority_unavailable"})
+        assert (await routed.review_row(review))["status"] == "pending"
+>       await routed.restart_authority()
+
+tests\test_decision_authority_routing.py:393: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_decision_authority_routing.py:142: in restart_authority
+    await asyncio.to_thread(
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\threads.py:25: in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\thread.py:59: in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <tests.da_support.AuthorityProcess object at 0x0000020879B79F10>
+tenant = 'tenant-a', database = 'panasa_f_d54dd0c7e60c', port = 55532
+decider_role = 'pt_80a707af7dc77ee1228f_decider'
+password_file = WindowsPath('E:/pgt/pytest-of-panasa156user/pytest-458/test_after_the_contract_an_out0/decision-authority-secrets/tenant-a/decider')
+ring_folder = WindowsPath('E:/pgt/pytest-of-panasa156user/pytest-458/test_after_the_contract_an_out0/factory/operator_assertion')
+
+    def start(
+        self,
+        tenant: str,
+        database: str,
+        port: int,
+        decider_role: str,
+        password_file: Path,
+        ring_folder: Path,
+    ) -> None:
+        operator_assertion.write_trust(FileKeyRing(ring_folder), self.root)
+        activation = self.root / "activation_trust.json"
+        activation.write_text(json.dumps(self.customer.trust_document()), encoding="utf-8")
+        env = {
+            **{k: v for k, v in os.environ.items() if not k.startswith(("PANASA_", "VIRTUAL_ENV"))},
+            "PANASA_DA_TENANT": tenant,
+            "PANASA_DA_PORT": str(self.port),
+            "PANASA_DA_TRUST_FILE": str(self.root / operator_assertion.TRUST_FILE),
+            "PANASA_DA_TLS_CERT": str(self.pki / "server.pem"),
+            "PANASA_DA_TLS_KEY": str(self.pki / "server.key"),
+            "PANASA_DA_CLIENT_CA": str(self.pki / "ca.pem"),
+            "PANASA_DA_ACTIVATION_TRUST": str(self.root / "activation_trust.json"),
+            "PANASA_DA_ENVIRONMENT": "development",
+            "PANASA_DB_HOST": "127.0.0.1",
+            "PANASA_DB_PORT": str(port),
+            "PANASA_DB_NAME": database,
+            "PANASA_DB_USER": decider_role,
+            "PANASA_DB_PASSWORD_FILE": str(password_file),
+            "PANASA_DB_SSLMODE": "disable",
+        }
+        log = (self.root / "authority.log").open("ab")
+        self.process = subprocess.Popen(  # noqa: S603 - fixed argv, our own module
+            [str(DA_PYTHON), "-m", "panasa_decision_authority"],
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError("decision authority exited")
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", self.port)) == 0:
+                    return
+            time.sleep(0.2)
+>       raise RuntimeError("decision authority did not start")
+E       RuntimeError: decision authority did not start
+
+tests\da_support.py:252: RuntimeError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_bridge_production.py:424: opt-in benchmark
+FAILED tests/test_decision_authority_routing.py::test_after_the_contract_an_outage_fails_closed_and_recovery_resumes[local]
+1 failed, 361 passed, 1 skipped in 2194.27s (0:36:34)

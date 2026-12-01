@@ -284,6 +284,10 @@ def create_app(
     composition: RuntimeComposition, *, recovery_interval: float | None = None
 ) -> FastAPI:
     c = composition
+    with contextlib.suppress(ImportError):  # the optional postgres extra
+        from panasa_providers_postgres.redaction import install_log_redaction
+
+        install_log_redaction()  # D16F B7-A: no credential in any log record
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

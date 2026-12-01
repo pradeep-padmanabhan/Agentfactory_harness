@@ -1,0 +1,9 @@
+# Local pattern scan of the uncommitted B7 diff plus new untracked text files (2026-12-01)
+# Patterns: password/passwd/pwd/secret/token assignment of 12+ chars, URL user-info
+# credentials, AWS access key IDs, PEM private keys. NOT a formal Gitleaks/TruffleHog scan.
+5 matches, all in packages/providers-postgres/tests/test_b7_credential_redaction.py:
+- 4 are f-string templates that build synthetic canary credentials at test time
+  (postgres://...:{canary.plain()}@..., postgresql://...:{values[3]}@...);
+- 1 is the deliberate dummy "b7-not-the-canary-x..." used as the negative control.
+No real credential. Real values are covered by the exact-value scan
+(secret_exposure_scan_final.txt).

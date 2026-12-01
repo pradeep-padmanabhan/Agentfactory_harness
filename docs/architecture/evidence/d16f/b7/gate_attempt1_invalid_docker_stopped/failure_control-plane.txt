@@ -1,0 +1,2141 @@
+........................................................................ [ 19%]
+...........s............................................................ [ 39%]
+........................................................................ [ 59%]
+........................................................................ [ 79%]
+................................F....EEEEEEEEEEEEEEEEEE.......EEEEEEEEEE [ 99%]
+EEEE                                                                     [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_the_supervisor_publishes_the_trust_document_and_rotation _
+self = <Coroutine test_the_supervisor_publishes_the_trust_document_and_rotation>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=e3e7935495dc422b error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_an_ungranted_human_is_refused_before_anything_is_signed _
+self = <Coroutine test_an_ungranted_human_is_refused_before_anything_is_signed>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=b63aff90e4d14b6b error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_________ ERROR at setup of test_the_runs_initiator_cannot_resolve_it _________
+self = <Coroutine test_the_runs_initiator_cannot_resolve_it>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=45b1558db9af4e57 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_a_granted_human_sends_a_signed_assertion_for_exactly_this_item _
+self = <Coroutine test_a_granted_human_sends_a_signed_assertion_for_exactly_this_item>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=5a74a0114d9a4c1e error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_the_runtimes_independent_refusals_are_returned[answer0-expected0] _
+self = <Coroutine test_the_runtimes_independent_refusals_are_returned[answer0-expected0]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=8d000df8c2274650 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_the_runtimes_independent_refusals_are_returned[answer1-expected1] _
+self = <Coroutine test_the_runtimes_independent_refusals_are_returned[answer1-expected1]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=7d1c771f9466470c error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_the_runtimes_independent_refusals_are_returned[answer2-expected2] _
+self = <Coroutine test_the_runtimes_independent_refusals_are_returned[answer2-expected2]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=441250bf21b94575 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_the_runtimes_independent_refusals_are_returned[answer3-expected3] _
+self = <Coroutine test_the_runtimes_independent_refusals_are_returned[answer3-expected3]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=64c100ef0dd04502 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_______ ERROR at setup of test_an_unknown_or_foreign_item_is_not_found ________
+self = <Coroutine test_an_unknown_or_foreign_item_is_not_found>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=eb0d901fe1e04c10 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_______ ERROR at setup of test_only_admins_grant_and_grants_are_listed ________
+self = <Coroutine test_only_admins_grant_and_grants_are_listed>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=e4a8efc04b3f4388 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_self_grants_are_refused_by_the_api_and_the_database __
+self = <Coroutine test_self_grants_are_refused_by_the_api_and_the_database>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=3c7ab0e04a6e426a error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+____________ ERROR at setup of test_grants_are_bound_to_the_tenant ____________
+self = <Coroutine test_grants_are_bound_to_the_tenant>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=09adaad81dc54af8 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+__________ ERROR at setup of test_malformed_grants_are_refused[all] ___________
+self = <Coroutine test_malformed_grants_are_refused[all]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=d30350c8ab414dbf error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+________ ERROR at setup of test_malformed_grants_are_refused[grants1] _________
+self = <Coroutine test_malformed_grants_are_refused[grants1]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=a360d6cf41834f3e error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+________ ERROR at setup of test_malformed_grants_are_refused[grants2] _________
+self = <Coroutine test_malformed_grants_are_refused[grants2]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=9579235ab0a14c66 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+________ ERROR at setup of test_malformed_grants_are_refused[grants3] _________
+self = <Coroutine test_malformed_grants_are_refused[grants3]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=42dadeb38d58428e error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+________ ERROR at setup of test_malformed_grants_are_refused[grants4] _________
+self = <Coroutine test_malformed_grants_are_refused[grants4]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=dca01b0b10be4060 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+________ ERROR at setup of test_malformed_grants_are_refused[grants5] _________
+self = <Coroutine test_malformed_grants_are_refused[grants5]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=99ab09a47a794c5a error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_draft_then_four_eyes_approval_by_a_granted_approver __
+self = <Coroutine test_draft_then_four_eyes_approval_by_a_granted_approver>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=a588dd110de04e87 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_drafts_failing_the_approval_criteria_are_refused[overrides0] _
+self = <Coroutine test_drafts_failing_the_approval_criteria_are_refused[overrides0]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=35cc4c05da294bd4 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_drafts_failing_the_approval_criteria_are_refused[overrides1] _
+self = <Coroutine test_drafts_failing_the_approval_criteria_are_refused[overrides1]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=7d2f8616916c4370 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_drafts_failing_the_approval_criteria_are_refused[overrides2] _
+self = <Coroutine test_drafts_failing_the_approval_criteria_are_refused[overrides2]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=35395b7000564b2b error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_drafts_failing_the_approval_criteria_are_refused[overrides3] _
+self = <Coroutine test_drafts_failing_the_approval_criteria_are_refused[overrides3]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=8b2da1f59d5d4ad7 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_drafts_failing_the_approval_criteria_are_refused[overrides4] _
+self = <Coroutine test_drafts_failing_the_approval_criteria_are_refused[overrides4]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=b4690b21509640f9 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_self_grants_are_refused_and_approved_records_are_immutable _
+self = <Coroutine test_self_grants_are_refused_and_approved_records_are_immutable>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=23b2b6d43fe24f76 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_____________ ERROR at setup of test_records_are_tenant_isolated ______________
+self = <Coroutine test_records_are_tenant_isolated>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=4cf3b329cae747df error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_an_approved_current_record_is_embedded_in_the_published_definition _
+self = <Coroutine test_an_approved_current_record_is_embedded_in_the_published_definition>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=0e2ba81f88f34fe5 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+_ ERROR at setup of test_an_agent_without_capabilities_keeps_its_definition_unchanged _
+self = <Coroutine test_an_agent_without_capabilities_keeps_its_definition_unchanged>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=462b86fdf17a486c error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+___ ERROR at setup of test_an_unusable_record_refuses_the_agent[unapproved] ___
+self = <Coroutine test_an_unusable_record_refuses_the_agent[unapproved]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=5ef5a3373ae242a9 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+____ ERROR at setup of test_an_unusable_record_refuses_the_agent[revoked] _____
+self = <Coroutine test_an_unusable_record_refuses_the_agent[revoked]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=2b9f3b2c6aed490d error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+____ ERROR at setup of test_an_unusable_record_refuses_the_agent[unknown] _____
+self = <Coroutine test_an_unusable_record_refuses_the_agent[unknown]>
+
+    def setup(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        if runner_fixture_id not in self.fixturenames:
+            self.fixturenames.append(runner_fixture_id)
+        # When loop factories are configured, resolve the loop factory
+        # fixture early so that a factory variant change cascades cache
+        # invalidation before any async fixture checks its cache.
+        hook_caller = self.config.hook.pytest_asyncio_loop_factories
+        if hook_caller.get_hookimpls():
+            _ = self._request.getfixturevalue(_asyncio_loop_factory.__name__)
+>       return super().setup()
+               ^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:944: in pytest_fixture_setup
+    hook_result = yield
+                  ^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:407: in _asyncgen_fixture_wrapper
+    result = runner.run(setup(), context=context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:403: in setup
+    res = await gen_obj.__anext__()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:190: in factory
+    f = await make_factory(tmp_path)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\conftest.py:139: in make_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=ff7ae0ecf93e4946 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+___ ERROR at teardown of test_an_unusable_record_refuses_the_agent[unknown] ___
+@pytest.fixture(scope="session", autouse=True)
+    def drop_tenant_roles() -> Any:
+        yield
+>       asyncio.run(drop_roles())
+
+tests\conftest.py:211: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\pg.py:254: in drop_roles
+    provisioner = await connect(admin("panasa_provisioner", "panasa"), application_name="test")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='panasa_provisioner', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=d201da028dc44b99 error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=panasa_provisioner (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+================================== FAILURES ===================================
+__________________ test_cognito_mode_wiring_through_the_api ___________________
+tmp_path = WindowsPath('E:/pgt/pytest-of-panasa156user/pytest-438/test_cognito_mode_wiring_throu0')
+
+    async def test_cognito_mode_wiring_through_the_api(tmp_path: Path) -> None:
+>       services, app, directory, revocations = await cognito_factory(tmp_path)
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_oidc_auth.py:700: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_oidc_auth.py:681: in cognito_factory
+    await database.create()
+tests\pg.py:98: in create
+    bootstrap = await connect(admin("postgres", "panasa"), application_name="test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+settings = DatabaseSettings(host='127.0.0.1', database='panasa', user='postgres', port=55532, sslmode='disable')
+application_name = 'test'
+
+    async def connect(settings: DatabaseSettings, *, application_name: str) -> Any:
+        """One connection, sanitised at the boundary like the pool's (D16F B7-A)."""
+        try:
+            return await asyncpg.connect(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=[REDACTED]),
+                ssl=settings.ssl_context(),
+                command_timeout=300,
+                server_settings={"search_path": SEARCH_PATH, "application_name": application_name},
+            )
+        except Exception as failed:
+>           raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E           ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E           panasa.db: operation=connect category=refused sqlstate=- correlation_id=c5ea17b4a6d2444a error=ConnectionRefusedError host=127.0.0.1 port=55532 database=panasa user=postgres (credentials redacted)
+
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: ConnectionRefusedError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_bridge_production.py:424: opt-in benchmark
+ERROR tests/test_operator_assertion.py::test_the_supervisor_publishes_the_trust_document_and_rotation
+ERROR tests/test_operator_assertion.py::test_an_ungranted_human_is_refused_before_anything_is_signed
+ERROR tests/test_operator_assertion.py::test_the_runs_initiator_cannot_resolve_it
+ERROR tests/test_operator_assertion.py::test_a_granted_human_sends_a_signed_assertion_for_exactly_this_item
+ERROR tests/test_operator_assertion.py::test_the_runtimes_independent_refusals_are_returned[answer0-expected0]
+ERROR tests/test_operator_assertion.py::test_the_runtimes_independent_refusals_are_returned[answer1-expected1]
+ERROR tests/test_operator_assertion.py::test_the_runtimes_independent_refusals_are_returned[answer2-expected2]
+ERROR tests/test_operator_assertion.py::test_the_runtimes_independent_refusals_are_returned[answer3-expected3]
+ERROR tests/test_operator_assertion.py::test_an_unknown_or_foreign_item_is_not_found
+ERROR tests/test_review_grants.py::test_only_admins_grant_and_grants_are_listed
+ERROR tests/test_review_grants.py::test_self_grants_are_refused_by_the_api_and_the_database
+ERROR tests/test_review_grants.py::test_grants_are_bound_to_the_tenant - self...
+ERROR tests/test_review_grants.py::test_malformed_grants_are_refused[all] - s...
+ERROR tests/test_review_grants.py::test_malformed_grants_are_refused[grants1]
+ERROR tests/test_review_grants.py::test_malformed_grants_are_refused[grants2]
+ERROR tests/test_review_grants.py::test_malformed_grants_are_refused[grants3]
+ERROR tests/test_review_grants.py::test_malformed_grants_are_refused[grants4]
+ERROR tests/test_review_grants.py::test_malformed_grants_are_refused[grants5]
+ERROR tests/test_tool_capabilities.py::test_draft_then_four_eyes_approval_by_a_granted_approver
+ERROR tests/test_tool_capabilities.py::test_drafts_failing_the_approval_criteria_are_refused[overrides0]
+ERROR tests/test_tool_capabilities.py::test_drafts_failing_the_approval_criteria_are_refused[overrides1]
+ERROR tests/test_tool_capabilities.py::test_drafts_failing_the_approval_criteria_are_refused[overrides2]
+ERROR tests/test_tool_capabilities.py::test_drafts_failing_the_approval_criteria_are_refused[overrides3]
+ERROR tests/test_tool_capabilities.py::test_drafts_failing_the_approval_criteria_are_refused[overrides4]
+ERROR tests/test_tool_capabilities.py::test_self_grants_are_refused_and_approved_records_are_immutable
+ERROR tests/test_tool_capabilities.py::test_records_are_tenant_isolated - sel...
+ERROR tests/test_tool_capabilities.py::test_an_approved_current_record_is_embedded_in_the_published_definition
+ERROR tests/test_tool_capabilities.py::test_an_agent_without_capabilities_keeps_its_definition_unchanged
+ERROR tests/test_tool_capabilities.py::test_an_unusable_record_refuses_the_agent[unapproved]
+ERROR tests/test_tool_capabilities.py::test_an_unusable_record_refuses_the_agent[revoked]
+ERROR tests/test_tool_capabilities.py::test_an_unusable_record_refuses_the_agent[unknown]
+ERROR tests/test_tool_capabilities.py::test_an_unusable_record_refuses_the_agent[unknown]
+FAILED tests/test_oidc_auth.py::test_cognito_mode_wiring_through_the_api - tm...
+1 failed, 330 passed, 1 skipped, 32 errors in 1449.96s (0:24:09)

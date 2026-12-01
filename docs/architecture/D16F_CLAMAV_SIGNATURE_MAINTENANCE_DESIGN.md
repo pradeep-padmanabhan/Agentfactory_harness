@@ -40,6 +40,58 @@ proxy, and the alarms in §4.
   Engine upgrades go through the normal image pipeline: scan, SBOM, customer signing, digest pin.
   This keeps "new signatures" and "new code" as separate changes.
 
+## 2a. Install mechanics (added after architecture review, 2026-11-30)
+
+**Persistent storage across scanner recreation.**
+- The scanner's database directory is a dedicated volume, not the container's writable layer:
+  an EFS access point mounted read-write only by the install step and read-only by `clamd`, or
+  a task-scoped volume re-filled by the init step.
+- A recreated or replaced task therefore starts from the last verified set, or installs it
+  from the mirror before `clamd` starts. It never starts from the image's bundled set, which
+  is usually stale.
+- The local refresh of 2026-11-30 showed the failure mode this avoids: the refresh lived in
+  the container layer and would be lost on recreation.
+
+**Atomic installation of a verified set.**
+- The install step downloads into a staging directory on the same volume
+  (`.panasa-staging-<id>`) and verifies everything there: manifest signature, object
+  SHA-256 and size, CVD header, `sigtool --verify` against the detached signature, freshness,
+  no version regression.
+- Only then does it hard-link the current set to `.panasa-previous-<id>` and move each file in
+  with `os.replace`, then write the state file last.
+- A crash at any point leaves either the old complete set or the new complete set. This is
+  the existing `SignatureInstaller` behaviour; it only needs the persistent volume above.
+
+**Safe retention of the previous valid set.**
+- The last known-good set stays on the volume (`.panasa-previous-*`) until the next install is
+  verified **and** `clamd` has reloaded it successfully. Then the older backup is pruned.
+- If the reload fails, the install step restores the previous set and reloads again.
+- The mirror bucket keeps every published set under Object Lock, so an older set can always be
+  re-installed through the audited `rollback` command.
+
+**Scanner reload and readiness verification.**
+- After a swap, the install step sends `RELOAD`, then polls `VERSION` until `clamd` reports the
+  new `daily` version, within a bounded time (for example 120 s).
+- It then scans a built-in EICAR test string through the same `INSTREAM` path the Factory
+  uses, and requires a detection.
+- Only then does the task report ready: the load balancer or service health check uses this
+  signal. While a reload is in progress, the Factory refuses uploads, as for any scanner
+  outage.
+- A reload that does not converge is a failed install (alarm, previous set restored).
+
+**Compliance with the official distribution's rate limits.**
+- The acquisition job is the only client of `database.clamav.net` for the whole customer
+  environment. Scanner tasks never contact it, so scaling scanners adds no upstream load.
+- It runs every 4 hours, at most once per hour even on retries, which is within ClamAV's
+  published guidance of no more than about one check per hour.
+- It honours HTTP 429 and `Retry-After`, using exponential back-off up to the next scheduled
+  run.
+- It downloads `daily` only when the DNS TXT version record shows a newer version. It sends
+  `If-Modified-Since`, as `freshclam` does, and an identifying User-Agent without
+  customer-identifying data.
+- It never runs several acquisition jobs in parallel; the schedule has a concurrency limit
+  of 1.
+
 ## 3. Private distribution for restricted AWS environments
 
 - **Default:** the customer runs the acquisition job in its own account, through its own egress
@@ -59,7 +111,9 @@ results by reason code.
 
 | Alarm | Threshold | Why |
 |---|---|---|
-| Acquisition failing | 3 consecutive failed runs (about 12 h) | upstream, proxy or verification problem; plenty of time before expiry |
+| Acquisition or install attempt failed | **any single failure**, immediately (reason code in the sanitised `RunReport`, delivered by `SnsAlertSink`) | visibility at once; one failure is not yet an incident |
+| Acquisition failing repeatedly | 3 consecutive failed runs (about 12 h) | upstream, proxy or verification problem; page the owner, still days before expiry |
+| Reload not converged | `clamd` does not report the installed version within the bounded time, or the EICAR readiness scan fails | previous set restored; task not ready |
 | Signatures ageing | installed `daily` older than **3 days** | warning; normal age is under 1 day |
 | Expiry imminent | older than **10 days** | page the owner; 4 days before uploads start being refused |
 | Expired / refusing | older than 14 days, or `malware_signatures_stale` refusals > 0 | incident: KB ingestion is stopped (by design) |
@@ -81,8 +135,9 @@ results by reason code.
 
 ## 6. Continued fail-closed behaviour
 
-Unchanged and non-negotiable: stale signatures, an unreachable scanner, an unverifiable set or a
-misconfigured scanner all **refuse** ingestion. The 14-day ceiling stays the maximum. No "scan
+Unchanged and non-negotiable: stale signatures, an unreachable scanner, an unverifiable set, a
+scanner that is reloading or failed its readiness scan, or a misconfigured scanner all
+**refuse** ingestion. The 14-day ceiling stays the maximum. No "scan
 later", no "skip when stale", no per-tenant override above the ceiling.
 
 ## 7. Ownership

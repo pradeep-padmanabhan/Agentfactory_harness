@@ -36,6 +36,7 @@ from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 from panasa_providers_postgres.decision_authority import DecisionAuthorityStore
 from panasa_providers_postgres.operator_identity import TenantNotEnabledError
+from panasa_providers_postgres.redaction import install_log_redaction
 from panasa_runtime_core.contracts import ReviewStatus
 from panasa_runtime_core.contracts.common import utc_now
 from panasa_runtime_core.contracts.operator_assertion import (
@@ -112,6 +113,7 @@ def create_app(
     now: Callable[[], float] = time.time,
     revocation_max_age: timedelta = DEFAULT_MAX_AGE,
 ) -> FastAPI:
+    install_log_redaction()  # D16F B7-A: no credential in any log record
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     def verify(token: str | None, agent_id: str) -> OperatorAssertionClaims:

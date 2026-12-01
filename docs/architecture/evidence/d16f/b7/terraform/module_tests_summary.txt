@@ -1,0 +1,22 @@
+k1_signing: Success! 6 passed, 0 failed.
+k2_trust: Success! 1 passed, 0 failed.
+modules/activation_trust: Success! 15 passed, 0 failed.
+modules/agent_runtime: Success! 3 passed, 0 failed.
+modules/artifact_store: Success! 5 passed, 0 failed.
+modules/audit_bucket: Success! 8 passed, 0 failed.
+modules/cicd_roles: Success! 6 passed, 0 failed.
+modules/deployment_guard: Success! 12 passed, 0 failed.
+modules/ecr: Success! 2 passed, 0 failed.
+modules/ecs_service: Success! 12 passed, 0 failed.
+modules/evidence_monitoring: Success! 4 passed, 0 failed.
+modules/network: Success! 4 passed, 0 failed.
+modules/revocation_ledger: Success! 8 passed, 0 failed.
+modules/tenant_runtime: Success! 28 passed, 0 failed.
+ M environments/nonprod/security-trust/.terraform.lock.hcl
+ M environments/nonprod/security-trust/main.tf
+ M environments/nonprod/security-trust/versions.tf
+ M k2_trust/.terraform.lock.hcl
+ M k2_trust/main.tf
+?? k2_trust/tests/
+
+[exited with code 0]

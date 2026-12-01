@@ -20,6 +20,7 @@ from panasa_providers_postgres.coordination_stores import PgAgentRegistry
 from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.migrations import migrate
 from panasa_providers_postgres.pools import StaticTenantPools, tenant_tx
+from panasa_providers_postgres.redaction import register_secret
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import TenantCredential, provision, role_name
@@ -60,7 +61,9 @@ def role_password(role: str) -> str:
     import hashlib
 
     seed = (SECRETS / "pg_provisioner").read_text(encoding="utf-8").strip()
-    return hashlib.sha256(f"{seed}:{role}".encode()).hexdigest()[:48]
+    derived = hashlib.sha256(f"{seed}:{role}".encode()).hexdigest()[:48]
+    register_secret(derived)  # D16F B7-A: scrubbed from test output
+    return derived
 
 
 class PgWorld:

@@ -29,6 +29,7 @@ from typing import Annotated, Any, Final
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from panasa_providers_postgres.redaction import install_log_redaction
 from panasa_runtime_core.config.catalog import ToolRegistryStatus, ToolRisk
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -270,6 +271,7 @@ def _field_errors(errors: list[FieldError]) -> ValidationFailedError:
 
 def create_app(services: Services, *, restore: bool = True) -> FastAPI:
     s = services
+    install_log_redaction()  # D16F B7-A: no credential in any log record
     failures: dict[str, list[float]] = {}
 
     @contextlib.asynccontextmanager

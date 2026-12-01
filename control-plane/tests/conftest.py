@@ -12,6 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from panasa_providers_postgres.pytest_redaction import (  # noqa: F401 - pytest hooks (D16F B7-A)
+    pytest_collectreport,
+    pytest_runtest_logreport,
+    register_local_secret_directory,
+)
 
 from panasa_factory_api.app import Services, build_services, create_app
 from panasa_factory_api.local_auth import Role, hash_password
@@ -249,3 +254,8 @@ def wizard_body(name: str = "KYC Agent", **configuration: Any) -> dict[str, Any]
         "tags": {"env": "test"},
         "configuration": cfg,
     }
+
+
+register_local_secret_directory(
+    Path(__file__).resolve().parents[1].parent / "deploy" / "local" / "secrets"
+)  # D16F B7-A

@@ -1,0 +1,14 @@
+runner: token 5f42f8ca; started 2026-12-01T10:19:21+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 8.88s
+rag-engine: 65 passed in 14.43s
+agent-harness: 735 passed, 3 skipped in 13.59s
+model-gateway: 109 passed in 4.28s
+providers-local: 108 passed in 13.33s
+providers-aws: 735 passed, 42 skipped in 121.98s (0:02:01)
+langgraph-adapter: 42 passed in 8.04s
+runtime: 399 passed, 1 skipped in 2343.46s (0:39:03)
+decision-authority: 312 passed in 517.62s (0:08:37)
+control-plane: 1 failed, 361 passed, 1 skipped in 2194.27s (0:36:34)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (control-plane)

@@ -1,0 +1,15 @@
+runner: token e931b17b; started 2026-12-01T08:36:43+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 31.35s
+rag-engine: 65 passed in 19.60s
+agent-harness: 735 passed, 3 skipped in 53.96s
+model-gateway: 109 passed in 11.94s
+providers-local: 108 passed in 33.96s
+providers-aws: 735 passed, 42 skipped in 344.38s (0:05:44)
+langgraph-adapter: 42 passed in 15.14s
+runtime: 399 passed, 1 skipped in 2300.39s (0:38:20)
+decision-authority: 312 passed in 145.21s (0:02:25)
+control-plane: 362 passed, 1 skipped in 1331.43s (0:22:11)
+providers-postgres: 1 failed, 726 passed in 870.96s (0:14:30)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (packages/providers-postgres)

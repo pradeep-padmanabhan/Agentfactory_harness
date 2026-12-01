@@ -1,0 +1,41 @@
+........................................................................ [  9%]
+........................................................................ [ 19%]
+........................................................................ [ 29%]
+........................................................................ [ 39%]
+........................................................................ [ 49%]
+........................................................................ [ 59%]
+........................................................................ [ 69%]
+...................................F.................................... [ 79%]
+........................................................................ [ 89%]
+........................................................................ [ 99%]
+.......                                                                  [100%]
+================================== FAILURES ===================================
+_______ test_the_database_refuses_stale_or_assertion_less_registrations _______
+
+world = (ProvisionedDatabase(name='panasa_test_420568f086bc', pools={}, bound={}, lock=<asyncio.locks.Lock object at 0x000001E753260770 [unlocked]>), <tests.test_recovery_identity_and_floor.Logins object at 0x000001E7520B5D30>)
+
+    async def test_the_database_refuses_stale_or_assertion_less_registrations(world: World) -> None:
+        db, logins = world
+        role, _ = await logins.create("secadm", "panasa_secadmin")
+        provisioner = await db.connection("panasa_provisioner")
+        call = (
+            "SELECT panasa.register_security_administrator($1, 'E-frank', 'https://idp.customer.test', "
+            "'sub-frank', 'webauthn', $2, 'tenant-id5', 'production', $3, $4)"
+        )
+        digest = hashlib.sha256(b"x").hexdigest()
+        try:
+            with pytest.raises(asyncpg.RaiseError, match="not fresh"):
+                await provisioner.execute(
+                    call, role, datetime.now(UTC) - timedelta(minutes=16), "jti-stale-1", digest
+                )
+>           with pytest.raises(asyncpg.RaiseError, match="assertion reference"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Regex pattern did not match.
+E             Expected regex: 'assertion reference'
+E             Actual message: 'MFA verification evidence required'
+
+tests\test_security_admin_identity.py:311: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_security_admin_identity.py::test_the_database_refuses_stale_or_assertion_less_registrations
+1 failed, 726 passed in 446.20s (0:07:26)
+exit=1

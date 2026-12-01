@@ -21,6 +21,12 @@ import pytest
 from panasa_providers_postgres.connection import connect, create_pool
 from panasa_providers_postgres.disposable import mark_disposable
 from panasa_providers_postgres.migrations import migrate
+from panasa_providers_postgres.pytest_redaction import (  # noqa: F401 - pytest hooks (D16F B7-A)
+    pytest_collectreport,
+    pytest_runtest_logreport,
+    register_local_secret_directory,
+)
+from panasa_providers_postgres.redaction import register_secret
 from panasa_providers_postgres.settings import DatabaseSettings
 from panasa_providers_postgres.shared_cluster_lock import claim_shared_cluster
 from panasa_providers_postgres.tenancy import TenantCredential, Workload, provision, role_name
@@ -50,7 +56,9 @@ def role_password(role: str) -> str:
     import hashlib
 
     seed = (SECRETS / "pg_provisioner").read_text(encoding="utf-8").strip()
-    return hashlib.sha256(f"{seed}:{role}".encode()).hexdigest()[:48]
+    derived = hashlib.sha256(f"{seed}:{role}".encode()).hexdigest()[:48]
+    register_secret(derived)  # D16F B7-A: scrubbed from test output
+    return derived
 
 
 def role_settings(user: str, database: str) -> DatabaseSettings:
@@ -211,3 +219,6 @@ async def drop_tenant_roles() -> AsyncIterator[None]:
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Tests that restart the database always run last."""
     items.sort(key=lambda item: item.get_closest_marker("docker") is not None)
+
+
+register_local_secret_directory(SECRETS)  # D16F B7-A

@@ -1,0 +1,19 @@
+{
+  "approval_ref": null,
+  "cluster": "panasa-rotation-rehearsal-postgres-1",
+  "current_credentials_authenticate": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "fail_at": null,
+  "finished_at": "2026-11-30T16:19:38.447163+00:00",
+  "mode": "recover",
+  "persistent_cluster": false,
+  "recovery": "the transaction never committed: staging discarded, nothing changed",
+  "result": "PASS",
+  "secret_values_recorded": false,
+  "started_at": "2026-11-30T16:19:37.208605+00:00"
+}

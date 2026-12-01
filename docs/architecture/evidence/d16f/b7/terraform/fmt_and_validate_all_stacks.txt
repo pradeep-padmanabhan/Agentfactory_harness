@@ -1,0 +1,39 @@
+2026-11-30T16:27:37Z
+{
+  "terraform_version": "1.15.8",
+  "platform": "windows_amd64",
+## terraform fmt -check -recursive deploy/aws
+fmt: clean
+## validate environments/nonprod/agent-runtime-example/
+Success! The configuration is valid.
+
+## validate environments/nonprod/cicd-logging/
+Success! The configuration is valid.
+
+## validate environments/nonprod/cicd-workload/
+Success! The configuration is valid.
+
+## validate environments/nonprod/logging/
+Success! The configuration is valid.
+
+## validate environments/nonprod/network/
+Success! The configuration is valid.
+
+## validate environments/nonprod/platform/
+Success! The configuration is valid.
+
+## validate environments/nonprod/security-evidence/
+Success! The configuration is valid.
+
+## validate environments/nonprod/security-keys/
+Success! The configuration is valid.
+
+## validate environments/nonprod/security-trust/
+Success! The configuration is valid.
+
+## validate environments/nonprod/state/
+Success! The configuration is valid.
+
+## validate environments/nonprod/tenant-runtime/
+Success! The configuration is valid.
+

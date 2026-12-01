@@ -1,0 +1,34 @@
+{
+  "after_new_credentials": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "approval_ref": null,
+  "cluster": "panasa-rotation-rehearsal-postgres-1",
+  "container_health_check_with_mounted_secret": true,
+  "devact_new_authenticates": true,
+  "fail_at": null,
+  "finished_at": "2026-11-30T16:20:43.119581+00:00",
+  "mode": "recover",
+  "old_sessions_of_rotated_roles_remaining": 0,
+  "persistent_cluster": false,
+  "recovery": "the transaction had committed: completing files, sessions, staging",
+  "result": "PASS",
+  "secret_files_rewritten_in_place": [
+    "pg_bootstrap",
+    "pg_migrator",
+    "pg_ops",
+    "pg_provisioner",
+    "pg_secadmin"
+  ],
+  "secret_values_recorded": false,
+  "sessions_terminated": 3,
+  "staging_cleared": true,
+  "started_at": "2026-11-30T16:20:38.462315+00:00",
+  "tenant_sample_new_authenticates": true,
+  "tenant_sample_size": 13,
+  "termination_instant": "2026-11-30 16:20:39.086062+00"
+}

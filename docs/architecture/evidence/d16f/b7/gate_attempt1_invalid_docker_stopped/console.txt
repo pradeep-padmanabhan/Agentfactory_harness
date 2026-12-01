@@ -1,0 +1,15 @@
+runner: token 5739d8f0; started 2026-11-30T16:50:32+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 14.36s
+rag-engine: 65 passed in 18.54s
+agent-harness: 735 passed, 3 skipped in 31.35s
+model-gateway: 109 passed in 9.17s
+providers-local: 108 passed in 39.10s
+providers-aws: 735 passed, 42 skipped in 230.71s (0:03:50)
+langgraph-adapter: 42 passed in 15.56s
+runtime: 399 passed, 1 skipped in 2791.78s (0:46:31)
+decision-authority: 312 passed in 171.97s (0:02:51)
+control-plane: 1 failed, 330 passed, 1 skipped, 32 errors in 1449.96s (0:24:09)
+runner: cleanup after: error (ConnectionRefusedError)
+GATE FAILED: pytest (control-plane)
+gate_exit=1

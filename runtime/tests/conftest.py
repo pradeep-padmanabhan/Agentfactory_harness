@@ -7,6 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from panasa_providers_postgres.pytest_redaction import (  # noqa: F401 - pytest hooks (D16F B7-A)
+    pytest_collectreport,
+    pytest_runtest_logreport,
+    register_local_secret_directory,
+)
 
 AWS_VARIABLES = (
     "AWS_PROFILE",
@@ -47,3 +52,8 @@ def local_env(data: Path, **extra: str) -> dict[str, str]:
     }
     env.update(extra)
     return env
+
+
+register_local_secret_directory(
+    Path(__file__).resolve().parents[1].parent / "deploy" / "local" / "secrets"
+)  # D16F B7-A

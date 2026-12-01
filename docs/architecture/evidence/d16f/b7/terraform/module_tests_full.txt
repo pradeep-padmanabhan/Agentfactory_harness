@@ -1,0 +1,191 @@
+tests\bindings.tftest.hcl... in progress
+  run "the_approved_split_plans"... pass
+  run "ed25519_approval_key_is_refused"... pass
+  run "ecdsa_operator_assertion_key_is_refused"... pass
+  run "an_ssm_writer_cannot_be_the_trust_signer"... pass
+  run "the_factory_cannot_be_the_approval_signer"... pass
+  run "a_signer_cannot_administer_its_key"... pass
+tests\bindings.tftest.hcl... tearing down
+tests\bindings.tftest.hcl... pass
+
+Success! 6 passed, 0 failed.
+Initializing provider plugins...
+- Reusing previous version of hashicorp/aws from the dependency lock file
+- Installing hashicorp/aws v6.73.0...
+- Installed hashicorp/aws v6.73.0 (unauthenticated)
+
+
+Terraform has been successfully initialized!
+tests\k2_trust.tftest.hcl... in progress
+  run "trust_distribution_is_unchanged"... pass
+tests\k2_trust.tftest.hcl... tearing down
+tests\k2_trust.tftest.hcl... pass
+
+Success! 1 passed, 0 failed.
+tests\activation_trust.tftest.hcl... in progress
+  run "the_default_is_the_aws_managed_key_set_explicitly"... pass
+  run "a_supplied_customer_managed_key_is_used"... pass
+  run "enterprise_enforcement_refuses_the_aws_managed_key"... pass
+  run "a_supplied_key_and_a_created_key_are_exclusive"... pass
+  run "a_created_key_is_dedicated_to_dynamodb_and_this_table"... pass
+  run "only_the_customer_approval_system_writes_records"... pass
+  run "each_tenant_has_anchor_and_revocation_documents_written_only_by_the_publisher"... pass
+  run "break_glass_is_restricted_time_limited_and_audited"... pass
+  run "identity_center_break_glass_uses_no_mfa_keys_but_needs_an_attributable_identity"... pass
+  run "the_break_glass_mechanism_is_required_and_validated"... pass
+  run "security_bootstrap_mode_creates_no_resource_policy_but_outputs_the_documents"... pass
+  run "this_stack_mode_applies_the_documents"... pass
+  run "break_glass_sessions_cannot_be_longer_than_an_hour"... pass
+  run "a_decommissioned_tenant_keeps_its_secrets_but_is_no_longer_published"... pass
+  run "a_tenant_cannot_be_both_active_and_decommissioned"... pass
+tests\activation_trust.tftest.hcl... tearing down
+tests\activation_trust.tftest.hcl... pass
+
+Success! 15 passed, 0 failed.
+tests\agent_runtime.tftest.hcl... in progress
+  run "an_agent_is_one_small_service_on_shared_infrastructure"... pass
+  run "an_approved_window_sets_the_switch_in_nonprod_only_with_its_reference"... pass
+  run "a_tag_is_never_deployed"... pass
+tests\agent_runtime.tftest.hcl... tearing down
+tests\agent_runtime.tftest.hcl... pass
+
+Success! 3 passed, 0 failed.
+tests\artifact_store.tftest.hcl... in progress
+  run "governance_locked_versioned_private_bucket"... pass
+  run "one_key_per_tenant_used_only_via_s3_with_that_tenants_context"... pass
+  run "bucket_policy_enforces_tls_prefixes_write_once_endpoint_and_retention"... pass
+  run "task_policies_are_least_privilege"... pass
+  run "unsafe_inputs_are_refused"... pass
+tests\artifact_store.tftest.hcl... tearing down
+tests\artifact_store.tftest.hcl... pass
+
+Success! 5 passed, 0 failed.
+tests\audit_bucket.tftest.hcl... in progress
+  run "compliance_mode_locked_and_customer_encrypted"... pass
+  run "same_account_custody_is_refused"... pass
+  run "without_tenant_exporters_the_policy_is_unchanged"... pass
+  run "each_tenant_exporter_is_confined_to_its_own_run_audit_stream"... pass
+  run "twenty_five_tenants_fit_the_bucket_policy_limit"... pass
+  run "a_twenty_sixth_tenant_is_refused"... pass
+  run "a_tenant_exporter_from_another_account_is_refused"... pass
+  run "one_role_for_two_tenants_is_refused"... pass
+tests\audit_bucket.tftest.hcl... tearing down
+tests\audit_bucket.tftest.hcl... pass
+
+Success! 8 passed, 0 failed.
+tests\cicd_roles.tftest.hcl... in progress
+  run "the_apply_role_creates_the_f6_f7_resources_only_on_named_resources"... pass
+  run "the_apply_role_still_cannot_create_or_attach_managed_policies"... pass
+  run "the_workload_apply_role_cannot_change_trust_resource_policies"... pass
+  run "the_security_bootstrap_policy_is_separate_and_scoped_to_trust_resources"... pass
+  run "a_named_customer_principal_gets_the_security_bootstrap_role"... pass
+  run "a_wildcard_security_bootstrap_principal_is_refused"... pass
+tests\cicd_roles.tftest.hcl... tearing down
+tests\cicd_roles.tftest.hcl... pass
+
+Success! 6 passed, 0 failed.
+tests\deployment_guard.tftest.hcl... in progress
+  run "every_deployment_path_is_denied_to_everyone_but_the_pipeline"... pass
+  run "the_inline_copy_is_on_every_pipeline_managed_role_and_no_managed_policy_exists"... pass
+  run "an_scp_and_an_operator_snippet_with_the_same_denial_are_provided"... pass
+  run "changes_outside_the_pipeline_raise_an_alarm"... pass
+  run "the_detective_rules_match_on_the_caller_arn_and_exclude_only_pipeline_and_break_glass_sessions"... pass
+  run "role_passing_and_overrides_are_detected_from_request_parameters"... pass
+  run "iam_and_organisation_events_are_watched_in_us_east_1"... pass
+  run "forwarding_to_an_event_bus_needs_a_role"... pass
+  run "inline_copies_never_target_the_pipeline_identities_or_foreign_roles"... pass
+  run "inline_copies_never_target_customer_operator_roles"... pass
+  run "the_guard_is_mandatory_without_a_pipeline_role"... pass
+  run "the_guard_is_mandatory_without_pipeline_managed_roles"... pass
+tests\deployment_guard.tftest.hcl... tearing down
+tests\deployment_guard.tftest.hcl... pass
+
+Success! 12 passed, 0 failed.
+tests\ecr.tftest.hcl... in progress
+  run "tags_are_immutable_and_only_the_pipeline_writes_images"... pass
+  run "the_push_restriction_is_mandatory"... pass
+tests\ecr.tftest.hcl... tearing down
+tests\ecr.tftest.hcl... pass
+
+Success! 2 passed, 0 failed.
+tests\ecs_service.tftest.hcl... in progress
+  run "secrets_reach_the_task_as_tmpfs_files_never_as_environment"... pass
+  run "environment_secret_injection_is_refused"... pass
+  run "wildcard_secret_arns_are_refused"... pass
+  run "the_secret_root_must_be_memory_backed"... pass
+  run "hardened_task_definition"... pass
+  run "a_tag_is_refused"... pass
+  run "local_mock_auth_is_refused"... pass
+  run "secrets_are_never_plain_environment_variables"... pass
+  run "the_orchestrator_switch_cannot_be_set_directly"... pass
+  run "the_test_window_is_refused_in_production"... pass
+  run "the_test_window_needs_an_approval_reference"... pass
+  run "root_is_refused"... pass
+tests\ecs_service.tftest.hcl... tearing down
+tests\ecs_service.tftest.hcl... pass
+
+Success! 12 passed, 0 failed.
+tests\evidence_monitoring.tftest.hcl... in progress
+  run "one_alarm_set_per_tenant_to_the_evidence_topic"... pass
+  run "a_silent_verifier_is_an_incident"... pass
+  run "refuses_bad_inputs"... pass
+  run "refuses_an_unbounded_lag"... pass
+tests\evidence_monitoring.tftest.hcl... tearing down
+tests\evidence_monitoring.tftest.hcl... pass
+
+Success! 4 passed, 0 failed.
+tests\network.tftest.hcl... in progress
+  run "private_by_default"... pass
+  run "workload_egress_has_no_internet_destination"... pass
+  run "ingress_subnets_only_on_request"... pass
+  run "one_az_is_refused"... pass
+tests\network.tftest.hcl... tearing down
+tests\network.tftest.hcl... pass
+
+Success! 4 passed, 0 failed.
+tests\revocation_ledger.tftest.hcl... in progress
+  run "compliance_locked_versioned_private_and_customer_encrypted"... pass
+  run "writes_are_write_once_and_only_by_the_trust_publisher"... pass
+  run "deletes_retention_and_configuration_changes_are_break_glass_only"... pass
+  run "each_tenant_runtime_reads_only_its_own_prefix"... pass
+  run "the_key_decrypts_for_each_runtime_only_via_s3_and_only_its_own_prefix"... pass
+  run "the_retention_is_configurable_and_bounded"... pass
+  run "a_zero_or_fractional_retention_is_refused"... pass
+  run "the_workload_account_cannot_hold_the_ledger"... pass
+tests\revocation_ledger.tftest.hcl... tearing down
+tests\revocation_ledger.tftest.hcl... pass
+
+Success! 8 passed, 0 failed.
+tests\tenant_runtime.tftest.hcl... in progress
+  run "a_tenant_is_one_shared_service_never_pinned_to_an_agent"... pass
+  run "another_tenant_has_its_own_service_and_credentials"... pass
+  run "an_agent_pin_is_refused"... pass
+  run "the_tenant_cannot_be_overridden"... pass
+  run "limits_are_bounded"... pass
+  run "the_tenant_connection_budget_is_set_and_bounded"... pass
+  run "an_unbounded_connection_budget_is_refused"... pass
+  run "a_zero_acquire_timeout_is_refused"... pass
+  run "an_approved_window_sets_the_switch_with_its_reference"... pass
+  run "a_tag_is_never_deployed"... pass
+  run "control_delivery_reads_no_artifact_parameters_and_grants_no_artifact_access"... pass
+  run "reconcile_delivery_reads_only_its_own_tenants_artifacts_and_key"... pass
+  run "activation_cannot_be_overridden_through_the_environment"... pass
+  run "delivery_cannot_be_overridden_through_the_environment"... pass
+  run "signed_activation_is_always_on_with_the_pinned_anchor_document"... pass
+  run "the_anchor_digest_must_be_a_sha256"... pass
+  run "the_anchor_digest_cannot_be_overridden_through_the_environment"... pass
+  run "runtime_revocation_is_always_configured_and_reads_only_its_own_document"... pass
+  run "a_customer_managed_activation_table_key_is_decrypted_only_through_dynamodb"... pass
+  run "revocation_settings_outside_the_approved_limits_are_refused"... pass
+  run "the_document_validity_bound_is_limited_to_one_hour_to_seven_days"... pass
+  run "a_document_validity_below_an_hour_is_refused"... pass
+  run "the_ledger_cannot_be_redirected_through_the_environment"... pass
+  run "the_validity_bound_cannot_be_overridden_through_the_environment"... pass
+  run "the_stale_bound_cannot_exceed_an_hour"... pass
+  run "ecs_injected_variables_cannot_be_faked_or_blanked_through_the_environment"... pass
+  run "pin_only_cannot_be_permitted_through_the_environment"... pass
+  run "an_unsigned_start_and_failing_revocation_polls_raise_alarms"... pass
+tests\tenant_runtime.tftest.hcl... tearing down
+tests\tenant_runtime.tftest.hcl... pass
+
+Success! 28 passed, 0 failed.

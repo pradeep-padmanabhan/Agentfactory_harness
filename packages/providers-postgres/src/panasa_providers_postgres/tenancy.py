@@ -11,11 +11,15 @@ store it in the secret manager under the tenant's own path. A runtime is given o
 tenant's runtime credential (never another tenant's, never the Factory's).
 """
 
+import base64
 import hashlib
+import hmac
 import re
 import secrets
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal, cast
+
+from panasa_providers_postgres.redaction import register_secret
 
 Workload = Literal["factory", "runtime", "decider", "relay", "exporter"]
 WORKLOADS: Final = ("factory", "runtime", "decider", "relay", "exporter")
@@ -61,11 +65,34 @@ def role_name(tenant_id: str, workload: Workload) -> str:
     return f"pt_{digest}_{workload}"
 
 
+SCRAM_ITERATIONS: Final = 4096  # PostgreSQL's default scram_iterations
+
+
+def scram_verifier(password: str, iterations: int = SCRAM_ITERATIONS) -> str:
+    """PostgreSQL's stored SCRAM-SHA-256 verifier (RFC 5802/7677) for ``password``. The
+    password is URL-safe ASCII, for which SASLprep is the identity."""
+    salt = secrets.token_bytes(16)
+    salted = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    client_key = hmac.new(salted, b"Client Key", hashlib.sha256).digest()
+    stored_key = hashlib.sha256(client_key).digest()
+    server_key = hmac.new(salted, b"Server Key", hashlib.sha256).digest()
+    b64 = base64.b64encode
+    return (
+        f"SCRAM-SHA-256${iterations}:{b64(salt).decode()}"
+        f"${b64(stored_key).decode()}:{b64(server_key).decode()}"
+    )
+
+
 def _password_literal(password: str) -> str:
-    """DDL cannot take bind parameters: only URL-safe generated secrets are accepted."""
+    """DDL cannot take bind parameters: only URL-safe generated secrets are accepted.
+
+    D16F B7-A: the statement carries the SCRAM VERIFIER, never the plaintext, so a failed or
+    slow statement in the server log, or a statement shown in a traceback, holds no usable
+    password. The server stores a verifier as given (``password_encryption`` is scram)."""
     if not _PASSWORD.fullmatch(password):
         raise ValueError("password must be 32-128 URL-safe characters")
-    return f"'{password}'"
+    register_secret(password)
+    return f"'{scram_verifier(password)}'"
 
 
 async def provision(
@@ -224,5 +251,6 @@ __all__ = [
     "provision",
     "role_name",
     "rotate",
+    "scram_verifier",
     "terminate_sessions",
 ]

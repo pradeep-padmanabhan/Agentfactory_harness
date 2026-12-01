@@ -1,5 +1,10 @@
 # D16F: B7 remediation plan (for architecture approval)
 
+> **Status 2026-12-01:** approved on 2026-11-30 (B6 Final Acceptance and B7 Remediation
+> Approval). Implemented and validated locally; see `D16F_B7_IMPLEMENTATION_REPORT.md`. The
+> active credential rotation has **not** been executed and awaits its own execution approval
+> (report §4.6). The text below is the original plan, kept unchanged.
+
 > **Plan only.** Nothing in this document is implemented. No credential has been rotated, no lock
 > file changed and no dependency upgraded. The investigation in §2 and §5 was read-only:
 > - the scans printed names and counts only, never secret values;
