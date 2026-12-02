@@ -5,3 +5,9 @@ tree_digest.py work after commit: identical (working tree clean)
 tested tree (gate attempt 4, emulator suite): 52a6b09ce45a6541c448c9b6fdeb2b4d4f872b78493350c2cb6e3b1282251841 files=1415
 difference: deploy/local/secret_exposure_scan.py only (evidence tool, outside every gated
 package, imported by none): --derived-tenants option, one-pass hex matcher, escape fix.
+
+B7 closure (AR-20261202-B7-TEST-01), recorded after the commit:
+commit: d97f4f9 (parent a77eca3); local only, not pushed, not merged
+tree_digest.py head (d97f4f9): 30f9b3ff67ab11a704291a4384d9c9997762a541aea0dbf34517f5882a1640f0 files=1415 excludes=docs/
+tested tree (complete gate 2026-12-02T17:15:09Z): 30f9b3ff67ab11a704291a4384d9c9997762a541aea0dbf34517f5882a1640f0 files=1415 (identical)
+only code difference from 82d4946: packages/providers-postgres/tests/test_f72_reserve_and_finalize.py
