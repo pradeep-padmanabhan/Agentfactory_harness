@@ -1,0 +1,4 @@
+databases: ['panasa', 'panasa_devact_0019', 'panasa_f_78a0cfa7e58a', 'postgres']
+panasa: migrations=0 (last=None) tables=0 rows=0 fingerprint=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+panasa_devact_0019: migrations=23 (last=23) tables=55 rows=89 fingerprint=5cead44ca8bc3336f0364cec189b035ddc48dd72a7940361fab4f373e73e2052
+panasa_f_78a0cfa7e58a: migrations=23 (last=23) tables=55 rows=66 fingerprint=f5c697324407761701a3e72112702187783671e436a2dbc3434a82a03c0b3138

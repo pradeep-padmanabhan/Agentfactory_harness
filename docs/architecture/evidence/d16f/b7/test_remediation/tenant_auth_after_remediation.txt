@@ -1,0 +1,5 @@
+tenant logins: 1206
+new credential authenticates: 1206 {'decider': 303, 'factory': 303, 'relay': 274, 'runtime': 326}
+new credential refused: 0 {}
+script sample: 11 logins, workloads {'decider': 4, 'factory': 1, 'relay': 2, 'runtime': 4}
+RESULT: PASS

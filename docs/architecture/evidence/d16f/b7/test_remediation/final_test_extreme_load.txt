@@ -1,0 +1,17 @@
+load: 16 host + 16 container workers, at most 3000s
+load: stopped
+for 3000s
+run 1 start 16:44:08 end 16:45:38 load_active=yes: 1 passed in 59.89s 
+run 2 start 16:45:40 end 16:46:49 load_active=yes: 1 passed in 43.96s 
+run 3 start 16:46:51 end 16:48:52 load_active=yes: 1 passed in 74.13s (0:01:14) 
+run 4 start 16:48:53 end 16:50:23 load_active=yes: 1 passed in 52.88s 
+run 5 start 16:50:24 end 16:51:56 load_active=yes: 1 passed in 53.68s 
+run 6 start 16:51:57 end 16:53:19 load_active=yes: 1 passed in 51.55s 
+run 7 start 16:53:20 end 16:54:46 load_active=yes: 1 passed in 42.16s 
+run 8 start 16:54:48 end 16:56:13 load_active=yes: 1 passed in 54.05s 
+run 9 start 16:56:14 end 16:57:28 load_active=yes: 1 passed in 42.76s 
+run 10 start 16:57:29 end 16:58:49 load_active=yes: 1 passed in 51.78s 
+run 11 start 16:58:50 end 17:00:36 load_active=yes: 1 passed in 56.87s 
+run 12 start 17:00:38 end 17:02:36 load_active=yes: 1 passed in 64.27s (0:01:04) 
+summary: 12 passed, 0 failed of 12
+finished 2026-12-02T17:02:43Z

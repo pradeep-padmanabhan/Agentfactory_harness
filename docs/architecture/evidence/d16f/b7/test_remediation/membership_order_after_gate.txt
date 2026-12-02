@@ -1,0 +1,6 @@
+membership rows of pre-rotation roles: 2344
+current digest (heap order): 2eca597c30bd172f87a9bd120f587b03; baseline: 4d6764bfcf75597710695b91c40e6cd8
+rows of pre-rotation roles written after the rotation: 2
+baseline digest reproduced by restoring those rows at position 2334 (same rows, original order): membership SET unchanged
+RESULT: PASS
+exit 0

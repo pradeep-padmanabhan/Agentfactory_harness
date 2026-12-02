@@ -1,0 +1,13 @@
+E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted
+1 failed in 123.58s (0:02:03)
+E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted
+1 failed in 74.71s (0:01:14)
+E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted
+1 failed in 16.14s
+1 passed in 1.68s
+1 passed in 2.23s
+1 passed in 2.14s
+1 passed in 2.01s
+1 passed in 1.69s
+1 passed in 2.04s
+1 passed in 1.64s

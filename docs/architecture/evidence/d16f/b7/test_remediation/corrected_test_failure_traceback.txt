@@ -1,0 +1,356 @@
+under load (16 host + 16 container), attempt 7
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_mandatory_audit_raises_when_it_cannot_be_committed ___________
+
+self = <asyncpg.connection.Connection object at 0x000001BF7D5EA6C0>
+timeout = 0.29999999998835847
+
+    async def reset(self, *, timeout=None):
+        """Reset the connection state.
+    
+        Calling this will reset the connection session state to a state
+        resembling that of a newly obtained connection.  Namely, an open
+        transaction (if any) is rolled back, open cursors are closed,
+        all `LISTEN <https://www.postgresql.org/docs/current/sql-listen.html>`_
+        registrations are removed, all session configuration
+        variables are reset to their default values, and all advisory locks
+        are released.
+    
+        Note that the above describes the default query returned by
+        :meth:`Connection.get_reset_query`.  If one overloads the method
+        by subclassing ``Connection``, then this method will do whatever
+        the overloaded method returns, except open transactions are always
+        terminated and any callbacks registered by
+        :meth:`Connection.add_listener` or :meth:`Connection.add_log_listener`
+        are removed.
+    
+        :param float timeout:
+            A timeout for resetting the connection.  If not specified, defaults
+            to no timeout.
+        """
+        async with compat.timeout(timeout):
+            await self._reset()
+            reset_query = self.get_reset_query()
+            if reset_query:
+>               await self.execute(reset_query)
+
+.venv\Lib\site-packages\asyncpg\connection.py:1571: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <asyncpg.connection.Connection object at 0x000001BF7D5EA6C0>
+query = 'SELECT pg_advisory_unlock_all();\nCLOSE ALL;\nUNLISTEN *;\nRESET ALL;'
+timeout = None, args = ()
+
+    async def execute(
+        self,
+        query: str,
+        *args,
+        timeout: typing.Optional[float]=None,
+    ) -> str:
+        """Execute an SQL command (or commands).
+    
+        This method can execute many SQL commands at once, when no arguments
+        are provided.
+    
+        Example:
+    
+        .. code-block:: pycon
+    
+            >>> await con.execute('''
+            ...     CREATE TABLE mytab (a int);
+            ...     INSERT INTO mytab (a) VALUES (100), (200), (300);
+            ... ''')
+            INSERT 0 3
+    
+            >>> await con.execute('''
+            ...     INSERT INTO mytab (a) VALUES ($1), ($2)
+            ... ''', 10, 20)
+            INSERT 0 2
+    
+        :param args: Query arguments.
+        :param float timeout: Optional timeout value in seconds.
+        :return str: Status of the last SQL command.
+    
+        .. versionchanged:: 0.5.4
+           Made it possible to pass query arguments.
+        """
+        self._check_open()
+    
+        if not args:
+            if self._query_loggers:
+                with self._time_and_log(query, args, timeout):
+                    result = await self._protocol.query(query, timeout)
+            else:
+>               result = await self._protocol.query(query, timeout)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\asyncpg\connection.py:354: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   asyncio.exceptions.CancelledError
+
+asyncpg/protocol/protocol.pyx:369: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+database = ProvisionedDatabase(name='panasa_test_13446ef36ec0', pools={}, bound={('tenant-f72-reserve', 'runtime'): TenantCredent...'runtime', role='pt_2b1611cacbe5e5a165d4_runtime')}, lock=<asyncio.locks.Lock object at 0x000001BF7D609AF0 [unlocked]>)
+
+    async def test_mandatory_audit_raises_when_it_cannot_be_committed(
+        database: ProvisionedDatabase,
+    ) -> None:
+        # Setup (B7, AR-20261202-B7-TEST-01): BOTH connections of the budget are opened when the
+        # pool is created (min_size=2, not timed), so the 0.1 s critical wait governs only the
+        # behaviour under test, the refused mandatory audit write, and not the opening of the
+        # reserve connection during setup (which failed under host load). Budget, reserve,
+        # timeouts and assertions are unchanged.
+        pools = await _reserved_pools(database, max_size=2, reserved=1, critical_wait=0.1, min_size=2)
+        try:
+            pool = await pools.pool(TENANT)
+            held = [await pool.acquire(), await pool.acquire(critical=True)]  # reserve full too
+            try:
+                sink = PgAuditSink(pools)
+                with pytest.raises(AuditUnavailableError) as raised:
+                    await sink.write_required(_event("evt-f72-lost"))
+                assert str(raised.value) == "audit_unavailable"  # a code only
+                assert sink.failed_required == 1
+            finally:
+                for connection in held:
+>                   await pool.release(connection)
+
+tests\test_f72_reserve_and_finalize.py:269: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <panasa_providers_postgres.pools._BudgetedPool object at 0x000001BF7D5D2C30>
+connection = <PoolConnectionProxy [released] 0x1bf7d5d3040>, args = ()
+kwargs = {}
+
+    async def release(self, connection: Any, *args: Any, **kwargs: Any) -> None:
+        try:
+>           await self._pool.release(connection, *args, **kwargs)
+
+src\panasa_providers_postgres\pools.py:162: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <asyncpg.pool.Pool object at 0x000001BF7D556500>
+connection = <PoolConnectionProxy [released] 0x1bf7d5d3040>
+timeout = 0.29999999998835847
+
+    async def release(self, connection, *, timeout=None):
+        """Release a database connection back to the pool.
+    
+        :param Connection connection:
+            A :class:`~asyncpg.connection.Connection` object to release.
+        :param float timeout:
+            A timeout for releasing the connection.  If not specified, defaults
+            to the timeout provided in the corresponding call to the
+            :meth:`Pool.acquire() <asyncpg.pool.Pool.acquire>` method.
+    
+        .. versionchanged:: 0.14.0
+            Added the *timeout* parameter.
+        """
+        if (type(connection) is not PoolConnectionProxy or
+                connection._holder._pool is not self):
+            raise exceptions.InterfaceError(
+                'Pool.release() received invalid connection: '
+                '{connection!r} is not a member of this pool'.format(
+                    connection=connection))
+    
+        if connection._con is None:
+            # Already released, do nothing.
+            return
+    
+        self._check_init()
+    
+        # Let the connection do its internal housekeeping when its released.
+        connection._con._on_release()
+    
+        ch = connection._holder
+        if timeout is None:
+            timeout = ch._timeout
+    
+        # Use asyncio.shield() to guarantee that task cancellation
+        # does not prevent the connection from being returned to the
+        # pool properly.
+>       return await asyncio.shield(ch.release(timeout))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\asyncpg\pool.py:937: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <asyncpg.pool.PoolConnectionHolder object at 0x000001BF7D6032C0>
+timeout = 0.29999999998835847
+
+    async def release(self, timeout: Optional[float]) -> None:
+        if self._in_use is None:
+            raise exceptions.InternalClientError(
+                'PoolConnectionHolder.release() called on '
+                'a free connection holder')
+    
+        if self._con.is_closed():
+            # When closing, pool connections perform the necessary
+            # cleanup, so we don't have to do anything else here.
+            return
+    
+        self._timeout = None
+    
+        if self._con._protocol.queries_count >= self._max_queries:
+            # The connection has reached its maximum utilization limit,
+            # so close it.  Connection.close() will call _release().
+            await self._con.close(timeout=timeout)
+            return
+    
+        if self._generation != self._pool._generation:
+            # The connection has expired because it belongs to
+            # an older generation (Pool.expire_connections() has
+            # been called.)
+            await self._con.close(timeout=timeout)
+            return
+    
+        try:
+            budget = timeout
+    
+            if self._con._protocol._is_cancelling():
+                # If the connection is in cancellation state,
+                # wait for the cancellation
+                started = time.monotonic()
+                await compat.wait_for(
+                    self._con._protocol._wait_for_cancellation(),
+                    budget)
+                if budget is not None:
+                    budget -= time.monotonic() - started
+    
+            if self._pool._reset is not None:
+                async with compat.timeout(budget):
+                    await self._con._reset()
+                    await self._pool._reset(self._con)
+            else:
+                await self._con.reset(timeout=budget)
+        except (Exception, asyncio.CancelledError) as ex:
+            # If the `reset` call failed, terminate the connection.
+            # A new one will be created when `acquire` is called
+            # again.
+            try:
+                # An exception in `reset` is most likely caused by
+                # an IO error, so terminate the connection.
+                self._con.terminate()
+            finally:
+>               raise ex
+
+.venv\Lib\site-packages\asyncpg\pool.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <asyncpg.pool.PoolConnectionHolder object at 0x000001BF7D6032C0>
+timeout = 0.29999999998835847
+
+    async def release(self, timeout: Optional[float]) -> None:
+        if self._in_use is None:
+            raise exceptions.InternalClientError(
+                'PoolConnectionHolder.release() called on '
+                'a free connection holder')
+    
+        if self._con.is_closed():
+            # When closing, pool connections perform the necessary
+            # cleanup, so we don't have to do anything else here.
+            return
+    
+        self._timeout = None
+    
+        if self._con._protocol.queries_count >= self._max_queries:
+            # The connection has reached its maximum utilization limit,
+            # so close it.  Connection.close() will call _release().
+            await self._con.close(timeout=timeout)
+            return
+    
+        if self._generation != self._pool._generation:
+            # The connection has expired because it belongs to
+            # an older generation (Pool.expire_connections() has
+            # been called.)
+            await self._con.close(timeout=timeout)
+            return
+    
+        try:
+            budget = timeout
+    
+            if self._con._protocol._is_cancelling():
+                # If the connection is in cancellation state,
+                # wait for the cancellation
+                started = time.monotonic()
+                await compat.wait_for(
+                    self._con._protocol._wait_for_cancellation(),
+                    budget)
+                if budget is not None:
+                    budget -= time.monotonic() - started
+    
+            if self._pool._reset is not None:
+                async with compat.timeout(budget):
+                    await self._con._reset()
+                    await self._pool._reset(self._con)
+            else:
+>               await self._con.reset(timeout=budget)
+
+.venv\Lib\site-packages\asyncpg\pool.py:239: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <asyncpg.connection.Connection object at 0x000001BF7D5EA6C0>
+timeout = 0.29999999998835847
+
+    async def reset(self, *, timeout=None):
+        """Reset the connection state.
+    
+        Calling this will reset the connection session state to a state
+        resembling that of a newly obtained connection.  Namely, an open
+        transaction (if any) is rolled back, open cursors are closed,
+        all `LISTEN <https://www.postgresql.org/docs/current/sql-listen.html>`_
+        registrations are removed, all session configuration
+        variables are reset to their default values, and all advisory locks
+        are released.
+    
+        Note that the above describes the default query returned by
+        :meth:`Connection.get_reset_query`.  If one overloads the method
+        by subclassing ``Connection``, then this method will do whatever
+        the overloaded method returns, except open transactions are always
+        terminated and any callbacks registered by
+        :meth:`Connection.add_listener` or :meth:`Connection.add_log_listener`
+        are removed.
+    
+        :param float timeout:
+            A timeout for resetting the connection.  If not specified, defaults
+            to no timeout.
+        """
+>       async with compat.timeout(timeout):
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+.venv\Lib\site-packages\asyncpg\connection.py:1567: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x000001BF7D61B140>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\timeouts.py:115: TimeoutError
+=========================== short test summary info ===========================
+FAILED tests/test_f72_reserve_and_finalize.py::test_mandatory_audit_raises_when_it_cannot_be_committed
+1 failed in 67.76s (0:01:07)

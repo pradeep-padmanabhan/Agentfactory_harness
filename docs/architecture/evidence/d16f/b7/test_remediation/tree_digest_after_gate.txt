@@ -1,0 +1,3 @@
+tree_digest.py work, after the gate (code tree under test; no code change since the gate started 2026-12-02T17:15:09Z):
+30f9b3ff67ab11a704291a4384d9c9997762a541aea0dbf34517f5882a1640f0 files=1415 mode=work excludes=docs/
+only code difference from 82d4946 (6cffb4e0...): packages/providers-postgres/tests/test_f72_reserve_and_finalize.py

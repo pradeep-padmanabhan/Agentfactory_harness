@@ -1,0 +1,18 @@
+keep-awake: system-required request active
+runner: token 1642c5d5; started 2026-12-02T08:36:58+00:00
+runner: cleanup before: dropped 1 ['panasa_f_78a0cfa7e58a']; kept []
+runtime-core: 1615 passed in 13.61s
+rag-engine: 65 passed in 16.18s
+agent-harness: 735 passed, 3 skipped in 18.62s
+model-gateway: 109 passed in 4.72s
+providers-local: 108 passed in 15.66s
+providers-aws: 735 passed, 42 skipped in 137.49s (0:02:17)
+langgraph-adapter: 42 passed in 7.75s
+runtime: 399 passed, 1 skipped in 2195.55s (0:36:35)
+decision-authority: 312 passed in 95.32s (0:01:35)
+control-plane: 362 passed, 1 skipped in 1152.62s (0:19:12)
+providers-postgres: 1 failed, 726 passed in 844.50s (0:14:04)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (packages/providers-postgres)
+keep-awake: released; command exit 1
+wrapper exit 1

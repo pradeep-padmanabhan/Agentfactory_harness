@@ -1,0 +1,62 @@
+{
+  "approval_ref": null,
+  "catalog_digests": {
+    "database_privileges": "f5330da76babe74045cdeb0df7e27968",
+    "memberships": "4d6764bfcf75597710695b91c40e6cd8",
+    "roles": "f90b5f042ee3d185d205cc6c9e7f0504",
+    "schema": {
+      "panasa": "0b99b4b0b0aea87254935949a1a4b4fb",
+      "panasa_devact_0019": "c337adaa6df2ceb8a0f1cead4bfc5c82",
+      "postgres": "2c779ce0468d24d569d2f4b82dce96dc"
+    }
+  },
+  "cluster": "panasa-local-postgres-1",
+  "current_credentials_authenticate": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "fail_at": null,
+  "finished_at": "2026-12-01T17:55:23.545531+00:00",
+  "mode": "dry-run",
+  "persistent_cluster": true,
+  "recovery_path_ok": true,
+  "result": "PASS",
+  "scope": {
+    "active_sessions": [
+      [
+        "postgres",
+        "-",
+        "1"
+      ]
+    ],
+    "administrative_logins": [
+      "panasa_migrator",
+      "panasa_ops",
+      "panasa_provisioner",
+      "panasa_secadmin_login",
+      "postgres"
+    ],
+    "administrative_logins_missing": [],
+    "other_logins_not_rotated": [],
+    "secret_files": [
+      "pg_bootstrap",
+      "pg_migrator",
+      "pg_ops",
+      "pg_provisioner",
+      "pg_secadmin"
+    ],
+    "tenant_logins": 1166,
+    "tenant_logins_by_workload": {
+      "decider": 293,
+      "factory": 293,
+      "relay": 264,
+      "runtime": 316
+    }
+  },
+  "secret_values_recorded": false,
+  "staged_rotation_present": false,
+  "started_at": "2026-12-01T17:55:19.977980+00:00"
+}

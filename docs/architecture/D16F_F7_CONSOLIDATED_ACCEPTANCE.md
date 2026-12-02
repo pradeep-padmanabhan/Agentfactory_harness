@@ -397,8 +397,21 @@ the S3 Bucket Keys encryption-context behaviour, remain customer-account accepta
     requirements (readiness plan §5).
 - **B6 finally accepted (2026-11-30)** on commits `b4c63ea`, `4950cba` and `66d50ad`; not to be
   reopened without a new regression.
-- **B7 remediation implemented and validated locally (2026-12-01); credential rotation awaits
-  its own execution approval.**
+- **B7 remediation implemented and validated locally (2026-12-01); local credential rotation
+  executed (2026-12-01, AR-20261201-B7-ROTATION-01); test-setup remediation and closure
+  completed (2026-12-02, AR-20261202-B7-TEST-01); submitted for architecture review, not yet
+  accepted.**
+  - Rotation: 5 administrative and 1,166 tenant logins. Old administrative values were
+    rejected 5/5. Inventory reconciled: 1,206 of 1,206 tenant logins authenticate; logins
+    created after the rotation are outside scope; nothing in scope is unrotated.
+  - Post-rotation gate attempt 2 failed on `test_mandatory_audit_raises_when_it_cannot_be_committed`.
+    This was a test-setup timing defect, not a product defect: the reserve connection was
+    opened lazily inside the 0.1 s critical wait. The evidence is preserved.
+  - The test setup and cleanup were corrected without changing the behaviour, timeouts or
+    assertions under test: 24/24 under controlled load, and negative controls 3/3 detected.
+    The complete gate, rerun from the beginning (2026-12-02), **passed**.
+  - Persistent fingerprints, roles, grants, schemas and the membership set are unchanged. The
+    final local credential scan is clean.
   - B7-A: database connection errors are sanitised in one place. The same exception type and
     SQLSTATE are kept, with the traceback, cause and context cut. Defensive redaction covers
     logs, pytest reports and gate output. 16 canary regression tests, each with a negative
@@ -411,7 +424,8 @@ the S3 Bucket Keys encryption-context behaviour, remain customer-account accepta
   - The **complete repository gate passed** (attempt 4). The emulator suite also ran.
     Persistent data and schema are unchanged.
   - Report: `D16F_B7_IMPLEMENTATION_REPORT.md`; evidence: `evidence/d16f/b7/`.
-  - Until rotation is executed, the affected local credentials stay restricted to the loopback
-    cluster and are never used for AWS or external deployment.
-- **Next milestone:** B7 credential rotation (approval requested), then controlled Git and CI
-  verification, then AWS non-production acceptance.
+  - The local credentials remain restricted to the loopback cluster and are never used for AWS
+    or external deployment.
+- **Next milestone:** architecture review of the B7 closure, then controlled Git and CI
+  verification, then AWS non-production acceptance. B1–B5 remain open, and the container gate
+  stays FAILED.

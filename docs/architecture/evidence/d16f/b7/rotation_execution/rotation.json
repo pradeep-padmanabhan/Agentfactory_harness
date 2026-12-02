@@ -1,0 +1,90 @@
+{
+  "after_new_credentials": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "after_old_credentials": {
+    "panasa_migrator": false,
+    "panasa_ops": false,
+    "panasa_provisioner": false,
+    "panasa_secadmin_login": false,
+    "postgres": false
+  },
+  "after_restart_new_bootstrap": true,
+  "approval_ref": "AR-20261201-B7-ROTATION-01",
+  "before_old_credentials": {
+    "panasa_migrator": true,
+    "panasa_ops": true,
+    "panasa_provisioner": true,
+    "panasa_secadmin_login": true,
+    "postgres": true
+  },
+  "catalog_unchanged": true,
+  "cluster": "panasa-local-postgres-1",
+  "committed": {
+    "administrative_logins": 5,
+    "method": "SCRAM-SHA-256 verifiers, peer psql stdin, one transaction",
+    "tenant_logins": 1166
+  },
+  "container_health_check_with_mounted_secret": true,
+  "devact_new_authenticates": true,
+  "fail_at": null,
+  "finished_at": "2026-12-01T17:56:16.315871+00:00",
+  "health_after_restart": "healthy",
+  "mode": "execute",
+  "old_sessions_of_rotated_roles_remaining": 0,
+  "persistent_cluster": true,
+  "recovery_path": "local peer authentication as OS user postgres: verified",
+  "result": "PASS",
+  "scope": {
+    "active_sessions": [
+      [
+        "postgres",
+        "-",
+        "1"
+      ]
+    ],
+    "administrative_logins": [
+      "panasa_migrator",
+      "panasa_ops",
+      "panasa_provisioner",
+      "panasa_secadmin_login",
+      "postgres"
+    ],
+    "administrative_logins_missing": [],
+    "other_logins_not_rotated": [],
+    "secret_files": [
+      "pg_bootstrap",
+      "pg_migrator",
+      "pg_ops",
+      "pg_provisioner",
+      "pg_secadmin"
+    ],
+    "tenant_logins": 1166,
+    "tenant_logins_by_workload": {
+      "decider": 293,
+      "factory": 293,
+      "relay": 264,
+      "runtime": 316
+    }
+  },
+  "secret_files_rewritten_in_place": [
+    "pg_bootstrap",
+    "pg_migrator",
+    "pg_ops",
+    "pg_provisioner",
+    "pg_secadmin"
+  ],
+  "secret_values_recorded": false,
+  "sessions_terminated": 1,
+  "staging_cleared": true,
+  "started_at": "2026-12-01T17:55:43.259085+00:00",
+  "tenant_sample_new_authenticates": true,
+  "tenant_sample_old_refused": true,
+  "tenant_sample_size": 11,
+  "termination_instant": "2026-12-01 17:56:01.430959+00",
+  "verifiers_changed_exactly_in_scope": true
+}

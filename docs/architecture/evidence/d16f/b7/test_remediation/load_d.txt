@@ -1,0 +1,2 @@
+load: 8 host + 4 container workers, at most 3000s
+load: stopped

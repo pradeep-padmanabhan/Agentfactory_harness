@@ -1,0 +1,21 @@
+== mutation: swallow (expected: the corrected test FAILS)
+b7 negative control: write_required mutated (swallow)
+        # reserve connection during setup (which failed under host load). Budget, reserve,
+E               Failed: DID NOT RAISE AuditUnavailableError
+tests\test_f72_reserve_and_finalize.py:263: Failed
+1 failed in 1.87s
+== mutation: leak (expected: the corrected test FAILS)
+b7 negative control: write_required mutated (leak)
+        # reserve connection during setup (which failed under host load). Budget, reserve,
+tests\test_f72_reserve_and_finalize.py:264: 
+E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted
+1 failed in 1.69s
+== mutation: uncounted (expected: the corrected test FAILS)
+b7 negative control: write_required mutated (uncounted)
+        # reserve connection during setup (which failed under host load). Budget, reserve,
+E               assert 0 == 1
+E                +  where 0 = <panasa_providers_postgres.audit_stores.PgAuditSink object at 0x0000021D0009BA40>.failed_required
+tests\test_f72_reserve_and_finalize.py:266: AssertionError
+1 failed in 1.24s
+== control: no mutation (expected: PASSES)
+1 passed in 1.76s

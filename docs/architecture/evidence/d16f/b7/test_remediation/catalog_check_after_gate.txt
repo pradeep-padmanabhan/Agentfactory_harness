@@ -1,0 +1,11 @@
+pre-rotation tenant logins: 1166
+pre-rotation tenant logins missing now: 0 PASS
+tenant logins added after the rotation (excluded below): 60
+memberships of the added logins (excluded below): 60
+roles (existing roles): f90b5f042ee3d185d205cc6c9e7f0504 vs baseline f90b5f042ee3d185d205cc6c9e7f0504 PASS
+memberships (existing roles): 2eca597c30bd172f87a9bd120f587b03 vs baseline 4d6764bfcf75597710695b91c40e6cd8 FAIL
+database privileges: f5330da76babe74045cdeb0df7e27968 vs baseline f5330da76babe74045cdeb0df7e27968 PASS
+schema and object privileges: panasa: 0b99b4b0b0aea87254935949a1a4b4fb vs baseline 0b99b4b0b0aea87254935949a1a4b4fb PASS
+schema and object privileges: panasa_devact_0019: c337adaa6df2ceb8a0f1cead4bfc5c82 vs baseline c337adaa6df2ceb8a0f1cead4bfc5c82 PASS
+RESULT: FAIL
+exit 1

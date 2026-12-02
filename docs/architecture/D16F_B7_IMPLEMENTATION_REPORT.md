@@ -1,16 +1,21 @@
 # D16F B7: implementation report (for architecture review)
 
-Approved scope: the B7 Remediation Approval (2026-11-30). Local code corrections, local
-validation, a disposable-database rotation rehearsal and a narrowly scoped Terraform provider
-alignment.
+Approved scope:
+- the B7 Remediation Approval (2026-11-30): local code corrections, local validation, a
+  disposable-database rotation rehearsal and a narrowly scoped Terraform provider alignment;
+- the B7 Local Credential Rotation Execution Approval, **AR-20261201-B7-ROTATION-01**: rotation
+  of the local cluster on port 55532 only, executed on 2026-12-01 (§4.7);
+- the B7 Controlled Test Setup Remediation Approval, **AR-20261202-B7-TEST-01**: a narrowly
+  scoped correction of one test, local validation and B7 documentation closure (§4.8).
 
 **Not done (still on hold):**
-- active rotation of any database credential (§4.6 asks for that approval);
+- additional credential rotation;
+- unrelated production code changes;
+- AWS deployment or AWS credential changes;
 - external downloads;
 - persistent database migrations;
 - container base refresh;
 - CI activation;
-- AWS deployment;
 - vulnerability exceptions;
 - Git push and merge.
 
@@ -26,7 +31,8 @@ Tests use synthetic canary values, and the rotation rehearsal uses synthetic sec
 |---|---|
 | B7-A credential exposure prevention | implemented; 16 regression tests, each with a negative control where applicable; full gate: see §6 |
 | B7-B credential architecture review | done (§3); no production weakness requiring a separate proposal; two production recommendations |
-| B7-C controlled rotation | procedure hardened and rehearsed on a disposable cluster: 7 of 7 scenarios pass, 0 secret occurrences in 36 outputs. **Execution not performed; approval requested (§4.6).** |
+| B7-C controlled rotation | procedure hardened and rehearsed on a disposable cluster: 7 of 7 scenarios pass, 0 secret occurrences in 36 outputs. **Executed 2026-12-01 (AR-20261201-B7-ROTATION-01): 5 administrative + 1,166 tenant logins rotated, PASS (§4.7). Inventory reconciled (§4.8).** |
+| B7 test-setup remediation | `test_mandatory_audit_raises_when_it_cannot_be_committed`: setup and cleanup no longer depend on its 0.3 s and 0.1 s budgets; behaviour, timeouts and assertions unchanged; 24/24 under controlled load; negative controls 3/3 detected (§4.8) |
 | B7-D Terraform provider consistency | `security-trust` and `k2_trust` aligned to 6.73.0 (the existing locked version); equivalence shown; no download |
 | ClamAV maintenance design | updated with the six requested items (design only) |
 
@@ -140,7 +146,7 @@ proposal is required; these close gaps):
 - **R-3:** the local derivation scheme must never be used outside local tests. A test helper
   could refuse to run when the target is not the loopback local cluster.
 
-## 4. B7-C: controlled credential rotation (prepared and rehearsed; NOT executed)
+## 4. B7-C: controlled credential rotation (rehearsed; executed 2026-12-01 under AR-20261201-B7-ROTATION-01, results in §4.7)
 
 ### 4.1 Changes to `deploy/local/rotate_local_secrets.py`
 
@@ -300,9 +306,12 @@ PostgreSQL does not end existing sessions when a password changes (§3). The pro
 - At the latest snapshot there were **no active client sessions** on the persistent cluster
   (`role_inventory_before_rotation.txt`).
 
-### 4.6 Exact active credential rotation execution plan (approval requested)
+### 4.6 Exact active credential rotation execution plan (as approved)
 
-**Not executed.** Approval requested to rotate every local credential of the persistent cluster
+**Approved** as AR-20261201-B7-ROTATION-01 and **executed** on 2026-12-01; results in §4.7.
+The plan below is kept as submitted, except for the correction marked "Erratum".
+
+The plan: rotate every local credential of the persistent cluster
 `panasa-local-postgres-1` (scope §4.3). Run as the local operator on this workstation, from
 `packages/providers-postgres`, with `PANASA_PG_PORT=55532`. No AWS, no download, no migration.
 
@@ -320,7 +329,7 @@ PostgreSQL does not end existing sessions when a password changes (§3). The pro
 |---|---|---|---|
 | 1 | `.venv/Scripts/python.exe ../../deploy/local/persistent_db_fingerprint.py` | same as `db_fingerprint_after.txt` | `fingerprint_before.txt` |
 | 2 | `.venv/Scripts/python.exe ../../deploy/local/rotate_local_secrets.py --port 55532 --evidence <dir>/dry_run_before.json` | `result: PASS`; scope as §4.3 (count may differ); 0 other logins; current credentials authenticate; no staged rotation | `dry_run_before.json` |
-| 3 | `.venv/Scripts/python.exe ../../deploy/local/rotate_local_secrets.py --execute --approval-ref <APPROVAL-ID> --port 55532 --evidence <dir>/rotation.json` | `result: PASS`; one transaction (SCRAM verifiers over peer stdin); 5 files rewritten in place; in-scope sessions terminated, 0 remaining; restart healthy; old credentials refused, new authenticate (all 5 administrative by login; tenants by login for every 10th, about 117 of 1,166); verifier change confirmed for **every** in-scope login and no other; catalog unchanged | `rotation.json`, console |
+| 3 | `.venv/Scripts/python.exe ../../deploy/local/rotate_local_secrets.py --execute --approval-ref <APPROVAL-ID> --port 55532 --evidence <dir>/rotation.json` | `result: PASS`; one transaction (SCRAM verifiers over peer stdin); 5 files rewritten in place; in-scope sessions terminated, 0 remaining; restart healthy; old credentials refused, new authenticate (all 5 administrative by login; tenants by login for a sample, see Erratum); verifier change confirmed for **every** in-scope login and no other; catalog unchanged | `rotation.json`, console |
 | 3a | **Only if step 3 is interrupted or fails:** the same command with `--recover` instead of `--execute` | `--recover` decides from the database (§4.4): completes a committed rotation, or discards an uncommitted staging | `recover.json` |
 | 4 | `.venv/Scripts/python.exe ../../deploy/local/persistent_db_fingerprint.py` | identical to step 1 | `fingerprint_after.txt` |
 | 5 | Dry run again, as step 2 | catalog digests equal to step 2 (no other process may create roles in between); current (new) credentials authenticate | `dry_run_after.json` |
@@ -349,6 +358,192 @@ verifiers. All evidence goes through `scrub_text` and is checked in step 6.
 - The exposed credentials stay restricted to the local loopback cluster.
 - They are not used for AWS or for any external deployment. No AWS stack or pipeline
   references them.
+
+**Erratum (found during execution, 2026-12-01).** The submitted step 3 said tenants are
+checked by login "for every 10th, about 117 of 1,166". That described the code wrongly. The
+script samples `tenants[:: len(tenants) // 10]`, a stride of 116, which gives **11** logins.
+The code was not changed. The gap was closed after the rotation by a broader read-only check
+that authenticated **every** tenant login with its new credential (§4.7).
+
+### 4.7 Execution results (AR-20261201-B7-ROTATION-01)
+
+Executed on 2026-12-01 against `panasa-local-postgres-1` (loopback `127.0.0.1:55532` only).
+Evidence: `evidence/d16f/b7/rotation_execution/`. No credential value, verifier or password
+hash appears in this section or in that evidence.
+
+**Pre-execution safeguards (all met before step 3):**
+
+| Safeguard | Result |
+|---|---|
+| Target exclusively local | container `panasa-local-postgres-1`, port bound to `127.0.0.1:55532`; no AWS endpoint involved |
+| Rehearsals passed | `rotation_rehearsal/`: s0 and s6 PASS; s1–s5 each interrupted or failed, and each recovered to PASS |
+| Scope equals the reviewed inventory (§4.3) | 5 administrative logins, none missing; 1,166 tenant logins (decider 293, factory 293, relay 264, runtime 316); 0 other logins |
+| Fingerprints captured | `fingerprint_before.txt` identical to the reviewed `db_fingerprint_after.txt`; catalog digests in `dry_run_before.json` |
+| Read-only dry run | `dry_run_before.json`: PASS; current credentials authenticate; no staged rotation |
+| No concurrent activity | no client session other than the operator's own; no gate, test, service or worker process running; mains power |
+| Recovery material protected | staging directory `deploy/local/secrets/.rotation-pending/` is git-ignored; the script never prints or records values (`secret_values_recorded: false`) |
+
+**Rotation (step 3): `result: PASS`, exit 0, no interruption, `--recover` not needed.**
+
+| Check | Result |
+|---|---|
+| Committed in one transaction | 5 administrative + 1,166 tenant logins; SCRAM-SHA-256 verifiers over peer `psql` stdin |
+| Secret files | all 5 rewritten in place (`pg_bootstrap`, `pg_migrator`, `pg_ops`, `pg_provisioner`, `pg_secadmin`); staging cleared |
+| Existing sessions | 1 terminated (sessions started at or before the termination instant); 0 remaining for rotated roles |
+| Container restart | restarted once; healthy; health check with the mounted secret passes; new bootstrap credential authenticates after restart |
+| Administrative logins | before: old authenticates 5/5. After: **old refused 5/5, new authenticates 5/5** |
+| Tenant sample (script) | 11 logins covering **all four workloads** (decider 4, factory 2, relay 1, runtime 4): old refused, new authenticates |
+| Every in-scope login | password verifier changed for **every** in-scope login and for no other role (`verifiers_changed_exactly_in_scope`) |
+| `panasa_devact_0019` | new credential authenticates |
+| Catalog | unchanged (roles, memberships, database privileges, schema) |
+
+**Supplementary verification of every tenant login** (`verify_all_tenants.py`, read-only; it uses
+the rotation script's own `derived` and `authenticates` functions and prints counts only):
+**1,166 of 1,166** tenant logins authenticate with their new credential (decider 293, factory
+293, relay 264, runtime 316); 0 refused. This covers the gap described in the §4.6 Erratum.
+Old-credential rejection cannot be retested beyond the script's sample, by design: the old
+provisioner value no longer exists anywhere. Rejection for every login rests on the verifier
+change confirmed for every in-scope login.
+
+**Interruption safety (approval §3).** No interruption happened during the rotation, so
+recovery was not used. Each interruption class the approval names was rehearsed on the
+disposable cluster, and each recovered forward without restoring the old values:
+
+| Interruption class | Rehearsal | Recovery outcome |
+|---|---|---|
+| Database committed, secret files not fully updated | s3 (after commit), s4 (mid file rewrite) | completed forward from the staged new values |
+| Values staged, database transaction not committed | s1 (failure inside the transaction), s2 (after staging) | staging discarded; the then-current credentials stay valid; nothing changed |
+| Partial secret-file replacement | s4 | files completed from staging; all five consistent |
+| Session termination or container restart interrupted | s5 (after file rewrite) | sessions terminated and restart completed |
+
+The secret files are rewritten only **after** the transaction commits, so "files updated but
+database not committed" cannot arise in the live files. The closest real case is
+staged-but-uncommitted (s1, s2). Recovery never restores compromised values. If neither
+credential set authenticated, the script stops and asks for manual resolution over the peer
+path; that state did not occur.
+
+**Post-rotation validation:**
+
+| Step | Result |
+|---|---|
+| 4. Data fingerprint | `fingerprint_after.txt` **identical** to step 1 (`panasa`: 0 migrations, 0 tables; `panasa_devact_0019`: 23 migrations, 55 tables, 89 rows, same fingerprint) |
+| 5. Dry run | PASS; catalog digests **equal** to step 2 (roles, memberships, database privileges, all three schemas); scope equal; new credentials authenticate; nothing staged. Only password verifiers changed, and they are outside the digests. |
+| 6. Exposure scan for the new values | **CLEAN**: working tree 3,358 files, git objects 4,643 (including unreachable ones and commit messages), temp area `E:\pgt` 1,830 files; 5 administrative and 1,166 derived tenant values checked. The old values were checked by the pre-rotation scans (CLEAN, §6) and no longer exist in the secret files. This is local exact-value matching, not a formal Gitleaks or TruffleHog scan. |
+| 7. Complete gate | **FAILED (not met).** Attempt 2: 10 of 11 suites passed; providers-postgres had 726 passed and 1 failed, `test_mandatory_audit_raises_when_it_cannot_be_committed`, in its setup line (100 ms connection-open budget). This is the same timing failure as the pre-rotation run on 2026-12-01. The test passed 5 of 5 times in isolation on the new credentials, and the SCRAM iteration count is unchanged at 4096. The test was not modified for that run. See `rotation_execution/gate_attempt2/ANALYSIS.md`. **Superseded by §4.8:** the test setup was corrected under AR-20261202-B7-TEST-01 and the complete gate was rerun from the beginning. |
+
+**Gate attempt 1 was interrupted by the environment, not by a test.** It started at 23:42 IST
+on the new credentials and passed 10 suites:
+- runtime-core 1,615; rag-engine 65; agent-harness 735 (3 skipped); model-gateway 109;
+- providers-local 108; providers-aws 735 (42 skipped); langgraph-adapter 42;
+- runtime 399 (1 skipped); decision-authority 312.
+
+At 00:34 IST the laptop entered system sleep (Windows Kernel-Power event 42), and Docker Desktop
+was no longer running on wake. No test failed and no failure file was produced.
+
+After restarting Docker Desktop:
+- the persistent databases were identical to step 1 (`fingerprint_after_interruption.txt`);
+- the new credentials still authenticated, and nothing was staged (`dry_run_after_interruption.json`).
+
+The interrupted run left one disposable test database (`panasa_f_78a0cfa7e58a`) and 27 test
+tenants. Those tenants were created after the rotation, from the new provisioner credential.
+Attempt 2 ran the same gate command under a Windows keep-awake request
+(`SetThreadExecutionState`; the gate command and environment are unchanged). Its start-up
+cleanup dropped exactly that disposable database. Evidence:
+`gate_attempt1_interrupted_by_sleep/`, `gate_attempt2/`.
+
+### 4.8 Test-setup remediation and inventory reconciliation (AR-20261202-B7-TEST-01)
+
+Evidence: `evidence/d16f/b7/test_remediation/`. Full analysis: `ANALYSIS.md`. Exact change:
+`test_change.diff`. The failed gate evidence is preserved unchanged:
+- `gate_attempt2_failed_timing_test/` (pre-rotation);
+- `rotation_execution/gate_attempt2/` (post-rotation).
+
+**Root cause, confirmed.**
+- The failure was in **setup**. The pool opened only one connection at creation (`min_size=1`).
+  The reserve connection was opened lazily inside `acquire(critical=True)`, within the same
+  0.1 s `critical_wait` that governs the behaviour under test.
+- Under controlled CPU load the original test failed at that line 3/3 (16 host + 16 container
+  workers) and 6/6 (8 + 4).
+- It is independent of the rotation: it also failed before the rotation; all 1,211 SCRAM
+  verifiers use 4,096 iterations; and it passed 5/5 in isolation on the new credentials.
+- No product defect. The pool fails closed by design, and `write_required` maps any failure
+  to `AuditUnavailableError`. Production budgets default to 2 s (normal) and 5 s (critical).
+- The test owner confirmed the original intent before the change: with budget and reserve
+  full, a mandatory audit write raises the typed `audit_unavailable`, is counted, and claims
+  no persistence.
+
+**Second sensitivity found during validation (cleanup).**
+- With the setup-only correction, the test failed 3/12 (extreme load) and 1/12 (moderate load),
+  always after every assertion had passed.
+- The failure was in the cleanup `pool.release()`. asyncpg resets the connection (`RESET ALL`
+  and so on) within the acquire's timeout, here 0.3 s, and so does the final "nothing claimed"
+  read.
+- The test owner confirmed extending the correction to cleanup.
+- This is recorded as an observation, not a product defect (production timeouts are 2 s and
+  5 s).
+
+**Change (test code only, `packages/providers-postgres/tests/test_f72_reserve_and_finalize.py`).**
+1. `_reserved_pools` gains an optional `min_size` (default 1, so the other tests are unchanged).
+2. This test creates its budget pool with `min_size=2`, so both connections are opened when
+   the pool is created and not timed.
+3. The asserted section is wrapped in `try`/`finally`, so the held connections are always
+   released.
+4. Those releases use `_CLEANUP_TIMEOUT = 10.0`, used only for cleanup and verification reads.
+5. "Nothing claimed" is read after the budget pool is closed, on a separate one-connection
+   verification pool.
+
+Unchanged:
+- budget 2 with reserve 1;
+- `critical_wait=0.1` and the normal acquire timeout of 0.3 s;
+- the exception and its code, and every assertion;
+- no retries, skips, xfail markers or exception suppression;
+- no production file.
+
+**Validation.**
+
+| Step | Result |
+|---|---|
+| Original setup failure reproduced under controlled load | yes: 3/3 and 6/6 |
+| Corrected test reaches the intended behaviour | yes: the typed-exception, code and counter assertions run and pass |
+| Negative controls (in memory, command-line plugin): failure swallowed / raw pool error leaked / failure not counted | **3/3 detected** (`DID NOT RAISE`; `PoolExhaustedError` escapes; `assert 0 == 1`). No hang, so connections are released on failure. |
+| Final test, moderate load (8 host + 4 container busy workers, 8 CPUs) | **12/12 passed** |
+| Final test, extreme load (16 + 16, about 4× oversubscribed) | **12/12 passed** |
+| Focused F7.2 tests: providers-postgres (mandatory audit, journal settlement, migration 0028, ambiguous commit, recovery identity and floor, run audit export) | **73 passed** |
+| Focused F7.2 tests: agent-harness (run integrity, run interruption, standard recovery, tool journal, tool idempotency, resume, expired pauses) | **187 passed** |
+| Complete providers-postgres suite | **727 passed**, 0 failed |
+| Complete repository gate, from the beginning (`test_remediation/gate/`), 2026-12-02 17:15 UTC, on mains power | **ALL GATES PASSED (including tracing-on).** runtime-core 1615; rag-engine 65; agent-harness 735 (3 skipped); model-gateway 109; providers-local 108; providers-aws 735 (42 skipped); langgraph-adapter 42; runtime 399 (1 skipped); decision-authority 312; control-plane 362 (1 skipped); **providers-postgres 727, 0 failed**; harness-on-LangGraph 737 (1 skipped), outbound attempts 0; tracing-on 372 failures, all explained by refusal, 0 unexplained. Cleanup dropped 0 before and after. |
+| Code tree under test | `30f9b3ff67ab11a704291a4384d9c9997762a541aea0dbf34517f5882a1640f0`, 1,415 files, excludes `docs/` (`test_remediation/tree_digest_after_gate.txt`). The only code difference from `82d4946` is the test file. No code changed after the gate started. |
+| Persistent databases after the gate | fingerprints **identical** to the pre-rotation baseline: `panasa` `e3b0c442…` (empty), `panasa_devact_0019` `5cead44c…` (23 migrations, 55 tables, 89 rows) (`fingerprint_after_gate.txt`) |
+| Roles, grants and schemas after the gate (`catalog_unchanged_check.py`) | roles `f90b5f04…`, database privileges `f5330da7…`, schema and object privileges of `panasa` `0b99b4b0…` and `panasa_devact_0019` `c337adaa…`: all **identical** to the pre-rotation baseline. 0 pre-rotation tenant logins missing. 60 test-tenant logins were added by post-rotation gate runs (excluded; 60 memberships, all to the workload group roles). (`catalog_check_after_gate.txt`) |
+| Tenant memberships after the gate | The rotation script's membership digest is order-sensitive. Its `ORDER BY 1` is a constant inside the aggregate, so rows are read in heap order. The digest differs (`2eca597c…` vs `4d6764bf…`) because the f72 test re-provisioned one existing test tenant, rewriting its 2 membership rows. Restoring those 2 rows to position 2334 reproduces the baseline digest exactly, so the **membership set is unchanged** and only the physical order differs (`membership_order_check.py`, `membership_order_after_gate.txt`, PASS). |
+| Final credential scan (local exact-value matching, not Gitleaks or TruffleHog) | First scan: working tree 0, git objects 0, and 7 matches in `E:\pgt`, all inside this gate's pytest `tmp_path` directories (`pytest-504`). They are password files that unchanged decision-authority tests write by design (`world.py:541`, `test_relay.py:231`), copying the production secret-file mount for the CLI under test. Output preserved (`secret_scan_after_gate_with_pytest_tmp.txt`). After removing that gate's three pytest temp directories: **CLEAN**: working tree 3,395, git objects 4,643, `E:\pgt` 1,967 files; 5 administrative and 1,226 derived tenant values checked (`secret_scan_final.txt`). |
+
+**Credential inventory reconciliation** (`test_remediation/credential_reconciliation.md`,
+counts and opaque identifiers only).
+
+- **1,066 vs 1,166.**
+  - "1,066" appears only in the prose of `D16F_B7_REMEDIATION_PLAN.md` and was never measured.
+    The measured count on 2026-11-30 was 1,086 (`persistent_comparison.md`).
+  - One gate run then added 20 tenants per workload: roles are cluster-wide and outlive the
+    disposable databases. That gives 1,166, which matched both the pre-rotation inventory and
+    the script's own inventory at execution.
+- **1,211 hashes vs 1,171 rotated.**
+  - The 1,211 entries are 5 administrative plus 1,206 tenant logins (decider 303, factory 303,
+    relay 274, runtime 326). The other 21 roles (6 Panasa group roles and 15 PostgreSQL
+    built-ins) have no password.
+  - All 1,166 pre-rotation tenant logins are still present, and **40 were added** after the
+    rotation: 10 tenants × 4 workloads, created by the post-rotation gate runs.
+  - Those 40 are outside the affected scope. They did not exist when the provisioner secret was
+    exposed, and they were derived from the rotated secret.
+- **New credential authenticates for every tenant login: 1,206 of 1,206, 0 refused**
+  (`tenant_auth_after_remediation.txt`).
+- **Administrative logins.** All 5 were replaced, the old values were rejected 5/5 and the new
+  ones accepted 5/5 (`rotation.json`).
+- **Sessions.** None remains from before the termination instant (0), and the postmaster was
+  last started on 2026-12-02 09:54 UTC.
+- **Nothing in scope remains unrotated.** No further approval is needed.
+- After the final gate, 60 logins (15 tenants × 4) post-date the rotation, because the gate
+  added 20 more. They are outside scope for the same reason.
 
 ## 5. B7-D: Terraform provider consistency
 
@@ -452,13 +647,24 @@ of them, but it is inside the tree digest. The committed tree therefore differs 
 - **Attempt 3: invalid.** The machine was on battery with the CPU throttled: decision-authority
   took 518 s instead of 145–172 s, and one 30 s start timeout expired.
 
-Attempt 4 is the valid, complete gate. No test, timeout or assertion was changed between
-attempts.
+Attempt 4 is the valid, complete gate for the original B7 change. No test, timeout or assertion
+was changed between attempts.
+
+**Gates after the rotation:**
+- Post-rotation attempt 2 (2026-12-02) failed on the same timing test. It is preserved in
+  `rotation_execution/gate_attempt2/`.
+- After the approved test-setup correction (§4.8), the complete gate was rerun from the
+  beginning and **passed** (§4.8). That run is the current valid gate for B7.
 
 ## 7. Commit and remaining blockers
 
 **Commit.**
-- One local commit on top of `66d50ad`. Not pushed, not merged.
+- Original B7 change: local commit `82d4946` on top of `66d50ad`, followed by documentation
+  commits `b55a1fa` and `a77eca3`.
+- B7 closure (AR-20261202-B7-TEST-01): one further local commit with the test correction, this
+  report, the F7 acceptance and readiness-plan updates and the rotation and remediation
+  evidence.
+- Not pushed, not merged.
 - A commit cannot contain its own ID. The ID, together with the `tree_digest.py head` result on
   the commit, is recorded in the review submission and in the uncommitted file
   `evidence/d16f/b7/commit_record.txt`.
@@ -472,14 +678,22 @@ attempts.
 | B3 | Evaluation-only `filelock` HIGH open |
 | B4 | Registry signing not exercised |
 | B5 | K-1, K-2, C-1, PV-K1, O1, DB-A, H-6, TS-1 open |
-| B7 | Code, test, design and Terraform parts done; **active rotation of all local credentials awaits execution approval (§4.6)** |
+| B7 | **All closure requirements met; submitted for architecture review.** Rotation executed (§4.7); test setup corrected; complete gate passed; inventory reconciled; fingerprints, roles, grants and memberships unchanged; final credential scan clean (§4.8) |
 
 **Findings for decision (nothing changed):**
 - `deploy/aws/k1_signing/.terraform.lock.hcl` locks provider 6.72.0 (constraint `~> 6.0`).
   Aligning it to 6.73.0 was outside "only the affected lock files".
-- Two tests in providers-postgres have host-load or clock-skew sensitivity in their own design:
-  a 100 ms setup budget to open a connection, and a zero-margin cross-clock timestamp.
-  Notes for the test owners are in `evidence/d16f/b7/gate_attempt2_failed_timing_test/ANALYSIS.md`.
+- The 100 ms setup sensitivity of `test_mandatory_audit_raises_when_it_cannot_be_committed`
+  is remediated (§4.8).
+- One sensitivity remains, not changed: a zero-margin cross-clock timestamp assertion in
+  providers-postgres. It is not in B7's approved scope. Notes:
+  `evidence/d16f/b7/gate_attempt2_failed_timing_test/ANALYSIS.md`.
+- Observation (§4.8): asyncpg bounds a connection's release-time reset by the timeout of the
+  acquire that obtained it. Production budgets (2 s / 5 s) leave margin, but any caller using
+  very small acquire budgets inherits the same exposure.
+- Pytest `tmp_path` directories keep tenant password files written by decision-authority tests
+  until pytest rotates them out. They are local only, but should be considered in the CI
+  secret-scan design (B2).
 - Leftover `pt_*` test-tenant logins accumulate in the shared local cluster (+80 per gate
   run). Cleaning them up would shrink the rotation scope; it needs its own approval
   (`persistent_comparison.md`).

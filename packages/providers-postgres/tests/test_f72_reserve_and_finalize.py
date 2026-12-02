@@ -43,6 +43,9 @@ from tests.test_runtime_stores import tenant_pools
 
 TENANT = "tenant-f72-reserve"
 CTX = make_ctx(tenant_id="tenant-f72-final")
+_CLEANUP_TIMEOUT = 10.0
+"""Test cleanup and verification reads only (B7, AR-20261202-B7-TEST-01); never a timeout of
+the behaviour under test."""
 
 
 async def _reserved_pools(
@@ -52,11 +55,13 @@ async def _reserved_pools(
     reserved: int = 1,
     wait: float = 0.3,
     critical_wait: float = 0.5,
+    min_size: int = 1,
 ) -> SingleTenantPools:
     return SingleTenantPools(
         TENANT,
         await database.tenant_settings(TENANT, "runtime"),
         application_name="test-f72-reserve",
+        min_size=min_size,
         max_size=max_size,
         acquire_timeout=wait,
         reserved_connections=reserved,
@@ -247,20 +252,35 @@ async def test_mandatory_audit_is_committed_while_normal_admissions_are_refused(
 async def test_mandatory_audit_raises_when_it_cannot_be_committed(
     database: ProvisionedDatabase,
 ) -> None:
-    pools = await _reserved_pools(database, max_size=2, reserved=1, critical_wait=0.1)
+    # Setup (B7, AR-20261202-B7-TEST-01): BOTH connections of the budget are opened when the
+    # pool is created (min_size=2, not timed), so the 0.1 s critical wait governs only the
+    # behaviour under test, the refused mandatory audit write, and not the opening of the
+    # reserve connection during setup (which failed under host load). Budget, reserve,
+    # timeouts and assertions are unchanged.
+    # Cleanup and the final read (same approval) do not run under the 0.3 s budget either:
+    # asyncpg's release resets the connection within the acquire timeout, which under host
+    # load could expire after every assertion had passed. Held connections are released with
+    # a cleanup timeout, and "nothing claimed" is read on a separate verification pool.
+    pools = await _reserved_pools(database, max_size=2, reserved=1, critical_wait=0.1, min_size=2)
     try:
         pool = await pools.pool(TENANT)
         held = [await pool.acquire(), await pool.acquire(critical=True)]  # reserve full too
-        sink = PgAuditSink(pools)
-        with pytest.raises(AuditUnavailableError) as raised:
-            await sink.write_required(_event("evt-f72-lost"))
-        assert str(raised.value) == "audit_unavailable"  # a code only
-        assert sink.failed_required == 1
-        for connection in held:
-            await pool.release(connection)
-        assert await _audit_count(pools, TENANT, "evt-f72-lost") == 0  # nothing claimed
+        try:
+            sink = PgAuditSink(pools)
+            with pytest.raises(AuditUnavailableError) as raised:
+                await sink.write_required(_event("evt-f72-lost"))
+            assert str(raised.value) == "audit_unavailable"  # a code only
+            assert sink.failed_required == 1
+        finally:
+            for connection in held:
+                await pool.release(connection, timeout=_CLEANUP_TIMEOUT)
     finally:
         await pools.close()
+    verify = await _reserved_pools(database, max_size=1, reserved=0, wait=_CLEANUP_TIMEOUT)
+    try:
+        assert await _audit_count(verify, TENANT, "evt-f72-lost") == 0  # nothing claimed
+    finally:
+        await verify.close()
 
 
 async def test_mandatory_audit_raises_when_the_database_is_unreachable(

@@ -1,0 +1,22 @@
+load: 8 host + 4 container busy workers (8 CPUs), started 2026-12-02T11:52:57Z
+ORIGINAL run 1 start 11:52:59 end 11:53:47 load_active=yes: tests\test_zz_b7_original_tmp.py:253:  E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted 1 failed in 30.80s 
+ORIGINAL run 2 start 11:53:47 end 11:54:53 load_active=yes: tests\test_zz_b7_original_tmp.py:253:  E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted 1 failed in 36.92s 
+ORIGINAL run 3 start 11:54:53 end 11:55:35 load_active=yes: tests\test_zz_b7_original_tmp.py:253:  E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted 1 failed in 22.24s 
+ORIGINAL run 4 start 11:55:35 end 11:56:26 load_active=yes: tests\test_zz_b7_original_tmp.py:253:  E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted 1 failed in 28.30s 
+ORIGINAL run 5 start 11:56:28 end 11:57:11 load_active=yes: tests\test_zz_b7_original_tmp.py:253:  E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted 1 failed in 26.43s 
+ORIGINAL run 6 start 11:57:13 end 11:58:21 load_active=yes: tests\test_zz_b7_original_tmp.py:253:  E               panasa_providers_postgres.pools.PoolExhaustedError: critical_connections_exhausted 1 failed in 40.45s 
+ORIGINAL summary: 0 passed, 6 failed of 6
+CORRECTED run 1 start 11:58:22 end 11:59:14 load_active=yes: tests\test_f72_reserve_and_finalize.py:269:  E               TimeoutError 1 failed in 35.03s 
+CORRECTED run 2 start 11:59:14 end 11:59:57 load_active=yes: 1 passed in 22.18s 
+CORRECTED run 3 start 11:59:58 end 12:00:38 load_active=yes: 1 passed in 23.15s 
+CORRECTED run 4 start 12:00:39 end 12:01:23 load_active=yes: 1 passed in 24.80s 
+CORRECTED run 5 start 12:01:23 end 12:02:15 load_active=yes: 1 passed in 27.55s 
+CORRECTED run 6 start 12:02:16 end 12:02:57 load_active=yes: 1 passed in 21.23s 
+CORRECTED run 7 start 12:02:57 end 12:03:28 load_active=yes: 1 passed in 22.42s 
+CORRECTED run 8 start 12:03:29 end 12:03:53 load_active=yes: 1 passed in 15.12s 
+CORRECTED run 9 start 12:03:53 end 12:04:32 load_active=yes: 1 passed in 24.49s 
+CORRECTED run 10 start 12:04:33 end 12:05:18 load_active=yes: 1 passed in 24.85s 
+CORRECTED run 11 start 12:05:19 end 12:05:53 load_active=yes: 1 passed in 19.86s 
+CORRECTED run 12 start 12:05:54 end 12:06:29 load_active=yes: 1 passed in 21.22s 
+CORRECTED summary: 11 passed, 1 failed of 12
+temporary original copy removed: yes; finished 2026-12-02T12:06:32Z
