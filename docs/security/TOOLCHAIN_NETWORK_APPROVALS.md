@@ -1,6 +1,10 @@
 # Security toolchain - activities that need network access or approval
 
-Status: D16F F7 W6. **None of these has been performed.** Each needs the approval named in the
+Status: D16F F7 W6, updated 2026-12-03. Items 1-6 of section 1 and section 2 were performed
+under AR-1124-15 on 2026-11-27 (`docs/architecture/D16F_RELEASE_SECURITY_VALIDATION_REPORT.md`;
+tool versions there differ from the planned ones below: bandit 1.9.4, semgrep 1.136.0). Item 7
+(checkov, osv-scanner) and item 8 (ZAP) were **not** performed. The current request is
+`RELEASE_READINESS_APPROVAL_REQUEST.md` section R (requested, not authorised). Each item still needs the approval named in the
 last column before it is done. IDs N-x refer to `docs/architecture/D16F_F7_PLAN.md` §9.
 
 ## 1. Downloads (network approval; dependency approval where noted)

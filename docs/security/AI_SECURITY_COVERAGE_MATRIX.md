@@ -264,3 +264,18 @@ no-hidden-retry review (F7.2 report) covers the code that exists.
 | Security evidence: cross-account delivery by per-tenant exporters | Gap (decision required) → **Implemented (generator, custody); Terraform prepared** | Option A: per-tenant exporter roles confined to the tenant's run-audit stream in the bucket policy, KMS key policy and identity policy; every writer named; 25 tenants per bucket; live-policy custody check; KMS condition corrected to the bucket ARN (S3 Bucket Keys) | `PA/src/panasa_providers_aws/trust_audit_s3.py`; `TF/modules/audit_bucket`; `TF/environments/nonprod/security-evidence`; `PA/tests/test_tenant_exporters.py` |
 | Security evidence: run-audit export | Gap (worker not built) → **Implemented (local)** | Incremental, gap-safe, idempotent, monitored exporter of committed audit evidence; independent reconciliation with the existing verifier; end to end on real PostgreSQL + moto/AWS Emulator | `PP/src/panasa_providers_postgres/run_audit_export.py`; `PP/tests/test_run_audit_export.py`; `RT/tests/test_run_audit_export_pg.py` |
 | Runtime resilience: complete database outage | Partial → **Implemented (local), defect fixed** | A database outage answered 500; now a typed store failure (`DatabaseUnavailableError`) and a controlled refusal; admitted runs found and settled afterwards; no resend | `PP/src/panasa_providers_postgres/connection.py`, `pools.py`; `PP/tests/test_database_unavailable.py`; `RT/tests/test_f72_runtime_integrity.py` |
+
+## 13. Tracking update after B7 closure (AR-20261203-B7-CLOSURE-01, 2026-12-03; no status change)
+
+B7 is accepted and closed for local development. No row changes status. The remaining items are
+tracked, not remediated, in `docs/architecture/D16F_AWS_NONPROD_READINESS_PLAN.md` §17 (observation
+register) and §15 (B1–B4 plan):
+
+| Row | Observation | Register ID |
+|---|---|---|
+| S4 (secrets) | Formal Gitleaks and TruffleHog validation of the current tree is outstanding; the B7 scans were local exact-value matching, not formal scanner results | O-5 |
+| S4 / S3 | Pytest temporary directories keep test tenant password files; secure lifecycle and the CI scan scope are open | O-4 |
+| Data security (credentials) | Production tenant credentials independently generated (`tenancy.provision`, 256-bit) with tenant-scoped secret access; onboarding automation and AWS scoping validation open | O-6 |
+| Runtime resilience | asyncpg release-reset timeout bounded by small acquire budgets | O-1 |
+| Recovery (A5) | Distributed clock skew and the local zero-margin cross-clock assertion | O-2 (with TS-1) |
+| S3, S5, S6 | Container gate FAILED; workflow review items; registry signing; IaC scanning never executed | B1–B4, §15 |

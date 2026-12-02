@@ -426,6 +426,14 @@ the S3 Bucket Keys encryption-context behaviour, remain customer-account accepta
   - Report: `D16F_B7_IMPLEMENTATION_REPORT.md`; evidence: `evidence/d16f/b7/`.
   - The local credentials remain restricted to the loopback cluster and are never used for AWS
     or external deployment.
-- **Next milestone:** architecture review of the B7 closure, then controlled Git and CI
-  verification, then AWS non-production acceptance. B1–B5 remain open, and the container gate
-  stays FAILED.
+- **B7 finally accepted and closed for local development (2026-12-03,
+  AR-20261203-B7-CLOSURE-01)** on commits `d97f4f9` and `aa0cff2` (code tree `30f9b3ff…`,
+  identical to the tested tree). Not to be reopened, and no further credential rotation, unless a
+  genuine new regression or security finding is identified. B7's remaining observations
+  (asyncpg release-reset timeout, distributed clock skew, membership-digest ordering, pytest
+  temporary credential files, formal Gitleaks and TruffleHog validation, production tenant
+  credentials) are tracked in `D16F_AWS_NONPROD_READINESS_PLAN.md` §17.
+- **Next milestone:** architecture approval of the consolidated B1–B4 execution plan and the B5
+  dependency matrix (`D16F_AWS_NONPROD_READINESS_PLAN.md` §15–§19), then its phased execution,
+  then controlled Git and CI verification, then AWS non-production acceptance. B1–B5 remain open,
+  and the container gate stays FAILED.

@@ -5,6 +5,10 @@
 > approval it needs. The architecture is unchanged; single-agent **and** multi-agent orchestrator
 > functionality are both mandatory for the MVP.
 >
+> **Updated 2026-12-03 (AR-20261203-B7-CLOSURE-01):** B7 accepted and closed; the consolidated
+> B1–B4 execution plan (§15), the B5 dependency matrix (§16), the observation register (§17), the
+> remaining blockers (§18) and the proposed next approval (§19) added. Planning only.
+>
 > Inputs: `D16F_F7_CONSOLIDATED_ACCEPTANCE.md` (F7 closed locally), `D16F_RELEASE_SECURITY_VALIDATION_REPORT.md`,
 > `D16F_CONTAINER_VULNERABILITY_ASSESSMENT.md`, `D16F_F7_SECURITY_EVIDENCE_DEPLOYMENT.md`.
 
@@ -12,12 +16,12 @@
 
 | # | Blocker | Exit criterion |
 |---|---|---|
-| B1 | Container gate FAILED: fixable `libzstd1` HIGH (Trivy) + 82 HIGH without fix | `libzstd1` fixed (base re-pin); remaining HIGHs fixed, reduced (hybrid base, if approved) or individually excepted through the signed process — **no blanket acceptance** |
-| B2 | CI review items: trivy-action version, trufflehog `latest` image and verification egress, osv image by tag, gitleaks licence | workflow decisions recorded and applied |
-| B3 | Evaluation-only lock `filelock` HIGH | bumped (not shipped, but scanned) |
-| B4 | Registry signing not exercised | signed in the customer's registry with the customer key (step 4.3) |
+| B1 | Container gate FAILED (2026-11-27 scan of the `f84e427` images, DB now stale): fixable `libzstd1` HIGH (Trivy only) + 82 HIGH rows without fix (24 CVEs: 55 `wont-fix`, 27 `not-fixed`). The validated images predate the B6/B7 source changes, so they are **not** release candidates for the current tree. Plan: §15 phases 2–3 and 6 | `libzstd1` fixed (base re-pin); remaining HIGHs fixed, reduced (hybrid base, if approved) or individually excepted through the signed process — **no blanket acceptance**; images rebuilt and rescanned from the approved commit with a current database |
+| B2 | CI review items: trivy-action version, trufflehog `latest` image and verification egress, osv image by tag, gitleaks licence. Added 2026-12-03 (§15.D): CI semgrep/bandit versions differ from the locally verified ones and `pipx` installs are not hash-pinned; CI image build uses `--provenance=mode=max` (differs from the reproducible local build); Trivy secondary check fails only on CRITICAL, so a Trivy-only fixable HIGH (like `libzstd1`) passes; no SLSA provenance attestation in the deploy workflow; cosign transparency-log default undecided; pytest temporary credential files in the scan scope | workflow decisions recorded and applied (workflows still inactive); first `workflow_dispatch` run matches the local results |
+| B3 | Evaluation-only lock `filelock` HIGH (`packages/rag-engine/evaluation/semantic/uv.lock`, `filelock` 4.0.12, fixed in 4.2.1; `setuptools` Low, fixed in 84.1.0). Still open: a lock change is a dependency upgrade and needs PyPI access (both on hold) | bumped (not shipped, but scanned) with `uv lock` against the approved index; the 11 product locks unchanged |
+| B4 | Registry signing not exercised. Blob signing, SBOM and SLSA v1 provenance attestations were rehearsed with a disposable key on 2026-11-27 (`D16F_RELEASE_SECURITY_VALIDATION_REPORT.md` §8) | B4a: registry signing rehearsed locally (disposable key, local registry, if approved); B4b: signed in the customer's registry with the customer key (step 4.9) and verified before deployment |
 | B6 | ~~Full local gate FAILED: intermittent `test_processes_standard_recovery.py` failures.~~ **CLOSED for local development, 2026-11-30.** The cause was separate clock reads per sweep stage. Each sweep pass now uses one instant, and runs recovery cannot decide are deferred (`evidence/d16f/b6_remediation/REMEDIATION.md`). Recovery file: 10 valid runs, 270/270 passed. After the approved ClamAV signature refresh (daily v28197, verified), the **complete gate passed from the beginning** on the final tree, digest `849c4392…` (`evidence/d16f/b6_closure/B6_CLOSURE.md`). Distributed recovery / clock skew remains an AWS acceptance item (§5). | sweep-timing diagnosed ✔, cause fixed ✔, full gate passed ✔ |
-| B7 | `security-trust` aws provider lock 5.100.0 vs 6.73.0; local `panasa_provisioner` and `panasa_ops` passwords in pytest output. **2026-12-01: remediation implemented and validated locally** (`D16F_B7_IMPLEMENTATION_REPORT.md`): central sanitisation of connection errors plus defensive redaction (16 canary regression tests); tenant derivation confirmed local-only; `security-trust`/`k2_trust` aligned to 6.73.0 (the existing lock, equivalence shown); rotation rehearsed on a disposable cluster (7/7); complete gate passed (attempt 4); persistent data and schema unchanged. **2026-12-01: local rotation executed** (AR-20261201-B7-ROTATION-01; 5 administrative + 1,166 tenant logins). **2026-12-02: test-setup remediation (AR-20261202-B7-TEST-01); complete gate passed from the beginning; inventory reconciled; fingerprints, roles, grants and memberships unchanged; final local credential scan clean.** Submitted for architecture review (report §4.8). Credentials stay loopback-only and are never used for AWS. | lock aligned ✔; sanitisation + redaction + regression tests ✔; all local credentials rotated ✔; complete gate ✔; architecture review pending |
+| B7 | ~~`security-trust` aws provider lock 5.100.0 vs 6.73.0; local `panasa_provisioner` and `panasa_ops` passwords in pytest output.~~ **ACCEPTED AND CLOSED for local development, 2026-12-03 (AR-20261203-B7-CLOSURE-01)**, commits `d97f4f9` / `aa0cff2`, code tree `30f9b3ff…`. Remediation (sanitisation, redaction, 16 canary tests), provider alignment to 6.73.0, local rotation (AR-20261201-B7-ROTATION-01; 5 administrative + 1,166 tenant logins), test-setup remediation (AR-20261202-B7-TEST-01), complete gate, reconciliation, unchanged fingerprints, roles, grants and memberships, clean local credential scan (`D16F_B7_IMPLEMENTATION_REPORT.md`). Not to be reopened without a genuine new regression or security finding. Remaining observations: §17. Credentials stay loopback-only and are never used for AWS. | lock aligned ✔; sanitisation + redaction + regression tests ✔; all local credentials rotated ✔; complete gate ✔; architecture acceptance ✔ |
 | B5 | Open gates K-1, K-2, C-1, PV-K1, O1, DB-A, H-6, TS-1 | each closed or explicitly scoped out of non-production by its owner |
 
 ## 2. Controlled Git push and CI verification (next milestone)
@@ -173,11 +177,215 @@ access removed. Infrastructure destroy for non-production requires break-glass a
 | Can run in parallel | Depends on |
 |---|---|
 | B1 base remediation decision ∥ B2/B3 CI and lock fixes ∥ customer bootstrap (§3) | — |
-| B6 recovery-test diagnosis ∥ B7 lock/credential hygiene (B7 now also covers the local `panasa_ops` password seen in B6 diagnosis output) | — (B6 closed and accepted on 2026-11-30; B7 implemented and validated locally on 2026-12-01; rotation executed 2026-12-01; closure submitted for architecture review 2026-12-02) |
-| Controlled Git push + CI verification (§2) | B2, B6, B7 architecture acceptance |
+| ~~B6 recovery-test diagnosis ∥ B7 lock/credential hygiene~~ | — (B6 accepted 2026-11-30; B7 accepted and closed 2026-12-03, AR-20261203-B7-CLOSURE-01) |
+| Controlled Git push + CI verification (§2) | B2 decisions applied, TS-1, §15 phases 1–6 (B6 and B7 accepted) |
 | H-6 orchestrator implementation (local) ∥ real tool executor (DEP-INF-05) ∥ RAG/memory/HITL test preparation | — (local work; no AWS) |
 | Stacks 4.1–4.5 (customer + security-bootstrap) | §3 |
 | Stacks 4.6–4.11 | 4.1–4.5, B1, B4 |
 | AWS acceptance (§5–§8) and functional validation (§9) | 4.11 |
 | Performance baselines (§10) | §9 |
 | QA handover (§11) | all above |
+
+## 15. Consolidated B1–B4 execution plan (AR-20261203-B7-CLOSURE-01; for architecture approval)
+
+> **Planning only. Nothing in §15–§19 has been executed or is authorised by this document.** It
+> consolidates the remaining B1–B4 work into one ordered sequence. It does not replace the
+> existing documents: the release request (`docs/security/RELEASE_READINESS_APPROVAL_REQUEST.md`,
+> refreshed in its §R), the release validation report, the container assessment and this plan stay
+> authoritative for their own content.
+
+### 15.0 Starting point (measured on 2026-12-03, not assumed)
+
+| Fact | Consequence |
+|---|---|
+| N-1 to N-4 executed on 2026-11-27 (AR-1124-15). The verified tools are cached on the operator workstation: cosign 3.1.6, gitleaks 8.30.1, trufflehog 3.100.1, grype 0.120.1 (`2b09e745…`), syft 1.54.1 (`3eb5379b…`), Trivy 0.76.2 (`8f6bb947…`), bandit 1.9.4 and semgrep 1.136.0 (hash-locked wheels), the saved semgrep rule packs | These tools can be reused offline after re-checking their recorded digests and checksums. They do not need to be downloaded again |
+| The validated release images were built from `f84e427`. Since then 35 non-documentation files changed, including the `src/` trees of all three services and packages copied into their build contexts (B6 sweep fix, B7 sanitisation) | The 2026-11-27 images are **not** release candidates for the current tree. All three must be rebuilt from the approved commit |
+| The grype and Trivy databases were built on 2026-11-27 | Stale. A current database is needed before any result counts, and the inventory below must be re-measured |
+| Never executed locally: IaC scanning (checkov, `trivy config`), osv-scanner, registry signing, any CI run | These are new work, not reruns |
+| Last formal secret scan: gitleaks and trufflehog over the full history at `d362a70` (2026-11-27). Since then only B7's local exact-value scan (not a formal scan) | A formal Gitleaks and TruffleHog run on the current tree is outstanding (O-5) |
+| Base pin `python:3.12-slim@sha256:191083cd…` (built 2026-11-24); uv `0.12.3@sha256:2d890623…`; 11 hash-pinned product `uv.lock` files | Pins stay digest-based. A base change is a Dockerfile change only |
+
+**Approval classes used below:** [A] architecture decision · [L] local execution, no network ·
+[N] read-only external download · [B] base-image refresh and release build · [D] dependency
+upgrade · [G] Git push · [C] CI activation · [W] AWS · [X] vulnerability exception. Every class
+except [A] is on hold today.
+
+### 15.1 Ordered sequence
+
+| Phase | Activities | Blockers | Depends on | Approval | Effort (engineering days) | Exit evidence |
+|---|---|---|---|---|---|---|
+| 0 | Decisions D-1 to D-5 (§15.2) | B1–B4 | — | [A] | review only | decisions recorded in `DECISIONS_AND_CONFLICTS.md` |
+| 1 | Formal Gitleaks (history and working tree, `--redact`) and TruffleHog (`--no-verification --no-update`, history and filesystem) on the current tree; Bandit and Semgrep (saved packs, `--metrics=off`); the same formal secret scanners over the pytest temporary area (O-4 baseline, counts only); triage with the 2026-11-27 rules; check that no evaluation image carries a release tag | B2, O-5 | approval only (cached tools) | [L] | 1–1.5 | `evidence/d16f/b1b4/phase1/` (triage files, counts, no values) |
+| 2 | Read-only downloads of §R in the release request: scanner databases, Trivy checks bundle, checkov, osv-scanner and its offline database, base-image resolution, and the conditional items | B1, B3, B4a, scanning | D-1, D-3, D-5 | [N] (+[D] for B3) | 0.5–1 | `network_log.md`, `tools.md` update, digests and checksums |
+| 3 | Base re-pin commit (three Dockerfiles), then clean-checkout builds of runtime, control-plane and decision-authority, two builds each (byte-identical); SBOM; grype + `vuln_gate`; Trivy; review of Trivy-only fixable HIGH; comparison with 2026-11-27; evaluation-image non-promotion check. If D-1 = hybrid: variant build, smoke test, library-list owner recorded | B1 | 2 | [B] | 1–1.5 (slim); +3–5 (hybrid) | images, SBOMs, gate JSON, comparison table |
+| 4 | checkov 3.2.469 on `deploy/aws` (11 stacks and modules); `trivy config` with `trivy.yaml` (Terraform, Dockerfiles, compose); osv-scanner offline and Trivy fs on the 12 locks; triage with documented rationale | scanning | 2 | [L] | 1.5–3 (first IaC scan: finding count unknown) | scan outputs and triage files |
+| 5 | Signing rehearsal on the new digests with a disposable key: signature, SPDX SBOM and SLSA v1 provenance attestations; verification; negative tests (modified digest, wrong key, evaluation-image digest); keys destroyed. B4a in a local registry if D-5 = yes | B4a | 3 | [L] | 0.5–1 (+0.5 registry) | `signing/verification_results.txt` |
+| 6 | Complete gate from the beginning on the final tree; emulator suite; Terraform offline validate and tests; lock check; persistent-database fingerprints; tree digest before and after; final formal secret scan; container-gate result recorded as is | all | 3–5 | [L] | 0.5–1 (elapsed hours not counted) | gate output, digests |
+| 7 | Apply D-4 to the two **inactive** workflows; extend the workflow-pin test; no trigger added | B2 | 0, 6 | [A] then [L] | 1–2 | workflow diff, test |
+| 8 | Controlled Git push and one `workflow_dispatch` run of `d16e-verify` (§2); compare with phases 1–6 | B2 | 7, TS-1 | [G] + [C] | 1–2 | CI run record and comparison |
+| 9 | If residual HIGH remain after phase 3: prepare an individual, signed, time-limited, digest-specific exception package for review (none drafted until asked) | B1 | 3, D-2 | [X] | 1–2 (preparation) | exception drafts for the approver |
+| 10 | B4b: sign in the customer's registry with the customer key and verify before deployment (step 4.9) | B4 | §3, §4 | [W] | in AWS acceptance | customer pipeline evidence |
+
+```
+Phase 0 --> Phase 2 --> Phase 3 --> Phase 5 --+
+   |            +-----> Phase 4 --------------+--> Phase 6 --> Phase 7 --> Phase 8
+   |                                          |                              ^
+Phase 1 (can start on approval, no network) --+                        TS-1 -+
+Phase 3 --> Phase 9 (only if residual HIGH)        Phase 10 after AWS §3-§4
+```
+
+**What closes B1, stated plainly:** a base refresh fixes `libzstd1` and any Debian fixes
+published since 2026-11-27. It cannot remove the 55 `wont-fix` rows. The hybrid base is estimated
+to reduce 82 rows to about 23, which still fails the gate. The gate passes only when every
+remaining HIGH is fixed upstream or individually excepted through the signed process (phase 9,
+approval [X]). No path in this plan passes the gate automatically.
+
+### 15.2 Decisions requested (phase 0)
+
+| ID | Decision | Options | Recommendation |
+|---|---|---|---|
+| D-1 | Base-image strategy | (a) refresh `python:3.12-slim` only (the approach approved for N-1); (b) adopt the hybrid CPython 3.12 + nine libraries on `gcr.io/distroless/cc-debian13` (D16E option G); (c) fallback `apt-get install --only-upgrade libzstd1` (new `deb.debian.org` destination; breaks digest-only base provenance) | (a) now. (b) as a separately approved hardening step with a named owner for the library list. (c) not recommended |
+| D-2 | Path for residual HIGH | Wait for Debian fixes; or prepare individual signed exceptions after phase 3 | Decide after phase 3, on the measured inventory |
+| D-3 | B3 evaluation lock bump (`filelock` to at least 4.2.1, `setuptools` to at least 84.1.0, evaluation project only) | approve or keep open | approve; it is not shipped, but it is scanned and the fix exists |
+| D-4 | B2 workflow decisions (§15.D) | as listed | as listed |
+| D-5 | B4a local registry rehearsal | needs one more download (a registry image by digest, loopback only) | optional; B4b in the customer registry is still required |
+
+### 15.A Container security
+
+| Topic | Current state | Remaining action | Phase |
+|---|---|---|---|
+| Gate failure | grype gate FAIL on all three `f84e427` images: 0 CRITICAL, 82 HIGH rows (24 CVEs), 0 fixable per grype; Trivy-only fixable HIGH `libzstd1` CVE-2026-124851 | re-measure on rebuilt images with a current database | 2, 3 |
+| Base candidates | (1) the next `python:3.12-slim` (Debian 13) build that contains `libzstd1 1.5.7+dfsg-1+deb13u1`; digest resolved in phase 2 and accepted only if it matches `docker-library/repo-info` and the package version inside the image is at least the fixed one. (2) Hybrid on `gcr.io/distroless/cc-debian13` (D-1 b); digest resolved in phase 2. A local `latest` copy from D16E exists but has no recorded digest age and is **not** used. Rejected: `distroless/python3-debian13` (Python 3.13), Chainguard (3.15 free; 3.12 needs a subscription), `slim-bookworm` (more HIGH) | D-1 | 0, 2 |
+| Locks and pins | 11 product locks hash-pinned and current; base and uv by digest; `uv sync --frozen` refuses hash mismatches (negative test passed) | no product lock change in B1; re-run the hash negative test in phase 3 | 3 |
+| Builds | `deploy/containers/build.sh`, `--provenance=false`, `SOURCE_DATE_EPOCH` = commit time, `VCS_REF` without `-dirty` | build all three from a clean checkout of the approved commit; two builds byte-identical | 3 |
+| Vulnerability inventory (2026-11-27, to be re-measured) | **Fixable:** `libzstd1` (Trivy). **Not fixable:** 27 rows `not-fixed` (9 OpenSSL CVEs × `libssl3t64`, `openssl`, `openssl-provider-legacy`) and 55 rows `wont-fix` (ncurses, gcc-14, sqlite, acl, util-linux family, perl-base, glibc). Exposure: 19 rows in libraries the services load, 63 never loaded (`D16F_CONTAINER_VULNERABILITY_ASSESSMENT.md` §3) | new inventory with the phase-2 database; any newly fixable HIGH blocks | 3 |
+| Reproducibility and provenance | byte-identical rebuilds proven on 2026-11-27; provenance generated locally from a clean commit | repeat for the new tree; commit the provenance generator under `deploy/containers/` (N-1b option) so CI can reuse it | 3, 5, 7 |
+| Evaluation image not promoted | `panasa/agent-runtime:f7-eval-profile` (and older `d16e-local`, `f6-local`) exist locally | release tags only `rel-<commit>`; signed subjects compared against the evaluation image digest; verification refuses it (negative test); the evaluation image is never signed or attested | 1, 5 |
+
+### 15.B Security scanning
+
+Formal scanner results and local pattern scans are different evidence. Only the former count as
+scanner validation.
+
+| Scan | Formal result to date | Local pattern / other | Remaining | Phase |
+|---|---|---|---|---|
+| SAST | Bandit 1.9.4 (0 HIGH) and Semgrep 1.136.0 (6 false-positive warnings) on the 2026-11-27 tree | ruff `S` in every gate | rerun on the current tree | 1, 6 |
+| SCA / dependencies | Trivy fs on 12 locks: 11 product locks 0 vulnerabilities; evaluation lock `filelock` HIGH. grype on image Python packages: 0 | `uv lock --check --offline` | osv-scanner (never run, offline database); Trivy fs rerun | 2, 4 |
+| Gitleaks | 8.30.1, full history at `d362a70`: 0 live credentials after triage | B7 exact-value scan CLEAN (2026-12-02), **not** a formal scan | rerun on the current tree | 1, 6 |
+| TruffleHog | 3.100.1, full history: 0 findings | — | rerun on the current tree, `--no-verification` | 1, 6 |
+| Grype and Trivy (images) | 2026-11-27, `f84e427` images | — | rebuilt images, current database | 3 |
+| IaC | **never executed** | Terraform validate and 107 module tests (not a security scan) | checkov, `trivy config` | 4 |
+| Container configuration | **never executed** (Dockerfiles, compose) | non-root user and read-only profile file tested | `trivy config` | 4 |
+
+- **Test-generated credentials:** pytest temporary directories keep tenant password files (O-4).
+  Phase 1 scans them with the formal tools and reports counts only; the lifecycle fix is O-4.
+- **Database freshness:** each scan records the database build time. A database older than five
+  days is refreshed before results are used (grype's own default freshness limit).
+- **False positives:** one triage file per scanner (rule, file, line, rationale, reviewer). No
+  inline suppression (`nosec`, `nosemgrep`, ignore files) without architecture review; there are
+  none today. Gitleaks baselines only through the reviewed triage file.
+- **Evidence retention:** all outputs committed under `evidence/d16f/b1b4/`. Secret-scanner
+  output is redacted; values never appear.
+
+### 15.C Supply-chain security
+
+| Control | Current state | Remaining | Phase / approval |
+|---|---|---|---|
+| GitHub Action SHA pinning | 29 action uses (13 actions) and 3 scanner images pinned by full SHA or digest; a test forbids tags and placeholders; transitive actions reviewed | action defaults still mutable: `trivy-action` installs Trivy 0.70.0 unless given a version; the TruffleHog action runs `:latest`; osv-scanner action image by tag; `pipx run` installs semgrep, bandit and checkov without hashes. Re-check pins just before activation | 7 [A/L] |
+| Image digest pinning | base and uv by digest; task definitions reference digests only (Terraform guard, tested) | carry the phase-3 digests into the deployment inputs | 3, 10 |
+| Tool authenticity | publisher checksums and signatures verified on 2026-11-27 | checkov (hash-locked wheels) and osv-scanner (digest) in phase 2; offline re-check of cached tools before use | 2 [N] |
+| SBOM | syft SPDX locally; CI step exists | regenerate for the new images | 3 |
+| Image signing | disposable-key blob signing rehearsed | B4a (local registry, optional); B4b (customer registry, required) | 5, 10 |
+| Signed build provenance | SLSA v1 predicate generated locally and attested; the deploy workflow attests only the SBOM | add a provenance attestation and its verification to the deploy workflow; commit the generator | 7 |
+| Verification before deployment | `verify-images` (signature + SBOM attestation) is required by `apply`; F11 layered customer controls prepared (verify, re-sign, digest pin, IAM/SCP, detective verifier); ECR and ECS do not enforce signatures natively | add provenance verification; validate in AWS | 7, AWS §5 |
+| Local signing rehearsal | done on 2026-11-27 with keys destroyed; only the public key kept (`REHEARSAL_ONLY`) | repeat on the new digests | 5 [L] |
+
+### 15.D CI/CD readiness
+
+| Topic | Current state | Remaining |
+|---|---|---|
+| Inactive workflows | `d16e-verify.yml` (`workflow_dispatch` only): lint, types and tests per package; secret scan; SAST; SCA; Terraform fmt, validate, test, checkov, `trivy config`; image build, SBOM, grype gate, Trivy. `d16e-deploy-nonprod.yml` (`workflow_dispatch` only): plan, sign-images, verify-images, apply; GitHub environments with required reviewers; AWS OIDC; customer KMS signing key | stay inactive until phase 8 |
+| Required gates | every package suite, secret scan, SAST, SCA, IaC scan, container gate (grype + signed exceptions), Trivy cross-check, signature and attestation verification before apply | add: a Trivy-only fixable HIGH fails (B1 lesson); provenance verification |
+| Decisions D-4 (pipeline review) | — | (1) pass `version: v0.76.2` to `trivy-action`; (2) pin the TruffleHog version and use `--no-verification` (verification calls send candidate secrets to their issuers); (3) osv-scanner image by digest, offline database; (4) `GITLEAKS_LICENSE` for an organisation repository, or run the cached gitleaks binary directly; (5) align semgrep and bandit versions with the verified ones and install from hash-locked requirements, not `pipx run`; (6) CI build uses `--provenance=mode=max`, unlike the reproducible local build: keep BuildKit provenance off and attest provenance with cosign, so CI and local digests can be compared; (7) cosign transparency log: public Rekor or `--tlog-upload=false` with matching verification (customer decision); (8) pytest temporary-directory handling in the scan scope (O-4) |
+| Permissions and isolation | `contents: read` in every verify job; no `id-token` in verify; `persist-credentials: false`; deploy jobs use OIDC (no stored AWS keys) behind protected environments | runner choice (GitHub-hosted or customer self-hosted) and branch protection are customer decisions |
+| Customer-owned deployment | workflows run in the customer's repository with the customer's OIDC roles and KMS key; Panasa holds no credentials (F0, R03, R04) | unchanged |
+| Unsigned or unverified artifacts | `apply` needs `verify-images`; digest-only task definitions; deployment guard; detective verifier (F11 correction) | provenance verification (phase 7); AWS validation (§5) |
+| Activation boundaries | — | in order, each separately approved: workflow edits while inactive [A/L]; push to the approved remote [G]; one `workflow_dispatch` of `d16e-verify` [C]; `pull_request` triggers [C]; `d16e-deploy-nonprod` only after the §3 and §4 approvals [C + W] |
+
+### 15.E External downloads
+
+Refreshed request: `docs/security/RELEASE_READINESS_APPROVAL_REQUEST.md` §R. Nothing has been
+downloaded under this approval.
+
+## 16. B5 dependency matrix
+
+The MVP requires **both** standard single-agent and orchestrator multi-agent execution. H-6
+(signed orchestrator capabilities) is MVP-mandatory and is not deferred beyond MVP acceptance.
+
+| Gate | What it is | Local work remaining | Needs real AWS to validate | Before AWS non-production deployment? | Depends on | Owner (executes) | Effort (estimate) |
+|---|---|---|---|---|---|---|---|
+| TS-1 | Takeover test flake under load (`providers-postgres`, AR-1123-4) | fix with a controllable clock, keeping the ownership and no-increment assertions | no | **yes**: before CI activation (a flaky gate blocks CI) | — | Panasa (Harness / providers-postgres) | 1–2 d |
+| O1 | Written UI-owner authorisation naming the protected orchestrator screens | obtain the authorisation; then the authorised UI changes and Playwright tests | no for the UI work; the orchestrator acceptance gates on the production composition need AWS | **authorisation: yes** (it unblocks the H-6 UI work); acceptance during AWS | — | customer UI / product owner; Panasa implements | authorisation: none; UI work 3–6 d |
+| H-6 | Signed multi-agent orchestrator: signed delegation in AWS signed mode, specialist grants, wait/resume/cancel, recovery, expiry; today refused in signed mode | full local implementation and acceptance (needs its own plan) | yes: signed mode with real KMS and the real composition | **local implementation: yes**, complete before functional validation (§9); AWS signed-mode validation during non-production; the production lift is a separate approval | O1 (UI part), K-1 (signing), PV-K1, DB-A | Panasa | 10–20 d (low confidence; longest pole, start early) |
+| C-1 | Checkpoint delivery transport (DB-backed locally) | transport decision C1-D1 / C1-D2 (mirror bucket or sync job, cadence, freshness window) | yes: the real transport | **decision: yes** (it shapes the platform stack); validation during AWS | D-1 Terraform | customer integration engineer | 0.5–1 d decision; 1–2 d validation |
+| PV-K1 | Real KMS validation (Ed25519 raw and P-256 digest signing, key policies) | none (validator built, emulated) | **yes** | no: first AWS wave (it needs `security-keys`, step 4.2); blocks signed activation | step 4.2 | customer KMS administrator | about 1 d |
+| K-1 | Production signing algorithm and key store (Ed25519 on KMS) | record the decision after PV-K1; signer wiring behind flags is a separate approval | yes (through PV-K1) | no: must pass before signed tenant activation (step 4.10) | PV-K1 | Panasa + customer KMS administrator | 0.5 d decision; 2–4 d wiring |
+| DB-A | Gated migrations 0024–0028 on the non-production database | none (disposable-database rehearsals done) | yes: non-production RDS | no: after the platform stack, before tenant onboarding (§6) and K-2 | T12 backup and restore, step 4.8 | customer DBA | 1–2 d (+1–2 d T12) |
+| K-2 | Trust distribution and emergency reset | none locally (K2-E1/E2 proofs) | **yes**: Object Lock destination, IdP, real SSM/KMS | no: during non-production acceptance | PV-K1, D-1 Terraform, DB-A | customer security operations | 3–5 d |
+
+**Before AWS non-production deployment (local or decision items):** TS-1 fixed; O1 authorisation
+on file; H-6 local implementation and acceptance under way (complete before §9 functional
+validation); C-1 transport decision. **Only validatable in AWS:** PV-K1, K-1 (through PV-K1),
+DB-A, K-2, the C-1 transport, H-6 signed mode.
+
+## 17. Observation register (carried from B7; AR-20261203-B7-CLOSURE-01)
+
+Recorded for tracking only. **No remediation is started under this approval.**
+
+| ID | Observation | Risk today | Proposed action | Target milestone | Approval needed |
+|---|---|---|---|---|---|
+| O-1 | asyncpg bounds a connection's release-time reset by the timeout of the acquire that obtained it | low: production budgets are 2 s and 5 s; only very small budgets are exposed | document a minimum acquire budget; consider an explicit release timeout in the pool wrapper; watch in the §10 performance runs | before performance baselines (§10) | source change [L] |
+| O-2 | Distributed clock skew: multi-host recovery not validated; locally, a zero-margin cross-clock timestamp assertion in providers-postgres remains | medium for distributed claims; test stability locally | AWS: the §5 distributed-recovery criteria. Locally: treat the zero-margin assertion like TS-1 (controllable clock, same assertion) | local fix before CI; AWS during acceptance | [L] test change; [W] |
+| O-3 | The membership fingerprint is order-sensitive: `string_agg(... ORDER BY 1)` orders by a constant, so rows are read in heap order | low: false "changed" signals; the set check worked | order by the row text in `rotate_local_secrets.catalog_snapshot` and the catalog checks; recompute baselines | before the next catalog comparison or rotation | local tooling change [L] |
+| O-4 | Pytest temporary directories keep tenant password files written by decision-authority tests until pytest rotates them out | low locally; matters for the CI scan scope and shared runners | session cleanup or a pytest temporary-path retention policy; restrictive file permissions; CI scan-scope decision (D-4 item 8) | before CI activation | test-infrastructure change [L] |
+| O-5 | Formal Gitleaks and TruffleHog validation of the current tree outstanding (last: `d362a70`) | medium until rerun | phase 1 with the cached verified tools | phase 1 | [L] |
+| O-6 | Production tenant credentials must be generated independently (already done by `tenancy.provision`, 256-bit) with tenant-scoped secret access; onboarding automation (R-1); no standing operations credential (R-2); derivation refused outside loopback (R-3) | medium until validated in AWS | implement R-1 and the R-3 guard; validate per-tenant `GetSecretValue` scoping in AWS (§8) | R-3 before CI; R-1 before tenant onboarding; scoping in AWS §8 | [L]; [W] |
+| O-7 | `deploy/aws/k1_signing/.terraform.lock.hcl` locks aws provider 6.72.0 (other stacks 6.73.0) | low (constraint `~> 6.0`) | align in a reviewed change | before PV-K1 | [L] |
+| O-8 | Leftover `pt_*` test-tenant logins accumulate in the shared local cluster (about 80 per gate run) | low; enlarges any future local rotation | an approved cleanup procedure | when convenient | local database change |
+
+O-7 and O-8 are additional B7 findings (`D16F_B7_IMPLEMENTATION_REPORT.md` §7), listed so that
+nothing is lost.
+
+## 18. Remaining blockers and acceptance criteria
+
+| Blocker | State (2026-12-03) | Accepted when |
+|---|---|---|
+| B1 container | FAILED; images stale relative to the tree | phase-3 images from the approved commit; every HIGH fixed or individually excepted (signed, time-limited, digest-specific); 0 CRITICAL; Trivy-only fixable HIGH resolved; reproducible; evaluation image not promoted |
+| B2 CI | review items open; workflows inactive | D-4 applied; pin test passes; one `workflow_dispatch` run matches the local results; O-4 handled |
+| B3 evaluation lock | open | lock bumped (D-3); Trivy fs and osv-scanner show no HIGH; product locks unchanged |
+| B4 registry signing | rehearsal only | B4b: signed in the customer registry with the customer key; signature, SBOM and provenance verified before deployment |
+| B5 gates | open | per §16 |
+| B6 | **accepted** 2026-11-30 | — |
+| B7 | **accepted and closed** 2026-12-03 | — |
+| MVP functional | standard agent accepted locally; orchestrator refused in signed mode | §9 passes for the standard agent **and** the H-6 signed orchestrator |
+
+## 19. Effort summary and proposed next execution approval
+
+**Effort (engineering days, excluding approval and customer waiting time; estimates):**
+- B1–B4 phases 1–8: about 8–14 days with the slim refresh, plus 3–5 days for the hybrid base.
+- Phase 9 (exception preparation, only if asked): 1–2 days.
+- Local B5 items: TS-1 1–2 days; H-6 10–20 days; O1 UI work 3–6 days after authorisation.
+- Observations O-1 to O-8: about 3–5 days in total.
+
+**Proposed next approval (recommended):** one bounded approval covering:
+1. decisions D-1 to D-5 (§15.2);
+2. phases 1–6, within the §R destinations of the refreshed release request, stopping after
+   phase 6 with a results report;
+3. explicitly excluded: workflow changes, Git push, CI activation, AWS, vulnerability exceptions,
+   persistent migrations, credential rotation.
+
+**Alternative:** stage it: phase 1 alone (no network), then a separate approval for phases 2–6
+after the phase-1 results.
+
+**Separately (each its own approval, local only, can run in parallel):** the TS-1 fix; the O1
+authorisation request to the UI owner; an H-6 local implementation plan; the O-3 and O-4 fixes.

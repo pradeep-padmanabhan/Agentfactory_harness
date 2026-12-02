@@ -1,5 +1,10 @@
 # Release-readiness network approval request: N-1, N-2, N-3/N-4
 
+> **2026-12-03 refresh (AR-20261203-B7-CLOSURE-01):** N-1 to N-4 were authorised (AR-1124-15) and
+> executed on 2026-11-27 (`docs/architecture/D16F_RELEASE_SECURITY_VALIDATION_REPORT.md`). The new
+> request for the remaining B1–B4 work is **§R** at the end of this document: requested, not
+> authorised, nothing downloaded. Sections 0 to N-4 below are kept as the record of the earlier run.
+
 > **Status:** architecturally recommended for approval (AR-1124-9). **Nothing below has been
 > performed.** Actual network operations wait for explicit project-owner authorisation.
 >
@@ -160,3 +165,92 @@ pulled only from the documented `ghcr.io` repositories (explicit `--db-repositor
 Semgrep rule packs are fetched once from `semgrep.dev` and run from the saved files with
 `--metrics=off` and the version check disabled. No repository source code, credential, customer
 information or secret is transmitted.
+
+## R. Refreshed request (2026-12-03, AR-20261203-B7-CLOSURE-01): downloads for B1–B4 phases 2–5
+
+> **Status: requested, not authorised. Nothing in this section has been downloaded.** The
+> AR-1124-15 authorisation covered the N-1 to N-4 run of 2026-11-27; it is not reused for this
+> run. Execution sequence and decisions: `docs/architecture/D16F_AWS_NONPROD_READINESS_PLAN.md`
+> §15 (phases 2–5, decisions D-1, D-3, D-5).
+>
+> **This section covers read-only downloads only.** It does **not** cover CI activation (N-5), AWS
+> deployment, or any external publishing: no registry push outside the loopback host, no
+> transparency-log upload, no Git push, no package publication.
+
+### R.1 Not requested: cached and already verified (2026-11-27)
+
+Reused from the operator workstation's tool directory after an **offline** re-check of the
+recorded checksum or digest (`evidence/d16f/release_readiness/tools.md`):
+
+| Tool | Version | Recorded integrity |
+|---|---|---|
+| cosign | v3.1.6 | SHA-256 `0a5abb35…3ddf`, keyless bundle verified |
+| gitleaks | 8.30.1 | SHA-256 `d29144de…fc4e` (archive) |
+| trufflehog | 3.100.1 | SHA-256 `c09bf466…16ea` (archive), signed checksum file |
+| grype | 0.120.1 | `anchore/grype@sha256:2b09e745…56d1` (the validated digest; the upstream tag was re-pushed, so the tag is never used) |
+| syft | 1.54.1 | `anchore/syft@sha256:3eb5379b…49b1aa` |
+| Trivy | 0.76.2 | `aquasecurity/trivy@sha256:8f6bb947…768fb`, keyless signature verified |
+| uv build image | 0.12.3 | `ghcr.io/astral-sh/uv@sha256:2d890623…abc` |
+| bandit, semgrep | 1.9.4, 1.136.0 | `sast_tools_requirements.lock` (hash-locked wheels) |
+| semgrep rule packs | p/python, p/security-audit | `de5bc79d…23f5`, `6d2f9a77…ee1313` (saved; not refreshed, for comparability) |
+
+### R.2 Requested downloads
+
+| ID | Purpose | Destination(s) | Tool / artefact and version | Digest or checksum known now | Verification | Expected repository changes | Evidence |
+|---|---|---|---|---|---|---|---|
+| R-N3a | Current grype vulnerability database (the cached one dates from 2026-11-27) | `grype.anchore.io` (`/databases/v6/latest.json`, then the archive it names) | grype DB schema v6 (latest at download) | no (published in the listing) | listing checksum matches the archive; `grype db status` valid; build time recorded | none | `tools.md`, `network_log.md` |
+| R-N3b | Current Trivy vulnerability and Java databases | `ghcr.io/aquasecurity/trivy-db:2`, `ghcr.io/aquasecurity/trivy-java-db:1` (+ GHCR blob storage) | OCI artefacts, fetched by the cached Trivy 0.76.2 | no (recorded on pull) | OCI digests recorded; Trivy verifies; explicit `--db-repository` and `--java-db-repository`; `--skip-version-check` | none | same |
+| R-N3c | Misconfiguration checks for `trivy config` (IaC, Dockerfiles, compose); listed in N-3 but never fetched | `ghcr.io/aquasecurity/trivy-checks` (+ GHCR blob storage) | OCI checks bundle | no | OCI digest recorded; explicit `--checks-bundle-repository` | none | same |
+| R-N4a | checkov for IaC scanning (the version in `d16e-verify.yml`) | `pypi.org`, `files.pythonhosted.org` | checkov 3.2.469 and its full dependency closure, in an isolated tool environment **outside** the project locks | no (hashes recorded on download) | `pip download` of the closure; a hash-locked requirements file committed as evidence; offline install with `--require-hashes`; run with no API key (no Bridgecrew/Prisma platform) and `--skip-download` | none (evidence only) | `checkov_requirements.lock`, `tools.md` |
+| R-N4b | osv-scanner for dependency analysis | `ghcr.io/google/osv-scanner-action` (+ GHCR blob storage) | the osv-scanner image used by the already-pinned action `google/osv-scanner-action@32d3cd48…` (v2.7.1); tag resolved to a digest once, then used by digest | no (resolved on download) | digest recorded and compared with the image the pinned action references; publisher signature verified where published | none | `tools.md` |
+| R-N4c | Offline vulnerability database for osv-scanner, so lockfile contents are never sent to `api.osv.dev` | `osv-vulnerabilities.storage.googleapis.com` (PyPI ecosystem archive) | OSV offline database, PyPI ecosystem | no | archive size and SHA-256 recorded; scan runs with `--offline` (no queries) | none | `tools.md`, `network_log.md` |
+| R-N1 | Base image carrying the `libzstd1` fix (B1) | `registry-1.docker.io`, `auth.docker.io` (+ Docker Hub CDN); `github.com` (`docker-library/repo-info`, sparse clone) | `python:3.12-slim` (Debian 13), index and `linux/amd64` manifest resolved, then pulled **by digest** | no (current pin `191083cd…` is the one being replaced) | digest matches `repo-info` for the tag; inside the image, `libzstd1` is at least `1.5.7+dfsg-1+deb13u1` (offline `dpkg-query`). **If the fix is not yet published, stop and report; no `apt` fallback** | the three Dockerfiles: `PYTHON_IMAGE` digest and `org.opencontainers.image.base.digest` label | `base_image_inspect.txt` |
+| R-N1b | Release builds of the three images from the approved commit | `pypi.org`, `files.pythonhosted.org` (locked wheels only) | wheels pinned by hash in the 11 product `uv.lock` files; base and uv images by digest | yes (hashes in `uv.lock`) | `uv sync --frozen` refuses any hash mismatch; hash negative test repeated; two builds byte-identical | none beyond R-N1 | build records, SBOMs, scans |
+| R-N1h | **Only if D-1 = hybrid:** hybrid base | `gcr.io` (distroless) and the content-delivery hosts it redirects to (recorded **before** access); Sigstore verification hosts already listed below | `gcr.io/distroless/cc-debian13`, resolved to a digest, then pulled by digest | no | keyless cosign signature of the distroless image verified (publisher identity recorded); digest pinned | variant Dockerfiles per service and the library-list file (with a named owner) | `base_image_inspect.txt`, smoke results |
+| R-D3 | **Only if D-3 approved:** B3 evaluation lock bump | `pypi.org`, `files.pythonhosted.org` | `uv lock --upgrade-package filelock --upgrade-package setuptools` in `packages/rag-engine/evaluation/semantic` only (`filelock` to at least 4.2.1, `setuptools` to at least 84.1.0) | no | lock diff limited to those packages and their required dependencies; hashes present; 11 product locks unchanged (`uv lock --check --offline`) | `packages/rag-engine/evaluation/semantic/uv.lock` only | lock diff, Trivy fs and osv results |
+| R-B4a | **Only if D-5 = yes:** loopback registry for the B4a signing rehearsal | `registry-1.docker.io` (+ Docker Hub CDN) | Docker Official Image `registry` (version 2.x or 3.x, chosen at review), pulled by digest | no | digest matches `repo-info`; bound to `127.0.0.1` only; no authentication to any remote registry; deleted after the rehearsal | none | `signing/verification_results.txt` |
+
+Keyless signature verification (R-N1h, re-checks of cosign and trufflehog material) uses only the
+Sigstore hosts already recorded under AR-1124-15: `tuf-repo-cdn.sigstore.dev`,
+`rekor.sigstore.dev`. Verification only: no signing, no upload.
+
+### R.3 Network restrictions
+
+- Operator workstation only. Each artefact goes into a new, empty directory.
+- Anonymous registry pulls. An optional read-only GitHub token (operator-supplied, never written to
+  a file or log) only for the API rate limit.
+- No repository source code, credential, customer information, lockfile content or secret is
+  transmitted. osv-scanner runs `--offline`; checkov without an API key; Trivy with the version
+  check off and databases only from the repositories above; Semgrep `--metrics=off` and version
+  check off; TruffleHog `--no-verification --no-update`.
+- All scans run **offline** (`--network none` for container-based scanners) against the
+  downloaded databases.
+- Every external operation is logged with its UTC time in
+  `docs/architecture/evidence/d16f/b1b4/network_log.md`. Any additional host (redirects, mirrors,
+  CDNs) is recorded here **before** it is accessed; an unlisted destination stops the run.
+
+### R.4 Expected repository changes and evidence outputs
+
+| Change | Condition | Approval class |
+|---|---|---|
+| Three Dockerfiles (base digest and label) | R-N1 succeeds | [B] base-image refresh |
+| Hybrid variant Dockerfiles and the library list | D-1 = hybrid | [B] + architecture decision |
+| `packages/rag-engine/evaluation/semantic/uv.lock` | D-3 approved | [D] dependency upgrade |
+| Evidence under `docs/architecture/evidence/d16f/b1b4/` | always | covered by the execution approval |
+
+**No** product `uv.lock` change, **no** workflow change (that is phase 7), **no** Terraform change.
+
+Evidence outputs: `network_log.md`; `tools.md` (versions, digests, checksums, database build
+times); `base_image_inspect.txt`; per-image build records with two-build reproducibility checks;
+SPDX SBOMs; grype, `vuln_gate` and Trivy reports with a comparison against 2026-11-27; a review
+of Trivy-only fixable HIGH findings; checkov, `trivy config`, osv-scanner and Trivy fs reports with
+triage files; signing and attestation verification results, including the negative tests; the
+evaluation-image non-promotion check.
+
+### R.5 Conditions carried forward from AR-1124-9 and AR-1124-15
+
+Grype stays the gate of record and Trivy the cross-check. No vulnerability exception is drafted or
+approved. Dependency locks and reproducibility checks are never weakened. The F7 evaluation image
+`panasa/agent-runtime:f7-eval-profile` is never promoted, signed or attested. The rehearsal
+signing key is disposable and destroyed after use; no Panasa production key and no customer key
+are used.

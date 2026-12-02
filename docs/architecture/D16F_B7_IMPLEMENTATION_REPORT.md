@@ -1,5 +1,18 @@
 # D16F B7: implementation report (for architecture review)
 
+> **ACCEPTED AND CLOSED for local development (2026-12-03, AR-20261203-B7-CLOSURE-01)** on
+> commits `d97f4f9` and `aa0cff2` (committed code tree `30f9b3ff…`, identical to the tested
+> tree). Not to be reopened, and the credentials not rotated again, unless a genuine new
+> regression or security finding is identified. Accepted evidence: confirmed test-setup root
+> cause; focused test correction with no production change; unchanged timeouts and assertions
+> under test; 24/24 corrected-test runs under moderate and extreme load; 3/3 negative controls;
+> complete providers-postgres suite; complete repository gate; local credential rotation;
+> inventory reconciliation; unchanged persistent data, schemas, role inventory, memberships and
+> privileges; clean local credential pattern scan; Terraform provider alignment; final
+> committed-tree digest. The findings in §7 are carried into the observation register
+> (`D16F_AWS_NONPROD_READINESS_PLAN.md` §17). Local acceptance only: not AWS acceptance, not
+> production readiness; the container gate stays FAILED (B1).
+
 Approved scope:
 - the B7 Remediation Approval (2026-11-30): local code corrections, local validation, a
   disposable-database rotation rehearsal and a narrowly scoped Terraform provider alignment;
@@ -678,7 +691,7 @@ was changed between attempts.
 | B3 | Evaluation-only `filelock` HIGH open |
 | B4 | Registry signing not exercised |
 | B5 | K-1, K-2, C-1, PV-K1, O1, DB-A, H-6, TS-1 open |
-| B7 | **All closure requirements met; submitted for architecture review.** Rotation executed (§4.7); test setup corrected; complete gate passed; inventory reconciled; fingerprints, roles, grants and memberships unchanged; final credential scan clean (§4.8) |
+| B7 | **ACCEPTED AND CLOSED for local development (2026-12-03, AR-20261203-B7-CLOSURE-01).** All closure requirements met. Rotation executed (§4.7); test setup corrected; complete gate passed; inventory reconciled; fingerprints, roles, grants and memberships unchanged; final credential scan clean (§4.8) |
 
 **Findings for decision (nothing changed):**
 - `deploy/aws/k1_signing/.terraform.lock.hcl` locks provider 6.72.0 (constraint `~> 6.0`).
