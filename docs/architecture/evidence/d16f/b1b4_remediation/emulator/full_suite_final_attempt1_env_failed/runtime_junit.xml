@@ -1,0 +1,490 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="24" failures="0" skipped="0" tests="24" time="51.857" timestamp="2026-12-03T22:19:35.057112+05:30" hostname="P-156"><testcase classname="tests.test_tenant_s3_signed_pg" name="test_publish_retrieve_verify_signed_activation_then_serve" time="2.054"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=2fc451d5487f4d4a error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=2fc451d5487f4d4a error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_storing_or_signing_alone_activates_nothing" time="2.035"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=2d1acb101b2840b1 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=2d1acb101b2840b1 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_a_record_signed_by_anyone_but_the_customer_is_refused" time="2.041"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=555d5881654d40ad error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=555d5881654d40ad error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_a_revoked_activation_blocks_new_execution" time="2.039"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=fe30f859af584e62 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=fe30f859af584e62 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_tampered_bytes_under_the_pinned_key_are_refused" time="2.034"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=867f6cb8b5ec4ea3 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=867f6cb8b5ec4ea3 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_cross_tenant_artifacts_are_never_served" time="2.046"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=08a935e6805c46b3 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=08a935e6805c46b3 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_a_runtime_holding_another_tenants_key_reads_nothing" time="2.038"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=4a71518277184d52 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=4a71518277184d52 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_a_disabled_tenant_key_refuses_new_versions_and_keeps_serving_ones" time="2.035"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=43be1780f91049d1 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=43be1780f91049d1 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_stale_and_unsatisfiable_desired_records" time="2.043"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=631b969cd60c4a30 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=631b969cd60c4a30 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_s3_failing_mid_run_keeps_serving_versions_and_refuses_new_ones" time="2.033"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=b60ba9b4badc4894 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=b60ba9b4badc4894 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_a_restarted_runtime_rebuilds_from_the_desired_state_alone" time="2.038"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=b6fe5217ab7643e0 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=b6fe5217ab7643e0 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_unsafe_or_incomplete_aws_configuration_refuses_the_host[change0-tenant_host_invalid:PANASA_ARTIFACT_BUCKET]" time="2.036"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=00824167162f4eb6 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=00824167162f4eb6 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_unsafe_or_incomplete_aws_configuration_refuses_the_host[change1-tenant_host_artifact_store:]" time="2.044"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=968e09f70a5b438e error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=968e09f70a5b438e error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_unsafe_or_incomplete_aws_configuration_refuses_the_host[change2-tenant_host_artifact_store:account_id_invalid]" time="2.049"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=a464256713114b06 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=a464256713114b06 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_unsafe_or_incomplete_aws_configuration_refuses_the_host[change3-tenant_host_missing:PANASA_TRUST_ANCHORS_FILE]" time="2.041"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=121bb501b16848b0 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=121bb501b16848b0 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_unsafe_or_incomplete_aws_configuration_refuses_the_host[change4-tenant_host_artifact_store_ambiguous]" time="2.036"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=39da3951720d432f error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=39da3951720d432f error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_unsafe_or_incomplete_aws_configuration_refuses_the_host[change5-tenant_host_artifact_store:]" time="2.040"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=f565b98df20b40a7 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=f565b98df20b40a7 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_a_bucket_without_object_lock_refuses_the_host" time="2.038"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=4a4d451c33ab424b error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=4a4d451c33ab424b error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_an_orchestrator_is_refused_in_signed_mode" time="2.040"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=62f9a7cea9154899 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=62f9a7cea9154899 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_revoking_the_activation_key_in_the_ledger_stops_new_execution" time="2.028"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=175b811749e24532 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=175b811749e24532 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_an_activation_revoked_in_the_ledger_stays_refused_while_the_table_says_active" time="2.043"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=aaa114557fb4403d error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=aaa114557fb4403d error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_without_a_valid_ledger_nothing_runs" time="2.042"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=7eb28142e6c44df5 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=7eb28142e6c44df5 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_tenant_s3_signed_pg" name="test_an_entry_for_another_tenant_under_this_prefix_is_refused" time="2.041"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=1182a0b9512243e0 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)&quot;">tests\test_tenant_s3_signed_pg.py:113: in world
+    await w.create()
+tests\pg_support.py:83: in create
+    claim_shared_cluster(admin_settings("postgres", "panasa"))
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:77: in claim_shared_cluster
+    refusal = _start_holder(settings, f"{APP_PREFIX}{os.getpid()}", inherit=token)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:100: in _start_holder
+    return ready.result(timeout=60)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\concurrent\futures\_base.py:401: in __get_result
+    raise self._exception
+..\packages\providers-postgres\src\panasa_providers_postgres\shared_cluster_lock.py:107: in _hold
+    connection = await connect(settings, application_name=name)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=1182a0b9512243e0 error=ConnectionRefusedError host=127.0.0.1 port=55432 database=panasa user=postgres (credentials redacted)</error></testcase><testcase classname="tests.test_run_audit_export_pg" name="test_committed_audit_evidence_reaches_the_object_lock_store_and_reconciles" time="2.046"><error message="failed on setup with &quot;ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection&#10;panasa.db: operation=connect category=refused sqlstate=- correlation_id=fe00596b3374432f error=ConnectionRefusedError host=127.0.0.1 port=55432 database=postgres user=postgres (credentials redacted)&quot;">tests\test_run_audit_export_pg.py:86: in world
+    admin = await connect(admin_settings("postgres", "postgres"), application_name="test")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\packages\providers-postgres\src\panasa_providers_postgres\connection.py:138: in connect
+    raise sanitize_connect_error(failed, operation="connect", settings=settings) from None
+E   ConnectionRefusedError: [WinError 1225] The remote computer refused the network connection
+E   panasa.db: operation=connect category=refused sqlstate=- correlation_id=fe00596b3374432f error=ConnectionRefusedError host=127.0.0.1 port=55432 database=postgres user=postgres (credentials redacted)</error></testcase></testsuite></testsuites>

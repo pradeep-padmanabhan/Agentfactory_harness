@@ -1,0 +1,27 @@
+== cross_key: > "s3:x-amz-server-side-encryption-aws-kms-key-id" = aws_kms_key.tenant[var.tenants[0]].arn
+> Resource = aws_kms_key.tenant[var.tenants[0]].arn
+  run "each_tenant_prefix_is_bound_to_exactly_its_own_key"... fail
+│ Error: Test assertion failed
+│ Error: Test assertion failed
+  run "tenant_keys_are_usable_only_with_their_own_tenant_context_and_principals"... fail
+│ Error: Test assertion failed
+  run "neither_the_factory_nor_a_runtime_can_weaken_encryption_or_policies"... pass
+Failure! 1 passed, 2 failed.
+== any_prefix: > NotResource = ["${local.bucket_arn}/*"]
+  run "each_tenant_prefix_is_bound_to_exactly_its_own_key"... fail
+│ Error: Test assertion failed
+  run "tenant_keys_are_usable_only_with_their_own_tenant_context_and_principals"... pass
+  run "neither_the_factory_nor_a_runtime_can_weaken_encryption_or_policies"... pass
+Failure! 2 passed, 1 failed.
+== enc_unprotected: > "s3:PutBucketPolicy", "s3:DeleteBucketPolicy",
+  run "each_tenant_prefix_is_bound_to_exactly_its_own_key"... pass
+  run "tenant_keys_are_usable_only_with_their_own_tenant_context_and_principals"... pass
+  run "neither_the_factory_nor_a_runtime_can_weaken_encryption_or_policies"... fail
+│ Error: Test assertion failed
+Failure! 2 passed, 1 failed.
+== no_context: > StringEquals = { "kms:ViaService" = local.via_s3, "kms:EncryptionContext:panasa-tenant" = "synthetic-a" }
+  run "each_tenant_prefix_is_bound_to_exactly_its_own_key"... pass
+  run "tenant_keys_are_usable_only_with_their_own_tenant_context_and_principals"... fail
+│ Error: Test assertion failed
+  run "neither_the_factory_nor_a_runtime_can_weaken_encryption_or_policies"... pass
+Failure! 2 passed, 1 failed.

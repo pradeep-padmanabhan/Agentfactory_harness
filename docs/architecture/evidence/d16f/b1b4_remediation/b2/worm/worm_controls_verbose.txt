@@ -1,0 +1,1682 @@
+tests\worm_controls.tftest.hcl... in progress
+  run "lock_versioning_privacy_and_customer_key"... pass
+
+# data.aws_caller_identity.current:
+data "aws_caller_identity" "current" {
+    account_id = "222222222222"
+    arn        = "c0o7jv6p"
+    id         = "olp092y8"
+    user_id    = "pprc7037"
+}
+
+# data.aws_partition.current:
+data "aws_partition" "current" {
+    dns_suffix         = "z2rhqv49"
+    id                 = "n2ul0gu3"
+    partition          = "aws"
+    reverse_dns_prefix = "iok4ptch"
+}
+
+# data.aws_region.current:
+data "aws_region" "current" {
+    description = "v4rogv3j"
+    endpoint    = "m71xrhxd"
+    id          = "091ril8j"
+    name        = "cntc2gz8"
+    region      = "eu-west-2"
+}
+
+# aws_iam_role.verifier:
+resource "aws_iam_role" "verifier" {
+    arn                 = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+    assume_role_policy  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = "sts:AssumeRole"
+                    Effect    = "Allow"
+                    Principal = {
+                        Service = "lambda.amazonaws.com"
+                    }
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    create_date         = "zu6xqqug"
+    id                  = "kqhxydd2"
+    managed_policy_arns = []
+    name                = "panasa-nonprod-trust-audit-verifier"
+    name_prefix         = "0a0sgb3y"
+    tags                = {}
+    tags_all            = {}
+    unique_id           = "gcr3mvng"
+}
+
+# aws_iam_role_policy.verifier:
+resource "aws_iam_role_policy" "verifier" {
+    id          = "421zx5ov"
+    name        = "read-evidence"
+    name_prefix = "fc3dilpc"
+    policy      = jsonencode(
+        {
+            Statement = [
+                {
+                    Action   = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                        "s3:GetObjectRetention",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid      = "ReadEvidence"
+                },
+                {
+                    Action   = [
+                        "s3:ListBucket",
+                        "s3:ListBucketVersions",
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                    ]
+                    Sid      = "ListAndCheck"
+                },
+                {
+                    Action   = [
+                        "kms:Decrypt",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c",
+                    ]
+                    Sid      = "CustomerKey"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "sns.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = [
+                        "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c",
+                    ]
+                    Sid       = "AlertTopicKeyViaSns"
+                },
+                {
+                    Action   = [
+                        "sns:Publish",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "n2pilog9",
+                    ]
+                    Sid      = "PublishAlerts"
+                },
+                {
+                    Action    = [
+                        "cloudwatch:PutMetricData",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "cloudwatch:namespace" = "Panasa/EvidenceVerification"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = [
+                        "*",
+                    ]
+                    Sid       = "PublishVerificationMetrics"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    role        = "kqhxydd2"
+}
+
+# aws_kms_key.audit:
+resource "aws_kms_key" "audit" {
+    arn                     = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod audit evidence (logging account)"
+    enable_key_rotation     = true
+    id                      = "tqhnch1g"
+    key_id                  = "zkb5ifgv"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::222222222222:role/panasa-logging-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "KeyAdministration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+                    }
+                    Resource  = "*"
+                    Sid       = "ExporterEncryptsViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+                    }
+                    Resource  = "*"
+                    Sid       = "VerifierDecryptsViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "sns.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+                    }
+                    Resource  = "*"
+                    Sid       = "VerifierPublishesAlertsViaSns"
+                },
+                {
+                    Action    = "kms:*"
+                    Condition = {
+                        ArnEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = {
+                        AWS = "*"
+                    }
+                    Resource  = "*"
+                    Sid       = "MigrationRoleNever"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:aws:s3:arn" = "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222"
+                            "kms:ViaService"                   = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "TenantExportersEncryptViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "mcsgsl9p"
+    rotation_period_in_days = 0
+    tags                    = {}
+    tags_all                = {}
+}
+
+# aws_s3_bucket.audit:
+resource "aws_s3_bucket" "audit" {
+    acceleration_status         = "7pfkqcxc"
+    acl                         = "ci35llrm"
+    arn                         = "g4p3zgm3"
+    bucket                      = "panasa-nonprod-trust-audit-222222222222"
+    bucket_domain_name          = "ail4v3y4"
+    bucket_namespace            = "b4dith3v"
+    bucket_prefix               = "bsobh5lc"
+    bucket_region               = "n3ag8omp"
+    bucket_regional_domain_name = "zjwt7l8x"
+    force_destroy               = false
+    hosted_zone_id              = "6mgw5pq9"
+    id                          = "l4ws9tjz"
+    object_lock_enabled         = true
+    policy                      = "lcn23ijo"
+    region                      = "izye8p3z"
+    request_payer               = "4278geoc"
+    tags                        = {}
+    tags_all                    = {}
+    website_domain              = "2xf2wfp8"
+    website_endpoint            = "jytmugve"
+}
+
+# aws_s3_bucket_object_lock_configuration.audit:
+resource "aws_s3_bucket_object_lock_configuration" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "n1ik7yh0"
+    region = "5whgpq45"
+
+    rule {
+        default_retention {
+            days = 1
+            mode = "COMPLIANCE"
+        }
+    }
+}
+
+# aws_s3_bucket_ownership_controls.audit:
+resource "aws_s3_bucket_ownership_controls" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "4goomfwi"
+    region = "pkm6o498"
+
+    rule {
+        object_ownership = "BucketOwnerEnforced"
+    }
+}
+
+# aws_s3_bucket_policy.audit:
+resource "aws_s3_bucket_policy" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "z5j74uxv"
+    policy = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                        "s3:GetObject",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "ExporterCrossAccountWrite"
+                },
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                        "s3:GetObject",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a"
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/synthetic-a/run-audit.*",
+                    ]
+                    Sid       = "TenantExporterWrite0"
+                },
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                        ]
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                    ]
+                    Sid       = "ExporterCheckDestination"
+                },
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = [
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                            ]
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "OnlyTheExporterWrites"
+                },
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        ArnEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "MigrationRoleNoAccess"
+                },
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        Bool = {
+                            "aws:SecureTransport" = "false"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "TlsOnly"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        Null = {
+                            "s3:if-none-match" = "true"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "RequireWriteOnce"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "CustomerKeyOnly"
+                },
+                {
+                    Action    = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObjectLegalHold",
+                        "s3:PutBucketObjectLockConfiguration",
+                        "s3:PutBucketVersioning",
+                        "s3:PutEncryptionConfiguration",
+                        "s3:PutBucketPolicy",
+                        "s3:DeleteBucketPolicy",
+                        "s3:PutLifecycleConfiguration",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "ProtectRetentionControls"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region = "oshs5rgo"
+}
+
+# aws_s3_bucket_public_access_block.audit:
+resource "aws_s3_bucket_public_access_block" "audit" {
+    block_public_acls       = true
+    block_public_policy     = true
+    bucket                  = "l4ws9tjz"
+    id                      = "oasrjpnl"
+    ignore_public_acls      = true
+    region                  = "kuqhu1jp"
+    restrict_public_buckets = true
+}
+
+# aws_s3_bucket_server_side_encryption_configuration.audit:
+resource "aws_s3_bucket_server_side_encryption_configuration" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "4n9tztql"
+    region = "w4gofpe1"
+
+    rule {
+        blocked_encryption_types = []
+        bucket_key_enabled       = true
+
+        apply_server_side_encryption_by_default {
+            kms_master_key_id = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+            sse_algorithm     = "aws:kms"
+        }
+    }
+}
+
+# aws_s3_bucket_versioning.audit:
+resource "aws_s3_bucket_versioning" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "bjht9vit"
+    region = "5fsl7282"
+
+    versioning_configuration {
+        mfa_delete = "jhxc872e"
+        status     = "Enabled"
+    }
+}
+
+# aws_sns_topic.alerts:
+resource "aws_sns_topic" "alerts" {
+    arn                    = "n2pilog9"
+    beginning_archive_time = "q7kci7ji"
+    fifo_throughput_scope  = "xcb6dafs"
+    id                     = "3g90cdt2"
+    kms_master_key_id      = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+    maximum_message_size   = 0
+    name                   = "panasa-nonprod-trust-audit-alerts"
+    name_prefix            = "tj6e4mkq"
+    owner                  = "veklk111"
+    policy                 = "ua3vkbsl"
+    region                 = "x6uxujoy"
+    signature_version      = 0
+    tags                   = {}
+    tags_all               = {}
+    tracing_config         = "51fuofa9"
+}
+
+
+Outputs:
+
+alert_topic_arn = "n2pilog9"
+bucket_name = "l4ws9tjz"
+kms_key_arn = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+verifier_role_arn = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+
+  run "writes_are_single_writer_write_once_tls_and_customer_key_only"... pass
+
+# data.aws_caller_identity.current:
+data "aws_caller_identity" "current" {
+    account_id = "222222222222"
+    arn        = "5i6xigzc"
+    id         = "5tpzsvmm"
+    user_id    = "6z926izo"
+}
+
+# data.aws_partition.current:
+data "aws_partition" "current" {
+    dns_suffix         = "qz3lzade"
+    id                 = "0nsa3e5c"
+    partition          = "aws"
+    reverse_dns_prefix = "ijsjssjk"
+}
+
+# data.aws_region.current:
+data "aws_region" "current" {
+    description = "mdbc6krg"
+    endpoint    = "wdz3t0xe"
+    id          = "0hyte9ku"
+    name        = "jnlp2tuw"
+    region      = "eu-west-2"
+}
+
+# aws_iam_role.verifier:
+resource "aws_iam_role" "verifier" {
+    arn                 = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+    assume_role_policy  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = "sts:AssumeRole"
+                    Effect    = "Allow"
+                    Principal = {
+                        Service = "lambda.amazonaws.com"
+                    }
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    create_date         = "zu6xqqug"
+    id                  = "kqhxydd2"
+    managed_policy_arns = []
+    name                = "panasa-nonprod-trust-audit-verifier"
+    name_prefix         = "0a0sgb3y"
+    tags                = {}
+    tags_all            = {}
+    unique_id           = "gcr3mvng"
+}
+
+# aws_iam_role_policy.verifier:
+resource "aws_iam_role_policy" "verifier" {
+    id          = "421zx5ov"
+    name        = "read-evidence"
+    name_prefix = "fc3dilpc"
+    policy      = jsonencode(
+        {
+            Statement = [
+                {
+                    Action   = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                        "s3:GetObjectRetention",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid      = "ReadEvidence"
+                },
+                {
+                    Action   = [
+                        "s3:ListBucket",
+                        "s3:ListBucketVersions",
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                    ]
+                    Sid      = "ListAndCheck"
+                },
+                {
+                    Action   = [
+                        "kms:Decrypt",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c",
+                    ]
+                    Sid      = "CustomerKey"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "sns.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = [
+                        "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c",
+                    ]
+                    Sid       = "AlertTopicKeyViaSns"
+                },
+                {
+                    Action   = [
+                        "sns:Publish",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "n2pilog9",
+                    ]
+                    Sid      = "PublishAlerts"
+                },
+                {
+                    Action    = [
+                        "cloudwatch:PutMetricData",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "cloudwatch:namespace" = "Panasa/EvidenceVerification"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = [
+                        "*",
+                    ]
+                    Sid       = "PublishVerificationMetrics"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    role        = "kqhxydd2"
+}
+
+# aws_kms_key.audit:
+resource "aws_kms_key" "audit" {
+    arn                     = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod audit evidence (logging account)"
+    enable_key_rotation     = true
+    id                      = "tqhnch1g"
+    key_id                  = "zkb5ifgv"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::222222222222:role/panasa-logging-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "KeyAdministration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+                    }
+                    Resource  = "*"
+                    Sid       = "ExporterEncryptsViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+                    }
+                    Resource  = "*"
+                    Sid       = "VerifierDecryptsViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "sns.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+                    }
+                    Resource  = "*"
+                    Sid       = "VerifierPublishesAlertsViaSns"
+                },
+                {
+                    Action    = "kms:*"
+                    Condition = {
+                        ArnEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = {
+                        AWS = "*"
+                    }
+                    Resource  = "*"
+                    Sid       = "MigrationRoleNever"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:aws:s3:arn" = "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222"
+                            "kms:ViaService"                   = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "TenantExportersEncryptViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "mcsgsl9p"
+    rotation_period_in_days = 0
+    tags                    = {}
+    tags_all                = {}
+}
+
+# aws_s3_bucket.audit:
+resource "aws_s3_bucket" "audit" {
+    acceleration_status         = "7pfkqcxc"
+    acl                         = "ci35llrm"
+    arn                         = "g4p3zgm3"
+    bucket                      = "panasa-nonprod-trust-audit-222222222222"
+    bucket_domain_name          = "ail4v3y4"
+    bucket_namespace            = "b4dith3v"
+    bucket_prefix               = "bsobh5lc"
+    bucket_region               = "n3ag8omp"
+    bucket_regional_domain_name = "zjwt7l8x"
+    force_destroy               = false
+    hosted_zone_id              = "6mgw5pq9"
+    id                          = "l4ws9tjz"
+    object_lock_enabled         = true
+    policy                      = "lcn23ijo"
+    region                      = "izye8p3z"
+    request_payer               = "4278geoc"
+    tags                        = {}
+    tags_all                    = {}
+    website_domain              = "2xf2wfp8"
+    website_endpoint            = "jytmugve"
+}
+
+# aws_s3_bucket_object_lock_configuration.audit:
+resource "aws_s3_bucket_object_lock_configuration" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "n1ik7yh0"
+    region = "5whgpq45"
+
+    rule {
+        default_retention {
+            days = 1
+            mode = "COMPLIANCE"
+        }
+    }
+}
+
+# aws_s3_bucket_ownership_controls.audit:
+resource "aws_s3_bucket_ownership_controls" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "4goomfwi"
+    region = "pkm6o498"
+
+    rule {
+        object_ownership = "BucketOwnerEnforced"
+    }
+}
+
+# aws_s3_bucket_policy.audit:
+resource "aws_s3_bucket_policy" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "z5j74uxv"
+    policy = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                        "s3:GetObject",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "ExporterCrossAccountWrite"
+                },
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                        "s3:GetObject",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a"
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/synthetic-a/run-audit.*",
+                    ]
+                    Sid       = "TenantExporterWrite0"
+                },
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                        ]
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                    ]
+                    Sid       = "ExporterCheckDestination"
+                },
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = [
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                            ]
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "OnlyTheExporterWrites"
+                },
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        ArnEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "MigrationRoleNoAccess"
+                },
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        Bool = {
+                            "aws:SecureTransport" = "false"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "TlsOnly"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        Null = {
+                            "s3:if-none-match" = "true"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "RequireWriteOnce"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "CustomerKeyOnly"
+                },
+                {
+                    Action    = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObjectLegalHold",
+                        "s3:PutBucketObjectLockConfiguration",
+                        "s3:PutBucketVersioning",
+                        "s3:PutEncryptionConfiguration",
+                        "s3:PutBucketPolicy",
+                        "s3:DeleteBucketPolicy",
+                        "s3:PutLifecycleConfiguration",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "ProtectRetentionControls"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region = "oshs5rgo"
+}
+
+# aws_s3_bucket_public_access_block.audit:
+resource "aws_s3_bucket_public_access_block" "audit" {
+    block_public_acls       = true
+    block_public_policy     = true
+    bucket                  = "l4ws9tjz"
+    id                      = "oasrjpnl"
+    ignore_public_acls      = true
+    region                  = "kuqhu1jp"
+    restrict_public_buckets = true
+}
+
+# aws_s3_bucket_server_side_encryption_configuration.audit:
+resource "aws_s3_bucket_server_side_encryption_configuration" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "4n9tztql"
+    region = "w4gofpe1"
+
+    rule {
+        blocked_encryption_types = []
+        bucket_key_enabled       = true
+
+        apply_server_side_encryption_by_default {
+            kms_master_key_id = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+            sse_algorithm     = "aws:kms"
+        }
+    }
+}
+
+# aws_s3_bucket_versioning.audit:
+resource "aws_s3_bucket_versioning" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "bjht9vit"
+    region = "5fsl7282"
+
+    versioning_configuration {
+        mfa_delete = "jhxc872e"
+        status     = "Enabled"
+    }
+}
+
+# aws_sns_topic.alerts:
+resource "aws_sns_topic" "alerts" {
+    arn                    = "n2pilog9"
+    beginning_archive_time = "q7kci7ji"
+    fifo_throughput_scope  = "xcb6dafs"
+    id                     = "3g90cdt2"
+    kms_master_key_id      = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+    maximum_message_size   = 0
+    name                   = "panasa-nonprod-trust-audit-alerts"
+    name_prefix            = "tj6e4mkq"
+    owner                  = "veklk111"
+    policy                 = "ua3vkbsl"
+    region                 = "x6uxujoy"
+    signature_version      = 0
+    tags                   = {}
+    tags_all               = {}
+    tracing_config         = "51fuofa9"
+}
+
+
+Outputs:
+
+alert_topic_arn = "n2pilog9"
+bucket_name = "l4ws9tjz"
+kms_key_arn = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+verifier_role_arn = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+
+  run "retention_controls_and_custody_are_protected"... pass
+
+# data.aws_caller_identity.current:
+data "aws_caller_identity" "current" {
+    account_id = "222222222222"
+    arn        = "wjq4v4le"
+    id         = "0yr0l22k"
+    user_id    = "3jf8hs5w"
+}
+
+# data.aws_partition.current:
+data "aws_partition" "current" {
+    dns_suffix         = "oi8zn54f"
+    id                 = "mauf43g3"
+    partition          = "aws"
+    reverse_dns_prefix = "xzy1veh5"
+}
+
+# data.aws_region.current:
+data "aws_region" "current" {
+    description = "8armxpdn"
+    endpoint    = "cobzkbfy"
+    id          = "lfp7cgku"
+    name        = "qtsh0sfn"
+    region      = "eu-west-2"
+}
+
+# aws_iam_role.verifier:
+resource "aws_iam_role" "verifier" {
+    arn                 = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+    assume_role_policy  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = "sts:AssumeRole"
+                    Effect    = "Allow"
+                    Principal = {
+                        Service = "lambda.amazonaws.com"
+                    }
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    create_date         = "zu6xqqug"
+    id                  = "kqhxydd2"
+    managed_policy_arns = []
+    name                = "panasa-nonprod-trust-audit-verifier"
+    name_prefix         = "0a0sgb3y"
+    tags                = {}
+    tags_all            = {}
+    unique_id           = "gcr3mvng"
+}
+
+# aws_iam_role_policy.verifier:
+resource "aws_iam_role_policy" "verifier" {
+    id          = "421zx5ov"
+    name        = "read-evidence"
+    name_prefix = "fc3dilpc"
+    policy      = jsonencode(
+        {
+            Statement = [
+                {
+                    Action   = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                        "s3:GetObjectRetention",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid      = "ReadEvidence"
+                },
+                {
+                    Action   = [
+                        "s3:ListBucket",
+                        "s3:ListBucketVersions",
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                    ]
+                    Sid      = "ListAndCheck"
+                },
+                {
+                    Action   = [
+                        "kms:Decrypt",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c",
+                    ]
+                    Sid      = "CustomerKey"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "sns.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = [
+                        "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c",
+                    ]
+                    Sid       = "AlertTopicKeyViaSns"
+                },
+                {
+                    Action   = [
+                        "sns:Publish",
+                    ]
+                    Effect   = "Allow"
+                    Resource = [
+                        "n2pilog9",
+                    ]
+                    Sid      = "PublishAlerts"
+                },
+                {
+                    Action    = [
+                        "cloudwatch:PutMetricData",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "cloudwatch:namespace" = "Panasa/EvidenceVerification"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = [
+                        "*",
+                    ]
+                    Sid       = "PublishVerificationMetrics"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    role        = "kqhxydd2"
+}
+
+# aws_kms_key.audit:
+resource "aws_kms_key" "audit" {
+    arn                     = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod audit evidence (logging account)"
+    enable_key_rotation     = true
+    id                      = "tqhnch1g"
+    key_id                  = "zkb5ifgv"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::222222222222:role/panasa-logging-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "KeyAdministration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+                    }
+                    Resource  = "*"
+                    Sid       = "ExporterEncryptsViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+                    }
+                    Resource  = "*"
+                    Sid       = "VerifierDecryptsViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:ViaService" = "sns.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+                    }
+                    Resource  = "*"
+                    Sid       = "VerifierPublishesAlertsViaSns"
+                },
+                {
+                    Action    = "kms:*"
+                    Condition = {
+                        ArnEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = {
+                        AWS = "*"
+                    }
+                    Resource  = "*"
+                    Sid       = "MigrationRoleNever"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:aws:s3:arn" = "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222"
+                            "kms:ViaService"                   = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "TenantExportersEncryptViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "mcsgsl9p"
+    rotation_period_in_days = 0
+    tags                    = {}
+    tags_all                = {}
+}
+
+# aws_s3_bucket.audit:
+resource "aws_s3_bucket" "audit" {
+    acceleration_status         = "7pfkqcxc"
+    acl                         = "ci35llrm"
+    arn                         = "g4p3zgm3"
+    bucket                      = "panasa-nonprod-trust-audit-222222222222"
+    bucket_domain_name          = "ail4v3y4"
+    bucket_namespace            = "b4dith3v"
+    bucket_prefix               = "bsobh5lc"
+    bucket_region               = "n3ag8omp"
+    bucket_regional_domain_name = "zjwt7l8x"
+    force_destroy               = false
+    hosted_zone_id              = "6mgw5pq9"
+    id                          = "l4ws9tjz"
+    object_lock_enabled         = true
+    policy                      = "lcn23ijo"
+    region                      = "izye8p3z"
+    request_payer               = "4278geoc"
+    tags                        = {}
+    tags_all                    = {}
+    website_domain              = "2xf2wfp8"
+    website_endpoint            = "jytmugve"
+}
+
+# aws_s3_bucket_object_lock_configuration.audit:
+resource "aws_s3_bucket_object_lock_configuration" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "n1ik7yh0"
+    region = "5whgpq45"
+
+    rule {
+        default_retention {
+            days = 1
+            mode = "COMPLIANCE"
+        }
+    }
+}
+
+# aws_s3_bucket_ownership_controls.audit:
+resource "aws_s3_bucket_ownership_controls" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "4goomfwi"
+    region = "pkm6o498"
+
+    rule {
+        object_ownership = "BucketOwnerEnforced"
+    }
+}
+
+# aws_s3_bucket_policy.audit:
+resource "aws_s3_bucket_policy" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "z5j74uxv"
+    policy = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                        "s3:GetObject",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task"
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "ExporterCrossAccountWrite"
+                },
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                        "s3:GetObject",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a"
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/synthetic-a/run-audit.*",
+                    ]
+                    Sid       = "TenantExporterWrite0"
+                },
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+                            "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                        ]
+                    }
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                    ]
+                    Sid       = "ExporterCheckDestination"
+                },
+                {
+                    Action    = [
+                        "s3:PutObject",
+                        "s3:PutObjectRetention",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = [
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-trust-audit-exporter-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-evidence-exporter-synthetic-a",
+                            ]
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "OnlyTheExporterWrites"
+                },
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        ArnEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-db-migration-task"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "MigrationRoleNoAccess"
+                },
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        Bool = {
+                            "aws:SecureTransport" = "false"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "TlsOnly"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        Null = {
+                            "s3:if-none-match" = "true"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "RequireWriteOnce"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/panasa-trust-audit/*",
+                    ]
+                    Sid       = "CustomerKeyOnly"
+                },
+                {
+                    Action    = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObjectLegalHold",
+                        "s3:PutBucketObjectLockConfiguration",
+                        "s3:PutBucketVersioning",
+                        "s3:PutEncryptionConfiguration",
+                        "s3:PutBucketPolicy",
+                        "s3:DeleteBucketPolicy",
+                        "s3:PutLifecycleConfiguration",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::222222222222:role/panasa-logging-retention-admin"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222",
+                        "arn:aws:s3:::panasa-nonprod-trust-audit-222222222222/*",
+                    ]
+                    Sid       = "ProtectRetentionControls"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region = "oshs5rgo"
+}
+
+# aws_s3_bucket_public_access_block.audit:
+resource "aws_s3_bucket_public_access_block" "audit" {
+    block_public_acls       = true
+    block_public_policy     = true
+    bucket                  = "l4ws9tjz"
+    id                      = "oasrjpnl"
+    ignore_public_acls      = true
+    region                  = "kuqhu1jp"
+    restrict_public_buckets = true
+}
+
+# aws_s3_bucket_server_side_encryption_configuration.audit:
+resource "aws_s3_bucket_server_side_encryption_configuration" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "4n9tztql"
+    region = "w4gofpe1"
+
+    rule {
+        blocked_encryption_types = []
+        bucket_key_enabled       = true
+
+        apply_server_side_encryption_by_default {
+            kms_master_key_id = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+            sse_algorithm     = "aws:kms"
+        }
+    }
+}
+
+# aws_s3_bucket_versioning.audit:
+resource "aws_s3_bucket_versioning" "audit" {
+    bucket = "l4ws9tjz"
+    id     = "bjht9vit"
+    region = "5fsl7282"
+
+    versioning_configuration {
+        mfa_delete = "jhxc872e"
+        status     = "Enabled"
+    }
+}
+
+# aws_sns_topic.alerts:
+resource "aws_sns_topic" "alerts" {
+    arn                    = "n2pilog9"
+    beginning_archive_time = "q7kci7ji"
+    fifo_throughput_scope  = "xcb6dafs"
+    id                     = "3g90cdt2"
+    kms_master_key_id      = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+    maximum_message_size   = 0
+    name                   = "panasa-nonprod-trust-audit-alerts"
+    name_prefix            = "tj6e4mkq"
+    owner                  = "veklk111"
+    policy                 = "ua3vkbsl"
+    region                 = "x6uxujoy"
+    signature_version      = 0
+    tags                   = {}
+    tags_all               = {}
+    tracing_config         = "51fuofa9"
+}
+
+
+Outputs:
+
+alert_topic_arn = "n2pilog9"
+bucket_name = "l4ws9tjz"
+kms_key_arn = "arn:aws:kms:eu-west-2:222222222222:key/cccccccc-0000-0000-0000-00000000000c"
+verifier_role_arn = "arn:aws:iam::222222222222:role/panasa-nonprod-trust-audit-verifier"
+
+tests\worm_controls.tftest.hcl... tearing down
+tests\worm_controls.tftest.hcl... pass
+
+Success! 3 passed, 0 failed.

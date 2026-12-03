@@ -1,0 +1,19 @@
+tests\audit_bucket.tftest.hcl... in progress
+  run "compliance_mode_locked_and_customer_encrypted"... pass
+  run "same_account_custody_is_refused"... pass
+  run "without_tenant_exporters_the_policy_is_unchanged"... pass
+  run "each_tenant_exporter_is_confined_to_its_own_run_audit_stream"... pass
+  run "twenty_five_tenants_fit_the_bucket_policy_limit"... pass
+  run "a_twenty_sixth_tenant_is_refused"... pass
+  run "a_tenant_exporter_from_another_account_is_refused"... pass
+  run "one_role_for_two_tenants_is_refused"... pass
+tests\audit_bucket.tftest.hcl... tearing down
+tests\audit_bucket.tftest.hcl... pass
+tests\worm_controls.tftest.hcl... in progress
+  run "lock_versioning_privacy_and_customer_key"... pass
+  run "writes_are_single_writer_write_once_tls_and_customer_key_only"... pass
+  run "retention_controls_and_custody_are_protected"... pass
+tests\worm_controls.tftest.hcl... tearing down
+tests\worm_controls.tftest.hcl... pass
+
+Success! 11 passed, 0 failed.

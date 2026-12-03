@@ -1,0 +1,4423 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.76.2"
+  },
+  "ReportID": "01a23c64-aeab-780b-bdc3-60ab9ce30d5b",
+  "CreatedAt": "2026-12-03T14:52:41.003530311Z",
+  "ArtifactName": "/src",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "control-plane/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-factory-api@0.7.2",
+          "Name": "panasa-factory-api",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-factory-api@0.7.2",
+            "UID": "ba454b49cc36003e"
+          },
+          "Version": "0.7.2",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "fastapi@0.141.1",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-factory-api@0.7.2",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-postgres@0.5.0",
+            "panasa-rag-engine@0.4.1",
+            "starlette@1.6.0",
+            "uvicorn@0.52.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "e5f2977de3aabb34"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fastapi@0.141.1",
+          "Name": "fastapi",
+          "Identifier": {
+            "PURL": "pkg:pypi/fastapi@0.141.1",
+            "UID": "4c8623ffec737c05"
+          },
+          "Version": "0.141.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "pydantic@2.14.1",
+            "starlette@1.6.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "e5654fe720690ea8"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "d413a591fb79f393"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "e72313cc2c5fce3c"
+          },
+          "Version": "0.5.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "714b7a770c7240ba"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "starlette@1.6.0",
+          "Name": "starlette",
+          "Identifier": {
+            "PURL": "pkg:pypi/starlette@1.6.0",
+            "UID": "2813ec755dcbe447"
+          },
+          "Version": "1.6.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uvicorn@0.52.4",
+          "Name": "uvicorn",
+          "Identifier": {
+            "PURL": "pkg:pypi/uvicorn@0.52.4",
+            "UID": "97dcc6f8e4f83e1"
+          },
+          "Version": "0.52.4",
+          "Relationship": "direct",
+          "DependsOn": [
+            "click@8.4.2",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "397848f545d8dfdb"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "889de9b37146f2ba"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "122248e95e5c5074"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "befa3f79b256fbd3"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "813672339c819e5e"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "cb89a96156e87269"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "3f70f233ad754548"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.4.2",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.4.2",
+            "UID": "e58bfe4a0a1f1aa6"
+          },
+          "Version": "8.4.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "a43c48b43f123598"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "9faa868ce3ced79d"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "7fb1861f7b13066a"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "1b9fedc36ca3fdc0"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "84686f229de02076"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "a623fa94d430ac36"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "7d42e75312fb104b"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "82bf959189d2aaf5"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "4b02fd79c42f91aa"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "fb34b99181c6e208"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "782b7f6b6c1b8c17"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "93d1200d82ab8abd"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "aa0767ee7d1936db"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "decision-authority/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-decision-authority@0.1.0",
+          "Name": "panasa-decision-authority",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-decision-authority@0.1.0",
+            "UID": "a5264675ba6b7a50"
+          },
+          "Version": "0.1.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "fastapi@0.141.1",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-postgres@0.5.0",
+            "starlette@1.6.0",
+            "uvicorn@0.52.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "edcf84a8c24287a"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fastapi@0.141.1",
+          "Name": "fastapi",
+          "Identifier": {
+            "PURL": "pkg:pypi/fastapi@0.141.1",
+            "UID": "b6d39c02cc7a38f7"
+          },
+          "Version": "0.141.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "pydantic@2.14.1",
+            "starlette@1.6.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "e21a672be6a0eefe"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "4bfe14e3f8c9c179"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "9bfc3a4860742fa5"
+          },
+          "Version": "0.5.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "starlette@1.6.0",
+          "Name": "starlette",
+          "Identifier": {
+            "PURL": "pkg:pypi/starlette@1.6.0",
+            "UID": "517be53a4b6a1fb5"
+          },
+          "Version": "1.6.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uvicorn@0.52.4",
+          "Name": "uvicorn",
+          "Identifier": {
+            "PURL": "pkg:pypi/uvicorn@0.52.4",
+            "UID": "c7184d43f3c212fb"
+          },
+          "Version": "0.52.4",
+          "Relationship": "direct",
+          "DependsOn": [
+            "click@8.4.2",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "91fa327bfe59bb0d"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "3eb97f5e4fafc1f8"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "8308f421317c24de"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "4193b76746d107c1"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "5c4f1adfd33ef8ac"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "c918dabfb7635f97"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "68e4d7c085be144c"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.4.2",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.4.2",
+            "UID": "99c3030c57b27070"
+          },
+          "Version": "8.4.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "b137260094ad3e82"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "ab530b89805f12df"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "56ad44c610fcb28"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "9fa74572d122527e"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.11",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.11",
+            "UID": "73f10d927298e7f0"
+          },
+          "Version": "3.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "3abbd75972a10734"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "eec13cb3b872c151"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "4b11993be6828de7"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "2ad7d24f7d64ba08"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "738261f139ee677a"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "78b181a6d9c1131"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "e254c1f35176b78b"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "5b91d44850c3d2e1"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/agent-harness/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "bec087b63ad6f135"
+          },
+          "Version": "0.16.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "2e40aab9d30a89da"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "165a64ef7cffd51e"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "2990d5cd9233da00"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "a2b1ca75fbba3c0e"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "2a7e87563ae6ee4"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "2e9885ce05c68a76"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "4b37a541fcf633f3"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "63251c5cf98b333d"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "eeaee2701dcb9f47"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/langgraph-adapter/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-langgraph-adapter@0.3.7",
+          "Name": "panasa-langgraph-adapter",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-langgraph-adapter@0.3.7",
+            "UID": "3389b69723a851be"
+          },
+          "Version": "0.3.7",
+          "Relationship": "root",
+          "DependsOn": [
+            "langgraph-checkpoint@4.3.0",
+            "langgraph@1.2.15",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph@1.2.15",
+          "Name": "langgraph",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph@1.2.15",
+            "UID": "4d97db381bc88c3d"
+          },
+          "Version": "1.2.15",
+          "Relationship": "direct",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0",
+            "langgraph-prebuilt@1.1.1",
+            "langgraph-sdk@0.4.7",
+            "pydantic@2.14.1",
+            "xxhash@4.0.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-checkpoint@4.3.0",
+          "Name": "langgraph-checkpoint",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-checkpoint@4.3.0",
+            "UID": "faca891f3d245398"
+          },
+          "Version": "4.3.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "ormsgpack@1.12.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "41fbc41919548ff6"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "4d064881191f621c"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "34613d868f501522"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "certifi@2026.10.19",
+          "Name": "certifi",
+          "Identifier": {
+            "PURL": "pkg:pypi/certifi@2026.10.19",
+            "UID": "42e979e88b2e8dc3"
+          },
+          "Version": "2026.10.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "charset-normalizer@3.5.2",
+          "Name": "charset-normalizer",
+          "Identifier": {
+            "PURL": "pkg:pypi/charset-normalizer@3.5.2",
+            "UID": "b482329eabe2d5fe"
+          },
+          "Version": "3.5.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "distro@1.9.0",
+          "Name": "distro",
+          "Identifier": {
+            "PURL": "pkg:pypi/distro@1.9.0",
+            "UID": "3dfb8ec035b6d008"
+          },
+          "Version": "1.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "8d65e6f31b0df9f"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore@1.0.9",
+          "Name": "httpcore",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore@1.0.9",
+            "UID": "16d2d97d7a703155"
+          },
+          "Version": "1.0.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore2@2.13.1",
+          "Name": "httpcore2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore2@2.13.1",
+            "UID": "b091bf7b635bf708"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "h11@0.16.0",
+            "truststore@0.10.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx@0.28.1",
+          "Name": "httpx",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx@0.28.1",
+            "UID": "9998d05222a2e790"
+          },
+          "Version": "0.28.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "certifi@2026.10.19",
+            "httpcore@1.0.9",
+            "idna@3.20"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2@2.13.1",
+          "Name": "httpx2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2@2.13.1",
+            "UID": "35b2e9f605ab6fca"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "httpcore2@2.13.1",
+            "httpx2-jsfetch@1.0",
+            "idna@3.20",
+            "truststore@0.10.5",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2-jsfetch@1.0",
+          "Name": "httpx2-jsfetch",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2-jsfetch@1.0",
+            "UID": "e3e2eae8ff9ffc32"
+          },
+          "Version": "1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "20f505f61926d684"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpatch@1.35",
+          "Name": "jsonpatch",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpatch@1.35",
+            "UID": "5870b880f4dc6db1"
+          },
+          "Version": "1.35",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jsonpointer@3.2.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpointer@3.2.1",
+          "Name": "jsonpointer",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpointer@3.2.1",
+            "UID": "ff30b82b51db3df8"
+          },
+          "Version": "3.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-core@1.6.11",
+          "Name": "langchain-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-core@1.6.11",
+            "UID": "cf43c4535e5486b1"
+          },
+          "Version": "1.6.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "jsonpatch@1.35",
+            "langchain-protocol@0.0.19",
+            "langsmith@0.14.9",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "pyyaml@6.0.3",
+            "tenacity@9.2.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-protocol@0.0.19",
+          "Name": "langchain-protocol",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-protocol@0.0.19",
+            "UID": "3b911f78323a1b4e"
+          },
+          "Version": "0.0.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-prebuilt@1.1.1",
+          "Name": "langgraph-prebuilt",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-prebuilt@1.1.1",
+            "UID": "cb79eed9eaba5adc"
+          },
+          "Version": "1.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-sdk@0.4.7",
+          "Name": "langgraph-sdk",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-sdk@0.4.7",
+            "UID": "d78f3c3165c49229"
+          },
+          "Version": "0.4.7",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "langchain-core@1.6.11",
+            "langchain-protocol@0.0.19",
+            "orjson@3.13.0",
+            "websockets@16.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langsmith@0.14.9",
+          "Name": "langsmith",
+          "Identifier": {
+            "PURL": "pkg:pypi/langsmith@0.14.9",
+            "UID": "b56505b912cdc18a"
+          },
+          "Version": "0.14.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "distro@1.9.0",
+            "httpx2@2.13.1",
+            "orjson@3.13.0",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "requests-toolbelt@1.0.0",
+            "requests@2.34.2",
+            "sniffio@1.3.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1",
+            "websockets@16.1.1",
+            "xxhash@4.0.1",
+            "zstandard@0.25.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "orjson@3.13.0",
+          "Name": "orjson",
+          "Identifier": {
+            "PURL": "pkg:pypi/orjson@3.13.0",
+            "UID": "a9e4ce000b4ac8ed"
+          },
+          "Version": "3.13.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "ormsgpack@1.12.2",
+          "Name": "ormsgpack",
+          "Identifier": {
+            "PURL": "pkg:pypi/ormsgpack@1.12.2",
+            "UID": "1bf0820b7a1578fa"
+          },
+          "Version": "1.12.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "packaging@26.3",
+          "Name": "packaging",
+          "Identifier": {
+            "PURL": "pkg:pypi/packaging@26.3",
+            "UID": "cf337e9a50faa134"
+          },
+          "Version": "26.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "9a3ca21b8a1f6cc"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "9b8d86d2dcff1c89"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pyyaml@6.0.3",
+          "Name": "pyyaml",
+          "Identifier": {
+            "PURL": "pkg:pypi/pyyaml@6.0.3",
+            "UID": "ed7c6d22c72c340c"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests@2.34.2",
+          "Name": "requests",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests@2.34.2",
+            "UID": "38e30a895f4492fa"
+          },
+          "Version": "2.34.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "charset-normalizer@3.5.2",
+            "idna@3.20",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests-toolbelt@1.0.0",
+          "Name": "requests-toolbelt",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests-toolbelt@1.0.0",
+            "UID": "2576855c8fc711ee"
+          },
+          "Version": "1.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "requests@2.34.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "sniffio@1.3.1",
+          "Name": "sniffio",
+          "Identifier": {
+            "PURL": "pkg:pypi/sniffio@1.3.1",
+            "UID": "88498ee21afd5166"
+          },
+          "Version": "1.3.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tenacity@9.2.1",
+          "Name": "tenacity",
+          "Identifier": {
+            "PURL": "pkg:pypi/tenacity@9.2.1",
+            "UID": "c7489b977a041773"
+          },
+          "Version": "9.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "truststore@0.10.5",
+          "Name": "truststore",
+          "Identifier": {
+            "PURL": "pkg:pypi/truststore@0.10.5",
+            "UID": "ac94324925d9d20c"
+          },
+          "Version": "0.10.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "30bb0f29c78078d1"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "901835711b9ff487"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "81c6eeb5721c2dd1"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uuid-utils@0.17.1",
+          "Name": "uuid-utils",
+          "Identifier": {
+            "PURL": "pkg:pypi/uuid-utils@0.17.1",
+            "UID": "b882da59fe683a1d"
+          },
+          "Version": "0.17.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "websockets@16.1.1",
+          "Name": "websockets",
+          "Identifier": {
+            "PURL": "pkg:pypi/websockets@16.1.1",
+            "UID": "947afbcc10b13ae9"
+          },
+          "Version": "16.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "xxhash@4.0.1",
+          "Name": "xxhash",
+          "Identifier": {
+            "PURL": "pkg:pypi/xxhash@4.0.1",
+            "UID": "326be0d3febf2643"
+          },
+          "Version": "4.0.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "zstandard@0.25.0",
+          "Name": "zstandard",
+          "Identifier": {
+            "PURL": "pkg:pypi/zstandard@0.25.0",
+            "UID": "b25cb93b1f3e84c1"
+          },
+          "Version": "0.25.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/model-gateway/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "dbe41888555da651"
+          },
+          "Version": "0.4.1",
+          "Relationship": "root",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "393ec74c8f0f84c9"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "ee4f6cc43a646eac"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "2ba8e2df951b5fca"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "f5284c53f20d2de4"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "62be0778fe07db3b"
+          },
+          "Version": "50.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "7acf05a40eae66"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "3332a23729fe5984"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "1607b34073373945"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "6f4990a3603ba34f"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "41eb7f4dfe0ead31"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/providers-aws/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "d6ddc193624e9619"
+          },
+          "Version": "0.3.11",
+          "Relationship": "root",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-aws@0.3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "5657ff880af75846"
+          },
+          "Version": "1.43.78",
+          "Relationship": "direct",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "e8e620f7f8207fd6"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "6b6459d5c4b4e747"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "3eb7605375c48f26"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "70a81fb4641250db"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "ae1164ef885c2898"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "5683973b41432eb3"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "d1f21ce84f1d05d6"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "b23646143a1f735a"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "5848de23a6d90c8"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "2b4cd4fd83cac692"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "ce95c4df1c68e5ab"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "810416c39b9ddf9b"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "e7edb5dfd58cb8"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "e7f429b9e827322e"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "51d22fce055bd075"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "3e2427d93927a2c3"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "27939340e9b08ed5"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/providers-local/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-providers-local@0.12.0",
+          "Name": "panasa-providers-local",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-local@0.12.0",
+            "UID": "603d500e3b598f29"
+          },
+          "Version": "0.12.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-postgres@0.5.0",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "7072539ae102edf8"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "44fca021668e123d"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "d6ea80b38a70c54"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "7ad0cc94a2a2849d"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "3ccd82290d574b05"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "8df5a14d7663177b"
+          },
+          "Version": "0.5.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "e2afa0cce336e942"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "19923e567c2e6e52"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "804400c5ac0e2b83"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "59803400707c7d32"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "db7e7ac3b5b5d60d"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "97b3a5f853323214"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "1684da49e1221ba0"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.0",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.0",
+            "UID": "af67bc30bf0d99da"
+          },
+          "Version": "3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "1ed3ec1901688d10"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "1d3b9b845a65c8c5"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "3d59c8281ad808a1"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "547a1521f248d25a"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "c9ab75d5d1d704e4"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "c531dc9d72e70337"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "e770d82ef1ecc949"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "88427771d86880d3"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/providers-postgres/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "2b5119382565e937"
+          },
+          "Version": "0.5.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "d638f6767f0b2fa5"
+          },
+          "Version": "0.31.0",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "2f40908e5aa9cc4d"
+          },
+          "Version": "50.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "a2a6679e1848bc01"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "ae911c66692b8144"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "91119a17a0ed0c9b"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "c04203441b6a93ef"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "b2ffa984d7e4b23b"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "3c3aab473475a2bb"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.11",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.11",
+            "UID": "474b43493b11028f"
+          },
+          "Version": "3.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "259d5b7112222e19"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "21710500b443fcd4"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "8d2c234c1ddc5212"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "8c39650debd6a0f8"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/rag-engine/evaluation/semantic/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-semantic-eval@0.1.0",
+          "Name": "panasa-semantic-eval",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-semantic-eval@0.1.0",
+            "UID": "12bd64c570607c2b"
+          },
+          "Version": "0.1.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "numpy@2.5.3",
+            "panasa-rag-engine@0.4.1",
+            "psutil@7.2.2",
+            "torch@2.14.1+cpu",
+            "transformers@5.19.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "certifi@2026.10.19",
+          "Name": "certifi",
+          "Identifier": {
+            "PURL": "pkg:pypi/certifi@2026.10.19",
+            "UID": "8e4a568f8575cde"
+          },
+          "Version": "2026.10.19",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "numpy@2.5.3",
+          "Name": "numpy",
+          "Identifier": {
+            "PURL": "pkg:pypi/numpy@2.5.3",
+            "UID": "6baf321fcce0f23"
+          },
+          "Version": "2.5.3",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "529328c1374c2bca"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "psutil@7.2.2",
+          "Name": "psutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/psutil@7.2.2",
+            "UID": "3bb7d48d78453309"
+          },
+          "Version": "7.2.2",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "torch@2.14.1",
+          "Name": "torch",
+          "Identifier": {
+            "PURL": "pkg:pypi/torch@2.14.1",
+            "UID": "64be6a48ad09a508"
+          },
+          "Version": "2.14.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "filelock@4.2.1",
+            "fsspec@2026.9.0",
+            "jinja2@3.1.6",
+            "networkx@3.7",
+            "setuptools@84.1.0",
+            "sympy@1.14.0",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "torch@2.14.1+cpu",
+          "Name": "torch",
+          "Identifier": {
+            "PURL": "pkg:pypi/torch@2.14.1%2Bcpu",
+            "UID": "5de583c532c899b"
+          },
+          "Version": "2.14.1+cpu",
+          "Relationship": "direct",
+          "DependsOn": [
+            "filelock@4.2.1",
+            "fsspec@2026.9.0",
+            "jinja2@3.1.6",
+            "networkx@3.7",
+            "setuptools@84.1.0",
+            "sympy@1.14.0",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "transformers@5.19.0",
+          "Name": "transformers",
+          "Identifier": {
+            "PURL": "pkg:pypi/transformers@5.19.0",
+            "UID": "281e77eafbcc1e3a"
+          },
+          "Version": "5.19.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "huggingface-hub@1.33.0",
+            "numpy@2.5.3",
+            "packaging@26.3",
+            "pyyaml@6.0.3",
+            "regex@2026.9.29",
+            "safetensors@0.8.0",
+            "tokenizers@0.23.2",
+            "tqdm@4.70.1",
+            "typer@0.27.3"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "a8ae52db8fc35bb7"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "e33dc55b98c99b6a"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "b8fb522fcfcd2ee4"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.5.0",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.5.0",
+            "UID": "21d7667325591ce0"
+          },
+          "Version": "8.5.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "e1d9b15724df630c"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "filelock@4.2.1",
+          "Name": "filelock",
+          "Identifier": {
+            "PURL": "pkg:pypi/filelock@4.2.1",
+            "UID": "6294a8022df4e7be"
+          },
+          "Version": "4.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fsspec@2026.9.0",
+          "Name": "fsspec",
+          "Identifier": {
+            "PURL": "pkg:pypi/fsspec@2026.9.0",
+            "UID": "e02aafe84659d169"
+          },
+          "Version": "2026.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "685a0c632c0ea181"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "hf-xet@1.7.0",
+          "Name": "hf-xet",
+          "Identifier": {
+            "PURL": "pkg:pypi/hf-xet@1.7.0",
+            "UID": "96a1af77e34317e2"
+          },
+          "Version": "1.7.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore@1.0.9",
+          "Name": "httpcore",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore@1.0.9",
+            "UID": "b31a9896dd2ad313"
+          },
+          "Version": "1.0.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx@0.28.1",
+          "Name": "httpx",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx@0.28.1",
+            "UID": "71799562f5cf79ba"
+          },
+          "Version": "0.28.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "certifi@2026.10.19",
+            "httpcore@1.0.9",
+            "idna@3.20"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "huggingface-hub@1.33.0",
+          "Name": "huggingface-hub",
+          "Identifier": {
+            "PURL": "pkg:pypi/huggingface-hub@1.33.0",
+            "UID": "3e9d33484964f24e"
+          },
+          "Version": "1.33.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "click@8.5.0",
+            "filelock@4.2.1",
+            "fsspec@2026.9.0",
+            "hf-xet@1.7.0",
+            "httpx@0.28.1",
+            "packaging@26.3",
+            "pyyaml@6.0.3",
+            "tqdm@4.70.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "2b7c5012e924ff1a"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jinja2@3.1.6",
+          "Name": "jinja2",
+          "Identifier": {
+            "PURL": "pkg:pypi/jinja2@3.1.6",
+            "UID": "97f9c2c951f223c1"
+          },
+          "Version": "3.1.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "markupsafe@3.0.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "markdown-it-py@4.2.0",
+          "Name": "markdown-it-py",
+          "Identifier": {
+            "PURL": "pkg:pypi/markdown-it-py@4.2.0",
+            "UID": "c13062fed7722be9"
+          },
+          "Version": "4.2.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "mdurl@0.1.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "markupsafe@3.0.4",
+          "Name": "markupsafe",
+          "Identifier": {
+            "PURL": "pkg:pypi/markupsafe@3.0.4",
+            "UID": "feebbbe75b762b07"
+          },
+          "Version": "3.0.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "mdurl@0.1.2",
+          "Name": "mdurl",
+          "Identifier": {
+            "PURL": "pkg:pypi/mdurl@0.1.2",
+            "UID": "edb9d6a1455164d"
+          },
+          "Version": "0.1.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "mpmath@1.3.0",
+          "Name": "mpmath",
+          "Identifier": {
+            "PURL": "pkg:pypi/mpmath@1.3.0",
+            "UID": "cafdf402f304460f"
+          },
+          "Version": "1.3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "networkx@3.7",
+          "Name": "networkx",
+          "Identifier": {
+            "PURL": "pkg:pypi/networkx@3.7",
+            "UID": "5aec8ce27ff9c1b5"
+          },
+          "Version": "3.7",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "packaging@26.3",
+          "Name": "packaging",
+          "Identifier": {
+            "PURL": "pkg:pypi/packaging@26.3",
+            "UID": "65edacf282bad2b2"
+          },
+          "Version": "26.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "d1b4e8336ad2eb1a"
+          },
+          "Version": "0.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pydantic@2.14.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.0",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.0",
+            "UID": "b72cdbfbe9744ca2"
+          },
+          "Version": "2.14.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.0",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.0",
+            "UID": "a3b067568f73864b"
+          },
+          "Version": "2.50.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pygments@2.21.0",
+          "Name": "pygments",
+          "Identifier": {
+            "PURL": "pkg:pypi/pygments@2.21.0",
+            "UID": "1ae4f7f6b27de5a2"
+          },
+          "Version": "2.21.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pyyaml@6.0.3",
+          "Name": "pyyaml",
+          "Identifier": {
+            "PURL": "pkg:pypi/pyyaml@6.0.3",
+            "UID": "de04b46fc521a82a"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "regex@2026.9.29",
+          "Name": "regex",
+          "Identifier": {
+            "PURL": "pkg:pypi/regex@2026.9.29",
+            "UID": "de2333b90ff337f8"
+          },
+          "Version": "2026.9.29",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "rich@15.0.0",
+          "Name": "rich",
+          "Identifier": {
+            "PURL": "pkg:pypi/rich@15.0.0",
+            "UID": "4690c6559f7508f6"
+          },
+          "Version": "15.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "markdown-it-py@4.2.0",
+            "pygments@2.21.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "safetensors@0.8.0",
+          "Name": "safetensors",
+          "Identifier": {
+            "PURL": "pkg:pypi/safetensors@0.8.0",
+            "UID": "5e86e77b54c2da6f"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "setuptools@84.1.0",
+          "Name": "setuptools",
+          "Identifier": {
+            "PURL": "pkg:pypi/setuptools@84.1.0",
+            "UID": "63cc50a40450f14"
+          },
+          "Version": "84.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "shellingham@1.5.4",
+          "Name": "shellingham",
+          "Identifier": {
+            "PURL": "pkg:pypi/shellingham@1.5.4",
+            "UID": "6c7b14f3312ddddb"
+          },
+          "Version": "1.5.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "sympy@1.14.0",
+          "Name": "sympy",
+          "Identifier": {
+            "PURL": "pkg:pypi/sympy@1.14.0",
+            "UID": "ad8a462a5bdb0e1e"
+          },
+          "Version": "1.14.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "mpmath@1.3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tokenizers@0.23.2",
+          "Name": "tokenizers",
+          "Identifier": {
+            "PURL": "pkg:pypi/tokenizers@0.23.2",
+            "UID": "6b0150b52d680fae"
+          },
+          "Version": "0.23.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "huggingface-hub@1.33.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tqdm@4.70.1",
+          "Name": "tqdm",
+          "Identifier": {
+            "PURL": "pkg:pypi/tqdm@4.70.1",
+            "UID": "4949e3c42e5d05a2"
+          },
+          "Version": "4.70.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typer@0.27.3",
+          "Name": "typer",
+          "Identifier": {
+            "PURL": "pkg:pypi/typer@0.27.3",
+            "UID": "61abb930067cb8bb"
+          },
+          "Version": "0.27.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "colorama@0.4.6",
+            "rich@15.0.0",
+            "shellingham@1.5.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "7addfd25c9e90dd7"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "77ee9798f19fa4d5"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/rag-engine/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "878e7c65365bea41"
+          },
+          "Version": "0.4.1",
+          "Relationship": "root",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "79df555388bf78a5"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "a28fcb74672620a3"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "a3ab8652da2a0a39"
+          },
+          "Version": "2.13.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "b3c681d0fb4288f8"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "4d74e6cb25dcd392"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "8acac3744c2f65c4"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "packages/runtime-core/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "d0854c292e9fcd85"
+          },
+          "Version": "0.9.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "pydantic@2.13.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.13.5",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.13.5",
+            "UID": "ddbd668677a51c37"
+          },
+          "Version": "2.13.5",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.46.5",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "77889ef0a0d30107"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.46.5",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.46.5",
+            "UID": "5627d7a7226708e8"
+          },
+          "Version": "2.46.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "f2e99356e255a2b6"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "b940dc2ee58b199c"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        }
+      ]
+    },
+    {
+      "Target": "runtime/uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "panasa-runtime-api@0.6.0",
+          "Name": "panasa-runtime-api",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-runtime-api@0.6.0",
+            "UID": "45ce8071a96132e5"
+          },
+          "Version": "0.6.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "fastapi@0.141.1",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-langgraph-adapter@0.3.7",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-aws@0.3.11",
+            "panasa-providers-local@0.12.0",
+            "panasa-rag-engine@0.4.1",
+            "panasa-runtime-api@0.6.0",
+            "starlette@1.6.0",
+            "uvicorn@0.52.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "fastapi@0.141.1",
+          "Name": "fastapi",
+          "Identifier": {
+            "PURL": "pkg:pypi/fastapi@0.141.1",
+            "UID": "53c70f49384873d2"
+          },
+          "Version": "0.141.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "annotated-doc@0.0.5",
+            "pydantic@2.14.1",
+            "starlette@1.6.0",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-harness@0.16.0",
+          "Name": "panasa-agent-harness",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-harness@0.16.0",
+            "UID": "3ddba0976b64107e"
+          },
+          "Version": "0.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-agent-runtime-core@0.9.0",
+          "Name": "panasa-agent-runtime-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-agent-runtime-core@0.9.0",
+            "UID": "2974c8e996daa403"
+          },
+          "Version": "0.9.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "pydantic@2.14.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-langgraph-adapter@0.3.7",
+          "Name": "panasa-langgraph-adapter",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-langgraph-adapter@0.3.7",
+            "UID": "4e71938f6482b665"
+          },
+          "Version": "0.3.7",
+          "Relationship": "direct",
+          "DependsOn": [
+            "langgraph-checkpoint@4.3.0",
+            "langgraph@1.2.15",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-model-gateway@0.4.1",
+          "Name": "panasa-model-gateway",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-model-gateway@0.4.1",
+            "UID": "fdef3e17049d015a"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-aws@0.3.11",
+          "Name": "panasa-providers-aws",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-aws@0.3.11",
+            "UID": "c81d8642a915f7ba"
+          },
+          "Version": "0.3.11",
+          "Relationship": "direct",
+          "DependsOn": [
+            "boto3@1.43.78",
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-local@0.12.0",
+          "Name": "panasa-providers-local",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-local@0.12.0",
+            "UID": "e8fdefa7828944a4"
+          },
+          "Version": "0.12.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "cryptography@50.0.0",
+            "panasa-agent-harness@0.16.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-providers-postgres@0.5.0",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-rag-engine@0.4.1",
+          "Name": "panasa-rag-engine",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-rag-engine@0.4.1",
+            "UID": "4542e31abc59c379"
+          },
+          "Version": "0.4.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "panasa-agent-runtime-core@0.9.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "starlette@1.6.0",
+          "Name": "starlette",
+          "Identifier": {
+            "PURL": "pkg:pypi/starlette@1.6.0",
+            "UID": "6cf36b3a96bd8a40"
+          },
+          "Version": "1.6.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uvicorn@0.52.4",
+          "Name": "uvicorn",
+          "Identifier": {
+            "PURL": "pkg:pypi/uvicorn@0.52.4",
+            "UID": "1161e6143f1b8b32"
+          },
+          "Version": "0.52.4",
+          "Relationship": "direct",
+          "DependsOn": [
+            "click@8.4.2",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-doc@0.0.5",
+          "Name": "annotated-doc",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-doc@0.0.5",
+            "UID": "298092f247137218"
+          },
+          "Version": "0.0.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "annotated-types@0.8.0",
+          "Name": "annotated-types",
+          "Identifier": {
+            "PURL": "pkg:pypi/annotated-types@0.8.0",
+            "UID": "52ce4cf756c25419"
+          },
+          "Version": "0.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "anyio@4.15.1",
+          "Name": "anyio",
+          "Identifier": {
+            "PURL": "pkg:pypi/anyio@4.15.1",
+            "UID": "18f43a7b6dc69457"
+          },
+          "Version": "4.15.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "idna@3.20",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "asyncpg@0.31.0",
+          "Name": "asyncpg",
+          "Identifier": {
+            "PURL": "pkg:pypi/asyncpg@0.31.0",
+            "UID": "5658de3cfb59aff8"
+          },
+          "Version": "0.31.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "boto3@1.43.78",
+          "Name": "boto3",
+          "Identifier": {
+            "PURL": "pkg:pypi/boto3@1.43.78",
+            "UID": "18f3765b20a4dccd"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78",
+            "jmespath@1.1.0",
+            "s3transfer@0.19.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "botocore@1.43.78",
+          "Name": "botocore",
+          "Identifier": {
+            "PURL": "pkg:pypi/botocore@1.43.78",
+            "UID": "5296725858af1bfe"
+          },
+          "Version": "1.43.78",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jmespath@1.1.0",
+            "python-dateutil@2.9.0.post0",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "certifi@2026.10.19",
+          "Name": "certifi",
+          "Identifier": {
+            "PURL": "pkg:pypi/certifi@2026.10.19",
+            "UID": "e74a0123d54258e2"
+          },
+          "Version": "2026.10.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cffi@2.1.1",
+          "Name": "cffi",
+          "Identifier": {
+            "PURL": "pkg:pypi/cffi@2.1.1",
+            "UID": "99593198de37920d"
+          },
+          "Version": "2.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "pycparser@3.11"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "charset-normalizer@3.5.2",
+          "Name": "charset-normalizer",
+          "Identifier": {
+            "PURL": "pkg:pypi/charset-normalizer@3.5.2",
+            "UID": "6fd5cb7f256cb013"
+          },
+          "Version": "3.5.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "click@8.4.2",
+          "Name": "click",
+          "Identifier": {
+            "PURL": "pkg:pypi/click@8.4.2",
+            "UID": "1f03b72660d605b5"
+          },
+          "Version": "8.4.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "colorama@0.4.6"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "colorama@0.4.6",
+          "Name": "colorama",
+          "Identifier": {
+            "PURL": "pkg:pypi/colorama@0.4.6",
+            "UID": "52a59bae49cddbff"
+          },
+          "Version": "0.4.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "cryptography@50.0.0",
+          "Name": "cryptography",
+          "Identifier": {
+            "PURL": "pkg:pypi/cryptography@50.0.0",
+            "UID": "5f4c8895567f80e4"
+          },
+          "Version": "50.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cffi@2.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "distro@1.9.0",
+          "Name": "distro",
+          "Identifier": {
+            "PURL": "pkg:pypi/distro@1.9.0",
+            "UID": "cfc8c1486a7acfdd"
+          },
+          "Version": "1.9.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "h11@0.16.0",
+          "Name": "h11",
+          "Identifier": {
+            "PURL": "pkg:pypi/h11@0.16.0",
+            "UID": "b4de7f1675f13822"
+          },
+          "Version": "0.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore@1.0.9",
+          "Name": "httpcore",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore@1.0.9",
+            "UID": "ae7154f94033e1d8"
+          },
+          "Version": "1.0.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "h11@0.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpcore2@2.13.1",
+          "Name": "httpcore2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpcore2@2.13.1",
+            "UID": "676bfe7f342820d9"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "h11@0.16.0",
+            "truststore@0.10.5"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx@0.28.1",
+          "Name": "httpx",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx@0.28.1",
+            "UID": "baf701838cf71a4d"
+          },
+          "Version": "0.28.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "certifi@2026.10.19",
+            "httpcore@1.0.9",
+            "idna@3.20"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2@2.13.1",
+          "Name": "httpx2",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2@2.13.1",
+            "UID": "819d41bff5f2b21f"
+          },
+          "Version": "2.13.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "httpcore2@2.13.1",
+            "httpx2-jsfetch@1.0",
+            "idna@3.20",
+            "truststore@0.10.5",
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "httpx2-jsfetch@1.0",
+          "Name": "httpx2-jsfetch",
+          "Identifier": {
+            "PURL": "pkg:pypi/httpx2-jsfetch@1.0",
+            "UID": "afaed15c6c1de1b"
+          },
+          "Version": "1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "idna@3.20",
+          "Name": "idna",
+          "Identifier": {
+            "PURL": "pkg:pypi/idna@3.20",
+            "UID": "96c4714633531ca1"
+          },
+          "Version": "3.20",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jmespath@1.1.0",
+          "Name": "jmespath",
+          "Identifier": {
+            "PURL": "pkg:pypi/jmespath@1.1.0",
+            "UID": "176ace6ccc749a0f"
+          },
+          "Version": "1.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpatch@1.35",
+          "Name": "jsonpatch",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpatch@1.35",
+            "UID": "621b9b411fa1f988"
+          },
+          "Version": "1.35",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "jsonpointer@3.2.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "jsonpointer@3.2.1",
+          "Name": "jsonpointer",
+          "Identifier": {
+            "PURL": "pkg:pypi/jsonpointer@3.2.1",
+            "UID": "3b5fe8c8413107d9"
+          },
+          "Version": "3.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-core@1.6.11",
+          "Name": "langchain-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-core@1.6.11",
+            "UID": "668a06aef5763c14"
+          },
+          "Version": "1.6.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "jsonpatch@1.35",
+            "langchain-protocol@0.0.19",
+            "langsmith@0.14.9",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "pyyaml@6.0.3",
+            "tenacity@9.2.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langchain-protocol@0.0.19",
+          "Name": "langchain-protocol",
+          "Identifier": {
+            "PURL": "pkg:pypi/langchain-protocol@0.0.19",
+            "UID": "abce30b3e6312b97"
+          },
+          "Version": "0.0.19",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph@1.2.15",
+          "Name": "langgraph",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph@1.2.15",
+            "UID": "364b9dc9b30394ec"
+          },
+          "Version": "1.2.15",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0",
+            "langgraph-prebuilt@1.1.1",
+            "langgraph-sdk@0.4.7",
+            "pydantic@2.14.1",
+            "xxhash@4.0.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-checkpoint@4.3.0",
+          "Name": "langgraph-checkpoint",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-checkpoint@4.3.0",
+            "UID": "c34f156e54026f25"
+          },
+          "Version": "4.3.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "ormsgpack@1.12.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-prebuilt@1.1.1",
+          "Name": "langgraph-prebuilt",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-prebuilt@1.1.1",
+            "UID": "c475a6820fe78131"
+          },
+          "Version": "1.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "langchain-core@1.6.11",
+            "langgraph-checkpoint@4.3.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langgraph-sdk@0.4.7",
+          "Name": "langgraph-sdk",
+          "Identifier": {
+            "PURL": "pkg:pypi/langgraph-sdk@0.4.7",
+            "UID": "7e54a7cb8580ce88"
+          },
+          "Version": "0.4.7",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "httpx@0.28.1",
+            "langchain-core@1.6.11",
+            "langchain-protocol@0.0.19",
+            "orjson@3.13.0",
+            "websockets@16.1.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "langsmith@0.14.9",
+          "Name": "langsmith",
+          "Identifier": {
+            "PURL": "pkg:pypi/langsmith@0.14.9",
+            "UID": "60f9be2857a0ee07"
+          },
+          "Version": "0.14.9",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "anyio@4.15.1",
+            "distro@1.9.0",
+            "httpx2@2.13.1",
+            "orjson@3.13.0",
+            "packaging@26.3",
+            "pydantic@2.14.1",
+            "requests-toolbelt@1.0.0",
+            "requests@2.34.2",
+            "sniffio@1.3.1",
+            "typing-extensions@4.16.0",
+            "uuid-utils@0.17.1",
+            "websockets@16.1.1",
+            "xxhash@4.0.1",
+            "zstandard@0.25.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "orjson@3.13.0",
+          "Name": "orjson",
+          "Identifier": {
+            "PURL": "pkg:pypi/orjson@3.13.0",
+            "UID": "775694b20230bd4"
+          },
+          "Version": "3.13.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "ormsgpack@1.12.2",
+          "Name": "ormsgpack",
+          "Identifier": {
+            "PURL": "pkg:pypi/ormsgpack@1.12.2",
+            "UID": "8650ecb050d5b313"
+          },
+          "Version": "1.12.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "packaging@26.3",
+          "Name": "packaging",
+          "Identifier": {
+            "PURL": "pkg:pypi/packaging@26.3",
+            "UID": "aed17b587e482c09"
+          },
+          "Version": "26.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "panasa-providers-postgres@0.5.0",
+          "Name": "panasa-providers-postgres",
+          "Identifier": {
+            "PURL": "pkg:pypi/panasa-providers-postgres@0.5.0",
+            "UID": "aa8ec7c46fd1bfd4"
+          },
+          "Version": "0.5.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "asyncpg@0.31.0",
+            "panasa-agent-runtime-core@0.9.0",
+            "panasa-model-gateway@0.4.1",
+            "panasa-rag-engine@0.4.1"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pycparser@3.11",
+          "Name": "pycparser",
+          "Identifier": {
+            "PURL": "pkg:pypi/pycparser@3.11",
+            "UID": "90497ee7fd3c3f49"
+          },
+          "Version": "3.11",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic@2.14.1",
+          "Name": "pydantic",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic@2.14.1",
+            "UID": "7eb4361fcf05bfa9"
+          },
+          "Version": "2.14.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "annotated-types@0.8.0",
+            "pydantic-core@2.50.1",
+            "typing-extensions@4.16.0",
+            "typing-inspection@0.4.4"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pydantic-core@2.50.1",
+          "Name": "pydantic-core",
+          "Identifier": {
+            "PURL": "pkg:pypi/pydantic-core@2.50.1",
+            "UID": "9b86976a7d68db04"
+          },
+          "Version": "2.50.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "python-dateutil@2.9.0.post0",
+          "Name": "python-dateutil",
+          "Identifier": {
+            "PURL": "pkg:pypi/python-dateutil@2.9.0.post0",
+            "UID": "b6ea6085678ef64a"
+          },
+          "Version": "2.9.0.post0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "six@1.17.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "pyyaml@6.0.3",
+          "Name": "pyyaml",
+          "Identifier": {
+            "PURL": "pkg:pypi/pyyaml@6.0.3",
+            "UID": "86d90d3aceea7f51"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests@2.34.2",
+          "Name": "requests",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests@2.34.2",
+            "UID": "cd83e2163758de77"
+          },
+          "Version": "2.34.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "certifi@2026.10.19",
+            "charset-normalizer@3.5.2",
+            "idna@3.20",
+            "urllib3@2.8.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "requests-toolbelt@1.0.0",
+          "Name": "requests-toolbelt",
+          "Identifier": {
+            "PURL": "pkg:pypi/requests-toolbelt@1.0.0",
+            "UID": "b5777151121534f7"
+          },
+          "Version": "1.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "requests@2.34.2"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "s3transfer@0.19.2",
+          "Name": "s3transfer",
+          "Identifier": {
+            "PURL": "pkg:pypi/s3transfer@0.19.2",
+            "UID": "ea289227c976977d"
+          },
+          "Version": "0.19.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "botocore@1.43.78"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "six@1.17.0",
+          "Name": "six",
+          "Identifier": {
+            "PURL": "pkg:pypi/six@1.17.0",
+            "UID": "cb16cbb42479f39f"
+          },
+          "Version": "1.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "sniffio@1.3.1",
+          "Name": "sniffio",
+          "Identifier": {
+            "PURL": "pkg:pypi/sniffio@1.3.1",
+            "UID": "cba9a6f9910cc2cf"
+          },
+          "Version": "1.3.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "tenacity@9.2.1",
+          "Name": "tenacity",
+          "Identifier": {
+            "PURL": "pkg:pypi/tenacity@9.2.1",
+            "UID": "c9e9c029fdaeaed2"
+          },
+          "Version": "9.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "truststore@0.10.5",
+          "Name": "truststore",
+          "Identifier": {
+            "PURL": "pkg:pypi/truststore@0.10.5",
+            "UID": "7e6eb49ab5456905"
+          },
+          "Version": "0.10.5",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-extensions@4.16.0",
+          "Name": "typing-extensions",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-extensions@4.16.0",
+            "UID": "40fe3d244433385c"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "typing-inspection@0.4.4",
+          "Name": "typing-inspection",
+          "Identifier": {
+            "PURL": "pkg:pypi/typing-inspection@0.4.4",
+            "UID": "86430fa88933df9e"
+          },
+          "Version": "0.4.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "typing-extensions@4.16.0"
+          ],
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "urllib3@2.8.0",
+          "Name": "urllib3",
+          "Identifier": {
+            "PURL": "pkg:pypi/urllib3@2.8.0",
+            "UID": "c850f882508640a8"
+          },
+          "Version": "2.8.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "uuid-utils@0.17.1",
+          "Name": "uuid-utils",
+          "Identifier": {
+            "PURL": "pkg:pypi/uuid-utils@0.17.1",
+            "UID": "31760f5342ef8e18"
+          },
+          "Version": "0.17.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "websockets@16.1.1",
+          "Name": "websockets",
+          "Identifier": {
+            "PURL": "pkg:pypi/websockets@16.1.1",
+            "UID": "a0aa4821e5106e18"
+          },
+          "Version": "16.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "xxhash@4.0.1",
+          "Name": "xxhash",
+          "Identifier": {
+            "PURL": "pkg:pypi/xxhash@4.0.1",
+            "UID": "c576724e62427efa"
+          },
+          "Version": "4.0.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        },
+        {
+          "ID": "zstandard@0.25.0",
+          "Name": "zstandard",
+          "Identifier": {
+            "PURL": "pkg:pypi/zstandard@0.25.0",
+            "UID": "f08b0beed693cd2c"
+          },
+          "Version": "0.25.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "AnalyzedBy": "uv"
+        }
+      ]
+    }
+  ]
+}

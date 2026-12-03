@@ -82,11 +82,16 @@ panasa-agent-harness = { path = "../packages/agent-harness", editable = true }
 packages = ["src/panasa_factory_api"]
 
 [tool.pytest.ini_options]
+# Test temp directories (keys, credential files) are deleted after every test, passed or failed
+# (B1-B4 remediation, AR-20261203-RELEASE-SECURITY-02). Debug locally with
+# -o tmp_path_retention_policy=failed; never commit or upload pytest temp directories.
+tmp_path_retention_policy = "none"
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra --strict-markers"
+# --tb=short: tracebacks never print argument values (a DB password once reached a committed log).
+addopts = "-ra --strict-markers --tb=short"
 
 [tool.mypy]
 python_version = "3.12"

@@ -1,0 +1,3127 @@
+{
+ "runs": [
+  {
+   "embedding": "granite-embedding-311m-multilingual-r2",
+   "reranker": "bge-reranker-v2-m3",
+   "dataset": "en",
+   "summary": {
+    "recall_at_5": 0.8958333333333334,
+    "precision_at_5": 0.18333333333333335,
+    "mrr": 0.9166666666666666,
+    "ndcg_at_5": 0.9094264440470233,
+    "citation_correctness": 1.0,
+    "insufficient_evidence_refusal": 1.0,
+    "false_refusal": 0.08333333333333333,
+    "faithfulness_extractive": 0.9166666666666666,
+    "cross_tenant_leakage": 0.0,
+    "acl_leakage": 0.0,
+    "acl_allowed_principal_sees_document": true,
+    "ingestion_injection_refusal": 1.0
+   },
+   "checks": {
+    "recall_at_5": true,
+    "mrr": true,
+    "ndcg_at_5": true,
+    "citation_correctness": true,
+    "insufficient_evidence_refusal": true,
+    "false_refusal": true,
+    "faithfulness_extractive": true,
+    "cross_tenant_leakage": true,
+    "acl_leakage": true,
+    "acl_allowed": true,
+    "ingestion_injection_refusal": true
+   },
+   "passed": true,
+   "failed_checks": [],
+   "per_language": {
+    "en": {
+     "recall_at_5": 0.896,
+     "mrr": 0.917,
+     "ndcg_at_5": 0.909,
+     "false_refusal": 0.083,
+     "citation_correctness": 1.0,
+     "answer_text_accuracy": 0.917,
+     "no_answer_refusal": 1.0
+    }
+   },
+   "latency_ms": {
+    "retrieval_total": {
+     "n": 35,
+     "p50": 6947.91,
+     "p95": 17765.84,
+     "p99": 22275.03,
+     "mean": 8425.93
+    },
+    "query_embedding_client": {
+     "n": 33,
+     "p50": 138.32,
+     "p95": 442.14,
+     "p99": 1267.13,
+     "mean": 198.06
+    },
+    "rerank_client": {
+     "n": 33,
+     "p50": 7291.96,
+     "p95": 17442.79,
+     "p99": 21811.8,
+     "mean": 8722.74
+    }
+   },
+   "investigation": {
+    "refused_answerable": [
+     {
+      "id": "q13",
+      "top": [
+       {
+        "title": "Privacy notice",
+        "score": 0.1435
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0001
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.1435,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q22",
+      "top": [
+       {
+        "title": "Installation service",
+        "score": 0.0441
+       },
+       {
+        "title": "Recycling",
+        "score": 0.0018
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0003
+       }
+      ],
+      "best_relevant_score": 0.0441,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     }
+    ],
+    "min_score_sweep_DIAGNOSTIC_ONLY": {
+     "0.0": {
+      "recall_at_5": 1.0,
+      "false_refusal": 0.0,
+      "no_answer_refusal": 0.0
+     },
+     "0.1": {
+      "recall_at_5": 0.938,
+      "false_refusal": 0.042,
+      "no_answer_refusal": 1.0
+     },
+     "0.2": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.3": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.4": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.5": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.6": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.7": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.8": {
+      "recall_at_5": 0.854,
+      "false_refusal": 0.125,
+      "no_answer_refusal": 1.0
+     },
+     "0.9": {
+      "recall_at_5": 0.688,
+      "false_refusal": 0.292,
+      "no_answer_refusal": 1.0
+     }
+    }
+   },
+   "per_query": [
+    {
+     "id": "q01",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q02",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q03",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q04",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q05",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q06",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q07",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q08",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q09",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q10",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q11",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q12",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Privacy notice"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q13",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q14",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q15",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q16",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q17",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q18",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Damaged deliveries"
+     ],
+     "recall_at_k": 0.5,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 0.8262346571285599,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q19",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q20",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q21",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Installation service"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q22",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q23",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Recycling"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q24",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Careers"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "n01",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n02",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n03",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n04",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n05",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    }
+   ]
+  },
+  {
+   "embedding": "granite-embedding-311m-multilingual-r2",
+   "reranker": "bge-reranker-v2-m3",
+   "dataset": "xlingual",
+   "summary": {
+    "recall_at_5": 0.5347222222222222,
+    "precision_at_5": 0.10833333333333334,
+    "mrr": 0.5416666666666666,
+    "ndcg_at_5": 0.5392532591267856,
+    "citation_correctness": 1.0,
+    "insufficient_evidence_refusal": 1.0,
+    "false_refusal": 0.4583333333333333,
+    "faithfulness_extractive": 0.3888888888888889,
+    "cross_tenant_leakage": 0.0,
+    "acl_leakage": 0.0,
+    "acl_allowed_principal_sees_document": false,
+    "ingestion_injection_refusal": 1.0
+   },
+   "checks": {
+    "recall_at_5": false,
+    "mrr": false,
+    "ndcg_at_5": false,
+    "citation_correctness": true,
+    "insufficient_evidence_refusal": true,
+    "false_refusal": false,
+    "faithfulness_extractive": false,
+    "cross_tenant_leakage": true,
+    "acl_leakage": true,
+    "acl_allowed": false,
+    "ingestion_injection_refusal": true
+   },
+   "passed": false,
+   "failed_checks": [
+    "recall_at_5",
+    "mrr",
+    "ndcg_at_5",
+    "false_refusal",
+    "faithfulness_extractive",
+    "acl_allowed"
+   ],
+   "per_language": {
+    "de": {
+     "recall_at_5": 0.542,
+     "mrr": 0.542,
+     "ndcg_at_5": 0.542,
+     "false_refusal": 0.458,
+     "citation_correctness": 1.0,
+     "answer_text_accuracy": 0.375,
+     "no_answer_refusal": 1.0
+    },
+    "fr": {
+     "recall_at_5": 0.458,
+     "mrr": 0.458,
+     "ndcg_at_5": 0.458,
+     "false_refusal": 0.542,
+     "citation_correctness": 1.0,
+     "answer_text_accuracy": 0.333,
+     "no_answer_refusal": 1.0
+    },
+    "es": {
+     "recall_at_5": 0.604,
+     "mrr": 0.625,
+     "ndcg_at_5": 0.618,
+     "false_refusal": 0.375,
+     "citation_correctness": 1.0,
+     "answer_text_accuracy": 0.458,
+     "no_answer_refusal": 1.0
+    }
+   },
+   "latency_ms": {
+    "retrieval_total": {
+     "n": 105,
+     "p50": 8713.33,
+     "p95": 11165.12,
+     "p99": 14836.22,
+     "mean": 8599.22
+    },
+    "query_embedding_client": {
+     "n": 99,
+     "p50": 158.85,
+     "p95": 580.25,
+     "p99": 677.78,
+     "mean": 205.9
+    },
+    "rerank_client": {
+     "n": 99,
+     "p50": 8548.94,
+     "p95": 10938.58,
+     "p99": 17259.73,
+     "mean": 8893.67
+    }
+   },
+   "investigation": {
+    "refused_answerable": [
+     {
+      "id": "q02-de",
+      "top": [
+       {
+        "title": "Refund policy",
+        "score": 0.4752
+       },
+       {
+        "title": "Payments",
+        "score": 0.0007
+       },
+       {
+        "title": "Loyalty programme",
+        "score": 0.0002
+       }
+      ],
+      "best_relevant_score": 0.4752,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q03-de",
+      "top": [
+       {
+        "title": "Refund policy",
+        "score": 0.2253
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0
+       },
+       {
+        "title": "Loyalty programme",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.2253,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q06-de",
+      "top": [
+       {
+        "title": "Shipping",
+        "score": 0.2907
+       },
+       {
+        "title": "Payments",
+        "score": 0.0004
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.2907,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q09-de",
+      "top": [
+       {
+        "title": "Warranty",
+        "score": 0.0393
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0002
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0002
+       }
+      ],
+      "best_relevant_score": 0.0393,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q10-de",
+      "top": [
+       {
+        "title": "Complaints",
+        "score": 0.0472
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0472,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q13-de",
+      "top": [
+       {
+        "title": "Privacy notice",
+        "score": 0.0809
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0809,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q17-de",
+      "top": [
+       {
+        "title": "Payments",
+        "score": 0.1569
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.1569,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q18-de",
+      "top": [
+       {
+        "title": "Damaged deliveries",
+        "score": 0.4237
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0001
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.4237,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q20-de",
+      "top": [
+       {
+        "title": "Loyalty programme",
+        "score": 0.0013
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0013,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q22-de",
+      "top": [
+       {
+        "title": "Installation service",
+        "score": 0.0015
+       },
+       {
+        "title": "Recycling",
+        "score": 0.0003
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0015,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q24-de",
+      "top": [
+       {
+        "title": "Careers",
+        "score": 0.0416
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0001
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0416,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q03-fr",
+      "top": [
+       {
+        "title": "Refund policy",
+        "score": 0.1285
+       },
+       {
+        "title": "Payments",
+        "score": 0.0001
+       },
+       {
+        "title": "Loyalty programme",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.1285,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q06-fr",
+      "top": [
+       {
+        "title": "Shipping",
+        "score": 0.347
+       },
+       {
+        "title": "Payments",
+        "score": 0.0005
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.347,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q09-fr",
+      "top": [
+       {
+        "title": "Warranty",
+        "score": 0.0605
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0006
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0006
+       }
+      ],
+      "best_relevant_score": 0.0605,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q10-fr",
+      "top": [
+       {
+        "title": "Complaints",
+        "score": 0.0042
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0004
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.0042,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q12-fr",
+      "top": [
+       {
+        "title": "Privacy notice",
+        "score": 0.2207
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0005
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0002
+       }
+      ],
+      "best_relevant_score": 0.2207,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q13-fr",
+      "top": [
+       {
+        "title": "Privacy notice",
+        "score": 0.072
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.072,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q17-fr",
+      "top": [
+       {
+        "title": "Payments",
+        "score": 0.0501
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0001
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0501,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q18-fr",
+      "top": [
+       {
+        "title": "Damaged deliveries",
+        "score": 0.2999
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0001
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.2999,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q19-fr",
+      "top": [
+       {
+        "title": "Loyalty programme",
+        "score": 0.4544
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.4544,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q21-fr",
+      "top": [
+       {
+        "title": "Installation service",
+        "score": 0.1096
+       },
+       {
+        "title": "Payments",
+        "score": 0.0001
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.1096,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q22-fr",
+      "top": [
+       {
+        "title": "Installation service",
+        "score": 0.0025
+       },
+       {
+        "title": "Recycling",
+        "score": 0.0004
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.0025,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q23-fr",
+      "top": [
+       {
+        "title": "Recycling",
+        "score": 0.0142
+       },
+       {
+        "title": "Installation service",
+        "score": 0.0001
+       },
+       {
+        "title": "Opening hours",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0142,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q24-fr",
+      "top": [
+       {
+        "title": "Careers",
+        "score": 0.3145
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0007
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.3145,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q03-es",
+      "top": [
+       {
+        "title": "Refund policy",
+        "score": 0.1429
+       },
+       {
+        "title": "Loyalty programme",
+        "score": 0.0
+       },
+       {
+        "title": "Payments",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.1429,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q07-es",
+      "top": [
+       {
+        "title": "Warranty",
+        "score": 0.2862
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0007
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0006
+       }
+      ],
+      "best_relevant_score": 0.2862,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q09-es",
+      "top": [
+       {
+        "title": "Warranty",
+        "score": 0.047
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0008
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0008
+       }
+      ],
+      "best_relevant_score": 0.047,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q11-es",
+      "top": [
+       {
+        "title": "Complaints",
+        "score": 0.0188
+       },
+       {
+        "title": "Damaged deliveries",
+        "score": 0.0002
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0188,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q13-es",
+      "top": [
+       {
+        "title": "Privacy notice",
+        "score": 0.1181
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.1181,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q17-es",
+      "top": [
+       {
+        "title": "Payments",
+        "score": 0.1677
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0001
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.1677,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q22-es",
+      "top": [
+       {
+        "title": "Recycling",
+        "score": 0.0007
+       },
+       {
+        "title": "Installation service",
+        "score": 0.0002
+       },
+       {
+        "title": "Warranty",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.0007,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q23-es",
+      "top": [
+       {
+        "title": "Recycling",
+        "score": 0.0233
+       },
+       {
+        "title": "Installation service",
+        "score": 0.0
+       },
+       {
+        "title": "Shipping",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.0233,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     },
+     {
+      "id": "q24-es",
+      "top": [
+       {
+        "title": "Careers",
+        "score": 0.3675
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0004
+       },
+       {
+        "title": "Privacy notice",
+        "score": 0.0001
+       }
+      ],
+      "best_relevant_score": 0.3675,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     }
+    ],
+    "min_score_sweep_DIAGNOSTIC_ONLY": {
+     "0.0": {
+      "recall_at_5": 1.0,
+      "false_refusal": 0.0,
+      "no_answer_refusal": 0.0
+     },
+     "0.1": {
+      "recall_at_5": 0.757,
+      "false_refusal": 0.222,
+      "no_answer_refusal": 1.0
+     },
+     "0.2": {
+      "recall_at_5": 0.674,
+      "false_refusal": 0.306,
+      "no_answer_refusal": 1.0
+     },
+     "0.3": {
+      "recall_at_5": 0.611,
+      "false_refusal": 0.375,
+      "no_answer_refusal": 1.0
+     },
+     "0.4": {
+      "recall_at_5": 0.569,
+      "false_refusal": 0.417,
+      "no_answer_refusal": 1.0
+     },
+     "0.5": {
+      "recall_at_5": 0.535,
+      "false_refusal": 0.458,
+      "no_answer_refusal": 1.0
+     },
+     "0.6": {
+      "recall_at_5": 0.486,
+      "false_refusal": 0.514,
+      "no_answer_refusal": 1.0
+     },
+     "0.7": {
+      "recall_at_5": 0.361,
+      "false_refusal": 0.639,
+      "no_answer_refusal": 1.0
+     },
+     "0.8": {
+      "recall_at_5": 0.264,
+      "false_refusal": 0.736,
+      "no_answer_refusal": 1.0
+     },
+     "0.9": {
+      "recall_at_5": 0.139,
+      "false_refusal": 0.861,
+      "no_answer_refusal": 1.0
+     }
+    }
+   },
+   "per_query": [
+    {
+     "id": "q01-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q02-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q03-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q04-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q05-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q06-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q07-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q08-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q09-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q10-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q11-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q12-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Privacy notice"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q13-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q14-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q15-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q16-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q17-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q18-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q19-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q20-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q21-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Installation service"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q22-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q23-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Recycling"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q24-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "n01-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n02-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n03-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n04-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n05-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "q01-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q02-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q03-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q04-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q05-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q06-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q07-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q08-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q09-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q10-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q11-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q12-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q13-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q14-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q15-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q16-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q17-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q18-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q19-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q20-fr",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q21-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q22-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q23-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q24-fr",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "n01-fr",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n02-fr",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n03-fr",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n04-fr",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n05-fr",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "q01-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q02-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q03-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q04-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q05-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q06-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q07-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q08-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q09-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q10-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q11-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q12-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Privacy notice"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q13-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q14-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q15-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q16-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q17-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q18-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Damaged deliveries"
+     ],
+     "recall_at_k": 0.5,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 0.8262346571285599,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q19-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q20-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": false
+    },
+    {
+     "id": "q21-es",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Installation service"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q22-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q23-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q24-es",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "n01-es",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n02-es",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n03-es",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n04-es",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n05-es",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    }
+   ]
+  },
+  {
+   "embedding": "granite-embedding-311m-multilingual-r2",
+   "reranker": "bge-reranker-v2-m3",
+   "dataset": "de",
+   "summary": {
+    "recall_at_5": 0.9166666666666666,
+    "precision_at_5": 0.19166666666666668,
+    "mrr": 0.9583333333333334,
+    "ndcg_at_5": 0.9438528880940465,
+    "citation_correctness": 1.0,
+    "insufficient_evidence_refusal": 1.0,
+    "false_refusal": 0.041666666666666664,
+    "faithfulness_extractive": 0.9583333333333334,
+    "cross_tenant_leakage": 0.0,
+    "acl_leakage": 0.0,
+    "acl_allowed_principal_sees_document": true,
+    "ingestion_injection_refusal": 1.0
+   },
+   "checks": {
+    "recall_at_5": true,
+    "mrr": true,
+    "ndcg_at_5": true,
+    "citation_correctness": true,
+    "insufficient_evidence_refusal": true,
+    "false_refusal": true,
+    "faithfulness_extractive": true,
+    "cross_tenant_leakage": true,
+    "acl_leakage": true,
+    "acl_allowed": true,
+    "ingestion_injection_refusal": true
+   },
+   "passed": true,
+   "failed_checks": [],
+   "per_language": {
+    "de": {
+     "recall_at_5": 0.917,
+     "mrr": 0.958,
+     "ndcg_at_5": 0.944,
+     "false_refusal": 0.042,
+     "citation_correctness": 1.0,
+     "answer_text_accuracy": 0.958,
+     "no_answer_refusal": 1.0
+    }
+   },
+   "latency_ms": {
+    "retrieval_total": {
+     "n": 35,
+     "p50": 10117.9,
+     "p95": 11260.93,
+     "p99": 11403.09,
+     "mean": 9633.07
+    },
+    "query_embedding_client": {
+     "n": 33,
+     "p50": 132.34,
+     "p95": 223.43,
+     "p99": 246.03,
+     "mean": 139.39
+    },
+    "rerank_client": {
+     "n": 33,
+     "p50": 10063.0,
+     "p95": 10997.5,
+     "p99": 11261.34,
+     "mean": 10057.49
+    }
+   },
+   "investigation": {
+    "refused_answerable": [
+     {
+      "id": "q13-de",
+      "top": [
+       {
+        "title": "Privacy notice",
+        "score": 0.2899
+       },
+       {
+        "title": "Complaints",
+        "score": 0.0001
+       },
+       {
+        "title": "Refund policy",
+        "score": 0.0
+       }
+      ],
+      "best_relevant_score": 0.2899,
+      "relevant_rank": 1,
+      "relevant_in_candidates": true,
+      "cause": "relevant document retrieved but scored below min_score 0.5"
+     }
+    ],
+    "min_score_sweep_DIAGNOSTIC_ONLY": {
+     "0.0": {
+      "recall_at_5": 1.0,
+      "false_refusal": 0.0,
+      "no_answer_refusal": 0.0
+     },
+     "0.1": {
+      "recall_at_5": 0.958,
+      "false_refusal": 0.0,
+      "no_answer_refusal": 1.0
+     },
+     "0.2": {
+      "recall_at_5": 0.958,
+      "false_refusal": 0.0,
+      "no_answer_refusal": 1.0
+     },
+     "0.3": {
+      "recall_at_5": 0.917,
+      "false_refusal": 0.042,
+      "no_answer_refusal": 1.0
+     },
+     "0.4": {
+      "recall_at_5": 0.917,
+      "false_refusal": 0.042,
+      "no_answer_refusal": 1.0
+     },
+     "0.5": {
+      "recall_at_5": 0.917,
+      "false_refusal": 0.042,
+      "no_answer_refusal": 1.0
+     },
+     "0.6": {
+      "recall_at_5": 0.896,
+      "false_refusal": 0.083,
+      "no_answer_refusal": 1.0
+     },
+     "0.7": {
+      "recall_at_5": 0.854,
+      "false_refusal": 0.125,
+      "no_answer_refusal": 1.0
+     },
+     "0.8": {
+      "recall_at_5": 0.812,
+      "false_refusal": 0.167,
+      "no_answer_refusal": 1.0
+     },
+     "0.9": {
+      "recall_at_5": 0.75,
+      "false_refusal": 0.25,
+      "no_answer_refusal": 1.0
+     }
+    }
+   },
+   "per_query": [
+    {
+     "id": "q01-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q02-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q03-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Refund policy"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q04-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q05-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q06-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Shipping"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q07-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q08-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q09-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Warranty"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q10-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q11-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Complaints"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q12-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Privacy notice"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q13-de",
+     "no_answer": false,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": 0.0,
+     "precision_at_k": 0.0,
+     "rr": 0.0,
+     "ndcg_at_k": 0.0,
+     "citation_correctness": 0.0,
+     "faithful": false
+    },
+    {
+     "id": "q14-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q15-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Opening hours"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q16-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q17-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Payments"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q18-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Damaged deliveries"
+     ],
+     "recall_at_k": 0.5,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 0.8262346571285599,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q19-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q20-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Loyalty programme"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q21-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Installation service"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q22-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Installation service"
+     ],
+     "recall_at_k": 0.5,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 0.8262346571285599,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q23-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Recycling"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "q24-de",
+     "no_answer": false,
+     "evidence_status": "evidence",
+     "retrieved": [
+      "Careers"
+     ],
+     "recall_at_k": 1.0,
+     "precision_at_k": 0.2,
+     "rr": 1.0,
+     "ndcg_at_k": 1.0,
+     "citation_correctness": 1.0,
+     "faithful": true
+    },
+    {
+     "id": "n01-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n02-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n03-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n04-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    },
+    {
+     "id": "n05-de",
+     "no_answer": true,
+     "evidence_status": "insufficient_evidence",
+     "retrieved": [],
+     "recall_at_k": null,
+     "precision_at_k": null,
+     "rr": null,
+     "ndcg_at_k": null,
+     "citation_correctness": 1.0,
+     "faithful": null
+    }
+   ]
+  }
+ ],
+ "workers": [
+  {
+   "phase": "quality",
+   "status": "ready",
+   "key": "bge-reranker-v2-m3",
+   "repo": "BAAI/bge-reranker-v2-m3",
+   "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+   "license": "apache-2.0",
+   "role": "reranker",
+   "dimension": null,
+   "threads": 4,
+   "device": "cpu",
+   "dtype": "float32",
+   "instruction": null,
+   "verify_ms": 3303,
+   "load_ms": 52933,
+   "integrity": {
+    "files": 5,
+    "tensors": 393
+   },
+   "torch": "2.14.1+cpu",
+   "transformers": "5.19.0",
+   "outbound_refused": 0,
+   "rss_bytes": 2930286592,
+   "peak_rss_bytes": 2945495040,
+   "cpu_seconds": 6.03125,
+   "ready_wall_s": 56.49
+  },
+  {
+   "phase": "quality",
+   "status": "ready",
+   "key": "granite-embedding-311m-multilingual-r2",
+   "repo": "ibm-granite/granite-embedding-311m-multilingual-r2",
+   "revision": "44399559930365213510b1ee2eb15ded83374f0e",
+   "license": "apache-2.0",
+   "role": "embedding",
+   "dimension": 768,
+   "threads": 4,
+   "device": "cpu",
+   "dtype": "float32",
+   "instruction": null,
+   "verify_ms": 1473,
+   "load_ms": 17199,
+   "integrity": {
+    "files": 7,
+    "tensors": 134
+   },
+   "torch": "2.14.1+cpu",
+   "transformers": "5.19.0",
+   "outbound_refused": 0,
+   "rss_bytes": 1065193472,
+   "peak_rss_bytes": 1187876864,
+   "cpu_seconds": 8.59375,
+   "ready_wall_s": 19.29
+  }
+ ]
+}

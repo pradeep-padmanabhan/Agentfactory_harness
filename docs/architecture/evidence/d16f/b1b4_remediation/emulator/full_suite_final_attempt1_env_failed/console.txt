@@ -1,0 +1,3 @@
+emulator suite: 1 failed, 761 passed, 24 skipped in 754.76s (0:12:34) -> E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\docs\architecture\evidence\d16f\b1b4_remediation\emulator\full_suite_final
+runtime F5 suite: 24 errors in 51.87s -> E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\docs\architecture\evidence\d16f\b1b4_remediation\emulator\full_suite_final
+exit 1

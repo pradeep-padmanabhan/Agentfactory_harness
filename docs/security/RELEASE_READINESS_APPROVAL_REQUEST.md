@@ -254,3 +254,23 @@ approved. Dependency locks and reproducibility checks are never weakened. The F7
 `panasa/agent-runtime:f7-eval-profile` is never promoted, signed or attested. The rehearsal
 signing key is disposable and destroyed after use; no Panasa production key and no customer key
 are used.
+
+## S. Requests from the B1–B4 remediation round (2026-12-03, AR-20261203-RELEASE-SECURITY-02)
+
+> **Status: requested, not authorised. Nothing in this section has been downloaded.** The details,
+> exact references and verification mechanisms are in the linked evidence. Every item is a
+> read-only, anonymous download; no repository content and no credentials are sent.
+
+| # | Purpose | Reference / destinations | Verification | Evidence |
+|---|---|---|---|---|
+| S-1 | **Retroactive approval** of `download-r2.pytorch.org` | 4 GETs of torch 2.14.1 wheel `.metadata` files, linked from the approved `download.pytorch.org/whl/cpu` index during the B3 `uv lock`. Reported as a deviation; no further access | uv hash checking; no artifact from that host is in any image | `b1b4_remediation/b3/network_log.md` |
+| S-2 | B1 base refresh | `docker.io/library/python:3.12-slim-trixie`, newest digest, linux/amd64 | index digest; BuildKit provenance and SBOM attestations; docker-library source commit; accept only if `libzstd1 >= 1.5.7+dfsg-1+deb13u1` | `b1b4_remediation/b1/BASE_IMAGE_COMPARISON.md` §5 #1 |
+| S-3 | B1 hybrid refresh (option G) | `gcr.io/distroless/cc-debian13:nonroot`, newest digest | cosign keyless (`keyless@distroless.iam.gserviceaccount.com`, `https://accounts.google.com`); Sigstore `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev` | same, #2 |
+| S-4 | B1 optional comparisons | `docker.io/ubuntu/python:3.12-24.04_stable`; `registry.access.redhat.com/ubi9/python-312` | Canonical: mechanism to be confirmed first. Red Hat: release-key signature | same, #3–#4 |
+| S-5 | B4 disposable local registry | `docker.io/library/registry:3`, newest digest, linux/amd64, loopback-only use | index digest; provenance attestation; docker-library source commit | `b1b4_remediation/b4/LOCAL_REGISTRY_VALIDATION_PLAN.md` §1 |
+| S-6 | Verified osv-scanner binary (replaces the unsigned image) | GitHub release `google/osv-scanner` v2.7.1 assets (`github.com`, `objects.githubusercontent.com`); a pinned verifier (`slsa-verifier` or `gh`) as its own hashed item; Sigstore destinations | tag-to-commit check (`02f96a40…`); SLSA or GitHub attestation verification, **if published for that release** (to be confirmed first) | `b1b4_remediation/osv/OSV_SCANNER_IMAGE_ASSESSMENT.md` |
+| S-7 | **Retroactive acknowledgement** of TruffleHog network contacts | One self-update check by TruffleHog 3.100.1 in this round (no `--no-update`; replacement failed; binary hash unchanged, `86a0554d…`), and secret **verification** calls in the earlier phase 6 run (one candidate: a public wheel hash). No credential or repository content sent. From now on every invocation uses `--no-update --no-verification` | binary SHA-256 matches the verified release archive member | `b1b4_remediation/final/secret_scan.md` |
+
+Not requested: any production base replacement, Dockerfile change, Terraform security change,
+vulnerability exception, scanner ignore rule, registry push outside loopback, CI activation or AWS
+access. Each of those needs its own approval (`b1b4_remediation/SUMMARY.md`).

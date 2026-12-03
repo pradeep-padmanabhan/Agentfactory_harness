@@ -1,0 +1,15 @@
+== versioning_suspended (main.tf): > # Immutable audit storage in the SEPARATE logging account (D16E W5, K2E2-F3a). PREPARED, NOT
+  run "lock_versioning_privacy_and_customer_key"... fail
+Failure! 10 passed, 1 failed.
+== delete_version_allowed (bucket_policy.json.tpl): > {
+  run "retention_controls_and_custody_are_protected"... fail
+Failure! 10 passed, 1 failed.
+== aws_managed_default_key (main.tf): > # Immutable audit storage in the SEPARATE logging account (D16E W5, K2E2-F3a). PREPARED, NOT
+  run "lock_versioning_privacy_and_customer_key"... fail
+Failure! 10 passed, 1 failed.
+== verifier_can_write (main.tf): > # Immutable audit storage in the SEPARATE logging account (D16E W5, K2E2-F3a). PREPARED, NOT
+  run "writes_are_single_writer_write_once_tls_and_customer_key_only"... fail
+Failure! 10 passed, 1 failed.
+== any_principal_exempt (bucket_policy.json.tpl): > {
+  run "retention_controls_and_custody_are_protected"... fail
+Failure! 10 passed, 1 failed.

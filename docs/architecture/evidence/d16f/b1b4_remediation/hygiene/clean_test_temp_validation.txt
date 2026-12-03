@@ -1,0 +1,14 @@
+## synthetic test (dead-owner lock, live-owner lock, finished run, unrelated dir)
+REMOVE <scratch>\pytest-of-panasa156user\pytest-1 (2 files)
+KEEP   <scratch>\pytest-of-panasa156user\pytest-2 (1 files): lock owner is running
+REMOVE <scratch>\pytest-of-panasa156user\pytest-3 (1 files)
+notpytest
+pytest-2
+## dry run on E:\pgt
+WOULD REMOVE E:\pgt\pytest-of-panasa156user\pytest-500 (1 files)
+WOULD REMOVE E:\pgt\pytest-of-panasa156user\pytest-501 (1 files)
+WOULD REMOVE E:\pgt\pytest-of-panasa156user\pytest-502 (2 files)
+## apply on E:\pgt 2026-12-03T13:32:40Z
+REMOVE E:\pgt\pytest-of-panasa156user\pytest-500 (1 files)
+REMOVE E:\pgt\pytest-of-panasa156user\pytest-501 (1 files)
+REMOVE E:\pgt\pytest-of-panasa156user\pytest-502 (2 files)

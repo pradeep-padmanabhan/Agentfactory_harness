@@ -1,0 +1,3 @@
+DENY   ALLOW    BAD P2 publisher PUT tenant B artifact with tenant B key + context B  [bucket policy TenantKeyOnlySyntheticB]
+ALLOW  DENY     BAD N3b PUT tenant B artifact encrypted with tenant A key + context A  [identity Allow, no Deny, KMS granted]
+24/26 scenarios as expected

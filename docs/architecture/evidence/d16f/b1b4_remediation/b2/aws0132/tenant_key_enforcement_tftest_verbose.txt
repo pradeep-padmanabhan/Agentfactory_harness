@@ -1,0 +1,2021 @@
+tests\tenant_key_enforcement.tftest.hcl... in progress
+  run "each_tenant_prefix_is_bound_to_exactly_its_own_key"... pass
+
+# data.aws_caller_identity.current:
+data "aws_caller_identity" "current" {
+    account_id = "111111111111"
+    arn        = "x768rwvy"
+    id         = "hzydc1y9"
+    user_id    = "aknf3ldn"
+}
+
+# data.aws_partition.current:
+data "aws_partition" "current" {
+    dns_suffix         = "c6nowma2"
+    id                 = "w6dd4tiq"
+    partition          = "aws"
+    reverse_dns_prefix = "vyrcptyn"
+}
+
+# data.aws_region.current:
+data "aws_region" "current" {
+    description = "etsswspw"
+    endpoint    = "rm1ruw2o"
+    id          = "zu3bfg7n"
+    name        = "qvdh6aad"
+    region      = "eu-west-2"
+}
+
+# aws_kms_alias.tenant["synthetic-a"]:
+resource "aws_kms_alias" "tenant" {
+    arn            = "etrovalo"
+    id             = "qbu60a7g"
+    name           = "alias/panasa-nonprod-artifacts-synthetic-a"
+    name_prefix    = "92eb92bs"
+    region         = "nabxoypp"
+    target_key_arn = "ke62bufh"
+    target_key_id  = "aaaaaaaa-0000-0000-0000-00000000000a"
+}
+
+# aws_kms_alias.tenant["synthetic-b"]:
+resource "aws_kms_alias" "tenant" {
+    arn            = "rlegeplu"
+    id             = "v10ye2e5"
+    name           = "alias/panasa-nonprod-artifacts-synthetic-b"
+    name_prefix    = "wqeaillw"
+    region         = "jz10s7r5"
+    target_key_arn = "b0mkwgw8"
+    target_key_id  = "bbbbbbbb-0000-0000-0000-00000000000b"
+}
+
+# aws_kms_key.tenant["synthetic-a"]:
+resource "aws_kms_key" "tenant" {
+    arn                     = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod published artifacts of tenant synthetic-a"
+    enable_key_rotation     = true
+    id                      = "bauym9zs"
+    key_id                  = "aaaaaaaa-0000-0000-0000-00000000000a"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "Administration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "PublisherEncryptsThisTenantViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-a-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "ThisTenantsRuntimeDecryptsViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "xdtxfjij"
+    rotation_period_in_days = 0
+    tags                    = {
+        "panasa:tenant" = "synthetic-a"
+    }
+    tags_all                = {}
+}
+
+# aws_kms_key.tenant["synthetic-b"]:
+resource "aws_kms_key" "tenant" {
+    arn                     = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod published artifacts of tenant synthetic-b"
+    enable_key_rotation     = true
+    id                      = "z77a15ed"
+    key_id                  = "bbbbbbbb-0000-0000-0000-00000000000b"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "Administration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "PublisherEncryptsThisTenantViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-b-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "ThisTenantsRuntimeDecryptsViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "0afs55se"
+    rotation_period_in_days = 0
+    tags                    = {
+        "panasa:tenant" = "synthetic-b"
+    }
+    tags_all                = {}
+}
+
+# aws_s3_bucket.artifacts:
+resource "aws_s3_bucket" "artifacts" {
+    acceleration_status         = "ah9xvrkb"
+    acl                         = "cjx2p4ig"
+    arn                         = "ayda2mr9"
+    bucket                      = "panasa-nonprod-artifacts-111111111111"
+    bucket_domain_name          = "3u5jb584"
+    bucket_namespace            = "wi9vxe3o"
+    bucket_prefix               = "v0yg4rg5"
+    bucket_region               = "xm5xzrig"
+    bucket_regional_domain_name = "vxkr5yiq"
+    force_destroy               = false
+    hosted_zone_id              = "m2th5sdz"
+    id                          = "twqy2n0f"
+    object_lock_enabled         = true
+    policy                      = "jpndky7k"
+    region                      = "jcjidhtt"
+    request_payer               = "ao53cyid"
+    tags                        = {}
+    tags_all                    = {}
+    website_domain              = "rsmrlvzq"
+    website_endpoint            = "wxlomhql"
+}
+
+# aws_s3_bucket_object_lock_configuration.artifacts:
+resource "aws_s3_bucket_object_lock_configuration" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "bnlge16k"
+    region = "o28fwbf4"
+
+    rule {
+        default_retention {
+            days = 30
+            mode = "GOVERNANCE"
+        }
+    }
+}
+
+# aws_s3_bucket_ownership_controls.artifacts:
+resource "aws_s3_bucket_ownership_controls" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "5rojm1o9"
+    region = "dwuj09tm"
+
+    rule {
+        object_ownership = "BucketOwnerEnforced"
+    }
+}
+
+# aws_s3_bucket_policy.artifacts:
+resource "aws_s3_bucket_policy" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "ew93kmt0"
+    policy = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        Bool = {
+                            "aws:SecureTransport" = "false"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid       = "TlsOnly"
+                },
+                {
+                    Action      = "s3:PutObject"
+                    Effect      = "Deny"
+                    NotResource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                    ]
+                    Principal   = "*"
+                    Sid         = "WritesOnlyUnderTenantPrefixes"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        Null = {
+                            "s3:if-none-match" = "true"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                    Sid       = "WriteOnce"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                        "s3:PutObject",
+                    ]
+                    Condition = {
+                        ArnEquals       = {
+                            "aws:PrincipalArn" = [
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-a-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-b-task",
+                            ]
+                        }
+                        StringNotEquals = {
+                            "aws:SourceVpce" = "vpce-0123456789abcdef0"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                    Sid       = "PublisherAndRuntimesOnlyThroughTheEndpoint"
+                },
+                {
+                    Action    = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObjectLegalHold",
+                        "s3:PutBucketObjectLockConfiguration",
+                        "s3:PutBucketVersioning",
+                        "s3:PutBucketPolicy",
+                        "s3:DeleteBucketPolicy",
+                        "s3:PutEncryptionConfiguration",
+                        "s3:PutLifecycleConfiguration",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-break-glass"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid       = "ProtectRetention"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+                    Sid       = "TenantKeyOnlySyntheticA"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*"
+                    Sid       = "TenantKeyOnlySyntheticB"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region = "yvisks8x"
+}
+
+# aws_s3_bucket_public_access_block.artifacts:
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+    block_public_acls       = true
+    block_public_policy     = true
+    bucket                  = "twqy2n0f"
+    id                      = "dw3rx0zl"
+    ignore_public_acls      = true
+    region                  = "ipc8truu"
+    restrict_public_buckets = true
+}
+
+# aws_s3_bucket_server_side_encryption_configuration.artifacts:
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "7phqo0pg"
+    region = "yjetniny"
+
+    rule {
+        blocked_encryption_types = []
+        bucket_key_enabled       = true
+
+        apply_server_side_encryption_by_default {
+            kms_master_key_id = "qlg8a3nk"
+            sse_algorithm     = "aws:kms"
+        }
+    }
+}
+
+# aws_s3_bucket_versioning.artifacts:
+resource "aws_s3_bucket_versioning" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "o89r3ntf"
+    region = "a4xwsecd"
+
+    versioning_configuration {
+        mfa_delete = "9xgbef8a"
+        status     = "Enabled"
+    }
+}
+
+
+Outputs:
+
+bucket_name = "twqy2n0f"
+publisher_task_policy_json = jsonencode(
+    {
+        Statement = [
+            {
+                Action    = [
+                    "s3:PutObject",
+                    "s3:PutObjectRetention",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount"              = "111111111111"
+                        "s3:x-amz-server-side-encryption" = "aws:kms"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = [
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                ]
+                Sid       = "PublishTenantArtifacts"
+            },
+            {
+                Action    = "s3:GetObject"
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount" = "111111111111"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = [
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                ]
+                Sid       = "ReadOwnPublishedArtifacts"
+            },
+            {
+                Action    = [
+                    "s3:GetBucketObjectLockConfiguration",
+                    "s3:GetBucketVersioning",
+                    "s3:GetEncryptionConfiguration",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount" = "111111111111"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                Sid       = "ReadBucketSafetySettings"
+            },
+            {
+                Action   = [
+                    "s3:DeleteObject",
+                    "s3:DeleteObjectVersion",
+                    "s3:BypassGovernanceRetention",
+                    "s3:PutObjectLegalHold",
+                ]
+                Effect   = "Deny"
+                Resource = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                Sid      = "NeverWeakenImmutability"
+            },
+            {
+                Action    = [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                Sid       = "EncryptWithTenantKeySyntheticA"
+            },
+            {
+                Action    = [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                Sid       = "EncryptWithTenantKeySyntheticB"
+            },
+        ]
+        Version   = "2012-10-17"
+    }
+)
+runtime_task_policy_json = {
+    synthetic-a = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                    Sid       = "ReadBucketSafetySettings"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+                    Sid       = "ReadTenantArtifacts"
+                },
+                {
+                    Action    = "kms:Decrypt"
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                    Sid       = "DecryptWithTenantKey"
+                },
+                {
+                    Action   = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObject",
+                        "s3:ListBucket",
+                    ]
+                    Effect   = "Deny"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid      = "NeverWeakenImmutability"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    synthetic-b = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                    Sid       = "ReadBucketSafetySettings"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*"
+                    Sid       = "ReadTenantArtifacts"
+                },
+                {
+                    Action    = "kms:Decrypt"
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                    Sid       = "DecryptWithTenantKey"
+                },
+                {
+                    Action   = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObject",
+                        "s3:ListBucket",
+                    ]
+                    Effect   = "Deny"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid      = "NeverWeakenImmutability"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+}
+tenant_kms_key_arns = {
+    synthetic-a = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+    synthetic-b = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+}
+
+  run "tenant_keys_are_usable_only_with_their_own_tenant_context_and_principals"... pass
+
+# data.aws_caller_identity.current:
+data "aws_caller_identity" "current" {
+    account_id = "111111111111"
+    arn        = "lspyivcx"
+    id         = "ftqf11z9"
+    user_id    = "nrzd2f8m"
+}
+
+# data.aws_partition.current:
+data "aws_partition" "current" {
+    dns_suffix         = "m5hk54zh"
+    id                 = "wd8zmv4h"
+    partition          = "aws"
+    reverse_dns_prefix = "uesxivn7"
+}
+
+# data.aws_region.current:
+data "aws_region" "current" {
+    description = "9f1h5bdj"
+    endpoint    = "puya112f"
+    id          = "04bgbdq6"
+    name        = "4dkd08c9"
+    region      = "eu-west-2"
+}
+
+# aws_kms_alias.tenant["synthetic-a"]:
+resource "aws_kms_alias" "tenant" {
+    arn            = "etrovalo"
+    id             = "qbu60a7g"
+    name           = "alias/panasa-nonprod-artifacts-synthetic-a"
+    name_prefix    = "92eb92bs"
+    region         = "nabxoypp"
+    target_key_arn = "ke62bufh"
+    target_key_id  = "aaaaaaaa-0000-0000-0000-00000000000a"
+}
+
+# aws_kms_alias.tenant["synthetic-b"]:
+resource "aws_kms_alias" "tenant" {
+    arn            = "rlegeplu"
+    id             = "v10ye2e5"
+    name           = "alias/panasa-nonprod-artifacts-synthetic-b"
+    name_prefix    = "wqeaillw"
+    region         = "jz10s7r5"
+    target_key_arn = "b0mkwgw8"
+    target_key_id  = "bbbbbbbb-0000-0000-0000-00000000000b"
+}
+
+# aws_kms_key.tenant["synthetic-a"]:
+resource "aws_kms_key" "tenant" {
+    arn                     = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod published artifacts of tenant synthetic-a"
+    enable_key_rotation     = true
+    id                      = "bauym9zs"
+    key_id                  = "aaaaaaaa-0000-0000-0000-00000000000a"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "Administration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "PublisherEncryptsThisTenantViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-a-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "ThisTenantsRuntimeDecryptsViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "xdtxfjij"
+    rotation_period_in_days = 0
+    tags                    = {
+        "panasa:tenant" = "synthetic-a"
+    }
+    tags_all                = {}
+}
+
+# aws_kms_key.tenant["synthetic-b"]:
+resource "aws_kms_key" "tenant" {
+    arn                     = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod published artifacts of tenant synthetic-b"
+    enable_key_rotation     = true
+    id                      = "z77a15ed"
+    key_id                  = "bbbbbbbb-0000-0000-0000-00000000000b"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "Administration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "PublisherEncryptsThisTenantViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-b-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "ThisTenantsRuntimeDecryptsViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "0afs55se"
+    rotation_period_in_days = 0
+    tags                    = {
+        "panasa:tenant" = "synthetic-b"
+    }
+    tags_all                = {}
+}
+
+# aws_s3_bucket.artifacts:
+resource "aws_s3_bucket" "artifacts" {
+    acceleration_status         = "ah9xvrkb"
+    acl                         = "cjx2p4ig"
+    arn                         = "ayda2mr9"
+    bucket                      = "panasa-nonprod-artifacts-111111111111"
+    bucket_domain_name          = "3u5jb584"
+    bucket_namespace            = "wi9vxe3o"
+    bucket_prefix               = "v0yg4rg5"
+    bucket_region               = "xm5xzrig"
+    bucket_regional_domain_name = "vxkr5yiq"
+    force_destroy               = false
+    hosted_zone_id              = "m2th5sdz"
+    id                          = "twqy2n0f"
+    object_lock_enabled         = true
+    policy                      = "jpndky7k"
+    region                      = "jcjidhtt"
+    request_payer               = "ao53cyid"
+    tags                        = {}
+    tags_all                    = {}
+    website_domain              = "rsmrlvzq"
+    website_endpoint            = "wxlomhql"
+}
+
+# aws_s3_bucket_object_lock_configuration.artifacts:
+resource "aws_s3_bucket_object_lock_configuration" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "bnlge16k"
+    region = "o28fwbf4"
+
+    rule {
+        default_retention {
+            days = 30
+            mode = "GOVERNANCE"
+        }
+    }
+}
+
+# aws_s3_bucket_ownership_controls.artifacts:
+resource "aws_s3_bucket_ownership_controls" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "5rojm1o9"
+    region = "dwuj09tm"
+
+    rule {
+        object_ownership = "BucketOwnerEnforced"
+    }
+}
+
+# aws_s3_bucket_policy.artifacts:
+resource "aws_s3_bucket_policy" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "ew93kmt0"
+    policy = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        Bool = {
+                            "aws:SecureTransport" = "false"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid       = "TlsOnly"
+                },
+                {
+                    Action      = "s3:PutObject"
+                    Effect      = "Deny"
+                    NotResource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                    ]
+                    Principal   = "*"
+                    Sid         = "WritesOnlyUnderTenantPrefixes"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        Null = {
+                            "s3:if-none-match" = "true"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                    Sid       = "WriteOnce"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                        "s3:PutObject",
+                    ]
+                    Condition = {
+                        ArnEquals       = {
+                            "aws:PrincipalArn" = [
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-a-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-b-task",
+                            ]
+                        }
+                        StringNotEquals = {
+                            "aws:SourceVpce" = "vpce-0123456789abcdef0"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                    Sid       = "PublisherAndRuntimesOnlyThroughTheEndpoint"
+                },
+                {
+                    Action    = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObjectLegalHold",
+                        "s3:PutBucketObjectLockConfiguration",
+                        "s3:PutBucketVersioning",
+                        "s3:PutBucketPolicy",
+                        "s3:DeleteBucketPolicy",
+                        "s3:PutEncryptionConfiguration",
+                        "s3:PutLifecycleConfiguration",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-break-glass"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid       = "ProtectRetention"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+                    Sid       = "TenantKeyOnlySyntheticA"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*"
+                    Sid       = "TenantKeyOnlySyntheticB"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region = "yvisks8x"
+}
+
+# aws_s3_bucket_public_access_block.artifacts:
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+    block_public_acls       = true
+    block_public_policy     = true
+    bucket                  = "twqy2n0f"
+    id                      = "dw3rx0zl"
+    ignore_public_acls      = true
+    region                  = "ipc8truu"
+    restrict_public_buckets = true
+}
+
+# aws_s3_bucket_server_side_encryption_configuration.artifacts:
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "7phqo0pg"
+    region = "yjetniny"
+
+    rule {
+        blocked_encryption_types = []
+        bucket_key_enabled       = true
+
+        apply_server_side_encryption_by_default {
+            kms_master_key_id = "qlg8a3nk"
+            sse_algorithm     = "aws:kms"
+        }
+    }
+}
+
+# aws_s3_bucket_versioning.artifacts:
+resource "aws_s3_bucket_versioning" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "o89r3ntf"
+    region = "a4xwsecd"
+
+    versioning_configuration {
+        mfa_delete = "9xgbef8a"
+        status     = "Enabled"
+    }
+}
+
+
+Outputs:
+
+bucket_name = "twqy2n0f"
+publisher_task_policy_json = jsonencode(
+    {
+        Statement = [
+            {
+                Action    = [
+                    "s3:PutObject",
+                    "s3:PutObjectRetention",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount"              = "111111111111"
+                        "s3:x-amz-server-side-encryption" = "aws:kms"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = [
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                ]
+                Sid       = "PublishTenantArtifacts"
+            },
+            {
+                Action    = "s3:GetObject"
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount" = "111111111111"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = [
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                ]
+                Sid       = "ReadOwnPublishedArtifacts"
+            },
+            {
+                Action    = [
+                    "s3:GetBucketObjectLockConfiguration",
+                    "s3:GetBucketVersioning",
+                    "s3:GetEncryptionConfiguration",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount" = "111111111111"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                Sid       = "ReadBucketSafetySettings"
+            },
+            {
+                Action   = [
+                    "s3:DeleteObject",
+                    "s3:DeleteObjectVersion",
+                    "s3:BypassGovernanceRetention",
+                    "s3:PutObjectLegalHold",
+                ]
+                Effect   = "Deny"
+                Resource = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                Sid      = "NeverWeakenImmutability"
+            },
+            {
+                Action    = [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                Sid       = "EncryptWithTenantKeySyntheticA"
+            },
+            {
+                Action    = [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                Sid       = "EncryptWithTenantKeySyntheticB"
+            },
+        ]
+        Version   = "2012-10-17"
+    }
+)
+runtime_task_policy_json = {
+    synthetic-a = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                    Sid       = "ReadBucketSafetySettings"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+                    Sid       = "ReadTenantArtifacts"
+                },
+                {
+                    Action    = "kms:Decrypt"
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                    Sid       = "DecryptWithTenantKey"
+                },
+                {
+                    Action   = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObject",
+                        "s3:ListBucket",
+                    ]
+                    Effect   = "Deny"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid      = "NeverWeakenImmutability"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    synthetic-b = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                    Sid       = "ReadBucketSafetySettings"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*"
+                    Sid       = "ReadTenantArtifacts"
+                },
+                {
+                    Action    = "kms:Decrypt"
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                    Sid       = "DecryptWithTenantKey"
+                },
+                {
+                    Action   = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObject",
+                        "s3:ListBucket",
+                    ]
+                    Effect   = "Deny"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid      = "NeverWeakenImmutability"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+}
+tenant_kms_key_arns = {
+    synthetic-a = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+    synthetic-b = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+}
+
+  run "neither_the_factory_nor_a_runtime_can_weaken_encryption_or_policies"... pass
+
+# data.aws_caller_identity.current:
+data "aws_caller_identity" "current" {
+    account_id = "111111111111"
+    arn        = "slza8r1a"
+    id         = "hcou6fry"
+    user_id    = "1e9ois1j"
+}
+
+# data.aws_partition.current:
+data "aws_partition" "current" {
+    dns_suffix         = "zo2trdp7"
+    id                 = "p8go1u96"
+    partition          = "aws"
+    reverse_dns_prefix = "p143u0kw"
+}
+
+# data.aws_region.current:
+data "aws_region" "current" {
+    description = "kvxkfctm"
+    endpoint    = "232erlsp"
+    id          = "fmgl0izt"
+    name        = "fzcfhz14"
+    region      = "eu-west-2"
+}
+
+# aws_kms_alias.tenant["synthetic-a"]:
+resource "aws_kms_alias" "tenant" {
+    arn            = "etrovalo"
+    id             = "qbu60a7g"
+    name           = "alias/panasa-nonprod-artifacts-synthetic-a"
+    name_prefix    = "92eb92bs"
+    region         = "nabxoypp"
+    target_key_arn = "ke62bufh"
+    target_key_id  = "aaaaaaaa-0000-0000-0000-00000000000a"
+}
+
+# aws_kms_alias.tenant["synthetic-b"]:
+resource "aws_kms_alias" "tenant" {
+    arn            = "rlegeplu"
+    id             = "v10ye2e5"
+    name           = "alias/panasa-nonprod-artifacts-synthetic-b"
+    name_prefix    = "wqeaillw"
+    region         = "jz10s7r5"
+    target_key_arn = "b0mkwgw8"
+    target_key_id  = "bbbbbbbb-0000-0000-0000-00000000000b"
+}
+
+# aws_kms_key.tenant["synthetic-a"]:
+resource "aws_kms_key" "tenant" {
+    arn                     = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod published artifacts of tenant synthetic-a"
+    enable_key_rotation     = true
+    id                      = "bauym9zs"
+    key_id                  = "aaaaaaaa-0000-0000-0000-00000000000a"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "Administration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "PublisherEncryptsThisTenantViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-a-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "ThisTenantsRuntimeDecryptsViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "xdtxfjij"
+    rotation_period_in_days = 0
+    tags                    = {
+        "panasa:tenant" = "synthetic-a"
+    }
+    tags_all                = {}
+}
+
+# aws_kms_key.tenant["synthetic-b"]:
+resource "aws_kms_key" "tenant" {
+    arn                     = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+    deletion_window_in_days = 30
+    description             = "Panasa nonprod published artifacts of tenant synthetic-b"
+    enable_key_rotation     = true
+    id                      = "z77a15ed"
+    key_id                  = "bbbbbbbb-0000-0000-0000-00000000000b"
+    multi_region            = false
+    policy                  = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "kms:Describe*",
+                        "kms:List*",
+                        "kms:Get*",
+                        "kms:Enable*",
+                        "kms:Disable*",
+                        "kms:Put*",
+                        "kms:Update*",
+                        "kms:Revoke*",
+                        "kms:TagResource",
+                        "kms:UntagResource",
+                        "kms:CreateAlias",
+                        "kms:DeleteAlias",
+                        "kms:ScheduleKeyDeletion",
+                        "kms:CancelKeyDeletion",
+                    ]
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = [
+                            "arn:aws:iam::111111111111:role/panasa-key-admin",
+                        ]
+                    }
+                    Resource  = "*"
+                    Sid       = "Administration"
+                },
+                {
+                    Action    = [
+                        "kms:GenerateDataKey",
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "PublisherEncryptsThisTenantViaS3"
+                },
+                {
+                    Action    = [
+                        "kms:Decrypt",
+                    ]
+                    Condition = {
+                        ArnEquals    = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-b-task"
+                        }
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                            "kms:ViaService"                      = "s3.eu-west-2.amazonaws.com"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Principal = {
+                        AWS = "arn:aws:iam::111111111111:root"
+                    }
+                    Resource  = "*"
+                    Sid       = "ThisTenantsRuntimeDecryptsViaS3"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region                  = "0afs55se"
+    rotation_period_in_days = 0
+    tags                    = {
+        "panasa:tenant" = "synthetic-b"
+    }
+    tags_all                = {}
+}
+
+# aws_s3_bucket.artifacts:
+resource "aws_s3_bucket" "artifacts" {
+    acceleration_status         = "ah9xvrkb"
+    acl                         = "cjx2p4ig"
+    arn                         = "ayda2mr9"
+    bucket                      = "panasa-nonprod-artifacts-111111111111"
+    bucket_domain_name          = "3u5jb584"
+    bucket_namespace            = "wi9vxe3o"
+    bucket_prefix               = "v0yg4rg5"
+    bucket_region               = "xm5xzrig"
+    bucket_regional_domain_name = "vxkr5yiq"
+    force_destroy               = false
+    hosted_zone_id              = "m2th5sdz"
+    id                          = "twqy2n0f"
+    object_lock_enabled         = true
+    policy                      = "jpndky7k"
+    region                      = "jcjidhtt"
+    request_payer               = "ao53cyid"
+    tags                        = {}
+    tags_all                    = {}
+    website_domain              = "rsmrlvzq"
+    website_endpoint            = "wxlomhql"
+}
+
+# aws_s3_bucket_object_lock_configuration.artifacts:
+resource "aws_s3_bucket_object_lock_configuration" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "bnlge16k"
+    region = "o28fwbf4"
+
+    rule {
+        default_retention {
+            days = 30
+            mode = "GOVERNANCE"
+        }
+    }
+}
+
+# aws_s3_bucket_ownership_controls.artifacts:
+resource "aws_s3_bucket_ownership_controls" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "5rojm1o9"
+    region = "dwuj09tm"
+
+    rule {
+        object_ownership = "BucketOwnerEnforced"
+    }
+}
+
+# aws_s3_bucket_policy.artifacts:
+resource "aws_s3_bucket_policy" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "ew93kmt0"
+    policy = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = "s3:*"
+                    Condition = {
+                        Bool = {
+                            "aws:SecureTransport" = "false"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid       = "TlsOnly"
+                },
+                {
+                    Action      = "s3:PutObject"
+                    Effect      = "Deny"
+                    NotResource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                    ]
+                    Principal   = "*"
+                    Sid         = "WritesOnlyUnderTenantPrefixes"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        Null = {
+                            "s3:if-none-match" = "true"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                    Sid       = "WriteOnce"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                        "s3:PutObject",
+                    ]
+                    Condition = {
+                        ArnEquals       = {
+                            "aws:PrincipalArn" = [
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-control-plane-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-a-task",
+                                "arn:aws:iam::111111111111:role/panasa-nonprod-rt-tenant-synthetic-b-task",
+                            ]
+                        }
+                        StringNotEquals = {
+                            "aws:SourceVpce" = "vpce-0123456789abcdef0"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                    Sid       = "PublisherAndRuntimesOnlyThroughTheEndpoint"
+                },
+                {
+                    Action    = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObjectLegalHold",
+                        "s3:PutBucketObjectLockConfiguration",
+                        "s3:PutBucketVersioning",
+                        "s3:PutBucketPolicy",
+                        "s3:DeleteBucketPolicy",
+                        "s3:PutEncryptionConfiguration",
+                        "s3:PutLifecycleConfiguration",
+                    ]
+                    Condition = {
+                        ArnNotEquals = {
+                            "aws:PrincipalArn" = "arn:aws:iam::111111111111:role/panasa-break-glass"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid       = "ProtectRetention"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+                    Sid       = "TenantKeyOnlySyntheticA"
+                },
+                {
+                    Action    = "s3:PutObject"
+                    Condition = {
+                        StringNotEquals = {
+                            "s3:x-amz-server-side-encryption-aws-kms-key-id" = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                        }
+                    }
+                    Effect    = "Deny"
+                    Principal = "*"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*"
+                    Sid       = "TenantKeyOnlySyntheticB"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    region = "yvisks8x"
+}
+
+# aws_s3_bucket_public_access_block.artifacts:
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+    block_public_acls       = true
+    block_public_policy     = true
+    bucket                  = "twqy2n0f"
+    id                      = "dw3rx0zl"
+    ignore_public_acls      = true
+    region                  = "ipc8truu"
+    restrict_public_buckets = true
+}
+
+# aws_s3_bucket_server_side_encryption_configuration.artifacts:
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "7phqo0pg"
+    region = "yjetniny"
+
+    rule {
+        blocked_encryption_types = []
+        bucket_key_enabled       = true
+
+        apply_server_side_encryption_by_default {
+            kms_master_key_id = "qlg8a3nk"
+            sse_algorithm     = "aws:kms"
+        }
+    }
+}
+
+# aws_s3_bucket_versioning.artifacts:
+resource "aws_s3_bucket_versioning" "artifacts" {
+    bucket = "twqy2n0f"
+    id     = "o89r3ntf"
+    region = "a4xwsecd"
+
+    versioning_configuration {
+        mfa_delete = "9xgbef8a"
+        status     = "Enabled"
+    }
+}
+
+
+Outputs:
+
+bucket_name = "twqy2n0f"
+publisher_task_policy_json = jsonencode(
+    {
+        Statement = [
+            {
+                Action    = [
+                    "s3:PutObject",
+                    "s3:PutObjectRetention",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount"              = "111111111111"
+                        "s3:x-amz-server-side-encryption" = "aws:kms"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = [
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                ]
+                Sid       = "PublishTenantArtifacts"
+            },
+            {
+                Action    = "s3:GetObject"
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount" = "111111111111"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = [
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*",
+                    "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*",
+                ]
+                Sid       = "ReadOwnPublishedArtifacts"
+            },
+            {
+                Action    = [
+                    "s3:GetBucketObjectLockConfiguration",
+                    "s3:GetBucketVersioning",
+                    "s3:GetEncryptionConfiguration",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "s3:ResourceAccount" = "111111111111"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                Sid       = "ReadBucketSafetySettings"
+            },
+            {
+                Action   = [
+                    "s3:DeleteObject",
+                    "s3:DeleteObjectVersion",
+                    "s3:BypassGovernanceRetention",
+                    "s3:PutObjectLegalHold",
+                ]
+                Effect   = "Deny"
+                Resource = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*"
+                Sid      = "NeverWeakenImmutability"
+            },
+            {
+                Action    = [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                Sid       = "EncryptWithTenantKeySyntheticA"
+            },
+            {
+                Action    = [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt",
+                ]
+                Condition = {
+                    StringEquals = {
+                        "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                    }
+                }
+                Effect    = "Allow"
+                Resource  = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                Sid       = "EncryptWithTenantKeySyntheticB"
+            },
+        ]
+        Version   = "2012-10-17"
+    }
+)
+runtime_task_policy_json = {
+    synthetic-a = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                    Sid       = "ReadBucketSafetySettings"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-a/*"
+                    Sid       = "ReadTenantArtifacts"
+                },
+                {
+                    Action    = "kms:Decrypt"
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-a"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+                    Sid       = "DecryptWithTenantKey"
+                },
+                {
+                    Action   = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObject",
+                        "s3:ListBucket",
+                    ]
+                    Effect   = "Deny"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid      = "NeverWeakenImmutability"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+    synthetic-b = jsonencode(
+        {
+            Statement = [
+                {
+                    Action    = [
+                        "s3:GetBucketObjectLockConfiguration",
+                        "s3:GetBucketVersioning",
+                        "s3:GetEncryptionConfiguration",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111"
+                    Sid       = "ReadBucketSafetySettings"
+                },
+                {
+                    Action    = [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion",
+                    ]
+                    Condition = {
+                        StringEquals = {
+                            "s3:ResourceAccount" = "111111111111"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/tenants/synthetic-b/*"
+                    Sid       = "ReadTenantArtifacts"
+                },
+                {
+                    Action    = "kms:Decrypt"
+                    Condition = {
+                        StringEquals = {
+                            "kms:EncryptionContext:panasa-tenant" = "synthetic-b"
+                        }
+                    }
+                    Effect    = "Allow"
+                    Resource  = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+                    Sid       = "DecryptWithTenantKey"
+                },
+                {
+                    Action   = [
+                        "s3:DeleteObject",
+                        "s3:DeleteObjectVersion",
+                        "s3:BypassGovernanceRetention",
+                        "s3:PutObject",
+                        "s3:ListBucket",
+                    ]
+                    Effect   = "Deny"
+                    Resource = [
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111",
+                        "arn:aws:s3:::panasa-nonprod-artifacts-111111111111/*",
+                    ]
+                    Sid      = "NeverWeakenImmutability"
+                },
+            ]
+            Version   = "2012-10-17"
+        }
+    )
+}
+tenant_kms_key_arns = {
+    synthetic-a = "arn:aws:kms:eu-west-2:111111111111:key/aaaaaaaa-0000-0000-0000-00000000000a"
+    synthetic-b = "arn:aws:kms:eu-west-2:111111111111:key/bbbbbbbb-0000-0000-0000-00000000000b"
+}
+
+tests\tenant_key_enforcement.tftest.hcl... tearing down
+tests\tenant_key_enforcement.tftest.hcl... pass
+
+Success! 3 passed, 0 failed.

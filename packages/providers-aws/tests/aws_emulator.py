@@ -8,9 +8,16 @@ opt-in live modules (``test_*_live.py``) with their own customer configuration.
 Emulator mode (each test gets a FRESH emulator: the emulator has no reset route, and moto's
 per-test isolation is what the existing tests assume):
 
-* the fixture starts its own container (``panasa-aws-emulator-test-<port>``) from the pinned
-  image, waits for its per-run files and the TLS-verified health route, and stops it after
-  the test;
+* the fixture starts its own container from the pinned image, waits for its per-run files and
+  the TLS-verified health route, and stops it after the test. Each container has a UNIQUE name
+  (``panasa-aws-emulator-test-<port>-<id>``), a free loopback port (unless
+  ``PANASA_AWS_EMULATOR_TEST_PORT`` pins one), its own run-files directory and ownership labels
+  (B1-B4 remediation, AR-20261203-RELEASE-SECURITY-02). Teardown waits until the container is
+  really gone and FAILS the test if it is not; it never removes a container by a shared name;
+* interruption recovery: ``python tests/aws_emulator.py cleanup`` removes only containers whose
+  owning test session is no longer alive (its session lock is free); containers of a running
+  session are never touched. Containers also run with ``--rm`` and an idle timeout, so an
+  orphan exits and removes itself;
 * the endpoint must be ``https://127.0.0.1:<port>`` (loopback, TLS) and is set both on the
   provider settings (``PANASA_AWS_ENDPOINT_URL``) and as the SDK-wide default
   (``AWS_ENDPOINT_URL``), so a client created without settings cannot reach AWS either;
@@ -25,15 +32,19 @@ per-test isolation is what the existing tests assume):
 Any failure to provide the emulator is a test FAILURE with a reason, never a skip and never a
 fallback to moto or to AWS."""
 
+import atexit
 import ipaddress
+import json
 import os
 import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -46,7 +57,12 @@ BACKEND_VARIABLE: Final = "AWS_TEST_BACKEND"
 BACKENDS: Final = frozenset({"moto", "emulator"})
 EMULATOR_ACCOUNT: Final = "000000000000"
 DEFAULT_IMAGE: Final = "panasa-aws-emulator:1.0.382"
-DEFAULT_TEST_PORT: Final = 9311
+NAME_PREFIX: Final = "panasa-aws-emulator-test-"
+LABEL_TEST: Final = "panasa.aws-emulator-test"
+LABEL_SESSION: Final = "panasa.aws-emulator-test.session"
+STATE_ROOT: Final = Path.home() / ".aws" / "emulator-test"
+# Session locks: fixed at import, so a monkeypatched STATE_ROOT can never hide a live session.
+SESSION_DIR: Final = STATE_ROOT / "sessions"
 REAL_CREDENTIAL_VARIABLES: Final = (
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",
@@ -102,8 +118,91 @@ def check_account(account: str) -> None:
         )
 
 
-def files_dir(port: int) -> Path:
-    return Path.home() / ".aws" / "emulator" / str(port)
+def free_loopback_port() -> int:
+    """A currently free TCP port on 127.0.0.1 (the docker publish fails loudly if it is taken
+    in the meantime; it is never retried)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _try_lock(handle: Any) -> bool:
+    """Non-blocking exclusive lock on the first byte of an open file (released by the OS when
+    the owning process ends, including when it is killed)."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+class _Session:
+    """One per test process: an id plus a lock file held for the life of the process. A
+    container labelled with a session whose lock can be taken belongs to a dead session."""
+
+    _id: str | None = None
+    _handle: Any = None
+
+    @classmethod
+    def current(cls) -> str:
+        if cls._id is None:
+            session = uuid.uuid4().hex[:16]
+            locks = SESSION_DIR
+            locks.mkdir(parents=True, exist_ok=True)
+            handle = open(locks / f"{session}.lock", "a+b")  # noqa: SIM115 - held for the process
+            handle.write(b"\0")
+            handle.flush()
+            if not _try_lock(handle):
+                handle.close()
+                raise EmulatorBackendError("could not lock a fresh emulator test session file")
+            cls._id, cls._handle = session, handle
+            atexit.register(cls._release)
+        return cls._id
+
+    @classmethod
+    def _release(cls) -> None:
+        """Normal process exit: drop this session's (now empty) run directory and its lock. Any
+        container of this session that teardown did not remove becomes a dead-session container
+        that ``cleanup_stale`` removes. A killed process skips this; ``cleanup_stale`` recovers."""
+        if cls._id is None:
+            return
+        session, handle = cls._id, cls._handle
+        cls._id = cls._handle = None
+        shutil.rmtree(STATE_ROOT / "runs" / session, ignore_errors=True)
+        handle.close()
+        (SESSION_DIR / f"{session}.lock").unlink(missing_ok=True)
+
+
+def session_alive(session: str) -> bool:
+    """True if the session's lock is held by a live process (or the session is this one)."""
+    if session == _Session._id:
+        return True
+    path = SESSION_DIR / f"{session}.lock"
+    if not path.is_file():
+        return False
+    with open(path, "r+b") as handle:
+        return not _try_lock(handle)
+
+
+def _docker_cli(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    if shutil.which("docker") is None:
+        raise EmulatorBackendError("docker is not available")
+    result = subprocess.run(
+        ["docker", *args], capture_output=True, text=True, timeout=120, check=False
+    )
+    if check and result.returncode != 0:
+        raise EmulatorBackendError(
+            f"docker {args[0]} failed: {result.stderr.strip()[-300:] or result.returncode}"
+        )
+    return result
 
 
 @dataclass(frozen=True)
@@ -130,36 +229,40 @@ def _healthy(run_dir: Path, port: int) -> bool:
 class EmulatorController:
     """Starts and stops ONE emulator container for one test (docker CLI only)."""
 
-    def __init__(self, image: str, port: int) -> None:
+    def __init__(self, image: str, port: int | None = None) -> None:
         self.image = image
-        self.port = port
-        self.name = f"panasa-aws-emulator-test-{port}"
+        self.port = port if port is not None else free_loopback_port()
+        self.session = _Session.current()
+        # Unique per container: never shared with another test or another test run.
+        self.name = f"{NAME_PREFIX}{self.port}-{uuid.uuid4().hex[:12]}"
+        self.state_dir = STATE_ROOT / "runs" / self.session / self.name
+        self.started = False
 
     def _docker(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        if shutil.which("docker") is None:
-            raise EmulatorBackendError("docker is not available")
-        result = subprocess.run(
-            ["docker", *args], capture_output=True, text=True, timeout=120, check=False
-        )
-        if check and result.returncode != 0:
-            raise EmulatorBackendError(
-                f"docker {args[0]} failed: {result.stderr.strip()[-300:] or result.returncode}"
-            )
-        return result
+        return _docker_cli(*args, check=check)
+
+    def exists(self) -> bool:
+        result = self._docker("container", "inspect", self.name, check=False)
+        return result.returncode == 0
 
     def start(self, timeout: float = 60.0) -> EmulatorRun:
         self._docker("image", "inspect", self.image)
-        self._docker("rm", "-f", self.name, check=False)  # a crashed earlier run
-        shared = Path.home() / ".aws" / "emulator"
-        shared.mkdir(parents=True, exist_ok=True)
-        self._docker(
-            "run", "-d", "--rm", "--name", self.name, "--memory=2g", "--memory-swap=2g",
-            "-p", f"127.0.0.1:{self.port}:{self.port}",
-            "-v", f"{shared}:/home/emulator/.aws/emulator",
-            "-e", "EMULATOR_TELEMETRY=off",
-            self.image, "-p", str(self.port), "--idle-timeout", "900",
-        )  # fmt: skip
-        run_dir = files_dir(self.port)
+        self.state_dir.mkdir(parents=True, exist_ok=False)
+        # No `docker rm -f` here: the name is unique, and a failure to start is never hidden.
+        self.started = True
+        try:
+            self._docker(
+                "run", "-d", "--rm", "--name", self.name, "--memory=2g", "--memory-swap=2g",
+                "--label", f"{LABEL_TEST}=1", "--label", f"{LABEL_SESSION}={self.session}",
+                "-p", f"127.0.0.1:{self.port}:{self.port}",
+                "-v", f"{self.state_dir}:/home/emulator/.aws/emulator",
+                "-e", "EMULATOR_TELEMETRY=off",
+                self.image, "-p", str(self.port), "--idle-timeout", "900",
+            )  # fmt: skip
+        except EmulatorBackendError:
+            self.stop()  # removes a half-created container of THIS name, then the run files
+            raise
+        run_dir = self.state_dir / str(self.port)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if _healthy(run_dir, self.port):
@@ -176,8 +279,51 @@ class EmulatorController:
             f"emulator not ready within {timeout:.0f}s: {(logs.stdout + logs.stderr)[-300:]}"
         )
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 90.0) -> None:
+        """Stop and wait until THIS container no longer exists; raise if it is still there.
+        Only this controller's own unique name is ever stopped or removed."""
+        if not self.started:
+            return
         self._docker("stop", "--time", "10", self.name, check=False)
+        deadline = time.monotonic() + timeout
+        forced = False
+        while self.exists():
+            if time.monotonic() >= deadline:
+                if forced:
+                    raise EmulatorBackendError(
+                        f"emulator container {self.name} still exists after stop and removal"
+                    )
+                self._docker("rm", "-f", self.name, check=False)  # own unique name only
+                forced, deadline = True, time.monotonic() + timeout
+            time.sleep(0.25)
+        self.started = False
+        shutil.rmtree(self.state_dir, ignore_errors=True)
+
+
+def cleanup_stale(dry_run: bool = False) -> list[str]:
+    """Interruption recovery: remove emulator test containers (and their run-file directories)
+    whose owning session is no longer alive. Containers of a live session are never touched."""
+    listing = _docker_cli(
+        "ps", "-a", "--filter", f"label={LABEL_TEST}=1",
+        "--format", "{{.Names}}\t{{.Label \"" + LABEL_SESSION + "\"}}",
+    )  # fmt: skip
+    removed = []
+    for line in listing.stdout.splitlines():
+        name, _, session = line.partition("\t")
+        if not name.startswith(NAME_PREFIX) or not session or session_alive(session):
+            continue
+        if not dry_run:
+            _docker_cli("rm", "-f", name, check=False)
+        removed.append(name)
+    if not dry_run and (STATE_ROOT / "runs").is_dir():
+        for session_dir in (STATE_ROOT / "runs").iterdir():  # run files of dead sessions only
+            if not session_alive(session_dir.name):
+                shutil.rmtree(session_dir, ignore_errors=True)
+    if not dry_run:
+        for lock in SESSION_DIR.glob("*.lock"):
+            if not session_alive(lock.stem):
+                lock.unlink(missing_ok=True)
+    return removed
 
 
 _REAL_CONNECT = socket.socket.connect
@@ -216,11 +362,12 @@ def loopback_only_network() -> Iterator[None]:
 @contextmanager
 def emulator_backend(monkeypatch: pytest.MonkeyPatch) -> Iterator[EmulatorRun]:
     """One fresh, guarded emulator for one test."""
-    controller = EmulatorController(
-        os.environ.get("PANASA_AWS_EMULATOR_IMAGE", DEFAULT_IMAGE),
-        int(os.environ.get("PANASA_AWS_EMULATOR_TEST_PORT", DEFAULT_TEST_PORT)),
-    )
+    pinned = os.environ.get("PANASA_AWS_EMULATOR_TEST_PORT")
     try:
+        controller = EmulatorController(
+            os.environ.get("PANASA_AWS_EMULATOR_IMAGE", DEFAULT_IMAGE),
+            int(pinned) if pinned else None,
+        )
         run = controller.start()
     except EmulatorBackendError as exc:
         pytest.fail(f"AWS_TEST_BACKEND=emulator selected but unavailable: {exc}", pytrace=False)
@@ -260,3 +407,11 @@ def emulator_backend(monkeypatch: pytest.MonkeyPatch) -> Iterator[EmulatorRun]:
     finally:
         controller.stop()
         shutil.rmtree(empty_config.parent, ignore_errors=True)
+
+
+if __name__ == "__main__":  # interruption recovery (by hand)
+    if sys.argv[1:2] not in (["cleanup"], ["cleanup-dry-run"]):
+        print("usage: python tests/aws_emulator.py cleanup|cleanup-dry-run", file=sys.stderr)
+        sys.exit(2)
+    names = cleanup_stale(dry_run=sys.argv[1] == "cleanup-dry-run")
+    print(json.dumps({"stale_containers": names}))

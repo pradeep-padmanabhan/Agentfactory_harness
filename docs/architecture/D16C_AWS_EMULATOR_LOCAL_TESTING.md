@@ -23,7 +23,7 @@ The emulator gives the AWS provider layer a closer local target than moto:
 packages/providers-aws tests ──(AWS_TEST_BACKEND=emulator)──► tests/aws_emulator.py
         │  same provider code (_sdk clients, adapters)            │ starts a fresh container per test
         ▼                                                         ▼
-  https://127.0.0.1:9311  ◄── TLS (per-run CA) + SigV4 (per-run keys) ── panasa-aws-emulator:1.0.382
+  https://127.0.0.1:<port> ◄── TLS (per-run CA) + SigV4 (per-run keys) ── panasa-aws-emulator:1.0.382
 ```
 
 ## 2. Why the emulator is outside Factory Core and the Agent Harness
@@ -109,7 +109,7 @@ Per-run credentials, config and CA are written to `%USERPROFILE%\.aws\emulator\<
 - STS must report account `000000000000`, otherwise the session aborts;
 - an unavailable emulator is a test **failure** with a reason.
 
-**Isolation:** the emulator has no reset route, so each test gets its own container (about 2.4 s), matching moto's per-test isolation that the existing tests assume.
+**Isolation:** the emulator has no reset route, so each test gets its own container (about 2.4 s), matching moto's per-test isolation that the existing tests assume. Since 2026-12-03 (B1–B4 remediation) each container has a unique name, a free loopback port, ownership labels and its own run-files directory; teardown waits for removal and fails otherwise, and `tests/aws_emulator.py cleanup` removes only containers of ended sessions.
 
 ## 6. Service compatibility matrix
 

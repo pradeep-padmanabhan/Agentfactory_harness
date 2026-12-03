@@ -50,8 +50,12 @@ $env:AWS_TEST_BACKEND = "emulator"
 uv run --offline pytest -q
 ```
 
-The test backend (`packages/providers-aws/tests/aws_emulator.py`) starts its own container on
-port 9311 per test, removes real-credential variables, replaces your AWS config with an empty
+The test backend (`packages/providers-aws/tests/aws_emulator.py`) starts its own container per
+test with a unique name (`panasa-aws-emulator-test-<port>-<id>`) on a free loopback port (pin one with
+`PANASA_AWS_EMULATOR_TEST_PORT`), ownership labels and its own run-files directory under
+`~/.aws/emulator-test/`; teardown waits until the container is gone and fails the test otherwise.
+After an interrupted run, `python tests/aws_emulator.py cleanup` (in `packages/providers-aws`)
+removes only containers whose owning test session has ended. The backend removes real-credential variables, replaces your AWS config with an empty
 file, sets the endpoint for every client, refuses non-loopback sockets and aborts unless STS
 reports account `000000000000`. It never falls back to moto or AWS.
 

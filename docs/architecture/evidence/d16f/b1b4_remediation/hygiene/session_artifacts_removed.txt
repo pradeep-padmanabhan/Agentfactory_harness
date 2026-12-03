@@ -1,0 +1,6 @@
+# Disposable artifacts of this session removed (paths and file counts only; no contents printed). 2026-12-03T15:29:01Z
+b1scan/img: 6 files, 196M
+tfneg: 28 files, 3.1G
+wormneg: 40 files, 3.9G
+wormfix: 7 files, 787M
+b3src: 24 files, 996K

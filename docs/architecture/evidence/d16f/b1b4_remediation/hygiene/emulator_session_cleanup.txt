@@ -1,0 +1,15 @@
+# Emulator test session lifecycle (B1-B4 remediation, AR-20261203-RELEASE-SECURITY-02)
+# Paths and counts only.
+
+After the complete emulator suite (761 passed, 24 skipped), before the exit-handler fix:
+  labelled containers left: 0
+  ~/.aws/emulator-test/runs/<session> directories left: 25 (0 files: per-run state dirs were
+    already removed by teardown; the empty per-session parents and 25 session lock files remained)
+
+Fix: _Session._release (atexit) removes the session's own run directory and lock on normal exit.
+  A killed process skips it; cleanup_stale() recovers dead sessions (ownership-checked via the
+  lock; live sessions never touched).
+  New test: test_a_normally_exiting_session_leaves_no_lock_or_run_directory (child process,
+  isolated HOME/USERPROFILE).
+
+One-time recovery with cleanup_stale(): containers removed 0; runs/ 25 -> 0; sessions/ 25 -> 0.

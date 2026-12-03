@@ -21,7 +21,11 @@ dependencies = [
 required-version = ">=0.12.3"
 package = false
 exclude-newer = "2026-10-09T00:00:00Z"
-exclude-newer-package = { certifi = "2026-10-21T00:00:00Z" }
+# Security fixes, not vulnerability exceptions (B3, AR-20261203-RELEASE-SECURITY-02): transitive filelock 4.0.12 had
+# 13 advisories (1 HIGH, GHSA-v4x8-3wr5-3wq8) all fixed in 4.2.1 (released 2026-10-17); setuptools
+# 84.0.0 had GHSA-xmj3-9gf7-h52w (LOW) fixed in 84.1.0 (released 2026-10-19). Locked to exactly
+# those minimum fixed versions with `uv lock --upgrade-package <name>==<version>`.
+exclude-newer-package = { certifi = "2026-10-21T00:00:00Z", filelock = "2026-10-19T00:00:00Z", setuptools = "2026-10-21T00:00:00Z" }
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }

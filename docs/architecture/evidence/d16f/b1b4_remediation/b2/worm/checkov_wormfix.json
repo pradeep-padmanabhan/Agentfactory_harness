@@ -1,0 +1,1601 @@
+{
+    "check_type": "terraform",
+    "results": {
+        "passed_checks": [
+            {
+                "check_id": "CKV_AWS_33",
+                "bc_check_id": null,
+                "check_name": "Ensure KMS key policy does not contain wildcard (*) principal",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "policy/[0]/Statement"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    148,
+                    217
+                ],
+                "resource": "aws_kms_key.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.KMSKeyWildcardPrincipal",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_227",
+                "bc_check_id": null,
+                "check_name": "Ensure KMS key is enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "is_enabled"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    148,
+                    217
+                ],
+                "resource": "aws_kms_key.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.KMSKeyIsEnabled",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_7",
+                "bc_check_id": null,
+                "check_name": "Ensure rotation for customer created CMKs is enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "enable_key_rotation"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    148,
+                    217
+                ],
+                "resource": "aws_kms_key.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.KMSRotation",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_93",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 bucket policy does not lockout all but root user. (Prevent lockouts needing root account fixes)",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.S3ProtectAgainstPolicyLockout",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_53",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 bucket has block public ACLS enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "block_public_acls"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    235,
+                    241
+                ],
+                "resource": "aws_s3_bucket_public_access_block.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.S3BlockPublicACLs",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf"
+            },
+            {
+                "check_id": "CKV_AWS_55",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 bucket has ignore public ACLs enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "ignore_public_acls"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    235,
+                    241
+                ],
+                "resource": "aws_s3_bucket_public_access_block.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.S3IgnorePublicACLs",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf"
+            },
+            {
+                "check_id": "CKV_AWS_56",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 bucket has 'restrict_public_buckets' enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "restrict_public_buckets"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    235,
+                    241
+                ],
+                "resource": "aws_s3_bucket_public_access_block.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.S3RestrictPublicBuckets",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf"
+            },
+            {
+                "check_id": "CKV_AWS_54",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 bucket has block public policy enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "block_public_policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    235,
+                    241
+                ],
+                "resource": "aws_s3_bucket_public_access_block.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.S3BlockPublicPolicy",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf"
+            },
+            {
+                "check_id": "CKV_AWS_93",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 bucket policy does not lockout all but root user. (Prevent lockouts needing root account fixes)",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    272,
+                    306
+                ],
+                "resource": "aws_s3_bucket_policy.audit",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.S3ProtectAgainstPolicyLockout",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "lifecycle.precondition.condition": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "lifecycle.precondition": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_61",
+                "bc_check_id": null,
+                "check_name": "Ensure AWS IAM policy does not allow assume role permission across all services",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "assume_role_policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    310,
+                    321
+                ],
+                "resource": "aws_iam_role.verifier",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.IAMRoleAllowAssumeFromAccount",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_60",
+                "bc_check_id": null,
+                "check_name": "Ensure IAM role allows only specific services or principals to assume it",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "assume_role_policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    310,
+                    321
+                ],
+                "resource": "aws_iam_role.verifier",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.IAMRoleAllowsPublicAssume",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_274",
+                "bc_check_id": null,
+                "check_name": "Disallow IAM roles, users, and groups from using the AWS AdministratorAccess policy",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": []
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    310,
+                    321
+                ],
+                "resource": "aws_iam_role.verifier",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.IAMManagedAdminPolicy",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_63",
+                "bc_check_id": null,
+                "check_name": "Ensure no IAM policies documents allow \"*\" as a statement's actions",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "policy",
+                        "inline_policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    323,
+                    374
+                ],
+                "resource": "aws_iam_role_policy.verifier",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.IAMStarActionPolicyDocument",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "partition",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        },
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_62",
+                "bc_check_id": null,
+                "check_name": "Ensure IAM policies that allow full \"*-*\" administrative privileges are not created",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "policy",
+                        "inline_policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    323,
+                    374
+                ],
+                "resource": "aws_iam_role_policy.verifier",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.IAMAdminPolicyDocument",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "partition",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        },
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_26",
+                "bc_check_id": null,
+                "check_name": "Ensure all data stored in the SNS topic is encrypted",
+                "check_result": {
+                    "result": "PASSED",
+                    "evaluated_keys": [
+                        "kms_master_key_id"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    376,
+                    380
+                ],
+                "resource": "aws_sns_topic.alerts",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.resource.aws.SNSTopicEncryption",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_57",
+                "bc_check_id": null,
+                "check_name": "S3 Bucket has an ACL defined which allows public WRITE access.",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "access_control_policy",
+                        "access_control_policy/grant/*/grantee/uri",
+                        "resource_type",
+                        "access_control_policy/grant",
+                        "access_control_policy/grant/*/permission",
+                        "acl"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV2_AWS_64",
+                "bc_check_id": null,
+                "check_name": "Ensure KMS key Policy is defined",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_kms_key": {
+                            "audit": {
+                                "__end_line__": 217,
+                                "__start_line__": 148,
+                                "deletion_window_in_days": [
+                                    30
+                                ],
+                                "description": [
+                                    "Panasa ${var.environment} audit evidence (logging account)"
+                                ],
+                                "enable_key_rotation": [
+                                    true
+                                ],
+                                "policy": [
+                                    "jsonencode({\\'Version\\': \\'2012-10-17\\', \\'Statement\\': \"${concat([{\\'Sid\\': \\'KeyAdministration\\', \\'Effect\\': \\'Allow\\', \\'Principal\\': {\\'AWS\\': []}, \\'Action\\': [\\'kms:Describe*\\', \\'kms:List*\\', \\'kms:Get*\\', \\'kms:Enable*\\', \\'kms:Disable*\\', \\'kms:Put*\\', \\'kms:Update*\\', \\'kms:Revoke*\\', \\'kms:TagResource\\', \\'kms:UntagResource\\', \\'kms:CreateAlias\\', \\'kms:DeleteAlias\\', \\'kms:ScheduleKeyDeletion\\', \\'kms:CancelKeyDeletion\\'], \\'Resource\\': \\'*\\'}, {\\'Sid\\': \\'ExporterEncryptsViaS3\\', \\'Effect\\': \\'Allow\\', \\'Principal\\': {\\'AWS\\': \\'${var.exporter_role_arn}\\'}, \\'Action\\': [\\'kms:GenerateDataKey\\', \\'kms:Decrypt\\'], \\'Resource\\': \\'*\\', \\'Condition\\': {\\'StringEquals\\': {\\'kms:ViaService\\': \\'s3.${data.aws_region.current.region}.amazonaws.com\\'}}}, {\\'Sid\\': \\'VerifierDecryptsViaS3\\', \\'Effect\\': \\'Allow\\', \\'Principal\\': {\\'AWS\\': \\'${aws_iam_role.verifier.arn}\\'}, \\'Action\\': [\\'kms:Decrypt\\'], \\'Resource\\': \\'*\\', \\'Condition\\': {\\'StringEquals\\': {\\'kms:ViaService\\': \\'s3.${data.aws_region.current.region}.amazonaws.com\\'}}}, {\\'Sid\\': \\'VerifierPublishesAlertsViaSns\\', \\'Effect\\': \\'Allow\\', \\'Principal\\': {\\'AWS\\': \\'${aws_iam_role.verifier.arn}\\'}, \\'Action\\': [\\'kms:GenerateDataKey\\', \\'kms:Decrypt\\'], \\'Resource\\': \\'*\\', \\'Condition\\': {\\'StringEquals\\': {\\'kms:ViaService\\': \\'sns.${data.aws_region.current.region}.amazonaws.com\\'}}}, {\\'Sid\\': \\'MigrationRoleNever\\', \\'Effect\\': \\'Deny\\', \\'Principal\\': {\\'AWS\\': \\'*\\'}, \\'Action\\': \\'kms:*\\', \\'Resource\\': \\'*\\', \\'Condition\\': {\\'ArnEquals\\': {\\'aws:PrincipalArn\\': \\'${var.migration_role_arn}\\'}}}],{'Sid': 'TenantExportersEncryptViaS3', 'Effect': 'Allow', 'Principal': {'AWS': '${[for e in [] : e.arn]}'}, 'Action': ['kms:GenerateDataKey', 'kms:Decrypt'], 'Resource': '*', 'Condition': {'StringEquals': {'kms:ViaService': 's3.${data.aws_region.current.region}.amazonaws.com', 'kms:EncryptionContext:aws:s3:arn': arn:${data.aws_partition.current.partition}:s3:::${var.bucket_name}}}})}\"})"
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_kms_key.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    148,
+                    217
+                ],
+                "resource": "aws_kms_key.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "policy": [
+                        {
+                            "type": "locals",
+                            "name": "bucket_arn",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_19",
+                "bc_check_id": null,
+                "check_name": "Ensure all data stored in the S3 bucket is securely encrypted at rest",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "rule/apply_server_side_encryption_by_default/sse_algorithm",
+                        "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV2_AWS_65",
+                "bc_check_id": null,
+                "check_name": "Ensure access control lists for S3 buckets are disabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket_ownership_controls": {
+                            "audit": {
+                                "__end_line__": 233,
+                                "__start_line__": 228,
+                                "bucket": [
+                                    "aws_s3_bucket.audit.id"
+                                ],
+                                "rule": [
+                                    {
+                                        "object_ownership": [
+                                            "BucketOwnerEnforced"
+                                        ]
+                                    }
+                                ],
+                                "__address__": "aws_s3_bucket_ownership_controls.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "rule/object_ownership"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    228,
+                    233
+                ],
+                "resource": "aws_s3_bucket_ownership_controls.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf"
+            },
+            {
+                "check_id": "CKV_AWS_20",
+                "bc_check_id": null,
+                "check_name": "S3 Bucket has an ACL defined which allows public READ access.",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "access_control_policy",
+                        "access_control_policy/grant/*/grantee/uri",
+                        "access_control_policy/grant",
+                        "resource_type",
+                        "acl"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV2_AWS_6",
+                "bc_check_id": null,
+                "check_name": "Ensure that S3 bucket has a Public Access block",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "block_public_acls",
+                        "block_public_policy"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_145",
+                "bc_check_id": null,
+                "check_name": "Ensure that S3 buckets are encrypted with KMS by default",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "rule/apply_server_side_encryption_by_default/sse_algorithm",
+                        "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_21",
+                "bc_check_id": null,
+                "check_name": "Ensure all data stored in the S3 bucket have versioning enabled",
+                "check_result": {
+                    "result": "PASSED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "versioning/enabled",
+                        "versioning_configuration/status"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            }
+        ],
+        "failed_checks": [
+            {
+                "check_id": "CKV2_AWS_62",
+                "bc_check_id": null,
+                "check_name": "Ensure S3 buckets should have event notifications enabled",
+                "check_result": {
+                    "result": "FAILED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV2_AWS_61",
+                "bc_check_id": null,
+                "check_name": "Ensure that an S3 bucket has a lifecycle configuration",
+                "check_result": {
+                    "result": "FAILED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "lifecycle_rule"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_18",
+                "bc_check_id": null,
+                "check_name": "Ensure the S3 bucket has access logging enabled",
+                "check_result": {
+                    "result": "FAILED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "logging"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV_AWS_144",
+                "bc_check_id": null,
+                "check_name": "Ensure that S3 bucket has cross-region replication enabled",
+                "check_result": {
+                    "result": "FAILED",
+                    "entity": {
+                        "aws_s3_bucket": {
+                            "audit": {
+                                "__end_line__": 226,
+                                "__start_line__": 221,
+                                "bucket": [
+                                    "var.bucket_name"
+                                ],
+                                "force_destroy": [
+                                    false
+                                ],
+                                "object_lock_enabled": [
+                                    true
+                                ],
+                                "tags": [
+                                    {}
+                                ],
+                                "__address__": "aws_s3_bucket.audit"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "replication_configuration/rules/*/status",
+                        "rule/*/status",
+                        "resource_type"
+                    ]
+                },
+                "code_block": null,
+                "file_path": "/main.tf",
+                "file_abs_path": "/src/audit_bucket/main.tf",
+                "repo_file_path": "/audit_bucket/main.tf",
+                "file_line_range": [
+                    221,
+                    226
+                ],
+                "resource": "aws_s3_bucket.audit",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": {},
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/src/audit_bucket/main.tf",
+                "breadcrumbs": {
+                    "tags": [
+                        {
+                            "type": "variable",
+                            "name": "tags",
+                            "path": "/src/audit_bucket/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            }
+        ],
+        "skipped_checks": [],
+        "parsing_errors": []
+    },
+    "summary": {
+        "passed": 23,
+        "failed": 4,
+        "skipped": 0,
+        "parsing_errors": 0,
+        "resource_count": 11,
+        "checkov_version": "3.2.469"
+    },
+    "url": "Add an api key '--bc-api-key <api-key>' to see more detailed insights via https://bridgecrew.cloud"
+}

@@ -1,0 +1,25 @@
+--- a/deploy/aws/modules/audit_bucket/main.tf
++++ b/deploy/aws/modules/audit_bucket/main.tf (PROPOSED, not applied)
+@@ -121,15 +121,18 @@
+   # Identical to panasa_providers_aws.trust_audit_s3.iam_policies(): one principal stays a plain
+   # string; with tenant exporters every writer is named explicitly (never a wildcard).
+   exporter_principals = length(local.tenant_exporters) == 0 ? jsonencode(var.exporter_role_arn) : jsonencode(concat([var.exporter_role_arn], [for e in local.tenant_exporters : e.arn]))
+-  tenant_exporter_statements = join("", [
+-    for e in local.tenant_exporters : "${jsonencode({
++  tenant_exporter_policy_statements = [
++    for e in local.tenant_exporters : {
+       Sid       = e.sid
+       Effect    = "Allow"
+       Principal = { AWS = e.arn }
+       Action    = ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"]
+       Resource  = ["${local.bucket_arn}/${var.key_prefix}${e.tenant}/run-audit.*"]
+-    })},\n    "
+-  ])
++    }
++  ]
++  # Objects built above, then only encoded inside the template string: same bytes as before, and
++  # parseable by checkov's HCL grammar (B2, AR-20261203-RELEASE-SECURITY-02).
++  tenant_exporter_statements = join("", [for s in local.tenant_exporter_policy_statements : "${jsonencode(s)},\n    "])
+   account    = data.aws_caller_identity.current.account_id
+   partition  = data.aws_partition.current.partition
+   bucket_arn = "arn:${local.partition}:s3:::${var.bucket_name}"

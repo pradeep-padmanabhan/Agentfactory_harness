@@ -1,0 +1,30 @@
+.........................                                                [100%]
+=================================== PASSES ====================================
+=========================== short test summary info ===========================
+PASSED tests/test_aws_emulator_backend.py::test_backend_selection_never_falls_back
+PASSED tests/test_aws_emulator_backend.py::test_only_a_loopback_tls_endpoint_is_accepted[http://127.0.0.1:9297]
+PASSED tests/test_aws_emulator_backend.py::test_only_a_loopback_tls_endpoint_is_accepted[https://localhost:9297]
+PASSED tests/test_aws_emulator_backend.py::test_only_a_loopback_tls_endpoint_is_accepted[https://sts.amazonaws.com]
+PASSED tests/test_aws_emulator_backend.py::test_only_a_loopback_tls_endpoint_is_accepted[https://10.0.0.5:9297]
+PASSED tests/test_aws_emulator_backend.py::test_only_a_loopback_tls_endpoint_is_accepted[https://127.0.0.1]
+PASSED tests/test_aws_emulator_backend.py::test_loopback_endpoints_are_accepted
+PASSED tests/test_aws_emulator_backend.py::test_a_non_emulator_account_aborts
+PASSED tests/test_aws_emulator_backend.py::test_the_socket_guard_refuses_non_loopback_hosts
+PASSED tests/test_aws_emulator_backend.py::test_production_still_refuses_any_endpoint_override
+PASSED tests/test_aws_emulator_backend.py::test_a_missing_image_is_a_clear_backend_error
+PASSED tests/test_aws_emulator_backend.py::test_an_unavailable_emulator_fails_clearly
+PASSED tests/test_aws_emulator_backend.py::test_an_untrusted_certificate_is_rejected
+PASSED tests/test_aws_emulator_backend.py::test_wrong_credentials_are_rejected
+PASSED tests/test_aws_emulator_backend.py::test_missing_resources_are_reason_codes
+PASSED tests/test_aws_emulator_backend.py::test_s3_control_is_unreachable_and_reported
+PASSED tests/test_aws_emulator_backend.py::test_a_real_aws_host_is_never_contacted
+PASSED tests/test_aws_emulator_backend.py::test_containers_get_unique_names_labels_and_run_directories
+PASSED tests/test_aws_emulator_backend.py::test_a_free_loopback_port_is_used_unless_one_is_pinned
+PASSED tests/test_aws_emulator_backend.py::test_a_start_failure_is_raised_once_and_leaves_no_run_directory
+PASSED tests/test_aws_emulator_backend.py::test_teardown_fails_if_the_container_does_not_go_away
+PASSED tests/test_aws_emulator_backend.py::test_cleanup_removes_only_containers_of_dead_sessions
+PASSED tests/test_aws_emulator_backend.py::test_a_lingering_container_with_a_test_name_does_not_collide_and_is_not_removed
+PASSED tests/test_aws_emulator_backend.py::test_the_container_is_removed_after_a_failing_test
+PASSED tests/test_aws_emulator_backend.py::test_an_interrupted_session_is_recovered_without_touching_live_sessions
+25 passed in 64.56s (0:01:04)
+exit 0

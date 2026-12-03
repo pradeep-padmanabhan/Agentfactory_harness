@@ -1,0 +1,45 @@
+# Terraform v1.15.8; offline: no init run, existing provider installs; 2026-12-03T15:45:51Z
+fmt -check -recursive deploy/aws: exit 0
+validate deploy/aws/environments/nonprod/agent-runtime-example: exit 0
+validate deploy/aws/environments/nonprod/cicd-logging: exit 0
+validate deploy/aws/environments/nonprod/cicd-workload: exit 0
+validate deploy/aws/environments/nonprod/logging: exit 0
+validate deploy/aws/environments/nonprod/network: exit 0
+validate deploy/aws/environments/nonprod/platform: exit 0
+validate deploy/aws/environments/nonprod/security-evidence: exit 0
+validate deploy/aws/environments/nonprod/security-keys: exit 0
+validate deploy/aws/environments/nonprod/security-trust: exit 0
+validate deploy/aws/environments/nonprod/state: exit 0
+validate deploy/aws/environments/nonprod/tenant-runtime: exit 0
+validate deploy/aws/k1_signing: exit 0
+validate deploy/aws/k2_trust: exit 0
+validate deploy/aws/modules/activation_trust: exit 0
+validate deploy/aws/modules/agent_runtime: exit 0
+validate deploy/aws/modules/artifact_store: exit 0
+validate deploy/aws/modules/audit_bucket: exit 0
+validate deploy/aws/modules/cicd_roles: exit 0
+validate deploy/aws/modules/deployment_guard: exit 1
+validate deploy/aws/modules/ecr: exit 0
+validate deploy/aws/modules/ecs_service: exit 0
+validate deploy/aws/modules/evidence_monitoring: exit 0
+validate deploy/aws/modules/network: exit 0
+validate deploy/aws/modules/revocation_ledger: exit 0
+validate deploy/aws/modules/tenant_runtime: exit 0
+test deploy/aws/modules/artifact_store: exit 0
+test deploy/aws/modules/audit_bucket: exit 0
+note: deployment_guard validate exit 1 is pre-existing and identical to phase 6 (module uses a provider alias that only a calling root module can configure; standalone validate cannot). Its 12 mocked tests pass.
+mocked terraform test, all modules with tests:
+deploy/aws/k1_signing: Success! 6 passed, 0 failed.
+deploy/aws/k2_trust: Success! 1 passed, 0 failed.
+deploy/aws/modules/activation_trust: Success! 15 passed, 0 failed.
+deploy/aws/modules/agent_runtime: Success! 3 passed, 0 failed.
+deploy/aws/modules/artifact_store: Success! 8 passed, 0 failed.
+deploy/aws/modules/audit_bucket: Success! 11 passed, 0 failed.
+deploy/aws/modules/cicd_roles: Success! 6 passed, 0 failed.
+deploy/aws/modules/deployment_guard: Success! 12 passed, 0 failed.
+deploy/aws/modules/ecr: Success! 2 passed, 0 failed.
+deploy/aws/modules/ecs_service: Success! 12 passed, 0 failed.
+deploy/aws/modules/evidence_monitoring: Success! 4 passed, 0 failed.
+deploy/aws/modules/network: Success! 4 passed, 0 failed.
+deploy/aws/modules/revocation_ledger: Success! 8 passed, 0 failed.
+deploy/aws/modules/tenant_runtime: Success! 28 passed, 0 failed.

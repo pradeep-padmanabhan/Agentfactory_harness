@@ -360,10 +360,10 @@ nothing is lost.
 
 | Blocker | State (2026-12-03) | Accepted when |
 |---|---|---|
-| B1 container | FAILED; images stale relative to the tree | phase-3 images from the approved commit; every HIGH fixed or individually excepted (signed, time-limited, digest-specific); 0 CRITICAL; Trivy-only fixable HIGH resolved; reproducible; evaluation image not promoted |
-| B2 CI | review items open; workflows inactive | D-4 applied; pin test passes; one `workflow_dispatch` run matches the local results; O-4 handled |
-| B3 evaluation lock | open | lock bumped (D-3); Trivy fs and osv-scanner show no HIGH; product locks unchanged |
-| B4 registry signing | rehearsal only | B4b: signed in the customer registry with the customer key; signature, SBOM and provenance verified before deployment |
+| B1 container | FAILED (2026-12-03 remediation round: 24 HIGH all `wont-fix`; `libzstd1` fixable only by a newer base; image digest not reproducible, root cause found and fix proposed; see `evidence/d16f/b1b4_remediation/SUMMARY.md`) | phase-3 images from the approved commit; every HIGH fixed or individually excepted (signed, time-limited, digest-specific); 0 CRITICAL; Trivy-only fixable HIGH resolved; reproducible; evaluation image not promoted |
+| B2 CI | individual review complete (39 Checkov, 6 Semgrep, AWS-0132 mitigated, WORM validated); Terraform and scanner-integration proposals await approval; workflows inactive | D-4 applied; pin test passes; one `workflow_dispatch` run matches the local results; O-4 handled |
+| B3 evaluation lock | **remediated** 2026-12-03 (filelock 4.2.1, setuptools 84.1.0; osv and Trivy fs 14 → 0; product locks unchanged); retroactive approval S-1 pending | lock bumped (D-3); Trivy fs and osv-scanner show no HIGH; product locks unchanged |
+| B4 registry signing | rehearsal only; local-registry validation planned, download S-5 requested | B4b: signed in the customer registry with the customer key; signature, SBOM and provenance verified before deployment |
 | B5 gates | open | per §16 |
 | B6 | **accepted** 2026-11-30 | — |
 | B7 | **accepted and closed** 2026-12-03 | — |

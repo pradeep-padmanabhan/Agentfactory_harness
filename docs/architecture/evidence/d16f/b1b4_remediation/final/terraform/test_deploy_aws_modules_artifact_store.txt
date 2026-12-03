@@ -1,0 +1,16 @@
+tests\artifact_store.tftest.hcl... in progress
+  run "governance_locked_versioned_private_bucket"... pass
+  run "one_key_per_tenant_used_only_via_s3_with_that_tenants_context"... pass
+  run "bucket_policy_enforces_tls_prefixes_write_once_endpoint_and_retention"... pass
+  run "task_policies_are_least_privilege"... pass
+  run "unsafe_inputs_are_refused"... pass
+tests\artifact_store.tftest.hcl... tearing down
+tests\artifact_store.tftest.hcl... pass
+tests\tenant_key_enforcement.tftest.hcl... in progress
+  run "each_tenant_prefix_is_bound_to_exactly_its_own_key"... pass
+  run "tenant_keys_are_usable_only_with_their_own_tenant_context_and_principals"... pass
+  run "neither_the_factory_nor_a_runtime_can_weaken_encryption_or_policies"... pass
+tests\tenant_key_enforcement.tftest.hcl... tearing down
+tests\tenant_key_enforcement.tftest.hcl... pass
+
+Success! 8 passed, 0 failed.

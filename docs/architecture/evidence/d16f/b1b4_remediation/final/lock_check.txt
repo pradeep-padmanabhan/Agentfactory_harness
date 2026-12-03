@@ -1,0 +1,18 @@
+# Lock scope check (git diff vs 6b00212), 2026-12-03T15:35:37Z
+changed lock files:
+ M packages/rag-engine/evaluation/semantic/uv.lock
+pyproject changes: [tool.pytest.ini_options] tmp_path_retention_policy/--tb=short only (hygiene), plus semantic evaluation exclude-newer-package for filelock/setuptools (B3)
+all tracked uv.lock (sha256 prefix):
+27e6daab67e60956 control-plane/uv.lock
+7ae8cd6f95f326bb decision-authority/uv.lock
+d93014c42da5e2b5 legacy-reference/agent-factory-api/uv.lock
+64eb29161df699b4 packages/agent-harness/uv.lock
+7c08f76ae033cc8d packages/langgraph-adapter/uv.lock
+2c0c74fee8b73797 packages/model-gateway/uv.lock
+e4b0f647f0d42dd6 packages/providers-aws/uv.lock
+8f79cf4271de3cec packages/providers-local/uv.lock
+1f9b30d48f14df4d packages/providers-postgres/uv.lock
+636c355947908f15 packages/rag-engine/evaluation/semantic/uv.lock
+c49938eb03dec0e4 packages/rag-engine/uv.lock
+e47333e5fe2eafb6 packages/runtime-core/uv.lock
+8c2a4d2a926e27b1 runtime/uv.lock

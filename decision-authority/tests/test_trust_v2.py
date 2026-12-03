@@ -160,31 +160,37 @@ def _private_pem() -> str:
     ).decode("ascii")
 
 
+# Explicit ids: the default ids would embed the documents, including a generated private key
+# (B1-B4 remediation, AR-20261203-RELEASE-SECURITY-02).
+INVALID_DOCUMENTS = [
+    (_document(1, {"a": _entry(KEY_A)}, issuer="panasa-factory:other"), "issuer_mismatch"),
+    (_document(1, {"a": _entry(KEY_A)}, format="v1"), "unknown_format"),
+    (_document(0, {"a": _entry(KEY_A)}), "invalid_version"),
+    (_document(1, {}), "key_count"),
+    (_document(1, {f"k{i}": _entry(KEY_A) for i in range(9)}), "key_count"),
+    (_document(1, {"a": _entry(KEY_A, alg="ES256")}), "algorithm_not_allowed"),
+    (
+        _document(1, {"a": _entry(KEY_A, public_key_pem=_private_pem())}),
+        "private_key_not_allowed",
+    ),
+    (
+        _document(1, {"a": _entry(ec.generate_private_key(ec.SECP256R1()))}),
+        "key_type_does_not_match_algorithm",
+    ),
+    (
+        _document(1, {"a": _entry(KEY_A, not_before=(T0 + timedelta(days=60)).isoformat())}),
+        "invalid_key_window",
+    ),
+    (_document(1, {"a": _entry(KEY_A)}, not_after="2026-11-10T12:00:00"), "invalid_not_after"),
+    (_document(1, {"a": _entry(KEY_A)}, extra=1), "invalid_document"),
+    (b"\xff", "unparsable"),
+]
+
+
 @pytest.mark.parametrize(
     "raw, reason",
-    [
-        (_document(1, {"a": _entry(KEY_A)}, issuer="panasa-factory:other"), "issuer_mismatch"),
-        (_document(1, {"a": _entry(KEY_A)}, format="v1"), "unknown_format"),
-        (_document(0, {"a": _entry(KEY_A)}), "invalid_version"),
-        (_document(1, {}), "key_count"),
-        (_document(1, {f"k{i}": _entry(KEY_A) for i in range(9)}), "key_count"),
-        (_document(1, {"a": _entry(KEY_A, alg="ES256")}), "algorithm_not_allowed"),
-        (
-            _document(1, {"a": _entry(KEY_A, public_key_pem=_private_pem())}),
-            "private_key_not_allowed",
-        ),
-        (
-            _document(1, {"a": _entry(ec.generate_private_key(ec.SECP256R1()))}),
-            "key_type_does_not_match_algorithm",
-        ),
-        (
-            _document(1, {"a": _entry(KEY_A, not_before=(T0 + timedelta(days=60)).isoformat())}),
-            "invalid_key_window",
-        ),
-        (_document(1, {"a": _entry(KEY_A)}, not_after="2026-11-10T12:00:00"), "invalid_not_after"),
-        (_document(1, {"a": _entry(KEY_A)}, extra=1), "invalid_document"),
-        (b"\xff", "unparsable"),
-    ],
+    INVALID_DOCUMENTS,
+    ids=[f"{n}-{reason}" for n, (_, reason) in enumerate(INVALID_DOCUMENTS)],
 )
 def test_invalid_documents_are_refused_with_a_security_alert(raw: bytes, reason: str) -> None:
     cache = TrustCache(ISSUER)

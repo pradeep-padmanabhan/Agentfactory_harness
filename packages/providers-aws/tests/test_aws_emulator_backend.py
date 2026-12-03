@@ -11,7 +11,11 @@ behaviour the emulator cannot enforce stays in the independent tests (policy doc
 test_trust_audit_s3.py, live acceptance modules)."""
 
 import datetime as dt
+import os
 import socket
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +24,7 @@ import pytest
 from panasa_providers_aws import _sdk
 from panasa_providers_aws.settings import ProviderConfigurationError, load_aws_settings
 from panasa_providers_aws.ssm_trust_store import SsmParameterStore, TrustStoreError
+from tests import aws_emulator
 from tests.aws_emulator import (
     EmulatorBackendError,
     EmulatorController,
@@ -190,3 +195,213 @@ def test_a_real_aws_host_is_never_contacted(settings: Any) -> None:
     )
     with pytest.raises(Exception, match=r"non-loopback|Could not connect|Connect"):
         client.get_caller_identity()
+
+
+# --- container lifecycle (B1-B4 remediation, AR-20261203-RELEASE-SECURITY-02) --------------------
+# The 2026-12-03 emulator run failed one test at setup: the per-test container had a FIXED name,
+# `docker stop`/`docker rm -f` errors were ignored, and the next test's `docker run` hit
+# "container name already in use". Containers now have unique names, ownership labels and
+# per-run file directories; teardown waits until the container is gone and fails otherwise.
+
+EMULATOR_IMAGE = "panasa-aws-emulator:1.0.382"
+
+
+class _FakeDocker:
+    """Records docker CLI calls; `inspect_exists` decides whether `container inspect` finds it."""
+
+    def __init__(self, *, fail_run: bool = False, inspect_exists: bool = False) -> None:
+        self.calls: list[tuple[str, ...]] = []
+        self.fail_run = fail_run
+        self.inspect_exists = inspect_exists
+
+    def __call__(self, *args: str, check: bool = True) -> Any:
+        self.calls.append(args)
+        code = 0
+        if args[0] == "run" and self.fail_run:
+            raise EmulatorBackendError("docker run failed: simulated")
+        if args[:2] == ("container", "inspect"):
+            code = 0 if self.inspect_exists else 1
+        return subprocess.CompletedProcess(["docker", *args], code, "", "")
+
+
+def _controller(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fake: _FakeDocker) -> Any:
+    monkeypatch.setattr(aws_emulator, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(aws_emulator, "_healthy", lambda run_dir, port: True)
+    controller = EmulatorController(EMULATOR_IMAGE, 9311)
+    monkeypatch.setattr(controller, "_docker", fake)
+    return controller
+
+
+def test_containers_get_unique_names_labels_and_run_directories(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _FakeDocker()
+    a = _controller(monkeypatch, tmp_path, fake)
+    b = _controller(monkeypatch, tmp_path, _FakeDocker())
+    assert a.name != b.name and a.state_dir != b.state_dir
+    assert a.name.startswith("panasa-aws-emulator-test-9311-")
+    a.start(timeout=1)
+    run = next(c for c in fake.calls if c[0] == "run")
+    assert f"{aws_emulator.LABEL_TEST}=1" in run
+    assert f"{aws_emulator.LABEL_SESSION}={a.session}" in run
+    assert f"{a.state_dir}:/home/emulator/.aws/emulator" in run
+    # start never removes anything (in particular never a container by a shared name)
+    assert not any(c[0] == "rm" for c in fake.calls)
+    a.stop(timeout=1)
+    assert not a.state_dir.exists()
+
+
+def test_a_free_loopback_port_is_used_unless_one_is_pinned() -> None:
+    assert 1024 < aws_emulator.free_loopback_port() < 65536
+    assert EmulatorController(EMULATOR_IMAGE).port > 1024
+    assert EmulatorController(EMULATOR_IMAGE, 9399).port == 9399
+
+
+def test_a_start_failure_is_raised_once_and_leaves_no_run_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _FakeDocker(fail_run=True)
+    controller = _controller(monkeypatch, tmp_path, fake)
+    with pytest.raises(EmulatorBackendError, match="simulated"):
+        controller.start(timeout=1)
+    assert [c[0] for c in fake.calls].count("run") == 1  # no retry
+    assert not controller.state_dir.exists()
+
+
+def test_teardown_fails_if_the_container_does_not_go_away(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _FakeDocker()
+    controller = _controller(monkeypatch, tmp_path, fake)
+    controller.start(timeout=1)
+    fake.inspect_exists = True  # stop and the forced removal both "fail"
+    with pytest.raises(EmulatorBackendError, match="still exists"):
+        controller.stop(timeout=0.5)
+    removals = [c for c in fake.calls if c[0] in ("stop", "rm")]
+    assert removals and all(c[-1] == controller.name for c in removals)
+
+
+def test_cleanup_removes_only_containers_of_dead_sessions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    own = aws_emulator._Session.current()  # this process's real session, created first
+    monkeypatch.setattr(aws_emulator, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(aws_emulator, "SESSION_DIR", tmp_path / "sessions")
+    (tmp_path / "sessions").mkdir()
+    live_other = tmp_path / "sessions" / "liveother.lock"
+    live_other.write_bytes(b"\0")
+    held = open(live_other, "r+b")  # noqa: SIM115 - another live session holds its lock
+    assert aws_emulator._try_lock(held)
+    (tmp_path / "sessions" / "deadsession.lock").write_bytes(b"\0")  # owner gone: lock free
+    prefix = aws_emulator.NAME_PREFIX
+    rows = [
+        f"{prefix}1-own\t{own}",
+        f"{prefix}2-other\tliveother",
+        f"{prefix}3-dead\tdeadsession",
+        f"{prefix}4-nolock\tnolocksession",
+        "someone-elses-container\tdeadsession",
+    ]
+    calls: list[tuple[str, ...]] = []
+
+    def fake(*args: str, check: bool = True) -> Any:
+        calls.append(args)
+        out = "\n".join(rows) if args[:2] == ("ps", "-a") else ""
+        return subprocess.CompletedProcess(["docker", *args], 0, out, "")
+
+    monkeypatch.setattr(aws_emulator, "_docker_cli", fake)
+    try:
+        removed = aws_emulator.cleanup_stale()
+    finally:
+        held.close()
+    assert removed == [f"{prefix}3-dead", f"{prefix}4-nolock"]
+    assert [c[-1] for c in calls if c[0] == "rm"] == removed
+
+
+def test_a_normally_exiting_session_leaves_no_lock_or_run_directory(tmp_path: Path) -> None:
+    package = Path(__file__).resolve().parents[1]
+    code = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from tests import aws_emulator as a\n"
+        "s = a._Session.current()\n"
+        "(a.STATE_ROOT / 'runs' / s / 'panasa-aws-emulator-test-1-x').mkdir(parents=True)\n"
+        "print(a.STATE_ROOT)\n"
+    )
+    env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=package, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    root = Path(result.stdout.strip())
+    assert root.is_relative_to(tmp_path)
+    assert not list((root / "sessions").glob("*.lock"))
+    assert not any((root / "runs").iterdir())
+
+
+def _container_exists(name: str) -> bool:
+    result = subprocess.run(
+        ["docker", "container", "inspect", name], capture_output=True, check=False
+    )
+    return result.returncode == 0
+
+
+@emulator_only
+def test_a_lingering_container_with_a_test_name_does_not_collide_and_is_not_removed() -> None:
+    # The original collision: a container with the old fixed name still exists.
+    lingering = "panasa-aws-emulator-test-9311"
+    assert not _container_exists(lingering), "refusing to touch an existing container"
+    subprocess.run(
+        ["docker", "create", "--name", lingering, EMULATOR_IMAGE], capture_output=True, check=True
+    )
+    try:
+        controller = EmulatorController(EMULATOR_IMAGE)
+        controller.start()
+        controller.stop()
+        assert not controller.exists()
+        assert _container_exists(lingering)  # another run's container is never touched
+    finally:
+        subprocess.run(["docker", "rm", "-f", lingering], capture_output=True, check=False)
+
+
+@emulator_only
+def test_the_container_is_removed_after_a_failing_test() -> None:
+    controller = EmulatorController(EMULATOR_IMAGE)
+    with pytest.raises(RuntimeError, match="test body failed"):
+        try:
+            controller.start()
+            raise RuntimeError("test body failed")
+        finally:
+            controller.stop()
+    assert not controller.exists()
+
+
+@emulator_only
+def test_an_interrupted_session_is_recovered_without_touching_live_sessions() -> None:
+    live = EmulatorController(EMULATOR_IMAGE)
+    live.start()
+    package = Path(__file__).resolve().parents[1]
+    code = (
+        "import sys, time; sys.path.insert(0, '.')\n"
+        "from tests.aws_emulator import EmulatorController as C\n"
+        f"c = C({EMULATOR_IMAGE!r}); c.start(); print(c.name, flush=True); time.sleep(600)\n"
+    )
+    child = subprocess.Popen(
+        [sys.executable, "-c", code], cwd=package, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert child.stdout is not None
+        orphan = child.stdout.readline().strip()
+        assert orphan.startswith(aws_emulator.NAME_PREFIX)
+        child.kill()  # interruption: no teardown runs in the child
+        child.wait(timeout=30)
+        assert _container_exists(orphan)
+        assert orphan in aws_emulator.cleanup_stale(dry_run=True)
+        assert orphan in aws_emulator.cleanup_stale()  # (and any other dead-session container)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and _container_exists(orphan):
+            time.sleep(0.5)
+        assert not _container_exists(orphan)
+        assert live.exists()  # the live session's container was not touched
+    finally:
+        child.kill()
+        live.stop()
+    assert not live.exists()

@@ -1,0 +1,9 @@
+# Code tree digests (docs/architecture/evidence/d16f/f72/tree_digest.py; excludes docs/)
+base commit 6b00212 (phase 6):                30f9b3ff…  1415 files
+tested tree, gate + Terraform (2026-12-03):   8c8446b64f85e8a41cf137709b436cbea3016d14da61f797107de9b2f75b19ae  1418 files
+tree at commit, emulator run of record:       ec8a21f1147d35d9e06120a10f3f2311000a108266e3f98a2c0cee6654079bc8  1418 files
+difference 8c8446b6 -> ec8a21f1: exactly one comment line in packages/rag-engine/evaluation/semantic/pyproject.toml
+  ("Security exceptions" -> "Security fixes, not vulnerability exceptions"), confirmed by reverting that line and
+  recomputing (8c8446b6). The evaluation environment is not part of the gate; uv.lock is unaffected by comments.
++3 files vs base: the two new *.tftest.hcl files and deploy/local/clean_test_temp.py.
+committed tree: verified with tree_digest.py head after commit (expected ec8a21f1…).

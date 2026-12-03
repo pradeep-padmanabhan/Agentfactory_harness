@@ -106,6 +106,17 @@ async def test_algorithm_is_bound_to_the_anchor() -> None:
             "unparsable_public_key",
         ),
     ],
+    # Explicit ids: the default ids would embed the PEMs, including a generated private key
+    # (B1-B4 remediation, AR-20261203-RELEASE-SECURITY-02).
+    ids=[
+        "ed25519-private-key",
+        "ed25519-not-pem",
+        "ed25519-given-p256",
+        "p256-given-ed25519",
+        "p256-given-p384",
+        "p256-given-rsa",
+        "ed25519-unparsable",
+    ],
 )
 def test_unusable_trust_anchors_refused(
     algorithm: SignatureAlgorithm, pem: bytes, reason: str

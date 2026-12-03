@@ -103,6 +103,13 @@ All 82 HIGH rows (24 CVEs) are **Debian OS packages** from the base image, ident
 images; **0 Python-package findings**; **0 HIGH with an available fix** (55 `wont-fix`,
 27 `not-fixed`).
 
+> **Status update (2026-12-03, AR-20261203-RELEASE-SECURITY-02, §17):** in the B1–B4 rescan
+> (grype DB built 2026-12-02, `evidence/d16f/b1b4/phase3/scans/grype_*.json`) the same 82 rows
+> (24 CVEs) are **all `wont-fix`**: Debian now marks the 9 OpenSSL CVEs no-DSA. There is still no
+> fixable HIGH per grype. `libzstd1` CVE-2026-124851 is **not** one of the 24: grype rates it Low and
+> Trivy rates it HIGH, it is fixed in `+deb13u1`, and it is still present
+> (`b1b4_remediation/b1/BASE_IMAGE_COMPARISON.md` §1).
+
 **Reassessment of the previous 61 HIGH rows (F6/F7 baseline):**
 
 | Change | Rows | Detail |
@@ -407,3 +414,34 @@ sign/verify mechanics. **It does not prove that production signing or deployment
   decision-authority builds copy the whole `packages/providers-aws` directory into their build
   stage, so whether a rebuild at `d362a70` reproduces the same image digests is **not verified**.
   The validated digests belong to `f84e427`.
+
+## 17. B1–B4 remediation round (2026-12-03, AR-20261203-RELEASE-SECURITY-02)
+
+Consolidated record: `evidence/d16f/b1b4_remediation/SUMMARY.md`. **The container gate stays
+FAILED.** Nothing here is release-ready or production-ready, and no result validates real AWS.
+
+- **B1:** the 24 HIGH CVEs (82 rows) are all Debian `wont-fix`. `libzstd1` CVE-2026-124851 (Trivy
+  HIGH, grype Low) is separate and fixable only by a newer base digest. The base comparison
+  recommends re-pinning `python:3.12-slim` trixie, with the hybrid distroless base as an option that
+  needs an architecture decision. Downloads were requested, not performed (`b1/`).
+- **Reproducibility:** root cause found (uv's parallel bytecode compile; `marshal` reference flags
+  depend on compile history). A serial `compileall` correction is proposed; the production
+  Dockerfiles are not changed (`repro/FINDINGS.md`).
+- **B2:**
+  - all 39 Checkov failures and all 6 Semgrep warnings reviewed individually; no exclusions;
+  - AWS-0132 assessed as mitigated by design, with positive and negative evidence (`b2/aws0132/`);
+  - the WORM audit bucket's Checkov blind spot explained, with a behaviour-preserving refactor
+    proposed;
+  - the WORM controls independently validated, with three hardening proposals (`b2/worm/`).
+- **B3:** remediated in the evaluation lock only (filelock 4.2.1, setuptools 84.1.0). osv-scanner
+  and Trivy fs: 14 → 0. One disclosed host deviation (`b3/`).
+- **B4:** local-registry validation planned. Registry image download requested (`b4/`).
+- **osv-scanner:** the pinned image carries no publisher signature, so its results are
+  corroborating only. A verified release binary is proposed (`osv/`).
+- **Emulator fixture:** unique, ownership-labelled containers and session-scoped cleanup (`emulator/`).
+- **Final validation:**
+  - full gate: ALL GATES PASSED;
+  - complete emulator suite: 762 passed, 24 skipped, runtime F5 24 passed (attempt 1 failed on an operator environment error and is preserved);
+  - Terraform: 120 mocked tests passed;
+  - DB fingerprints unchanged; only the evaluation lock changed;
+  - secret scans: no new findings, with a disclosed TruffleHog network deviation (`final/`).

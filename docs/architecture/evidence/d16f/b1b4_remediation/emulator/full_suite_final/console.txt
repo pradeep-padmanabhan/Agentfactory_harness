@@ -1,0 +1,6 @@
+before: sessions=0 runs=0 containers=0
+labelled containers before: 0
+emulator suite: 762 passed, 24 skipped in 660.79s (0:11:00) -> E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\docs\architecture\evidence\d16f\b1b4_remediation\emulator\full_suite_final
+runtime F5 suite: 24 passed in 187.74s (0:03:07) -> E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\docs\architecture\evidence\d16f\b1b4_remediation\emulator\full_suite_final
+exit 0
+after: sessions=0 runs=0 labelled containers=0
