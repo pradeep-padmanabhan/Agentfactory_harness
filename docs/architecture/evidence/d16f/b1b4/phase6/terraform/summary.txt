@@ -1,0 +1,52 @@
+# terraform Terraform v1.15.8; offline: no init run, existing provider installs; 2026-12-03T06:45:59Z
+fmt -check -recursive deploy/aws: exit 0
+validate deploy/aws/environments/nonprod/agent-runtime-example: exit 0
+validate deploy/aws/environments/nonprod/cicd-logging: exit 0
+validate deploy/aws/environments/nonprod/cicd-workload: exit 0
+validate deploy/aws/environments/nonprod/logging: exit 0
+validate deploy/aws/environments/nonprod/network: exit 0
+validate deploy/aws/environments/nonprod/platform: exit 0
+validate deploy/aws/environments/nonprod/security-evidence: exit 0
+validate deploy/aws/environments/nonprod/security-keys: exit 0
+validate deploy/aws/environments/nonprod/security-trust: exit 0
+validate deploy/aws/environments/nonprod/state: exit 0
+validate deploy/aws/environments/nonprod/tenant-runtime: exit 0
+validate deploy/aws/k1_signing: exit 0
+test deploy/aws/k1_signing: exit 0; Success! 6 passed, 0 failed.
+validate deploy/aws/k2_trust: exit 0
+test deploy/aws/k2_trust: exit 0; Success! 1 passed, 0 failed.
+validate deploy/aws/modules/activation_trust: exit 0
+test deploy/aws/modules/activation_trust: exit 0; Success! 15 passed, 0 failed.
+validate deploy/aws/modules/agent_runtime: exit 0
+test deploy/aws/modules/agent_runtime: exit 0; Success! 3 passed, 0 failed.
+validate deploy/aws/modules/artifact_store: exit 0
+test deploy/aws/modules/artifact_store: exit 0; Success! 5 passed, 0 failed.
+validate deploy/aws/modules/audit_bucket: exit 0
+test deploy/aws/modules/audit_bucket: exit 0; Success! 8 passed, 0 failed.
+validate deploy/aws/modules/cicd_roles: exit 0
+test deploy/aws/modules/cicd_roles: exit 0; Success! 6 passed, 0 failed.
+deploy/aws/modules/clamav_mirror: not initialised, skipped
+deploy/aws/modules/cognito: not initialised, skipped
+deploy/aws/modules/database: not initialised, skipped
+validate deploy/aws/modules/deployment_guard: exit 1
+test deploy/aws/modules/deployment_guard: exit 0; Success! 12 passed, 0 failed.
+validate deploy/aws/modules/ecr: exit 0
+test deploy/aws/modules/ecr: exit 0; Success! 2 passed, 0 failed.
+deploy/aws/modules/ecs_cluster: not initialised, skipped
+validate deploy/aws/modules/ecs_service: exit 0
+test deploy/aws/modules/ecs_service: exit 0; Success! 12 passed, 0 failed.
+validate deploy/aws/modules/evidence_monitoring: exit 0
+test deploy/aws/modules/evidence_monitoring: exit 0; Success! 4 passed, 0 failed.
+deploy/aws/modules/ingress: not initialised, skipped
+validate deploy/aws/modules/network: exit 0
+test deploy/aws/modules/network: exit 0; Success! 4 passed, 0 failed.
+deploy/aws/modules/network_lookup: not initialised, skipped
+deploy/aws/modules/observability: not initialised, skipped
+deploy/aws/modules/platform_keys: not initialised, skipped
+validate deploy/aws/modules/revocation_ledger: exit 0
+test deploy/aws/modules/revocation_ledger: exit 0; Success! 8 passed, 0 failed.
+validate deploy/aws/modules/tenant_runtime: exit 0
+test deploy/aws/modules/tenant_runtime: exit 0; Success! 28 passed, 0 failed.
+# Totals: 11 non-production stacks + k1_signing + k2_trust validate (exit 0); mocked terraform test 114 passed, 0 failed across 14 modules (same as B7).
+# deployment_guard standalone validate exit 1 is expected: the module declares configuration_aliases = [aws.us_east_1], which only a calling stack can supply; its 12 mocked tests pass and the calling stacks validate. Previous runs validated stacks, not this child module standalone. Not a finding.
+# Modules without .terraform (clamav_mirror, cognito, database, ecs_cluster, ingress, network_lookup, observability, platform_keys) have no tests and were not initialised; covered through the stacks that use them. No init, plan or apply was run.

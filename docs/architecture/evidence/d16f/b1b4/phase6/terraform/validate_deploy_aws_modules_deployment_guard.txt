@@ -1,0 +1,22 @@
+
+Error: Provider configuration not present
+
+To work with aws_cloudwatch_event_target.iam_outside_pipeline its original
+provider configuration at
+provider["registry.terraform.io/hashicorp/aws"].us_east_1 is required, but it
+has been removed. This occurs when a provider configuration is removed while
+objects created by that provider still exist in the state. Re-add the
+provider configuration to destroy
+aws_cloudwatch_event_target.iam_outside_pipeline, after which you can remove
+the provider configuration again.
+
+Error: Provider configuration not present
+
+To work with aws_cloudwatch_event_rule.iam_outside_pipeline its original
+provider configuration at
+provider["registry.terraform.io/hashicorp/aws"].us_east_1 is required, but it
+has been removed. This occurs when a provider configuration is removed while
+objects created by that provider still exist in the state. Re-add the
+provider configuration to destroy
+aws_cloudwatch_event_rule.iam_outside_pipeline, after which you can remove
+the provider configuration again.

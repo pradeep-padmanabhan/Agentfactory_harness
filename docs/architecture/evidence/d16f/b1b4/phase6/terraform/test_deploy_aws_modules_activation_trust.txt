@@ -1,0 +1,20 @@
+tests\activation_trust.tftest.hcl... in progress
+  run "the_default_is_the_aws_managed_key_set_explicitly"... pass
+  run "a_supplied_customer_managed_key_is_used"... pass
+  run "enterprise_enforcement_refuses_the_aws_managed_key"... pass
+  run "a_supplied_key_and_a_created_key_are_exclusive"... pass
+  run "a_created_key_is_dedicated_to_dynamodb_and_this_table"... pass
+  run "only_the_customer_approval_system_writes_records"... pass
+  run "each_tenant_has_anchor_and_revocation_documents_written_only_by_the_publisher"... pass
+  run "break_glass_is_restricted_time_limited_and_audited"... pass
+  run "identity_center_break_glass_uses_no_mfa_keys_but_needs_an_attributable_identity"... pass
+  run "the_break_glass_mechanism_is_required_and_validated"... pass
+  run "security_bootstrap_mode_creates_no_resource_policy_but_outputs_the_documents"... pass
+  run "this_stack_mode_applies_the_documents"... pass
+  run "break_glass_sessions_cannot_be_longer_than_an_hour"... pass
+  run "a_decommissioned_tenant_keeps_its_secrets_but_is_no_longer_published"... pass
+  run "a_tenant_cannot_be_both_active_and_decommissioned"... pass
+tests\activation_trust.tftest.hcl... tearing down
+tests\activation_trust.tftest.hcl... pass
+
+Success! 15 passed, 0 failed.

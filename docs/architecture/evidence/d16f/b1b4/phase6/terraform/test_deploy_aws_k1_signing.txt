@@ -1,0 +1,11 @@
+tests\bindings.tftest.hcl... in progress
+  run "the_approved_split_plans"... pass
+  run "ed25519_approval_key_is_refused"... pass
+  run "ecdsa_operator_assertion_key_is_refused"... pass
+  run "an_ssm_writer_cannot_be_the_trust_signer"... pass
+  run "the_factory_cannot_be_the_approval_signer"... pass
+  run "a_signer_cannot_administer_its_key"... pass
+tests\bindings.tftest.hcl... tearing down
+tests\bindings.tftest.hcl... pass
+
+Success! 6 passed, 0 failed.

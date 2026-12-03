@@ -1,0 +1,11 @@
+tests\cicd_roles.tftest.hcl... in progress
+  run "the_apply_role_creates_the_f6_f7_resources_only_on_named_resources"... pass
+  run "the_apply_role_still_cannot_create_or_attach_managed_policies"... pass
+  run "the_workload_apply_role_cannot_change_trust_resource_policies"... pass
+  run "the_security_bootstrap_policy_is_separate_and_scoped_to_trust_resources"... pass
+  run "a_named_customer_principal_gets_the_security_bootstrap_role"... pass
+  run "a_wildcard_security_bootstrap_principal_is_refused"... pass
+tests\cicd_roles.tftest.hcl... tearing down
+tests\cicd_roles.tftest.hcl... pass
+
+Success! 6 passed, 0 failed.

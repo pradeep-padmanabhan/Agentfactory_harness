@@ -1,0 +1,17 @@
+tests\deployment_guard.tftest.hcl... in progress
+  run "every_deployment_path_is_denied_to_everyone_but_the_pipeline"... pass
+  run "the_inline_copy_is_on_every_pipeline_managed_role_and_no_managed_policy_exists"... pass
+  run "an_scp_and_an_operator_snippet_with_the_same_denial_are_provided"... pass
+  run "changes_outside_the_pipeline_raise_an_alarm"... pass
+  run "the_detective_rules_match_on_the_caller_arn_and_exclude_only_pipeline_and_break_glass_sessions"... pass
+  run "role_passing_and_overrides_are_detected_from_request_parameters"... pass
+  run "iam_and_organisation_events_are_watched_in_us_east_1"... pass
+  run "forwarding_to_an_event_bus_needs_a_role"... pass
+  run "inline_copies_never_target_the_pipeline_identities_or_foreign_roles"... pass
+  run "inline_copies_never_target_customer_operator_roles"... pass
+  run "the_guard_is_mandatory_without_a_pipeline_role"... pass
+  run "the_guard_is_mandatory_without_pipeline_managed_roles"... pass
+tests\deployment_guard.tftest.hcl... tearing down
+tests\deployment_guard.tftest.hcl... pass
+
+Success! 12 passed, 0 failed.

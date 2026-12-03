@@ -1,0 +1,9 @@
+tests\evidence_monitoring.tftest.hcl... in progress
+  run "one_alarm_set_per_tenant_to_the_evidence_topic"... pass
+  run "a_silent_verifier_is_an_incident"... pass
+  run "refuses_bad_inputs"... pass
+  run "refuses_an_unbounded_lag"... pass
+tests\evidence_monitoring.tftest.hcl... tearing down
+tests\evidence_monitoring.tftest.hcl... pass
+
+Success! 4 passed, 0 failed.

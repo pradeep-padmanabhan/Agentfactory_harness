@@ -1,0 +1,17 @@
+tests\ecs_service.tftest.hcl... in progress
+  run "secrets_reach_the_task_as_tmpfs_files_never_as_environment"... pass
+  run "environment_secret_injection_is_refused"... pass
+  run "wildcard_secret_arns_are_refused"... pass
+  run "the_secret_root_must_be_memory_backed"... pass
+  run "hardened_task_definition"... pass
+  run "a_tag_is_refused"... pass
+  run "local_mock_auth_is_refused"... pass
+  run "secrets_are_never_plain_environment_variables"... pass
+  run "the_orchestrator_switch_cannot_be_set_directly"... pass
+  run "the_test_window_is_refused_in_production"... pass
+  run "the_test_window_needs_an_approval_reference"... pass
+  run "root_is_refused"... pass
+tests\ecs_service.tftest.hcl... tearing down
+tests\ecs_service.tftest.hcl... pass
+
+Success! 12 passed, 0 failed.

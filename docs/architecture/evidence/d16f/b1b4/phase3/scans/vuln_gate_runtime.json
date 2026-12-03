@@ -1,0 +1,590 @@
+{
+  "blocking": [
+    {
+      "installed_version": "6.5+20250216-2",
+      "package": "libncursesw6",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2025-69720"
+    },
+    {
+      "installed_version": "6.5+20250216-2",
+      "package": "libtinfo6",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2025-69720"
+    },
+    {
+      "installed_version": "6.5+20250216-2",
+      "package": "ncurses-base",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2025-69720"
+    },
+    {
+      "installed_version": "6.5+20250216-2",
+      "package": "ncurses-bin",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2025-69720"
+    },
+    {
+      "installed_version": "14.2.0-19",
+      "package": "gcc-14-base",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-102010"
+    },
+    {
+      "installed_version": "14.2.0-19",
+      "package": "libgcc-s1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-102010"
+    },
+    {
+      "installed_version": "14.2.0-19",
+      "package": "libstdc++6",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-102010"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107493"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107493"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107493"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107494"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107494"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107494"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107496"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107496"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-107496"
+    },
+    {
+      "installed_version": "3.46.1-7+deb13u2",
+      "package": "libsqlite3-0",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-119373"
+    },
+    {
+      "installed_version": "3.46.1-7+deb13u2",
+      "package": "libsqlite3-0",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-119374"
+    },
+    {
+      "installed_version": "3.46.1-7+deb13u2",
+      "package": "libsqlite3-0",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-119379"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-121482"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-121482"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-121482"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-124709"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-124709"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-124709"
+    },
+    {
+      "installed_version": "2.3.2-2+b1",
+      "package": "libacl1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-54369"
+    },
+    {
+      "installed_version": "2.3.2-2+b1",
+      "package": "libacl1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-54370"
+    },
+    {
+      "installed_version": "1:2.41.5-0+deb13u1",
+      "package": "bsdutils",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libblkid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "liblastlog2-2",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libmount1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libsmartcols1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libuuid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+      "package": "login",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "mount",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "util-linux",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-76642"
+    },
+    {
+      "installed_version": "1:2.41.5-0+deb13u1",
+      "package": "bsdutils",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libblkid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "liblastlog2-2",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libmount1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libsmartcols1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libuuid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+      "package": "login",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "mount",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "util-linux",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78408"
+    },
+    {
+      "installed_version": "1:2.41.5-0+deb13u1",
+      "package": "bsdutils",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libblkid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "liblastlog2-2",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libmount1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libsmartcols1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libuuid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+      "package": "login",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "mount",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "util-linux",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78409"
+    },
+    {
+      "installed_version": "1:2.41.5-0+deb13u1",
+      "package": "bsdutils",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libblkid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "liblastlog2-2",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libmount1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libsmartcols1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "libuuid1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+      "package": "login",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "mount",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "2.41.5-0+deb13u1",
+      "package": "util-linux",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-78410"
+    },
+    {
+      "installed_version": "5.40.1-6+deb13u1",
+      "package": "perl-base",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-82560"
+    },
+    {
+      "installed_version": "2.41-12+deb13u5",
+      "package": "libc-bin",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-84243"
+    },
+    {
+      "installed_version": "2.41-12+deb13u5",
+      "package": "libc6",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-84243"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-84786"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-84786"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-84786"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-88823"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-88823"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-88823"
+    },
+    {
+      "installed_version": "5.40.1-6+deb13u1",
+      "package": "perl-base",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-9538"
+    },
+    {
+      "installed_version": "14.2.0-19",
+      "package": "gcc-14-base",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95619"
+    },
+    {
+      "installed_version": "14.2.0-19",
+      "package": "libgcc-s1",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95619"
+    },
+    {
+      "installed_version": "14.2.0-19",
+      "package": "libstdc++6",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95619"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95691"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95691"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95691"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "libssl3t64",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95692"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95692"
+    },
+    {
+      "installed_version": "3.5.9-1~deb13u1",
+      "package": "openssl-provider-legacy",
+      "rule": "high_no_fix_without_valid_exception",
+      "severity": "High",
+      "vulnerability_id": "CVE-2026-95692"
+    }
+  ],
+  "counts": {
+    "High": 82,
+    "Low": 13,
+    "Medium": 80,
+    "Negligible": 55,
+    "Unknown": 4
+  },
+  "decision": "FAIL",
+  "excepted": [],
+  "reasons": [
+    "high_no_fix_without_valid_exception"
+  ]
+}

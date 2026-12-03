@@ -1,0 +1,362 @@
+{
+ "runtime": {
+  "old_counts": {
+   "High": 82,
+   "Low": 12,
+   "Medium": 74,
+   "Negligible": 51,
+   "Unknown": 7
+  },
+  "new_counts": {
+   "High": 82,
+   "Low": 13,
+   "Medium": 80,
+   "Negligible": 55,
+   "Unknown": 4
+  },
+  "old_blocking": 82,
+  "new_blocking": 82,
+  "old_cves": 24,
+  "new_cves": 24,
+  "added": [],
+  "removed": [],
+  "match_types": {
+   "binary": 14,
+   "deb": 220
+  },
+  "fixable_high_or_critical": [],
+  "non_deb_matches": [
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-107784",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-12781",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-15366",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-15367",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-124249",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-116566",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-6019",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-115559",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-3446",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-16052",
+    "Low"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-103995",
+    "Low"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-115791",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-19552",
+    "Negligible"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-3479",
+    "Negligible"
+   ]
+  ],
+  "db": {
+   "schemaVersion": "v6.1.10",
+   "from": "manual import",
+   "built": "2026-12-02T06:27:14Z",
+   "path": "/cache/6/vulnerability.db",
+   "valid": true
+  }
+ },
+ "control-plane": {
+  "old_counts": {
+   "High": 82,
+   "Low": 12,
+   "Medium": 74,
+   "Negligible": 51,
+   "Unknown": 7
+  },
+  "new_counts": {
+   "High": 82,
+   "Low": 13,
+   "Medium": 80,
+   "Negligible": 55,
+   "Unknown": 4
+  },
+  "old_blocking": 82,
+  "new_blocking": 82,
+  "old_cves": 24,
+  "new_cves": 24,
+  "added": [],
+  "removed": [],
+  "match_types": {
+   "binary": 14,
+   "deb": 220
+  },
+  "fixable_high_or_critical": [],
+  "non_deb_matches": [
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-107784",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-12781",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-15366",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-15367",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-124249",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-116566",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-6019",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-115559",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-3446",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-16052",
+    "Low"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-103995",
+    "Low"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-115791",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-19552",
+    "Negligible"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-3479",
+    "Negligible"
+   ]
+  ],
+  "db": {
+   "schemaVersion": "v6.1.10",
+   "from": "manual import",
+   "built": "2026-12-02T06:27:14Z",
+   "path": "/cache/6/vulnerability.db",
+   "valid": true
+  }
+ },
+ "decision-authority": {
+  "old_counts": {
+   "High": 82,
+   "Low": 12,
+   "Medium": 74,
+   "Negligible": 51,
+   "Unknown": 7
+  },
+  "new_counts": {
+   "High": 82,
+   "Low": 13,
+   "Medium": 80,
+   "Negligible": 55,
+   "Unknown": 4
+  },
+  "old_blocking": 82,
+  "new_blocking": 82,
+  "old_cves": 24,
+  "new_cves": 24,
+  "added": [],
+  "removed": [],
+  "match_types": {
+   "binary": 14,
+   "deb": 220
+  },
+  "fixable_high_or_critical": [],
+  "non_deb_matches": [
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-107784",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-12781",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-15366",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2025-15367",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-124249",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-116566",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-6019",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-115559",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-3446",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-16052",
+    "Low"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-103995",
+    "Low"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-115791",
+    "Medium"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-19552",
+    "Negligible"
+   ],
+   [
+    "python",
+    "3.12.16",
+    "CVE-2026-3479",
+    "Negligible"
+   ]
+  ],
+  "db": {
+   "schemaVersion": "v6.1.10",
+   "from": "manual import",
+   "built": "2026-12-02T06:27:14Z",
+   "path": "/cache/6/vulnerability.db",
+   "valid": true
+  }
+ }
+}

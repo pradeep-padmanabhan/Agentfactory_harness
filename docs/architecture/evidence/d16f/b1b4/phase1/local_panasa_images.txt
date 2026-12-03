@@ -1,0 +1,8 @@
+panasa/decision-authority:rel-f84e427 b1d48eddc880
+panasa/factory-control-plane:rel-f84e427 e9da884e66a3
+panasa/agent-runtime:rel-f84e427 973d343f8c6f
+panasa/agent-runtime:f7-eval-profile ca03aae80105
+panasa/agent-runtime:f6-local 8bd912314b79
+panasa/agent-runtime:d16e-local 4572a2f5b051
+panasa/factory-control-plane:d16e-local 80bcaad2a63e
+panasa/decision-authority:d16e-local 00b8e37a771f

@@ -1,0 +1,138 @@
+{
+  "buildDefinition": {
+    "buildType": "https://panasa.local/build/deploy-containers-build-sh/v1",
+    "externalParameters": {
+      "clean_checkout": true,
+      "ref": "1b873344cbc802d62b540b0303a5b98e242b0d79",
+      "repository": "panasa-agent-factory (local, not pushed)",
+      "service": "runtime"
+    },
+    "internalParameters": {
+      "provenance_inline": false,
+      "rewrite_timestamp": true
+    },
+    "resolvedDependencies": [
+      {
+        "digest": {
+          "gitCommit": "1b873344cbc802d62b540b0303a5b98e242b0d79"
+        },
+        "uri": "git+local@1b873344cbc802d62b540b0303a5b98e242b0d79"
+      },
+      {
+        "digest": {
+          "sha256": "0307643717ce5ee5ddeead6a2a4a191cfbbca213428633b49a21efe673f2bbdd"
+        },
+        "uri": "file:runtime/Dockerfile"
+      },
+      {
+        "digest": {
+          "sha256": "191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b"
+        },
+        "uri": "docker-image:python:3.12-slim"
+      },
+      {
+        "digest": {
+          "sha256": "2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc"
+        },
+        "uri": "docker-image:ghcr.io/astral-sh/uv:0.12.3"
+      },
+      {
+        "digest": {
+          "sha256": "27e6daab67e609569df4eab1c6a323058db8abe1516decbb40c01449833e92a1"
+        },
+        "uri": "file:control-plane/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "7ae8cd6f95f326bb5e92599223e7eae2c16cc022dc3411680f7b2d6b721a7ee4"
+        },
+        "uri": "file:decision-authority/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "d93014c42da5e2b5b24edc776ecc9a8782daaf0e60990e8d56c2a3be7ef12ceb"
+        },
+        "uri": "file:legacy-reference/agent-factory-api/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "64eb29161df699b4b5ed0cf5fca55480b0021f9aefb187928a6fa77e1f6db11b"
+        },
+        "uri": "file:packages/agent-harness/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "7c08f76ae033cc8d4e8cef1e72ed63adf9ecf95fdf4da90a56cc4609f22e7cf1"
+        },
+        "uri": "file:packages/langgraph-adapter/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "2c0c74fee8b73797011db299865e2f55c166dc9082f18838839453bfb9acad72"
+        },
+        "uri": "file:packages/model-gateway/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "e4b0f647f0d42dd61d668553a351bc7afe007096c1a050e39cad2e30054cd639"
+        },
+        "uri": "file:packages/providers-aws/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "8f79cf4271de3cecc0ad3c6e6e095732c5b172c2be203e6bd6c128954e993e2b"
+        },
+        "uri": "file:packages/providers-local/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "1f9b30d48f14df4dfeafc686befb04117bfaed9fb955da35155089f3a235db04"
+        },
+        "uri": "file:packages/providers-postgres/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "3051eb94d88a7bcf67e1f2e58a97b31dc10f8680ae56f5f39f42c054e5ee88cf"
+        },
+        "uri": "file:packages/rag-engine/evaluation/semantic/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "c49938eb03dec0e4a1589b7e3af6def625e141af47a1baa3e5367d5a516b7d2b"
+        },
+        "uri": "file:packages/rag-engine/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "e47333e5fe2eafb604c86bc5b5a035a142a042673c29f781a9d1618cfdc1f34e"
+        },
+        "uri": "file:packages/runtime-core/uv.lock"
+      },
+      {
+        "digest": {
+          "sha256": "8c2a4d2a926e27b19b240db7f2e2afa2e8fadcb294d1298832263792b2241120"
+        },
+        "uri": "file:runtime/uv.lock"
+      }
+    ]
+  },
+  "runDetails": {
+    "builder": {
+      "id": "https://panasa.local/builder/operator-workstation",
+      "version": {
+        "deploy/containers/build.sh": "33149576103c7e10157d2902bf69b61d535812dad3470ea1f6fcc46eaa8a6b26"
+      }
+    },
+    "byproducts": [
+      {
+        "digest": {
+          "sha256": "06ffaea6fc92ff6e9e43a43acec1201fdea2661d552ce1acc09541ca02d10a79"
+        },
+        "name": "image-manifest"
+      }
+    ],
+    "metadata": {
+      "invocationId": "runtime@sha256:06ffaea6fc92ff6e9e43a43acec1201fdea2661d552ce1acc09541ca02d10a79"
+    }
+  }
+}

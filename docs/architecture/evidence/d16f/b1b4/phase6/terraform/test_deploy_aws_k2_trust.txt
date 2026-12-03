@@ -1,0 +1,6 @@
+tests\k2_trust.tftest.hcl... in progress
+  run "trust_distribution_is_unchanged"... pass
+tests\k2_trust.tftest.hcl... tearing down
+tests\k2_trust.tftest.hcl... pass
+
+Success! 1 passed, 0 failed.

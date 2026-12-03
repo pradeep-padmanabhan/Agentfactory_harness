@@ -1,0 +1,35 @@
+# B1-B4 phase 5 signing rehearsal, ref 1b873344cbc802d62b540b0303a5b98e242b0d79, 2026-12-03T05:33:06Z. Disposable key; tlog upload off; no registry.
+runtime signature verifies: pass (expected pass)
+runtime provenance attestation verifies: pass (expected pass)
+runtime SBOM attestation verifies: pass (expected pass)
+runtime modified manifest is refused: fail (expected fail)
+runtime wrong key is refused: fail (expected fail)
+runtime provenance on modified manifest is refused: fail (expected fail)
+runtime signature does not verify for the F7 evaluation image manifest: fail (expected fail)
+runtime provenance does not verify for the F7 evaluation image manifest: fail (expected fail)
+runtime SBOM attestation does not verify for the F7 evaluation image manifest: fail (expected fail)
+runtime sha256:06ffaea6fc92ff6e9e43a43acec1201fdea2661d552ce1acc09541ca02d10a79 signed, attested, verified
+control-plane signature verifies: pass (expected pass)
+control-plane provenance attestation verifies: pass (expected pass)
+control-plane SBOM attestation verifies: pass (expected pass)
+control-plane modified manifest is refused: fail (expected fail)
+control-plane wrong key is refused: fail (expected fail)
+control-plane provenance on modified manifest is refused: fail (expected fail)
+control-plane signature does not verify for the F7 evaluation image manifest: fail (expected fail)
+control-plane provenance does not verify for the F7 evaluation image manifest: fail (expected fail)
+control-plane SBOM attestation does not verify for the F7 evaluation image manifest: fail (expected fail)
+control-plane sha256:b614f0d26ea4158af7d1bd32782bb5d47652be36129d5d14a6c30008a8bd4540 signed, attested, verified
+decision-authority signature verifies: pass (expected pass)
+decision-authority provenance attestation verifies: pass (expected pass)
+decision-authority SBOM attestation verifies: pass (expected pass)
+decision-authority modified manifest is refused: fail (expected fail)
+decision-authority wrong key is refused: fail (expected fail)
+decision-authority provenance on modified manifest is refused: fail (expected fail)
+decision-authority signature does not verify for the F7 evaluation image manifest: fail (expected fail)
+decision-authority provenance does not verify for the F7 evaluation image manifest: fail (expected fail)
+decision-authority SBOM attestation does not verify for the F7 evaluation image manifest: fail (expected fail)
+decision-authority sha256:b775f3e24b3fcc88d25db1c48ac0aaf079195c16ac79adf991627fb88e02a033 signed, attested, verified
+F7 evaluation image manifest sha256:edfae695... (index sha256:ca03aae8...) was NOT signed or attested.
+Private keys destroyed after the run: rehearsal-key directory holds only cosign.pub (copied here as REHEARSAL_ONLY_not_trusted_cosign.pub); wrong-key directory empty. No Panasa production key or customer key was used.
+Note: the runtime manifest signed here is build 1 (sha256:06ffaea6...). Build 2's runtime manifest differs (sha256:4e90dc23..., one .pyc; ../phase3/BUILD_RECORD.md), so a signature over one build does not cover a rebuild.
+cosign v3.1.6 ran with --use-signing-config=false --tlog-upload=false (sign) and --insecure-ignore-tlog=true (verify): key-based, offline by configuration. Rehearsal only; not a trust root.

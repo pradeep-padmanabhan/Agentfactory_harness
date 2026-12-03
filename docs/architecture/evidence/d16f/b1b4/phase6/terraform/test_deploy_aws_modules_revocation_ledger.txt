@@ -1,0 +1,13 @@
+tests\revocation_ledger.tftest.hcl... in progress
+  run "compliance_locked_versioned_private_and_customer_encrypted"... pass
+  run "writes_are_write_once_and_only_by_the_trust_publisher"... pass
+  run "deletes_retention_and_configuration_changes_are_break_glass_only"... pass
+  run "each_tenant_runtime_reads_only_its_own_prefix"... pass
+  run "the_key_decrypts_for_each_runtime_only_via_s3_and_only_its_own_prefix"... pass
+  run "the_retention_is_configurable_and_bounded"... pass
+  run "a_zero_or_fractional_retention_is_refused"... pass
+  run "the_workload_account_cannot_hold_the_ledger"... pass
+tests\revocation_ledger.tftest.hcl... tearing down
+tests\revocation_ledger.tftest.hcl... pass
+
+Success! 8 passed, 0 failed.

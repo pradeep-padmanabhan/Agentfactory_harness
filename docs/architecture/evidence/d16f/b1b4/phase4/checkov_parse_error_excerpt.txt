@@ -1,0 +1,9 @@
+700:2026-12-03 05:22:47,649 [MainThread  ] [DEBUG]  Parsing /src/deploy/aws/modules/audit_bucket/main.tf
+701:2026-12-03 05:22:47,659 [MainThread  ] [DEBUG]  failed while parsing file /src/deploy/aws/modules/audit_bucket/main.tf
+743:    raise UnexpectedToken(token, expected, state=self, interactive_parser=None)
+744:lark.exceptions.UnexpectedToken: Unexpected token Token('__ANON_0', 's3') at line 129, column 21.
+lark.exceptions.UnexpectedToken: Unexpected token Token('__ANON_0', 's3') at line 129, column 21.
+Expected one of: 
+	* SLASH
+	* __ANON_4
+	* __ANON_6

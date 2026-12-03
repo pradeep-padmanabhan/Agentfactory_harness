@@ -1,0 +1,182 @@
+{
+ "runtime": {
+  "db": null,
+  "old": {
+   "LOW": 77,
+   "HIGH": 54,
+   "MEDIUM": 79,
+   "UNKNOWN": 15
+  },
+  "new": {
+   "HIGH": 54
+  },
+  "new_cves": 14,
+  "critical": [],
+  "fixable": [
+   [
+    "libzstd1",
+    "1.5.7+dfsg-1",
+    "CVE-2026-124851",
+    "HIGH",
+    "1.5.7+dfsg-1+deb13u1",
+    "debian"
+   ]
+  ],
+  "trivy_only_high": [
+   [
+    "libsystemd0",
+    "257.13-1~deb13u1",
+    "CVE-2026-16742",
+    "HIGH",
+    "",
+    "debian"
+   ],
+   [
+    "libudev1",
+    "257.13-1~deb13u1",
+    "CVE-2026-16742",
+    "HIGH",
+    "",
+    "debian"
+   ],
+   [
+    "libzstd1",
+    "1.5.7+dfsg-1",
+    "CVE-2026-124851",
+    "HIGH",
+    "1.5.7+dfsg-1+deb13u1",
+    "debian"
+   ]
+  ],
+  "added": [],
+  "removed": [],
+  "comparison_scope": "HIGH+CRITICAL only (2026-11-27 report covered all severities)",
+  "old_high_crit_fixable": [
+   [
+    "libzstd1",
+    "CVE-2026-124851",
+    "1.5.7+dfsg-1+deb13u1"
+   ]
+  ]
+ },
+ "control-plane": {
+  "db": null,
+  "old": {
+   "LOW": 77,
+   "HIGH": 54,
+   "MEDIUM": 79,
+   "UNKNOWN": 15
+  },
+  "new": {
+   "HIGH": 54
+  },
+  "new_cves": 14,
+  "critical": [],
+  "fixable": [
+   [
+    "libzstd1",
+    "1.5.7+dfsg-1",
+    "CVE-2026-124851",
+    "HIGH",
+    "1.5.7+dfsg-1+deb13u1",
+    "debian"
+   ]
+  ],
+  "trivy_only_high": [
+   [
+    "libsystemd0",
+    "257.13-1~deb13u1",
+    "CVE-2026-16742",
+    "HIGH",
+    "",
+    "debian"
+   ],
+   [
+    "libudev1",
+    "257.13-1~deb13u1",
+    "CVE-2026-16742",
+    "HIGH",
+    "",
+    "debian"
+   ],
+   [
+    "libzstd1",
+    "1.5.7+dfsg-1",
+    "CVE-2026-124851",
+    "HIGH",
+    "1.5.7+dfsg-1+deb13u1",
+    "debian"
+   ]
+  ],
+  "added": [],
+  "removed": [],
+  "comparison_scope": "HIGH+CRITICAL only (2026-11-27 report covered all severities)",
+  "old_high_crit_fixable": [
+   [
+    "libzstd1",
+    "CVE-2026-124851",
+    "1.5.7+dfsg-1+deb13u1"
+   ]
+  ]
+ },
+ "decision-authority": {
+  "db": null,
+  "old": {
+   "LOW": 77,
+   "HIGH": 54,
+   "MEDIUM": 79,
+   "UNKNOWN": 15
+  },
+  "new": {
+   "HIGH": 54
+  },
+  "new_cves": 14,
+  "critical": [],
+  "fixable": [
+   [
+    "libzstd1",
+    "1.5.7+dfsg-1",
+    "CVE-2026-124851",
+    "HIGH",
+    "1.5.7+dfsg-1+deb13u1",
+    "debian"
+   ]
+  ],
+  "trivy_only_high": [
+   [
+    "libsystemd0",
+    "257.13-1~deb13u1",
+    "CVE-2026-16742",
+    "HIGH",
+    "",
+    "debian"
+   ],
+   [
+    "libudev1",
+    "257.13-1~deb13u1",
+    "CVE-2026-16742",
+    "HIGH",
+    "",
+    "debian"
+   ],
+   [
+    "libzstd1",
+    "1.5.7+dfsg-1",
+    "CVE-2026-124851",
+    "HIGH",
+    "1.5.7+dfsg-1+deb13u1",
+    "debian"
+   ]
+  ],
+  "added": [],
+  "removed": [],
+  "comparison_scope": "HIGH+CRITICAL only (2026-11-27 report covered all severities)",
+  "old_high_crit_fixable": [
+   [
+    "libzstd1",
+    "CVE-2026-124851",
+    "1.5.7+dfsg-1+deb13u1"
+   ]
+  ]
+ }
+}

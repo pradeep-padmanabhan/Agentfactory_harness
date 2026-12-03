@@ -1,0 +1,7 @@
+working tree: 3505 scanned, 0 match(es)
+git objects: 4696 scanned, 0 match(es)
+E:\pgt: 2379 scanned, 0 match(es)
+secret files checked: 5 (names only: pg_bootstrap, pg_migrator, pg_ops, pg_provisioner, pg_secadmin)
+derived tenant passwords checked: 1246
+RESULT: CLEAN
+exit 0

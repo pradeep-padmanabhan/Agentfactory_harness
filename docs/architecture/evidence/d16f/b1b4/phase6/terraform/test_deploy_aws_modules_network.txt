@@ -1,0 +1,9 @@
+tests\network.tftest.hcl... in progress
+  run "private_by_default"... pass
+  run "workload_egress_has_no_internet_destination"... pass
+  run "ingress_subnets_only_on_request"... pass
+  run "one_az_is_refused"... pass
+tests\network.tftest.hcl... tearing down
+tests\network.tftest.hcl... pass
+
+Success! 4 passed, 0 failed.

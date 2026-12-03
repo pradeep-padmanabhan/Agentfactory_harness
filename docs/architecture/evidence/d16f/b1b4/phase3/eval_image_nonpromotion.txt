@@ -1,0 +1,11 @@
+# evaluation image non-promotion check 2026-12-03T05:16:27Z
+eval image id=sha256:ca03aae801053881b5ec79952f504e2e5cee358999e6a97aac95e28e54cbeb9a tags=[panasa/agent-runtime:f7-eval-profile] digests=[panasa/agent-runtime@sha256:ca03aae801053881b5ec79952f504e2e5cee358999e6a97aac95e28e54cbeb9a] revision=25870e35631596022271d6e1d6285732ea651ea9-dirty
+tags on eval image id containing rel-:
+0
+release runtime image ids:
+panasa/agent-runtime:rel-1b87334-b2 sha256:506938622a34cf2bbb147b29239e81efe0de2acee69d0045330406964286b3e9
+panasa/agent-runtime:rel-1b87334 sha256:37d02fc1982cb98e5fc12743f75aebc10cf979d408e9427f8617b1cb74f187e5
+oci1 runtime index digest: sha256:06ffaea6fc92ff6e9e43a43acec1201fdea2661d552ce1acc09541ca02d10a79
+oci2 runtime index digest: sha256:4e90dc23abb80da5fd167242236e51ec33ac815dc8ebd832ca22dc6bf269b9cf
+eval id present in any release OCI blob dir:
+0

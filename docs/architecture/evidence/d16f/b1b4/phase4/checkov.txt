@@ -1,0 +1,138 @@
+2026-12-03 05:19:36,827 [MainThread  ] [WARNI]  Failed to find context for resource.aws_vpc_endpoint.interface["ecr.dkr"]
+terraform scan results:
+
+Passed checks: 438, Failed checks: 39, Skipped checks: 0, Parsing errors: 1
+
+Check: CKV_AWS_161: "Ensure RDS database has IAM authentication enabled"
+	FAILED for resource: module.database.aws_db_instance.this
+	File: /modules/database/main.tf:132-160
+	Calling File: /environments/nonprod/platform/main.tf:25-39
+Check: CKV_AWS_118: "Ensure that enhanced monitoring is enabled for Amazon RDS instances"
+	FAILED for resource: module.database.aws_db_instance.this
+	File: /modules/database/main.tf:132-160
+	Calling File: /environments/nonprod/platform/main.tf:25-39
+Check: CKV_AWS_157: "Ensure that RDS instances have Multi-AZ enabled"
+	FAILED for resource: module.database.aws_db_instance.this
+	File: /modules/database/main.tf:132-160
+	Calling File: /environments/nonprod/platform/main.tf:25-39
+Check: CKV_AWS_226: "Ensure DB instance gets all minor upgrades automatically"
+	FAILED for resource: module.database.aws_db_instance.this
+	File: /modules/database/main.tf:132-160
+	Calling File: /environments/nonprod/platform/main.tf:25-39
+Check: CKV_AWS_338: "Ensure CloudWatch log groups retains logs for at least 1 year"
+	FAILED for resource: module.control_plane.aws_cloudwatch_log_group.this
+	File: /modules/ecs_service/main.tf:48-53
+	Calling File: /environments/nonprod/platform/main.tf:115-181
+Check: CKV_AWS_338: "Ensure CloudWatch log groups retains logs for at least 1 year"
+	FAILED for resource: module.decision_authority.aws_cloudwatch_log_group.this
+	File: /modules/ecs_service/main.tf:48-53
+	Calling File: /environments/nonprod/platform/main.tf:183-219
+Check: CKV_AWS_338: "Ensure CloudWatch log groups retains logs for at least 1 year"
+	FAILED for resource: module.agent.module.service.aws_cloudwatch_log_group.this
+	File: /modules/ecs_service/main.tf:48-53
+	Calling File: /modules/agent_runtime/main.tf:110-141
+Check: CKV_AWS_338: "Ensure CloudWatch log groups retains logs for at least 1 year"
+	FAILED for resource: module.tenant.module.service.aws_cloudwatch_log_group.this
+	File: /modules/ecs_service/main.tf:48-53
+	Calling File: /modules/tenant_runtime/main.tf:353-393
+Check: CKV_AWS_91: "Ensure the ELBv2 (Application/Network) has access logging enabled"
+	FAILED for resource: module.ingress.aws_lb.this
+	File: /modules/ingress/main.tf:124-134
+	Calling File: /environments/nonprod/platform/main.tf:84-93
+Check: CKV_AWS_338: "Ensure CloudWatch log groups retains logs for at least 1 year"
+	FAILED for resource: module.network.aws_cloudwatch_log_group.flow_logs
+	File: /modules/network/main.tf:254-259
+	Calling File: /environments/nonprod/network/main.tf:3-10
+Check: CKV2_AWS_5: "Ensure that Security Groups are attached to another resource"
+	FAILED for resource: module.network.aws_security_group.workloads
+	File: /modules/network/main.tf:126-131
+Check: CKV2_AWS_5: "Ensure that Security Groups are attached to another resource"
+	FAILED for resource: module.network.aws_security_group.database
+	File: /modules/network/main.tf:140-145
+Check: CKV2_AWS_34: "AWS SSM Parameter should be Encrypted"
+	FAILED for resource: aws_ssm_parameter.tenant
+	Severity: MEDIUM
+	File: /environments/nonprod/platform/main.tf:53-69
+Check: CKV2_AWS_34: "AWS SSM Parameter should be Encrypted"
+	FAILED for resource: aws_ssm_parameter.platform
+	Severity: MEDIUM
+	File: /environments/nonprod/platform/main.tf:288-294
+Check: CKV2_AWS_34: "AWS SSM Parameter should be Encrypted"
+	FAILED for resource: aws_ssm_parameter.key_arns
+	Severity: MEDIUM
+	File: /environments/nonprod/security-keys/main.tf:46-51
+Check: CKV2_AWS_34: "AWS SSM Parameter should be Encrypted"
+	FAILED for resource: module.k2.aws_ssm_parameter.trust
+	Severity: MEDIUM
+	File: /k2_trust/main.tf:30-42
+Check: CKV2_AWS_34: "AWS SSM Parameter should be Encrypted"
+	FAILED for resource: module.network.aws_ssm_parameter.published
+	Severity: MEDIUM
+	File: /modules/network/main.tf:316-324
+Check: CKV2_AWS_31: "Ensure WAF2 has a Logging Configuration"
+	FAILED for resource: module.ingress.aws_wafv2_web_acl.this
+	File: /modules/ingress/main.tf:184-255
+Check: CKV2_AWS_57: "Ensure Secrets Manager secrets should have automatic rotation enabled"
+	FAILED for resource: aws_secretsmanager_secret.tenant_runtime_control["synthetic-a"]
+	File: /environments/nonprod/platform/main.tf:43-50
+Check: CKV2_AWS_57: "Ensure Secrets Manager secrets should have automatic rotation enabled"
+	FAILED for resource: module.activation_trust.aws_secretsmanager_secret.tenant_activation_anchors
+	File: /modules/activation_trust/main.tf:390-401
+Check: CKV2_AWS_57: "Ensure Secrets Manager secrets should have automatic rotation enabled"
+	FAILED for resource: module.activation_trust.aws_secretsmanager_secret.tenant_trust_revocations
+	File: /modules/activation_trust/main.tf:409-420
+Check: CKV2_AWS_57: "Ensure Secrets Manager secrets should have automatic rotation enabled"
+	FAILED for resource: module.database.aws_secretsmanager_secret.login
+	File: /modules/database/main.tf:164-171
+Check: CKV2_AWS_57: "Ensure Secrets Manager secrets should have automatic rotation enabled"
+	FAILED for resource: aws_secretsmanager_secret.tenant_runtime_control["synthetic-b"]
+	File: /environments/nonprod/platform/main.tf:43-50
+Check: CKV2_AWS_62: "Ensure S3 buckets should have event notifications enabled"
+	FAILED for resource: aws_s3_bucket.state
+	File: /environments/nonprod/state/main.tf:43-45
+Check: CKV2_AWS_62: "Ensure S3 buckets should have event notifications enabled"
+	FAILED for resource: module.artifact_store.aws_s3_bucket.artifacts
+	File: /modules/artifact_store/main.tf:156-161
+Check: CKV2_AWS_62: "Ensure S3 buckets should have event notifications enabled"
+	FAILED for resource: module.clamav_mirror.aws_s3_bucket.mirror
+	File: /modules/clamav_mirror/main.tf:122-126
+Check: CKV2_AWS_62: "Ensure S3 buckets should have event notifications enabled"
+	FAILED for resource: module.revocation_ledger.aws_s3_bucket.ledger
+	File: /modules/revocation_ledger/main.tf:219-228
+Check: CKV2_AWS_76: "Ensure AWS ALB attached WAFv2 WebACL is configured with AMR for Log4j Vulnerability"
+	FAILED for resource: module.ingress.aws_lb.this
+	File: /modules/ingress/main.tf:124-134
+Check: CKV2_AWS_61: "Ensure that an S3 bucket has a lifecycle configuration"
+	FAILED for resource: aws_s3_bucket.state
+	File: /environments/nonprod/state/main.tf:43-45
+Check: CKV2_AWS_61: "Ensure that an S3 bucket has a lifecycle configuration"
+	FAILED for resource: module.artifact_store.aws_s3_bucket.artifacts
+	File: /modules/artifact_store/main.tf:156-161
+Check: CKV2_AWS_61: "Ensure that an S3 bucket has a lifecycle configuration"
+	FAILED for resource: module.revocation_ledger.aws_s3_bucket.ledger
+	File: /modules/revocation_ledger/main.tf:219-228
+Check: CKV_AWS_18: "Ensure the S3 bucket has access logging enabled"
+	FAILED for resource: aws_s3_bucket.state
+	File: /environments/nonprod/state/main.tf:43-45
+Check: CKV_AWS_18: "Ensure the S3 bucket has access logging enabled"
+	FAILED for resource: module.artifact_store.aws_s3_bucket.artifacts
+	File: /modules/artifact_store/main.tf:156-161
+Check: CKV_AWS_18: "Ensure the S3 bucket has access logging enabled"
+	FAILED for resource: module.clamav_mirror.aws_s3_bucket.mirror
+	File: /modules/clamav_mirror/main.tf:122-126
+Check: CKV_AWS_18: "Ensure the S3 bucket has access logging enabled"
+	FAILED for resource: module.revocation_ledger.aws_s3_bucket.ledger
+	File: /modules/revocation_ledger/main.tf:219-228
+Check: CKV_AWS_144: "Ensure that S3 bucket has cross-region replication enabled"
+	FAILED for resource: aws_s3_bucket.state
+	File: /environments/nonprod/state/main.tf:43-45
+Check: CKV_AWS_144: "Ensure that S3 bucket has cross-region replication enabled"
+	FAILED for resource: module.artifact_store.aws_s3_bucket.artifacts
+	File: /modules/artifact_store/main.tf:156-161
+Check: CKV_AWS_144: "Ensure that S3 bucket has cross-region replication enabled"
+	FAILED for resource: module.clamav_mirror.aws_s3_bucket.mirror
+	File: /modules/clamav_mirror/main.tf:122-126
+Check: CKV_AWS_144: "Ensure that S3 bucket has cross-region replication enabled"
+	FAILED for resource: module.revocation_ledger.aws_s3_bucket.ledger
+	File: /modules/revocation_ledger/main.tf:219-228
+

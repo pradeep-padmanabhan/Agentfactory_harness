@@ -1,0 +1,33 @@
+tests\tenant_runtime.tftest.hcl... in progress
+  run "a_tenant_is_one_shared_service_never_pinned_to_an_agent"... pass
+  run "another_tenant_has_its_own_service_and_credentials"... pass
+  run "an_agent_pin_is_refused"... pass
+  run "the_tenant_cannot_be_overridden"... pass
+  run "limits_are_bounded"... pass
+  run "the_tenant_connection_budget_is_set_and_bounded"... pass
+  run "an_unbounded_connection_budget_is_refused"... pass
+  run "a_zero_acquire_timeout_is_refused"... pass
+  run "an_approved_window_sets_the_switch_with_its_reference"... pass
+  run "a_tag_is_never_deployed"... pass
+  run "control_delivery_reads_no_artifact_parameters_and_grants_no_artifact_access"... pass
+  run "reconcile_delivery_reads_only_its_own_tenants_artifacts_and_key"... pass
+  run "activation_cannot_be_overridden_through_the_environment"... pass
+  run "delivery_cannot_be_overridden_through_the_environment"... pass
+  run "signed_activation_is_always_on_with_the_pinned_anchor_document"... pass
+  run "the_anchor_digest_must_be_a_sha256"... pass
+  run "the_anchor_digest_cannot_be_overridden_through_the_environment"... pass
+  run "runtime_revocation_is_always_configured_and_reads_only_its_own_document"... pass
+  run "a_customer_managed_activation_table_key_is_decrypted_only_through_dynamodb"... pass
+  run "revocation_settings_outside_the_approved_limits_are_refused"... pass
+  run "the_document_validity_bound_is_limited_to_one_hour_to_seven_days"... pass
+  run "a_document_validity_below_an_hour_is_refused"... pass
+  run "the_ledger_cannot_be_redirected_through_the_environment"... pass
+  run "the_validity_bound_cannot_be_overridden_through_the_environment"... pass
+  run "the_stale_bound_cannot_exceed_an_hour"... pass
+  run "ecs_injected_variables_cannot_be_faked_or_blanked_through_the_environment"... pass
+  run "pin_only_cannot_be_permitted_through_the_environment"... pass
+  run "an_unsigned_start_and_failing_revocation_polls_raise_alarms"... pass
+tests\tenant_runtime.tftest.hcl... tearing down
+tests\tenant_runtime.tftest.hcl... pass
+
+Success! 28 passed, 0 failed.

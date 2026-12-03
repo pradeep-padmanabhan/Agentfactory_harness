@@ -1,0 +1,21 @@
+# Network operations log (B1-B4 phases 2-5, 2026-12-03; request RELEASE_READINESS_APPROVAL_REQUEST.md section R). One line per external operation: UTC time, destination, purpose.
+- 2026-12-03T04:32:55Z grype.anchore.io GET /databases/v6/latest.json (R-N3a grype DB listing)
+- 2026-12-03T04:33:05Z grype.anchore.io GET /databases/v6/vulnerability-db_v6.1.10_2026-12-02T00:25:02Z_1796192834.tar.zst (R-N3a grype DB archive)
+- 2026-12-03T04:43:52Z ghcr.io (+ pkg-containers.githubusercontent.com) aquasecurity/trivy-db:2 (R-N3b Trivy vulnerability DB)
+- 2026-12-03T04:44:50Z ghcr.io (+ pkg-containers.githubusercontent.com) aquasecurity/trivy-java-db:1 (R-N3b Trivy Java DB)
+- 2026-12-03T04:48:36Z ghcr.io (+ pkg-containers.githubusercontent.com) aquasecurity/trivy-checks:2 (R-N3c misconfiguration checks bundle)
+- 2026-12-03T04:49:33Z pypi.org / files.pythonhosted.org (R-N4a checkov 3.2.469 and dependency closure, pip download into an isolated directory)
+- 2026-12-03T04:51:25Z ghcr.io manifest google/osv-scanner-action:v2.7.1 (R-N4b resolve tag to digest)
+- 2026-12-03T04:51:43Z ghcr.io (+ pkg-containers.githubusercontent.com) pull ghcr.io/google/osv-scanner-action@sha256:3fa25659351c9a5527b30d73b6f3c2ee0bcac106d6220948211d87379d08f243 (R-N4b osv-scanner image by digest)
+- 2026-12-03T04:52:28Z ghcr.io + tuf-repo-cdn.sigstore.dev / rekor.sigstore.dev (R-N4b keyless signature check of the osv-scanner image, verification only)
+- 2026-12-03T04:53:04Z osv-vulnerabilities.storage.googleapis.com GET /PyPI/all.zip (R-N4c OSV offline database, PyPI ecosystem)
+- 2026-12-03T04:53:36Z registry-1.docker.io / auth.docker.io manifest library/python:3.12-slim (R-N1 resolve base digest)
+- 2026-12-03T04:54:22Z pypi.org GET /pypi/filelock/json, /pypi/setuptools/json (R-D3 release dates of the fixed versions)
+- 2026-12-03T04:54:41Z pypi.org / files.pythonhosted.org (R-D3 uv lock --upgrade-package filelock --upgrade-package setuptools; download.pytorch.org blocked in the container)
+- 2026-12-03T04:54:56Z pypi.org / files.pythonhosted.org (R-D3 retry after interpreter error; same operation)
+- 2026-12-03T04:55:15Z R-D3 STOPPED: uv required download.pytorch.org (not a section R destination; blocked in the container, connection refused, no request reached it). pyproject edit reverted; uv.lock unchanged.
+- 2026-12-03T04:55:53Z pypi.org / files.pythonhosted.org (R-N1b release build 1: locked wheels by hash; base and uv images by digest from the local store)
+- 2026-12-03T04:59:29Z pypi.org / files.pythonhosted.org (R-N1b release build 2, after clearing the build cache)
+- 2026-12-03T05:15:45Z pypi.org / files.pythonhosted.org (R-N1b hash-enforcement negative test: uv sync --frozen --no-cache on a scratch copy of the runtime-core lock with one tampered wheel hash)
+- 2026-12-03T05:16:18Z pypi.org / files.pythonhosted.org (R-N1b hash negative test, tampered run; the previous line's run was an untampered positive control)
+- Phase 6 (2026-12-03T05:34Z-07:10Z): no external network operation. Gate, AWS emulator (local container, loopback), Terraform fmt/validate/mocked test (no init, existing provider installs), lock check, fingerprints, digests and secret scans all ran locally.

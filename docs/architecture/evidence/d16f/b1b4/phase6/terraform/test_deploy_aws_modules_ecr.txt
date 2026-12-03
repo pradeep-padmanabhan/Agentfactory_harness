@@ -1,0 +1,7 @@
+tests\ecr.tftest.hcl... in progress
+  run "tags_are_immutable_and_only_the_pipeline_writes_images"... pass
+  run "the_push_restriction_is_mandatory"... pass
+tests\ecr.tftest.hcl... tearing down
+tests\ecr.tftest.hcl... pass
+
+Success! 2 passed, 0 failed.

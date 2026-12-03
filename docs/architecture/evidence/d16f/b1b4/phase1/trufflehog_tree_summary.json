@@ -1,0 +1,16 @@
+{
+  "findings": 1,
+  "by_detector": {
+    "GitHubOauth2": 1
+  },
+  "rows": [
+    {
+      "detector": "GitHubOauth2",
+      "verified": false,
+      "file": "docs/architecture/evidence/d16f/release_readiness/scans/trivy_runtime.json",
+      "line": 18888,
+      "commit": "",
+      "class": "false positive: public 40-hex OpenSSL commit SHA in a CVE reference URL (GitHubOauth2 pattern)"
+    }
+  ]
+}

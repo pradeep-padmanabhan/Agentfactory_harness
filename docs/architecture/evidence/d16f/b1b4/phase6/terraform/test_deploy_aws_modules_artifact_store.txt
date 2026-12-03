@@ -1,0 +1,10 @@
+tests\artifact_store.tftest.hcl... in progress
+  run "governance_locked_versioned_private_bucket"... pass
+  run "one_key_per_tenant_used_only_via_s3_with_that_tenants_context"... pass
+  run "bucket_policy_enforces_tls_prefixes_write_once_endpoint_and_retention"... pass
+  run "task_policies_are_least_privilege"... pass
+  run "unsafe_inputs_are_refused"... pass
+tests\artifact_store.tftest.hcl... tearing down
+tests\artifact_store.tftest.hcl... pass
+
+Success! 5 passed, 0 failed.

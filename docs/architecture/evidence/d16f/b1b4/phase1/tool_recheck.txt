@@ -1,0 +1,12 @@
+# Offline re-check of cached tools (2026-12-03T04:20:21Z)
+cosign: 0a5abb35f16b18266d6f3991cb69f8933c4449c1eafb475ae57bde554b273ddf expected 0a5abb35f16b18266d6f3991cb69f8933c4449c1eafb475ae57bde554b273ddf
+trufflehog archive: c09bf4660d3d38adb270932bb5cd58ee572867b315cf70dccfe3d217654016ea expected c09bf4660d3d38adb270932bb5cd58ee572867b315cf70dccfe3d217654016ea
+trufflehog.exe matches archive member: yes
+gitleaks.exe sha256 (archive not retained; recorded now): 17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c; version: 8.30.1
+trufflehog version: trufflehog 3.100.1
+cosign version: GitVersion:    v3.1.6
+present locally by digest: anchore/grype@sha256:2b09e7458fbaf87354998f0c8e3c66a9583ef46bf6a5f5c8b5f4f73d02a756d1
+present locally by digest: anchore/syft@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa
+present locally by digest: ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+present locally by digest: ghcr.io/astral-sh/uv@sha256:2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc
+present locally by digest: python@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b

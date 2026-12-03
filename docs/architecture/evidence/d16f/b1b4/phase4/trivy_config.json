@@ -1,0 +1,346 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.76.2"
+  },
+  "ReportID": "01a23a5e-9472-7712-8f87-9765cb7c45cb",
+  "CreatedAt": "2026-12-03T05:26:46.642467891Z",
+  "ArtifactID": "sha256:7c67179d9bb0919efaed3580f7fa5b8e625c9b07f6ff0f413146c5566281b923",
+  "ArtifactName": ".",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "<local clone origin>",
+    "Commit": "1b873344cbc802d62b540b0303a5b98e242b0d79",
+    "CommitMsg": "D16F: B7 final acceptance and B1-B5 execution planning (AR-20261203-B7-CLOSURE-01)\n\nDocumentation only; no code, workflow, lock or Terraform change.\n\n- B7 accepted and closed for local development on d97f4f9 / aa0cff2\n  (B7 report, F7 consolidated acceptance, readiness plan blocker table).\n- Readiness plan: consolidated B1-B4 execution sequence with decisions,\n  dependencies, approval classes and effort (s15); B5 dependency matrix (s16);\n  observation register O-1..O-8 (s17); blockers and acceptance criteria (s18);\n  proposed next execution approval (s19).\n- Release readiness request: refreshed download request s.R (requested, not\n  authorised; nothing downloaded).\n- Toolchain approvals status corrected; AI security matrix tracking note.\n\nNot pushed. Container security gate remains FAILED.\n\nCo-Authored-By: Claude Opus 5.5 \u003cnoreply@anthropic.com\u003e",
+    "Author": "Pradeep P \u003cpradeep.p@panasatech.com\u003e",
+    "Committer": "Pradeep P \u003cpradeep.p@panasatech.com\u003e"
+  },
+  "Results": [
+    {
+      "Target": "control-plane/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "decision-authority/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/agent-runtime-example",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/cicd-logging",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 18,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/cicd-workload",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 18,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/logging",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 26,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/network",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 32,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/platform",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 52,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/security-evidence",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/security-keys",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 18,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/security-trust",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 18,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/state",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/state/main.tf",
+      "Class": "config",
+      "Type": "terraform"
+    },
+    {
+      "Target": "deploy/aws/environments/nonprod/tenant-runtime",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/aws/modules/artifact_store/main.tf",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 0,
+        "Failures": 1
+      },
+      "Misconfigurations": [
+        {
+          "Type": "Terraform Security Check",
+          "ID": "AWS-0132",
+          "Title": "S3 encryption should use Customer Managed Keys",
+          "Description": "Encryption using AWS keys provides protection for your S3 buckets. To gain greater control over encryption, such as key rotation, access policies, and auditability, use customer managed keys (CMKs) with SSE-KMS.\nNote that SSE-KMS is not supported for S3 server access logging destination buckets; in such cases, use SSE-S3 instead.\n",
+          "Message": "Bucket does not encrypt data with a customer managed key.",
+          "Namespace": "builtin.aws.s3.aws0132",
+          "Query": "data.builtin.aws.s3.aws0132.deny",
+          "Resolution": "Use SSE-KMS with a customer managed key (CMK)",
+          "Severity": "HIGH",
+          "PrimaryURL": "https://avd.aquasec.com/misconfig/aws-0132",
+          "References": [
+            "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-encryption.html",
+            "https://avd.aquasec.com/misconfig/aws-0132"
+          ],
+          "Status": "FAIL",
+          "CauseMetadata": {
+            "Resource": "module.artifact_store",
+            "Provider": "AWS",
+            "Service": "s3",
+            "StartLine": 196,
+            "EndLine": 204,
+            "Code": {
+              "Lines": [
+                {
+                  "Number": 196,
+                  "Content": "resource \"aws_s3_bucket_server_side_encryption_configuration\" \"artifacts\" {",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "\u001b[38;5;33mresource\u001b[0m \u001b[38;5;37m\"aws_s3_bucket_server_side_encryption_configuration\"\u001b[0m \u001b[38;5;37m\"artifacts\"\u001b[0m {",
+                  "FirstCause": true,
+                  "LastCause": false
+                },
+                {
+                  "Number": 197,
+                  "Content": "  bucket = aws_s3_bucket.artifacts.id",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "  \u001b[38;5;245mbucket\u001b[0m = aws_s3_bucket.artifacts.id",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 198,
+                  "Content": "  rule {",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "  rule {",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 199,
+                  "Content": "    apply_server_side_encryption_by_default {",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "    apply_server_side_encryption_by_default {",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 200,
+                  "Content": "      sse_algorithm = \"aws:kms\" # every object names its TENANT's key (enforced below)",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "      \u001b[38;5;245msse_algorithm\u001b[0m = \u001b[38;5;37m\"aws:kms\"\u001b[0m\u001b[38;5;239m # every object names its TENANT's key (enforced below)",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 201,
+                  "Content": "    }",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "\u001b[0m    }",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 202,
+                  "Content": "    bucket_key_enabled = true",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "    \u001b[38;5;245mbucket_key_enabled\u001b[0m = \u001b[38;5;166mtrue",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 203,
+                  "Content": "  }",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "\u001b[0m  }",
+                  "FirstCause": false,
+                  "LastCause": false
+                },
+                {
+                  "Number": 204,
+                  "Content": "}",
+                  "IsCause": true,
+                  "Annotation": "",
+                  "Truncated": false,
+                  "Highlighted": "}",
+                  "FirstCause": false,
+                  "LastCause": true
+                }
+              ]
+            },
+            "Occurrences": [
+              {
+                "Resource": "module.artifact_store",
+                "Filename": "deploy/aws/environments/nonprod/platform/main.tf",
+                "Location": {
+                  "StartLine": 236,
+                  "EndLine": 245
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "Target": "deploy/aws/modules/audit_bucket/main.tf",
+      "Class": "config",
+      "Type": "terraform"
+    },
+    {
+      "Target": "deploy/aws/modules/clamav_mirror/main.tf",
+      "Class": "config",
+      "Type": "terraform"
+    },
+    {
+      "Target": "deploy/aws/modules/database/main.tf",
+      "Class": "config",
+      "Type": "terraform"
+    },
+    {
+      "Target": "deploy/aws/modules/revocation_ledger/main.tf",
+      "Class": "config",
+      "Type": "terraform"
+    },
+    {
+      "Target": "deploy/local/aws-emulator/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "docs/architecture/evidence/d16e/g2_containers/base_review/variants/Dockerfile.distroless-cc",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "docs/architecture/evidence/d16e/g2_containers/base_review/variants/Dockerfile.slim-nopip",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "docs/architecture/evidence/d16f/f7_container/Dockerfile.profile-overlay",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "runtime/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    }
+  ]
+}

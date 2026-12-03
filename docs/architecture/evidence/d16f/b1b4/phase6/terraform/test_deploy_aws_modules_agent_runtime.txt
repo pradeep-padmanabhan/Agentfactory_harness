@@ -1,0 +1,8 @@
+tests\agent_runtime.tftest.hcl... in progress
+  run "an_agent_is_one_small_service_on_shared_infrastructure"... pass
+  run "an_approved_window_sets_the_switch_in_nonprod_only_with_its_reference"... pass
+  run "a_tag_is_never_deployed"... pass
+tests\agent_runtime.tftest.hcl... tearing down
+tests\agent_runtime.tftest.hcl... pass
+
+Success! 3 passed, 0 failed.

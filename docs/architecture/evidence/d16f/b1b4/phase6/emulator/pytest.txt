@@ -1,0 +1,24 @@
+.E.....................................................s................ [  9%]
+........................................................................ [ 18%]
+........................................................................ [ 27%]
+........................................................................ [ 37%]
+...................sssssssssss.......................................... [ 46%]
+........................................................................ [ 55%]
+..............................sss..............ss....................... [ 64%]
+........................................................................ [ 74%]
+........................................................................ [ 83%]
+......................................................sssssss........... [ 92%]
+.........................................................                [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_revocation_during_execution_blocks_the_next_tool_call _
+docker run failed: nse from daemon: Conflict. The container name "/panasa-aws-emulator-test-9311" is already in use by container "3499127df50751a6a3faf9ee5c6264b75ce8d2655e8414ff5e744ff6d724d096". You have to remove (or rename) that container to be able to reuse that name.
+
+Run 'docker run --help' for more information
+
+During handling of the above exception, another exception occurred:
+AWS_TEST_BACKEND=emulator selected but unavailable: docker run failed: nse from daemon: Conflict. The container name "/panasa-aws-emulator-test-9311" is already in use by container "3499127df50751a6a3faf9ee5c6264b75ce8d2655e8414ff5e744ff6d724d096". You have to remove (or rename) that container to be able to reuse that name.
+
+Run 'docker run --help' for more information
+=========================== short test summary info ===========================
+ERROR tests/test_activation_runtime.py::test_revocation_during_execution_blocks_the_next_tool_call
+752 passed, 24 skipped, 1 error in 763.07s (0:12:43)
