@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Dataset bytes are digest-pinned by their manifests: never normalise them.
+datasets/** -text

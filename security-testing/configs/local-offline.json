@@ -1,0 +1,7 @@
+{
+  "name": "local-offline",
+  "environment_class": "local",
+  "offline": true,
+  "target_base_url": null,
+  "allow_non_loopback": false
+}

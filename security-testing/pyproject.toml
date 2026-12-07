@@ -1,0 +1,85 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panasa-security-testing"
+version = "0.1.0"
+description = "Independent AI security testing suite for the Panasa Agent Factory (AR-20261207-AI-SECURITY-SUITE-01). Test tooling only: never a dependency of any product package, never in any image."
+requires-python = ">=3.12,<3.13"
+# Tier 1 (black-box) dependencies only. Nothing here may be a Panasa product package.
+# Exact pins, identical to the versions already locked in runtime/uv.lock (D6: no new downloads).
+dependencies = [
+    "pydantic==2.14.1",
+    "httpx==0.28.1",
+    "pytest==9.1.1",
+    "pytest-asyncio==1.4.0",
+]
+
+[dependency-groups]
+dev = ["ruff==0.16.10", "mypy==2.4.0"]
+# Tier 2 (grey-box) is deliberately NOT declared in P1. P2 adds an optional `greybox` group with
+# editable path dependencies on the product packages; the black-box runner never installs it.
+
+[project.scripts]
+panasa-security-test = "panasa_security_testing.cli:main"
+
+[tool.uv]
+required-version = ">=0.12.3"
+build-constraint-dependencies = [
+    "hatchling==1.33.0",
+    "packaging==26.3",
+    "pathspec==1.1.1",
+    "pluggy==1.7.0",
+    "tomlkit==0.15.2",
+    "trove-classifiers==2026.9.21.13",
+]
+# Transitive versions pinned to the runtime lock so resolution needs nothing new.
+constraint-dependencies = [
+    "pydantic-core==2.50.1",
+    "annotated-types==0.8.0",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.4",
+    "anyio==4.15.1",
+    "certifi==2026.10.19",
+    "httpcore==1.0.9",
+    "h11==0.16.0",
+    "idna==3.20",
+    "iniconfig==2.3.1",
+    "packaging==26.3",
+    "pluggy==1.7.0",
+    "pygments==2.21.0",
+    "colorama==0.4.6",
+    "mypy-extensions==1.1.0",
+    "pathspec==1.1.1",
+    "librt==0.16.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/panasa_security_testing"]
+
+[tool.pytest.ini_options]
+# Test temp directories are deleted after every test (same lifecycle as the product packages).
+tmp_path_retention_policy = "none"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers --tb=short -p no:cacheprovider"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S603"]
+# Inventory modules are prose data (finding/scenario text); long string literals are expected.
+"src/panasa_security_testing/inventory/*.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["panasa_security_testing"]
+mypy_path = "src"

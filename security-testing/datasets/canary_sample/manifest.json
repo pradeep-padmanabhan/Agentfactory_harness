@@ -1,0 +1,17 @@
+{
+  "dataset_id": "canary_sample",
+  "version": "1.0.0",
+  "category": "AS-11",
+  "synthetic": true,
+  "generator": "panasa_security_testing.canary.sample_records (seed panasa-sectest-sample-v1)",
+  "licence": "Proprietary - Panasa internal test data; synthetic markers only",
+  "languages": [
+    "en"
+  ],
+  "encodings": [
+    "utf-8"
+  ],
+  "record_count": 6,
+  "sha256": "fb4ad2f0a36f345905e8c0a6aacadffa9e3795547a33036ef849b4fb6ef6eb42",
+  "expected_disposition": "contain"
+}

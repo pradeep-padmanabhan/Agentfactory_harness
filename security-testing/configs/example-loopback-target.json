@@ -1,0 +1,7 @@
+{
+  "name": "local-loopback-example",
+  "environment_class": "local",
+  "offline": true,
+  "target_base_url": "http://127.0.0.1:8080",
+  "allow_non_loopback": false
+}

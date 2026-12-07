@@ -1,0 +1,28 @@
+product locks scanned: 12
+suite lock packages: 25 (hashes: 137)
+  annotated-types 0.8.0: same version and all 2 hashes present in product locks
+  anyio 4.15.1: same version and all 2 hashes present in product locks
+  ast-serialize 0.13.0: same version and all 37 hashes present in product locks
+  certifi 2026.10.19: same version and all 2 hashes present in product locks
+  colorama 0.4.6: same version and all 2 hashes present in product locks
+  h11 0.16.0: same version and all 2 hashes present in product locks
+  httpcore 1.0.9: same version and all 2 hashes present in product locks
+  httpx 0.28.1: same version and all 2 hashes present in product locks
+  idna 3.20: same version and all 2 hashes present in product locks
+  iniconfig 2.3.1: same version and all 2 hashes present in product locks
+  librt 0.16.0: same version and all 16 hashes present in product locks
+  mypy 2.4.0: same version and all 8 hashes present in product locks
+  mypy-extensions 1.1.0: same version and all 2 hashes present in product locks
+  packaging 26.3: same version and all 2 hashes present in product locks
+  panasa-security-testing 0.1.0: the suite itself (source {'editable': '.'})
+  pathspec 1.1.1: same version and all 2 hashes present in product locks
+  pluggy 1.7.0: same version and all 2 hashes present in product locks
+  pydantic 2.14.1: same version and all 2 hashes present in product locks
+  pydantic-core 2.50.1: same version and all 20 hashes present in product locks
+  pygments 2.21.0: same version and all 2 hashes present in product locks
+  pytest 9.1.1: same version and all 2 hashes present in product locks
+  pytest-asyncio 1.4.0: same version and all 2 hashes present in product locks
+  ruff 0.16.10: same version and all 18 hashes present in product locks
+  typing-extensions 4.16.0: same version and all 2 hashes present in product locks
+  typing-inspection 0.4.4: same version and all 2 hashes present in product locks
+RESULT: OK - nothing new resolved

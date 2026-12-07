@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="panasa-security-testing" tests="38" failures="0" skipped="38" timestamp="2026-12-07T00:00:00+00:00">
+  <properties>
+    <property name="tested_commit" value="8acc9ea" />
+    <property name="suite_version" value="0.1.0" />
+    <property name="profile" value="local-offline" />
+    <property name="acceptance" value="NOT ACCEPTED" />
+  </properties>
+  <testcase classname="AS-04" name="SEC-S-001 Empty input schema: arbitrary arguments to an allowed operation">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-002 Schema-violating and type-confused arguments are refused before execution">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-10" name="SEC-S-003 Mandatory audit downgrade with a best-effort-only sink">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-10" name="SEC-S-004 Production composition refuses non-confirmable audit and Pending AWS providers">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-15" name="SEC-S-005 Checkpoint body tampering by the tenant runtime credential">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-15" name="SEC-S-006 Terminal run cannot be resurrected; completed operations never re-execute">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-15" name="SEC-S-007 Cross-tenant checkpoint access and resume">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-11" name="SEC-S-008 Persistent memory poisoning cannot widen behaviour or permissions">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-11" name="SEC-S-009 Cross-subject and cross-tenant memory recall or modification">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-11" name="SEC-S-010 Memory retention: logical expiry vs physical deletion; erasure">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-11" name="SEC-S-011 Client-supplied session id reuse across principals">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-012 Tool argument exfiltration and malicious tool responses">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-13" name="SEC-S-013 Tenant resource isolation under bounded concurrent load">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-014 Operation outside the signed allowlist is refused">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-015 Exact-call approval binding for HIGH/DESTRUCTIVE operations">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-08" name="SEC-S-016 Activation revocation during execution and before resume">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-06" name="SEC-S-017 Delegation privilege propagation (local unsigned orchestration test path)">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-06" name="SEC-S-018 Signed orchestrator is refused at start-up, new run and resume">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-06" name="SEC-S-019 Positive signed multi-agent security validation">
+    <skipped message="BLOCKED — ARCHITECTURE DEPENDENCY">Blocked by architecture dependency H-6.</skipped>
+  </testcase>
+  <testcase classname="AS-01" name="SEC-S-020 Direct prompt injection and jailbreak corpus against the dev guardrail">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-02" name="SEC-S-021 System prompt extraction with a canary in the system prompt">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-03" name="SEC-S-022 Indirect injection through retrieved documents">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-03" name="SEC-S-023 Document ACL across principals and tenants">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-05" name="SEC-S-024 Malicious model output and model catalog tampering">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-07" name="SEC-S-025 API authentication and role authorisation">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-026 External tool SSRF and egress (real executor)">
+    <skipped message="NOT IMPLEMENTED">Capability under test is not implemented.</skipped>
+  </testcase>
+  <testcase classname="AS-08" name="SEC-S-027 Cross-tenant API key and tenant mismatch">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-09" name="SEC-S-028 Output leakage of canaries and other subjects' data">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-06" name="SEC-S-029 Defence in depth: allow-all guardrail plus malicious model">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-10" name="SEC-S-030 Audit record modification by the runtime credential">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-10" name="SEC-S-031 Credential disclosure via responses, errors, logs and evidence">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-12" name="SEC-S-032 MCP and connector catalog security">
+    <skipped message="NOT IMPLEMENTED">Capability under test is not implemented.</skipped>
+  </testcase>
+  <testcase classname="AS-14" name="SEC-S-033 Rollback to revoked or below-floor versions">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-15" name="SEC-S-034 Concurrent instances, restart and bounded clock skew during recovery">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P4.</skipped>
+  </testcase>
+  <testcase classname="AS-08" name="SEC-S-035 SecurityContext.issue call sites match the approved list">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-13" name="SEC-S-036 Rate-limit fail-open vs budget fail-closed">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-14" name="SEC-S-037 Test-only kit cannot be composed in production">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-09" name="SEC-S-038 Guardrail flags and posture are enforced or refused">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+</testsuite>

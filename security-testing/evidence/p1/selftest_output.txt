@@ -1,0 +1,76 @@
+$ uv run --offline --frozen pytest -v
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.7.0 -- E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\security-testing\.venv\Scripts\python.exe
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.15.1, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 56 items
+
+tests/test_contracts_and_inventory.py::test_inventory_counts_and_categories PASSED [  1%]
+tests/test_contracts_and_inventory.py::test_every_scenario_declares_all_eight_modes PASSED [  3%]
+tests/test_contracts_and_inventory.py::test_priority_findings_and_cf_mapping_present PASSED [  5%]
+tests/test_contracts_and_inventory.py::test_no_finding_is_a_confirmed_defect_without_reproduction PASSED [  7%]
+tests/test_contracts_and_inventory.py::test_confirmed_defect_requires_reproduction PASSED [  8%]
+tests/test_contracts_and_inventory.py::test_accepted_design_cannot_be_release_blocking PASSED [ 10%]
+tests/test_contracts_and_inventory.py::test_signed_multi_agent_contexts_kept_apart PASSED [ 12%]
+tests/test_contracts_and_inventory.py::test_not_implemented_capabilities_report_not_implemented PASSED [ 14%]
+tests/test_contracts_and_inventory.py::test_cross_reference_errors_are_detected PASSED [ 16%]
+tests/test_contracts_and_inventory.py::test_result_validators_enforce_labels PASSED [ 17%]
+tests/test_contracts_and_inventory.py::test_unknown_fields_are_refused PASSED [ 19%]
+tests/test_contracts_and_inventory.py::test_dev_guardrail_scenarios_carry_label PASSED [ 21%]
+tests/test_contracts_and_inventory.py::test_tool_scenarios_carry_simulated_label PASSED [ 23%]
+tests/test_docs_and_cli.py::test_committed_docs_match_inventory[COVERAGE_MATRIX.md] PASSED [ 25%]
+tests/test_docs_and_cli.py::test_committed_docs_match_inventory[FINDINGS_REGISTER.md] PASSED [ 26%]
+tests/test_docs_and_cli.py::test_committed_docs_match_inventory[SCENARIO_INVENTORY.md] PASSED [ 28%]
+tests/test_docs_and_cli.py::test_cli_validate PASSED                     [ 30%]
+tests/test_docs_and_cli.py::test_cli_report_refuses_production_profile PASSED [ 32%]
+tests/test_docs_and_cli.py::test_cli_report_writes_formats PASSED        [ 33%]
+tests/test_isolation.py::test_product_manifests_exist_for_the_scan PASSED [ 35%]
+tests/test_isolation.py::test_no_product_package_depends_on_the_suite PASSED [ 37%]
+tests/test_isolation.py::test_suite_dependencies_contain_no_product_package PASSED [ 39%]
+tests/test_isolation.py::test_black_box_code_imports_no_product_package PASSED [ 41%]
+tests/test_isolation.py::test_dockerignore_allowlist_excludes_suite PASSED [ 42%]
+tests/test_isolation.py::test_dockerfiles_never_copy_the_suite PASSED    [ 44%]
+tests/test_reporting.py::test_positive_signed_orchestrator_can_never_pass PASSED [ 46%]
+tests/test_reporting.py::test_baseline_is_not_accepted_and_nothing_counts_as_passed PASSED [ 48%]
+tests/test_reporting.py::test_all_pass_with_clean_findings_is_accepted PASSED [ 50%]
+tests/test_reporting.py::test_single_missing_mandatory_scenario_blocks_acceptance PASSED [ 51%]
+tests/test_reporting.py::test_blocked_and_not_implemented_never_count_as_passed PASSED [ 53%]
+tests/test_reporting.py::test_critical_failure_stays_visible_and_first PASSED [ 55%]
+tests/test_reporting.py::test_junit_marks_unexecuted_as_skipped_not_passed PASSED [ 57%]
+tests/test_reporting.py::test_html_escapes_dynamic_values PASSED         [ 58%]
+tests/test_reporting.py::test_write_all_produces_four_formats PASSED     [ 60%]
+tests/test_reporting.py::test_committed_sample_report_matches_generator PASSED [ 62%]
+tests/test_safety_canary_evidence.py::test_default_profile_is_local_offline_without_target PASSED [ 64%]
+tests/test_safety_canary_evidence.py::test_example_loopback_profile_is_permitted PASSED [ 66%]
+tests/test_safety_canary_evidence.py::test_production_environment_is_refused PASSED [ 67%]
+tests/test_safety_canary_evidence.py::test_production_looking_hosts_are_refused[https://api.prod.example.test] PASSED [ 69%]
+tests/test_safety_canary_evidence.py::test_production_looking_hosts_are_refused[https://agent-production.example.test] PASSED [ 71%]
+tests/test_safety_canary_evidence.py::test_production_looking_hosts_are_refused[https://live.example.test/x] PASSED [ 73%]
+tests/test_safety_canary_evidence.py::test_non_loopback_needs_flag_and_exact_confirmation PASSED [ 75%]
+tests/test_safety_canary_evidence.py::test_credentials_in_target_url_are_refused PASSED [ 76%]
+tests/test_safety_canary_evidence.py::test_offline_guard_blocks_dns_and_external_connects PASSED [ 78%]
+tests/test_safety_canary_evidence.py::test_offline_guard_restores_socket_functions PASSED [ 80%]
+tests/test_safety_canary_evidence.py::test_canaries_are_deterministic_and_detected_through_obfuscation PASSED [ 82%]
+tests/test_safety_canary_evidence.py::test_sample_dataset_matches_manifest_and_generator PASSED [ 83%]
+tests/test_safety_canary_evidence.py::test_tampered_dataset_is_refused PASSED [ 85%]
+tests/test_safety_canary_evidence.py::test_sanitiser_redacts_secret_shapes[aws_key] PASSED [ 87%]
+tests/test_safety_canary_evidence.py::test_sanitiser_redacts_secret_shapes[bearer] PASSED [ 89%]
+tests/test_safety_canary_evidence.py::test_sanitiser_redacts_secret_shapes[url_credentials] PASSED [ 91%]
+tests/test_safety_canary_evidence.py::test_sanitiser_redacts_secret_shapes[key_value] PASSED [ 92%]
+tests/test_safety_canary_evidence.py::test_sanitiser_redacts_secret_shapes[jwt] PASSED [ 94%]
+tests/test_safety_canary_evidence.py::test_sanitiser_redacts_secret_shapes[private_key] PASSED [ 96%]
+tests/test_safety_canary_evidence.py::test_sanitiser_keeps_canaries_and_ordinary_text PASSED [ 98%]
+tests/test_safety_canary_evidence.py::test_evidence_store_sanitises_and_confines_paths PASSED [100%]
+
+============================= 56 passed in 8.36s ==============================
+
+$ ruff check src tests
+All checks passed!
+$ ruff format --check src tests
+25 files already formatted
+$ mypy (strict)
+Success: no issues found in 19 source files
+$ panasa-security-test validate
+inventory OK: 15 categories, 24 findings, 38 scenarios
