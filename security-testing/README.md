@@ -1,4 +1,4 @@
-# Panasa AI Security Testing Suite (P1 foundation)
+# Panasa AI Security Testing Suite (P1 foundation, P2 grey-box)
 
 An independent security testing project for the Panasa Agent Factory
 (AR-20261207-AI-SECURITY-SUITE-01). It is test tooling only:
@@ -6,18 +6,31 @@ An independent security testing project for the Panasa Agent Factory
 - No product package depends on it, and it is not copied into any product image.
 - It has its own `pyproject.toml`, `uv.lock` and `.venv`.
 - Tier 1 (black-box) code imports no Panasa product package, so it can test different
-  released versions. Tier 2 (grey-box) is optional and arrives in P2.
+  released versions.
+- Tier 2 (grey-box, P2) lives only in `panasa_security_testing.greybox` and `tests/greybox`, behind
+  the optional `greybox` dependency group (editable product path dependencies, resolved offline).
 
-**Scope of P1.** P1 sets up structure, contracts, the inventory, reporting and self-tests. It
-runs **no attack scenarios** and **validates no security control**. Every scenario reports
-`NOT EXECUTED`, `NOT IMPLEMENTED` or `BLOCKED`, and overall acceptance is `NOT ACCEPTED`.
+**Scope of P1.** Structure, contracts, inventory, reporting and self-tests. No attack scenarios.
+
+**Scope of P2** (AR-20261208-AI-SECURITY-P2-01). The grey-box tier assembles the actual runtime
+in process (`compose_runtime` + `create_app`) and attacks it with scripted malicious models, a
+permissive guardrail, simulated tools, a simulated ledger and controlled faults, against a
+disposable PostgreSQL container. Side effects, audit rows and database state are verified
+independently of the runtime's own responses. Results are recorded as checks
+(`out/greybox-results/checks.jsonl`) and merged into the reports with `--greybox-results`. The
+pytest exit status reports executor validity; the security outcome is the recorded result.
+Simulated tools never validate network security, the development regex guardrail never
+validates a production guardrail, and positive signed multi-agent remains
+`BLOCKED — ARCHITECTURE DEPENDENCY` (H-6).
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
 | `src/panasa_security_testing/contracts/` | Versioned scenario, finding, coverage, dataset and result schemas (schema v1) |
-| `src/panasa_security_testing/inventory/` | AS-01..AS-15 coverage, candidate findings register (SEC-F01..F24), scenarios (SEC-S-001..038) |
+| `src/panasa_security_testing/inventory/` | AS-01..AS-15 coverage, findings register (SEC-F01..F26), scenarios (SEC-S-001..038) |
+| `src/panasa_security_testing/greybox/` | Tier 2: disposable PostgreSQL, assembled runtime, adversaries, simulators, fault injection, result recording |
+| `tests/greybox/` | Tier 2 scenario executors (P2) |
 | `src/panasa_security_testing/adapters.py` | Black-box and grey-box adapter contracts (Protocols only in P1) |
 | `src/panasa_security_testing/runner.py` | Basic runner; scenarios without an executor report their baseline status |
 | `src/panasa_security_testing/reporting/` | Acceptance logic plus JSON, JUnit, Markdown and HTML renderers |
@@ -27,7 +40,7 @@ runs **no attack scenarios** and **validates no security control**. Every scenar
 | `configs/` | `local-offline` default profile and a loopback example |
 | `datasets/canary_sample/` | Synthetic canary dataset plus its digest-pinned manifest |
 | `docs/` | Generated coverage matrix, findings register and scenario inventory |
-| `evidence/` | Sample report and P1 self-test and isolation evidence |
+| `evidence/` | Sample report; P1 and P2 evidence (`evidence/p2/`) |
 
 ## Use (offline)
 
@@ -35,12 +48,24 @@ runs **no attack scenarios** and **validates no security control**. Every scenar
 cd security-testing
 export UV_PYTHON_DOWNLOADS=never
 uv sync --offline --frozen
-uv run --offline --frozen pytest                      # self-tests (they run under the offline guard)
+uv run --offline --frozen pytest --ignore=tests/greybox   # self-tests (offline guard)
 uv run --offline --frozen ruff check src tests
-uv run --offline --frozen mypy
+uv run --offline --frozen mypy src --exclude 'greybox[\/](?!results\.py|__init__\.py)'
 uv run --offline --frozen panasa-security-test validate
 uv run --offline --frozen panasa-security-test docs   # regenerate docs/ from the inventory
 uv run --offline --frozen panasa-security-test report --out out/
+```
+
+Grey-box tier (P2; needs a local Docker engine and the existing local PostgreSQL image, never
+the persistent database):
+
+```bash
+export UV_PROJECT_ENVIRONMENT=.venv-greybox
+uv sync --offline --frozen --group greybox
+export PANASA_SECTEST_RESULTS="$PWD/out/greybox-results"   # start from an empty directory
+uv run --offline --frozen pytest tests/greybox             # writes checks.jsonl and cleanup.json
+uv run --offline --frozen mypy src
+uv run --offline --frozen panasa-security-test report --out out/p2 --greybox-results out/greybox-results/checks.jsonl
 ```
 
 ## Safety rules

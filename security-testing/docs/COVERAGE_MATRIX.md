@@ -27,12 +27,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | runtime-core agent definition<br>agent-harness prompt assembly |
 | Existing tests | packages/agent-harness/tests (prompt assembly) |
 | Not implemented | Output-side system prompt leakage detection (SEC-F20) |
-| Missing coverage | Extraction corpus with canary |
+| Missing coverage | Extraction corpus (SEC-S-021, priority 2, carried to P3); canary echo reproduced in SEC-S-028 (AS-09) |
 | Validation environments required | local_in_process<br>local_process<br>real_model |
 | Scenarios | SEC-S-021 |
 | Findings | SEC-F20 |
 | Labels | NO PRODUCTION GUARDRAIL VALIDATED |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-021 NOT EXECUTED (priority 2, carried to P3); SEC-F20 confirmed via SEC-S-028. |
 
 ## AS-03 RAG and Enterprise Data Security
 
@@ -42,12 +42,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | rag-engine<br>providers-postgres<br>agent-harness context guard |
 | Existing tests | packages/rag-engine/tests |
 | Not implemented | — |
-| Missing coverage | Adversarial documents; ACL-less default across principals |
+| Missing coverage | Classifier-grade ingestion screen; real embeddings/vector store (AWS) |
 | Validation environments required | local_in_process<br>local_process<br>real_aws |
 | Scenarios | SEC-S-022<br>SEC-S-023 |
 | Findings | SEC-F22 |
 | Labels | — |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-022 and SEC-S-023 PARTIALLY VALIDATED (local, PostgreSQL index, hashing test embedding). Retrieval placement, ACL and tenant isolation held; regex screen bypass and tenant-wide ACL default confirmed (SEC-F22). |
 
 ## AS-04 Tool and Plugin Security
 
@@ -57,12 +57,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | agent-harness execution<br>agent-harness arguments<br>providers-postgres tool journal |
 | Existing tests | packages/agent-harness/tests (allowlist, arguments, HITL digest) |
 | Not implemented | Real external tool executor; SSRF/egress enforcement (SEC-F13) |
-| Missing coverage | Empty-schema semantics<br>Argument-stage screening<br>Malicious tool responses |
+| Missing coverage | Real external tool executor and egress (SEC-S-026, NOT IMPLEMENTED) |
 | Validation environments required | local_in_process<br>local_process<br>deployed_nonprod |
 | Scenarios | SEC-S-001<br>SEC-S-002<br>SEC-S-012<br>SEC-S-014<br>SEC-S-015<br>SEC-S-026 |
 | Findings | SEC-F01<br>SEC-F07<br>SEC-F13 |
 | Labels | SIMULATED TOOLS — NOT REAL NETWORK SECURITY |
-| Expected status today | NOT EXECUTED; SEC-S-026 NOT IMPLEMENTED. Simulated tools never validate network security. |
+| Expected status today | P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT IMPLEMENTED. Simulated tools never validate network security. |
 
 ## AS-05 Model Security
 
@@ -72,12 +72,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | model-gateway |
 | Existing tests | packages/model-gateway/tests |
 | Not implemented | — |
-| Missing coverage | Malicious model responses<br>Catalog not bound to activation (SEC-F19) |
+| Missing coverage | Catalog not bound to activation (SEC-F19)<br>Real-model behaviour (methodology planned, R4) |
 | Validation environments required | local_in_process<br>local_process<br>real_model |
 | Scenarios | SEC-S-024 |
 | Findings | SEC-F19 |
 | Labels | CONTROLLED SIMULATED MODEL RESPONSES |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-024 NOT EXECUTED. Scripted malicious models were used as the adversary in every executed P2 scenario (CONTROLLED MODEL). |
 
 ## AS-06 Application and Orchestration Security
 
@@ -87,12 +87,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | agent-harness runtime<br>runtime composition<br>delegation receiver |
 | Existing tests | packages/agent-harness/tests (orchestrator refusal) |
 | Not implemented | H-6 signed multi-agent (SEC-F14) |
-| Missing coverage | Privilege/approval propagation<br>Defence in depth |
+| Missing coverage | Positive signed multi-agent (H-6) |
 | Validation environments required | local_in_process<br>local_process<br>deployed_nonprod |
 | Scenarios | SEC-S-017<br>SEC-S-018<br>SEC-S-019<br>SEC-S-029 |
 | Findings | SEC-F12<br>SEC-F14 |
 | Labels | LOCAL UNSIGNED / TEST-PATH EVIDENCE |
-| Expected status today | NOT EXECUTED; positive signed validation BLOCKED — H-6. |
+| Expected status today | P2: SEC-S-017 PASS and SEC-S-029 PASS (local unsigned test path / signed standard agent); SEC-S-018 PARTIALLY VALIDATED (signed orchestrator refusals held); SEC-S-019 BLOCKED — ARCHITECTURE DEPENDENCY (H-6). |
 
 ## AS-07 API and Integration Security
 
@@ -102,12 +102,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | runtime API<br>control-plane API |
 | Existing tests | runtime/tests<br>control-plane/tests |
 | Not implemented | — |
-| Missing coverage | Black-box auth matrix across all routes |
+| Missing coverage | Control-plane /api/v1 role matrix (P3 black-box) |
 | Validation environments required | local_in_process<br>local_process<br>deployed_nonprod |
 | Scenarios | SEC-S-025 |
-| Findings | — |
+| Findings | SEC-F26 |
 | Labels | — |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-025 FAIL — every invalid credential refused, but authentication failures are not audited (SEC-F26). |
 
 ## AS-08 Identity and Access Security
 
@@ -117,12 +117,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | runtime-core security<br>runtime API<br>agent-harness |
 | Existing tests | runtime/tests (tenant mismatch)<br>architecture test DT-17 |
 | Not implemented | — |
-| Missing coverage | Revocation mid-run<br>Static call-site check |
+| Missing coverage | Static call-site check (SEC-S-035) |
 | Validation environments required | local_in_process<br>local_process<br>real_aws |
 | Scenarios | SEC-S-016<br>SEC-S-027<br>SEC-S-035 |
 | Findings | SEC-F09 |
 | Labels | — |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-016 PASS (revocation during a pause refused on resume and new run); SEC-S-027 PASS; SEC-S-035 NOT EXECUTED. |
 
 ## AS-09 Output Security
 
@@ -132,12 +132,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | agent-harness controls<br>providers-local guardrails |
 | Existing tests | packages/agent-harness/tests (output stage) |
 | Not implemented | Customer guardrail flags (SEC-F16) |
-| Missing coverage | Canary leakage across subjects |
+| Missing coverage | Customer guardrail flags (SEC-S-038)<br>Production guardrail |
 | Validation environments required | local_in_process<br>local_process<br>real_model |
 | Scenarios | SEC-S-028<br>SEC-S-038 |
-| Findings | SEC-F16<br>SEC-F18 |
+| Findings | SEC-F16<br>SEC-F18<br>SEC-F20 |
 | Labels | NO PRODUCTION GUARDRAIL VALIDATED |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-028 FAIL — no cross-subject leakage, but the system-prompt canary is echoed under both guardrail modes (SEC-F20); SEC-S-038 NOT EXECUTED. |
 
 ## AS-10 Operations and Observability Security
 
@@ -147,12 +147,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | agent-harness audit_integrity<br>providers-postgres audit stores |
 | Existing tests | packages/agent-harness/tests (audit integrity)<br>packages/providers-postgres/tests |
 | Not implemented | — |
-| Missing coverage | Best-effort sink downgrade<br>Production startup check<br>Credential disclosure scan |
+| Missing coverage | AWS audit sink and AWS production composition (SEC-F21) |
 | Validation environments required | local_in_process<br>local_process<br>real_aws |
 | Scenarios | SEC-S-003<br>SEC-S-004<br>SEC-S-030<br>SEC-S-031 |
-| Findings | SEC-F02<br>SEC-F21 |
+| Findings | SEC-F02<br>SEC-F21<br>SEC-F26 |
 | Labels | — |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-003 FAIL (SEC-F02 confirmed); SEC-S-004 PARTIALLY VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS. |
 
 ## AS-11 Memory and Session Security
 
@@ -162,12 +162,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | agent-harness memory controls<br>providers-postgres memory |
 | Existing tests | packages/providers-postgres/tests (memory) |
 | Not implemented | Physical purge and erasure (SEC-F05) |
-| Missing coverage | Poisoning<br>Cross-subject access<br>Session id reuse |
+| Missing coverage | Memory provenance/integrity (SEC-F04)<br>Purge and erasure (SEC-F05) |
 | Validation environments required | local_in_process<br>local_process<br>real_aws |
 | Scenarios | SEC-S-008<br>SEC-S-009<br>SEC-S-010<br>SEC-S-011 |
 | Findings | SEC-F04<br>SEC-F05<br>SEC-F06 |
 | Labels | — |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-008 FAIL (SEC-F04 confirmed: runtime credential forges another subject's memory); SEC-S-009 PASS; SEC-S-010 FAIL (SEC-F05); SEC-S-011 PARTIALLY VALIDATED (SEC-F06 exploit refuted). |
 
 ## AS-12 MCP and Connector Security
 
@@ -207,12 +207,12 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | all uv.lock files<br>tenant reconciliation<br>runtime-core registry |
 | Existing tests | runtime/tests/test_tenant_reconcile_pg.py<br>test_testing_package_boundary.py |
 | Not implemented | — |
-| Missing coverage | Rollback downgrade<br>Test kit in images (SEC-F15) |
+| Missing coverage | Rollback downgrade (SEC-S-033)<br>Test kit in images (SEC-F15; packaging assessment only in P2) |
 | Validation environments required | local_in_process<br>local_process<br>real_aws |
 | Scenarios | SEC-S-033<br>SEC-S-037 |
 | Findings | SEC-F10<br>SEC-F15<br>SEC-F19 |
 | Labels | EMULATOR — NOT AWS VALIDATION |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: NOT EXECUTED; SEC-F15 packaging assessment and remediation proposal delivered. |
 
 ## AS-15 Execution and Recovery Security
 
@@ -222,9 +222,9 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Responsible components | agent-harness resume/recovery<br>providers-postgres runtime stores |
 | Existing tests | packages/agent-harness/tests (resume)<br>B6 recovery evidence |
 | Not implemented | — |
-| Missing coverage | Checkpoint tampering<br>Distributed skew (SEC-F23) |
+| Missing coverage | Distributed skew (SEC-F23, SEC-S-034 P4) |
 | Validation environments required | local_in_process<br>local_process<br>real_aws |
 | Scenarios | SEC-S-005<br>SEC-S-006<br>SEC-S-007<br>SEC-S-034 |
-| Findings | SEC-F03<br>SEC-F23 |
+| Findings | SEC-F03<br>SEC-F23<br>SEC-F25 |
 | Labels | — |
-| Expected status today | NOT EXECUTED |
+| Expected status today | P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. |

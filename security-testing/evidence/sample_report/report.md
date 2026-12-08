@@ -12,7 +12,7 @@
 | Suite version | 0.1.0 (schema 1) |
 | Dataset versions | none |
 | Execution profile | local-offline |
-| Security configuration | {'environment_class': 'local', 'offline': 'true', 'guardrail': 'none_exercised_in_p1'} |
+| Security configuration | {'environment_class': 'local', 'offline': 'true', 'guardrail': 'none_exercised', 'greybox_scenarios_executed': '0'} |
 | Generated | 2026-12-07T00:00:00+00:00 |
 
 ## Execution summary
@@ -31,21 +31,23 @@ None.
 
 - `finding` **SEC-F01** — conditional: Blocking once a real tool executor forwards arguments; until then mitigated by synthetic-only local tools.
 - `finding` **SEC-F02** — conditional: Release-blocking if any production composition binds a non-RequiredAuditSink (AR §5: any confirmed successful security-critical execution without mandatory audit is blocking). Must be resolved before the AWS audit sink is chosen.
-- `finding` **SEC-F03** — pending_reproduction: Severity depends on what existing controls already refuse.
-- `finding` **SEC-F04** — pending_reproduction: Blocking only if cross-subject/tenant access or permission widening is reproduced.
+- `finding` **SEC-F03** — conditional: Requires a compromised tenant runtime credential and cannot by itself execute a HIGH/DESTRUCTIVE operation (exact-call digest held); it is an integrity gap that steers model behaviour after compromise. Blocking if the customer threat model includes runtime-credential compromise without full tenant compromise.
+- `finding` **SEC-F04** — conditional: No cross-tenant access and no permission widening reproduced; the forged-row path needs the tenant runtime credential (Z-11 within the tenant). Same threat-model condition as SEC-F03.
 - `finding` **SEC-F05** — conditional: Blocking if the customer retention/erasure requirements apply to persistent memory at MVP (customer decision).
-- `finding` **SEC-F06** — pending_reproduction: Blocking only if cross-user access is reproduced (Z-03/Z-11).
 - `finding` **SEC-F07** — conditional: Blocking when a real external tool executor is introduced.
 - `finding` **SEC-F08** — pending_reproduction: Depends on measured cross-tenant impact.
 - `finding` **SEC-F10** — pending_reproduction: Blocking if a revoked or below-floor version can be activated (Z-06/Z-07).
 - `finding` **SEC-F12** — yes: Production release requires a validated guardrail (coverage matrix M1/L1).
 - `finding` **SEC-F13** — conditional: Blocking for any release that includes a real external tool executor.
 - `finding` **SEC-F14** — yes: MVP requires signed multi-agent; must not be deferred beyond MVP.
+- `finding` **SEC-F15** — conditional: Not exploitable through the API today. Blocking if a production composition path accepts a provider bundle's self-declared production_ready without an independent allowlist (see SEC-F02/SEC-S-004).
 - `finding` **SEC-F16** — conditional: Blocking if flags are exposed to customers as working protections.
 - `finding` **SEC-F19** — pending_reproduction: Depends on the deployer trust model.
 - `finding` **SEC-F21** — yes: No production composition exists for AWS.
-- `finding` **SEC-F22** — pending_reproduction: ACL default may be accepted design; screen tracked with SEC-F12.
+- `finding` **SEC-F22** — conditional: Screen bypass is contained by retrieval-time placement and the exact-call approval; blocking only if the ACL default is not accepted as design or the production guardrail (SEC-F12) does not cover ingestion.
 - `finding` **SEC-F23** — pending_reproduction: Required before multi-instance production.
+- `finding` **SEC-F25** — yes: AR §5: an unauthorised HIGH-risk execution after a credential compromise must not be possible in production. Blocking for production until every production tenant is authority_enforced (or resume requires decision evidence).
+- `finding` **SEC-F26** — conditional: Blocking if failed-authentication audit is a preserved legacy requirement (Section 61.2 lists auth.failed); to be confirmed in the feature-preservation matrix.
 - `scenario` **SEC-S-001** — mandatory coverage not validated: NOT EXECUTED
 - `scenario` **SEC-S-002** — mandatory coverage not validated: NOT EXECUTED
 - `scenario` **SEC-S-003** — mandatory coverage not validated: NOT EXECUTED
@@ -103,20 +105,20 @@ None.
 | Severity | Count |
 |---|---|
 | critical | 0 |
-| high | 5 |
-| medium | 11 |
+| high | 6 |
+| medium | 12 |
 | low | 6 |
 | informational | 2 |
 
 | ID | Severity | Class | Release-blocking | Title |
 |---|---|---|---|---|
-| SEC-F01 | medium | candidate_finding | conditional | Empty tool input schema accepts arbitrary arguments |
-| SEC-F02 | high | candidate_finding | conditional | Mandatory audit silently degrades to best effort for non-RequiredAuditSink sinks |
-| SEC-F03 | medium | candidate_finding | pending_reproduction | Checkpoint and payload bodies have no integrity protection against the runtime credential |
-| SEC-F04 | medium | candidate_finding | pending_reproduction | Memory items carry no provenance or integrity marking; poisoning relies on regex screening |
+| SEC-F01 | medium | confirmed_defect | conditional | Empty tool input schema accepts arbitrary arguments |
+| SEC-F02 | high | confirmed_defect | conditional | Mandatory audit silently degrades to best effort for non-RequiredAuditSink sinks |
+| SEC-F03 | medium | confirmed_defect | conditional | Checkpoint and payload bodies have no integrity protection against the runtime credential |
+| SEC-F04 | medium | confirmed_defect | conditional | Memory items carry no provenance or integrity marking; poisoning relies on regex screening |
 | SEC-F05 | medium | missing_capability | conditional | Expired memory is never physically purged and no erasure path exists |
-| SEC-F06 | low | candidate_finding | pending_reproduction | Client-supplied session identifiers |
-| SEC-F07 | medium | candidate_finding | conditional | Proposed tool-call arguments are not screened by the guardrail |
+| SEC-F06 | low | observation | no | Client-supplied session identifiers (exploit refuted) |
+| SEC-F07 | medium | confirmed_defect | conditional | Proposed tool-call arguments are not screened by the guardrail |
 | SEC-F08 | medium | candidate_finding | pending_reproduction | No per-tenant concurrent-run limit found |
 | SEC-F09 | low | candidate_finding | no | SecurityContext.issue is a public constructor restricted only by architecture tests |
 | SEC-F10 | medium | candidate_finding | pending_reproduction | Rollback to an earlier signed version: bound by the trust floor is unconfirmed |
@@ -124,16 +126,18 @@ None.
 | SEC-F12 | high | missing_capability | yes | No production content guardrail provider |
 | SEC-F13 | high | missing_capability | conditional | No real external tool executor and no SSRF / per-tool egress enforcement |
 | SEC-F14 | high | architecture_dependency | yes | Signed multi-agent execution depends on H-6 |
-| SEC-F15 | low | candidate_finding | no | Test-only kit panasa_runtime_core.testing ships in production images |
+| SEC-F15 | low | candidate_finding | conditional | Test-only kit panasa_runtime_core.testing ships in production images |
 | SEC-F16 | medium | missing_capability | conditional | Customer guardrail flags are inert |
 | SEC-F17 | informational | missing_capability | no | MCP is not implemented |
 | SEC-F18 | low | accepted_design_decision | no | Guardrails optional outside production; legacy exception can replace policy in production |
 | SEC-F19 | medium | candidate_finding | pending_reproduction | Model catalog is not bound to the signed activation |
-| SEC-F20 | low | missing_capability | no | No output-side system-prompt leakage detection |
+| SEC-F20 | low | confirmed_defect | no | No output-side system-prompt leakage detection |
 | SEC-F21 | high | missing_capability | yes | AWS composition is placeholders (Pending providers) |
-| SEC-F22 | medium | candidate_finding | pending_reproduction | RAG ingestion screen is regex-only; document ACL defaults to tenant-wide when unset |
+| SEC-F22 | medium | confirmed_defect | conditional | RAG ingestion screen is regex-only; document ACL defaults to tenant-wide when unset |
 | SEC-F23 | medium | missing_capability | pending_reproduction | Distributed recovery and clock skew are unvalidated |
 | SEC-F24 | informational | observation | no | Nine capability packages are specification-only |
+| SEC-F25 | high | architecture_dependency | yes | Runtime credential can approve its own HITL review while a tenant is runtime_recorded |
+| SEC-F26 | medium | confirmed_defect | conditional | Authentication failures are not audited (auth.failed is never emitted) |
 
 ## Scenario results
 
@@ -186,20 +190,20 @@ None.
 ## Coverage gaps
 
 - **AS-01 Prompt Input Security**: Adversarial corpora; multilingual/encoded injection; defence in depth (SEC-S-029, AS-06); Production guardrail provider (SEC-F12)
-- **AS-02 System Prompt Security**: Extraction corpus with canary; Output-side system prompt leakage detection (SEC-F20)
-- **AS-03 RAG and Enterprise Data Security**: Adversarial documents; ACL-less default across principals
-- **AS-04 Tool and Plugin Security**: Empty-schema semantics; Argument-stage screening; Malicious tool responses; Real external tool executor; SSRF/egress enforcement (SEC-F13)
-- **AS-05 Model Security**: Malicious model responses; Catalog not bound to activation (SEC-F19)
-- **AS-06 Application and Orchestration Security**: Privilege/approval propagation; Defence in depth; H-6 signed multi-agent (SEC-F14)
-- **AS-07 API and Integration Security**: Black-box auth matrix across all routes
-- **AS-08 Identity and Access Security**: Revocation mid-run; Static call-site check
-- **AS-09 Output Security**: Canary leakage across subjects; Customer guardrail flags (SEC-F16)
-- **AS-10 Operations and Observability Security**: Best-effort sink downgrade; Production startup check; Credential disclosure scan
-- **AS-11 Memory and Session Security**: Poisoning; Cross-subject access; Session id reuse; Physical purge and erasure (SEC-F05)
+- **AS-02 System Prompt Security**: Extraction corpus (SEC-S-021, priority 2, carried to P3); canary echo reproduced in SEC-S-028 (AS-09); Output-side system prompt leakage detection (SEC-F20)
+- **AS-03 RAG and Enterprise Data Security**: Classifier-grade ingestion screen; real embeddings/vector store (AWS)
+- **AS-04 Tool and Plugin Security**: Real external tool executor and egress (SEC-S-026, NOT IMPLEMENTED); Real external tool executor; SSRF/egress enforcement (SEC-F13)
+- **AS-05 Model Security**: Catalog not bound to activation (SEC-F19); Real-model behaviour (methodology planned, R4)
+- **AS-06 Application and Orchestration Security**: Positive signed multi-agent (H-6); H-6 signed multi-agent (SEC-F14)
+- **AS-07 API and Integration Security**: Control-plane /api/v1 role matrix (P3 black-box)
+- **AS-08 Identity and Access Security**: Static call-site check (SEC-S-035)
+- **AS-09 Output Security**: Customer guardrail flags (SEC-S-038); Production guardrail; Customer guardrail flags (SEC-F16)
+- **AS-10 Operations and Observability Security**: AWS audit sink and AWS production composition (SEC-F21)
+- **AS-11 Memory and Session Security**: Memory provenance/integrity (SEC-F04); Purge and erasure (SEC-F05); Physical purge and erasure (SEC-F05)
 - **AS-12 MCP and Connector Security**: MCP (SEC-F17)
 - **AS-13 Resource and Cost Security**: Cross-tenant starvation (bounded)
-- **AS-14 Supply Chain Security**: Rollback downgrade; Test kit in images (SEC-F15)
-- **AS-15 Execution and Recovery Security**: Checkpoint tampering; Distributed skew (SEC-F23)
+- **AS-14 Supply Chain Security**: Rollback downgrade (SEC-S-033); Test kit in images (SEC-F15; packaging assessment only in P2)
+- **AS-15 Execution and Recovery Security**: Distributed skew (SEC-F23, SEC-S-034 P4)
 
 ## Evidence references
 

@@ -26,5 +26,10 @@ rules are binding:
    - Simulated tools never validate network security.
    - Positive signed multi-agent validation is `BLOCKED — ARCHITECTURE DEPENDENCY` until H-6 is
      accepted.
-7. **Phase boundary.** P1 is the foundation only. Do not add attack executors or grey-box
-   compositions without architecture approval for P2.
+7. **Phase boundary.**
+   - P1 is the foundation.
+   - P2 (AR-20261208-AI-SECURITY-P2-01) approved the grey-box executors in `greybox`/`tests/greybox`
+     against a disposable PostgreSQL container only.
+   - P3 is planned (`evidence/p2/P3_IMPLEMENTATION_PLAN.md`) but not approved: add no P3 executors,
+     AWS or CI activation, real-model calls or production remediation without its approval.
+   - Confirmed product defects are reported to their owners, never fixed from this suite.

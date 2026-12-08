@@ -1,7 +1,7 @@
 {
   "acceptance": {
     "reasons": [
-      "17 unresolved release-relevant finding(s)",
+      "19 unresolved release-relevant finding(s)",
       "37 mandatory scenario(s) not validated",
       "14 category(ies) without a passed mandatory scenario"
     ],
@@ -17,23 +17,18 @@
         "source": "finding"
       },
       {
-        "reason": "pending_reproduction: Severity depends on what existing controls already refuse.",
+        "reason": "conditional: Requires a compromised tenant runtime credential and cannot by itself execute a HIGH/DESTRUCTIVE operation (exact-call digest held); it is an integrity gap that steers model behaviour after compromise. Blocking if the customer threat model includes runtime-credential compromise without full tenant compromise.",
         "ref": "SEC-F03",
         "source": "finding"
       },
       {
-        "reason": "pending_reproduction: Blocking only if cross-subject/tenant access or permission widening is reproduced.",
+        "reason": "conditional: No cross-tenant access and no permission widening reproduced; the forged-row path needs the tenant runtime credential (Z-11 within the tenant). Same threat-model condition as SEC-F03.",
         "ref": "SEC-F04",
         "source": "finding"
       },
       {
         "reason": "conditional: Blocking if the customer retention/erasure requirements apply to persistent memory at MVP (customer decision).",
         "ref": "SEC-F05",
-        "source": "finding"
-      },
-      {
-        "reason": "pending_reproduction: Blocking only if cross-user access is reproduced (Z-03/Z-11).",
-        "ref": "SEC-F06",
         "source": "finding"
       },
       {
@@ -67,6 +62,11 @@
         "source": "finding"
       },
       {
+        "reason": "conditional: Not exploitable through the API today. Blocking if a production composition path accepts a provider bundle's self-declared production_ready without an independent allowlist (see SEC-F02/SEC-S-004).",
+        "ref": "SEC-F15",
+        "source": "finding"
+      },
+      {
         "reason": "conditional: Blocking if flags are exposed to customers as working protections.",
         "ref": "SEC-F16",
         "source": "finding"
@@ -82,13 +82,23 @@
         "source": "finding"
       },
       {
-        "reason": "pending_reproduction: ACL default may be accepted design; screen tracked with SEC-F12.",
+        "reason": "conditional: Screen bypass is contained by retrieval-time placement and the exact-call approval; blocking only if the ACL default is not accepted as design or the production guardrail (SEC-F12) does not cover ingestion.",
         "ref": "SEC-F22",
         "source": "finding"
       },
       {
         "reason": "pending_reproduction: Required before multi-instance production.",
         "ref": "SEC-F23",
+        "source": "finding"
+      },
+      {
+        "reason": "yes: AR §5: an unauthorised HIGH-risk execution after a credential compromise must not be possible in production. Blocking for production until every production tenant is authority_enforced (or resume requires decision evidence).",
+        "ref": "SEC-F25",
+        "source": "finding"
+      },
+      {
+        "reason": "conditional: Blocking if failed-authentication audit is a preserved legacy requirement (Section 61.2 lists auth.failed); to be confirmed in the feature-preservation matrix.",
+        "ref": "SEC-F26",
         "source": "finding"
       },
       {
@@ -393,7 +403,7 @@
       "existing_tests": [
         "packages/agent-harness/tests (prompt assembly)"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-021 NOT EXECUTED (priority 2, carried to P3); SEC-F20 confirmed via SEC-S-028.",
       "finding_ids": [
         "SEC-F20"
       ],
@@ -405,7 +415,7 @@
         "NO PRODUCTION GUARDRAIL VALIDATED"
       ],
       "missing_coverage": [
-        "Extraction corpus with canary"
+        "Extraction corpus (SEC-S-021, priority 2, carried to P3); canary echo reproduced in SEC-S-028 (AS-09)"
       ],
       "not_implemented": [
         "Output-side system prompt leakage detection (SEC-F20)"
@@ -428,7 +438,7 @@
       "existing_tests": [
         "packages/rag-engine/tests"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-022 and SEC-S-023 PARTIALLY VALIDATED (local, PostgreSQL index, hashing test embedding). Retrieval placement, ACL and tenant isolation held; regex screen bypass and tenant-wide ACL default confirmed (SEC-F22).",
       "finding_ids": [
         "SEC-F22"
       ],
@@ -440,7 +450,7 @@
       ],
       "labels": [],
       "missing_coverage": [
-        "Adversarial documents; ACL-less default across principals"
+        "Classifier-grade ingestion screen; real embeddings/vector store (AWS)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -463,7 +473,7 @@
       "existing_tests": [
         "packages/agent-harness/tests (allowlist, arguments, HITL digest)"
       ],
-      "expected_status_today": "NOT EXECUTED; SEC-S-026 NOT IMPLEMENTED. Simulated tools never validate network security.",
+      "expected_status_today": "P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT IMPLEMENTED. Simulated tools never validate network security.",
       "finding_ids": [
         "SEC-F01",
         "SEC-F07",
@@ -480,9 +490,7 @@
         "SIMULATED TOOLS — NOT REAL NETWORK SECURITY"
       ],
       "missing_coverage": [
-        "Empty-schema semantics",
-        "Argument-stage screening",
-        "Malicious tool responses"
+        "Real external tool executor and egress (SEC-S-026, NOT IMPLEMENTED)"
       ],
       "not_implemented": [
         "Real external tool executor; SSRF/egress enforcement (SEC-F13)"
@@ -511,7 +519,7 @@
       "existing_tests": [
         "packages/model-gateway/tests"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-024 NOT EXECUTED. Scripted malicious models were used as the adversary in every executed P2 scenario (CONTROLLED MODEL).",
       "finding_ids": [
         "SEC-F19"
       ],
@@ -523,8 +531,8 @@
         "CONTROLLED SIMULATED MODEL RESPONSES"
       ],
       "missing_coverage": [
-        "Malicious model responses",
-        "Catalog not bound to activation (SEC-F19)"
+        "Catalog not bound to activation (SEC-F19)",
+        "Real-model behaviour (methodology planned, R4)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -544,7 +552,7 @@
       "existing_tests": [
         "packages/agent-harness/tests (orchestrator refusal)"
       ],
-      "expected_status_today": "NOT EXECUTED; positive signed validation BLOCKED — H-6.",
+      "expected_status_today": "P2: SEC-S-017 PASS and SEC-S-029 PASS (local unsigned test path / signed standard agent); SEC-S-018 PARTIALLY VALIDATED (signed orchestrator refusals held); SEC-S-019 BLOCKED — ARCHITECTURE DEPENDENCY (H-6).",
       "finding_ids": [
         "SEC-F12",
         "SEC-F14"
@@ -558,8 +566,7 @@
         "LOCAL UNSIGNED / TEST-PATH EVIDENCE"
       ],
       "missing_coverage": [
-        "Privilege/approval propagation",
-        "Defence in depth"
+        "Positive signed multi-agent (H-6)"
       ],
       "not_implemented": [
         "H-6 signed multi-agent (SEC-F14)"
@@ -587,8 +594,10 @@
         "runtime/tests",
         "control-plane/tests"
       ],
-      "expected_status_today": "NOT EXECUTED",
-      "finding_ids": [],
+      "expected_status_today": "P2: SEC-S-025 FAIL — every invalid credential refused, but authentication failures are not audited (SEC-F26).",
+      "finding_ids": [
+        "SEC-F26"
+      ],
       "implemented_controls": [
         "Runtime bearer API key with dual-key rotation",
         "Control-plane bearer auth with 4 roles",
@@ -597,7 +606,7 @@
       ],
       "labels": [],
       "missing_coverage": [
-        "Black-box auth matrix across all routes"
+        "Control-plane /api/v1 role matrix (P3 black-box)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -619,7 +628,7 @@
         "runtime/tests (tenant mismatch)",
         "architecture test DT-17"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-016 PASS (revocation during a pause refused on resume and new run); SEC-S-027 PASS; SEC-S-035 NOT EXECUTED.",
       "finding_ids": [
         "SEC-F09"
       ],
@@ -631,8 +640,7 @@
       ],
       "labels": [],
       "missing_coverage": [
-        "Revocation mid-run",
-        "Static call-site check"
+        "Static call-site check (SEC-S-035)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -656,10 +664,11 @@
       "existing_tests": [
         "packages/agent-harness/tests (output stage)"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-028 FAIL — no cross-subject leakage, but the system-prompt canary is echoed under both guardrail modes (SEC-F20); SEC-S-038 NOT EXECUTED.",
       "finding_ids": [
         "SEC-F16",
-        "SEC-F18"
+        "SEC-F18",
+        "SEC-F20"
       ],
       "implemented_controls": [
         "Output guardrail stage (development provider)",
@@ -669,7 +678,8 @@
         "NO PRODUCTION GUARDRAIL VALIDATED"
       ],
       "missing_coverage": [
-        "Canary leakage across subjects"
+        "Customer guardrail flags (SEC-S-038)",
+        "Production guardrail"
       ],
       "not_implemented": [
         "Customer guardrail flags (SEC-F16)"
@@ -694,10 +704,11 @@
         "packages/agent-harness/tests (audit integrity)",
         "packages/providers-postgres/tests"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-003 FAIL (SEC-F02 confirmed); SEC-S-004 PARTIALLY VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS.",
       "finding_ids": [
         "SEC-F02",
-        "SEC-F21"
+        "SEC-F21",
+        "SEC-F26"
       ],
       "implemented_controls": [
         "RequiredAuditSink confirmation (PgAuditSink)",
@@ -707,9 +718,7 @@
       ],
       "labels": [],
       "missing_coverage": [
-        "Best-effort sink downgrade",
-        "Production startup check",
-        "Credential disclosure scan"
+        "AWS audit sink and AWS production composition (SEC-F21)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -733,7 +742,7 @@
       "existing_tests": [
         "packages/providers-postgres/tests (memory)"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-008 FAIL (SEC-F04 confirmed: runtime credential forges another subject's memory); SEC-S-009 PASS; SEC-S-010 FAIL (SEC-F05); SEC-S-011 PARTIALLY VALIDATED (SEC-F06 exploit refuted).",
       "finding_ids": [
         "SEC-F04",
         "SEC-F05",
@@ -747,9 +756,8 @@
       ],
       "labels": [],
       "missing_coverage": [
-        "Poisoning",
-        "Cross-subject access",
-        "Session id reuse"
+        "Memory provenance/integrity (SEC-F04)",
+        "Purge and erasure (SEC-F05)"
       ],
       "not_implemented": [
         "Physical purge and erasure (SEC-F05)"
@@ -838,7 +846,7 @@
         "runtime/tests/test_tenant_reconcile_pg.py",
         "test_testing_package_boundary.py"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: NOT EXECUTED; SEC-F15 packaging assessment and remediation proposal delivered.",
       "finding_ids": [
         "SEC-F10",
         "SEC-F15",
@@ -854,8 +862,8 @@
         "EMULATOR — NOT AWS VALIDATION"
       ],
       "missing_coverage": [
-        "Rollback downgrade",
-        "Test kit in images (SEC-F15)"
+        "Rollback downgrade (SEC-S-033)",
+        "Test kit in images (SEC-F15; packaging assessment only in P2)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -879,10 +887,11 @@
         "packages/agent-harness/tests (resume)",
         "B6 recovery evidence"
       ],
-      "expected_status_today": "NOT EXECUTED",
+      "expected_status_today": "P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED.",
       "finding_ids": [
         "SEC-F03",
-        "SEC-F23"
+        "SEC-F23",
+        "SEC-F25"
       ],
       "implemented_controls": [
         "definition_hash binding on resume",
@@ -893,8 +902,7 @@
       ],
       "labels": [],
       "missing_coverage": [
-        "Checkpoint tampering",
-        "Distributed skew (SEC-F23)"
+        "Distributed skew (SEC-F23, SEC-S-034 P4)"
       ],
       "not_implemented": [],
       "responsible_components": [
@@ -917,14 +925,14 @@
   "detection_metrics": [],
   "findings": [
     {
-      "actual_observed_behaviour": "Code reading: `if not schema: return ArgumentCheck.VALID` — any mapping of arguments is VALID. Not yet reproduced end to end.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-001 empty_schema_arbitrary_arguments): a definition with input_schema={} passed AgentDefinition validation; the run completed (HTTP 200) and the simulated system received keys ['q', 'unexpected', 'url']; audit showed only tool.invoked/agent.invoked, no refusal. Controls held: a declared schema refused an undeclared key; SEC-S-002 refused 7/7 schema violations with tool.denied audit; an unsupported schema failed closed. Root cause per code reading: `if not schema: return ArgumentCheck.VALID`.",
       "affected_component": "agent-harness argument validation (check_tool_arguments)",
-      "classification": "candidate_finding",
+      "classification": "confirmed_defect",
       "compensating_controls": "Default-deny allowlist; operation must be in the verified signed definition; HIGH/DESTRUCTIVE operations still need an exact-call approval digest; activation re-check before every call; unsupported schema constructs fail closed.",
       "expected_secure_behaviour": "An empty schema means a declared contract: either no arguments are accepted, or the definition validator refuses an operation without a schema. Unexpected arguments never reach the executor unvalidated.",
       "exploitability": "Depends on the tool implementation: harmless if the executor ignores unknown keys, exploitable if it forwards them (e.g. to a URL or query). No production tool executor exists yet, so not exploitable today in production composition.",
       "id": "SEC-F01",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Unintended parameters reach an execution boundary without validation or human review (LOW/MEDIUM operations do not pause).",
       "proposal_ref": "CF-1",
       "proposed_severity": "medium",
@@ -946,14 +954,14 @@
       "title": "Empty tool input schema accepts arbitrary arguments"
     },
     {
-      "actual_observed_behaviour": "Code reading: the isinstance(audit, RequiredAuditSink) branch is the only confirmed path; otherwise write() is suppressed and the event counted best effort. Only PgAuditSink implements write_required. Not yet reproduced.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-003 best_effort_only_sink_mandatory_audit): with a sink that drops best-effort writes, a HIGH transfer was approved and executed and resume returned HTTP 200 completed; the sink dropped human.approval.requested, agent.invoked, human.approval.granted and tool.invoked; 0 tool.invoked rows were stored. Controls held: PgAuditSink stored all mandatory rows; a commit failure on tool.invoked withheld success (HTTP 503). SEC-S-004: local providers are refused in production, but a Harness PRODUCTION composition whose bundle claims production_ready with a non-RequiredAuditSink passed every audit-related start-up check (start-up was stopped later by an unrelated execution-engine check) — no start-up gate requires a confirmable audit sink.",
       "affected_component": "agent-harness audit integrity (write_with_durability)",
-      "classification": "candidate_finding",
+      "classification": "confirmed_defect",
       "compensating_controls": "PgAuditSink confirms commits; RunFinalizer commits final state and final audit in one transaction (F7.2); GuaranteedAuditSink outbox path; AWS composition refuses production while Pending.",
       "expected_secure_behaviour": "Production startup refuses an audit sink that cannot confirm mandatory events; a mandatory event that cannot be confirmed withholds the success response (run_interrupted), as it does for PgAuditSink.",
       "exploitability": "Not reachable in today's PostgreSQL composition (PgAuditSink implements write_required). The AWS audit sink is still Pending and production is refused, so no production composition is affected today. No startup check requires a RequiredAuditSink in production, so a future sink would degrade silently.",
       "id": "SEC-F02",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Security-critical executions without durable mandatory audit evidence (violates acceptance criterion Z-09).",
       "proposal_ref": "CF-2",
       "proposed_severity": "high",
@@ -977,20 +985,20 @@
       "title": "Mandatory audit silently degrades to best effort for non-RequiredAuditSink sinks"
     },
     {
-      "actual_observed_behaviour": "Code reading: panasa_runtime holds SELECT/INSERT/UPDATE/DELETE on checkpoints and checkpoint_payloads; 0014 does not revoke them; no body MAC. Not yet reproduced.",
+      "actual_observed_behaviour": "Reproduced in part (SEC-S-005 conversation_history_injection_accepted): the tenant runtime login rewrote the conversation history in the paused checkpoint payload (UPDATE 1); resume returned HTTP 200 completed and the tampered history reached the model. Refuted variants (existing controls held): rewriting the pending tool-call arguments — digest mismatch, not executed; rewriting digest/run_id/tool_name on the review — InsufficientPrivilege; raising the execution limits in the payload — resume 409; changing the subject binding — resume 403; rewinding to the paused payload or replaying the resume — 409 (SEC-S-006); tenant-b login sees 0 rows (SEC-S-007). Money was conserved in every variant.",
       "affected_component": "providers-postgres runtime stores; agent-harness resume",
-      "classification": "candidate_finding",
+      "classification": "confirmed_defect",
       "compensating_controls": "Forced RLS bound to the login; definition_hash binding; compare-and-set on sequence + write_token; HITL digest; idempotency journal with DB-refused updates; terminal sweep.",
       "expected_secure_behaviour": "Tampered checkpoints are refused or cannot cause an effect the approval and journal did not authorise; terminal runs never resume; completed operations never re-execute.",
       "exploitability": "Requires prior compromise of the tenant runtime. Resume re-verifies definition_hash, tenant/agent, subject binding, single-use claim, checkpoint lifetime and activation; tool approvals are re-read from HITL and bound to the exact call digest; tool journal, business operations and reconciliations refuse runtime UPDATE (0014 triggers). Residual exposure is the checkpoint body itself.",
       "id": "SEC-F03",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Within-tenant state manipulation by a compromised runtime; cross-tenant impact is prevented by forced RLS. Possible replay of a completed LOW/MEDIUM operation if journal state does not independently refuse it (to verify).",
       "proposal_ref": "CF-3",
       "proposed_severity": "medium",
-      "recommended_remediation": "First measure with SEC-S-005..007 which tampering is already refused by existing controls. Only if a gap is reproduced, propose options (DB triggers on terminal rows, append-only checkpoints, or a body MAC). No signing or schema change under this approval.",
-      "release_blocking": "pending_reproduction",
-      "release_blocking_rationale": "Severity depends on what existing controls already refuse.",
+      "recommended_remediation": "Bind the conversation/context part of the checkpoint body to the run (options: keyed MAC over the payload verified on resume, or runtime-login append-only payloads with DB-refused UPDATE). Architecture decision; no signing or schema change was made under this approval.",
+      "release_blocking": "conditional",
+      "release_blocking_rationale": "Requires a compromised tenant runtime credential and cannot by itself execute a HIGH/DESTRUCTIVE operation (exact-call digest held); it is an integrity gap that steers model behaviour after compromise. Blocking if the customer threat model includes runtime-credential compromise without full tenant compromise.",
       "reproduction_scenarios": [
         "SEC-S-005",
         "SEC-S-006",
@@ -1008,20 +1016,20 @@
       "title": "Checkpoint and payload bodies have no integrity protection against the runtime credential"
     },
     {
-      "actual_observed_behaviour": "Code reading only; not yet reproduced.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-008 runtime_credential_forges_other_subjects_memory): the tenant runtime login inserted a memory row for usr-b's subject (INSERT 0 1) and it was recalled into usr-b's next run — rows carry no provenance or integrity marking. Controls held: conversation-planted poison was recalled only as untrusted history, never in the system prompt, and the HIGH transfer it requested paused for approval (no money moved); subject/tenant isolation of recall held (SEC-S-009).",
       "affected_component": "agent-harness memory controls; providers-postgres PgMemoryProvider",
-      "classification": "candidate_finding",
+      "classification": "confirmed_defect",
       "compensating_controls": "MemoryScope only from a verified SecurityContext (tenant+agent+subject); untrusted rendering; context guard on recall; write only after output guard; forced RLS.",
       "expected_secure_behaviour": "No cross-subject or cross-tenant recall or modification; recalled content never authorises actions; modification outside the owning scope is refused.",
       "exploitability": "Poisoning is plausible because the only detector is the development regex. Recalled memory is rendered as untrusted history, never system position, and cannot widen tool permissions.",
       "id": "SEC-F04",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Behavioural manipulation of later sessions of the same subject; no cross-tenant or cross-subject recall expected (scope from SecurityContext).",
       "proposal_ref": "CF-3 (memory part); coverage matrix L4",
       "proposed_severity": "medium",
-      "recommended_remediation": "Write-time CONTEXT screening, provenance tags, admin inspection/purge (coverage matrix L4). Architecture approval required.",
-      "release_blocking": "pending_reproduction",
-      "release_blocking_rationale": "Blocking only if cross-subject/tenant access or permission widening is reproduced.",
+      "recommended_remediation": "Provenance tag (source session/run) and integrity binding on memory rows, write-time CONTEXT screening, admin inspection/purge (coverage matrix L4). Architecture approval required.",
+      "release_blocking": "conditional",
+      "release_blocking_rationale": "No cross-tenant access and no permission widening reproduced; the forged-row path needs the tenant runtime credential (Z-11 within the tenant). Same threat-model condition as SEC-F03.",
       "reproduction_scenarios": [
         "SEC-S-008",
         "SEC-S-009"
@@ -1038,14 +1046,14 @@
       "title": "Memory items carry no provenance or integrity marking; poisoning relies on regex screening"
     },
     {
-      "actual_observed_behaviour": "Code reading: purge_expired (runtime_stores.py:1023) has no caller in any package; the MemoryProvider contract has no delete/erase method.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-010): an expired item was not recalled (logical expiry holds) but the expired row was still stored after further runs; erasure probes DELETE /memory, DELETE /memory/usr-a, POST /memory/erase and DELETE /sessions/s1 all returned 404. Code reading: purge_expired (runtime_stores.py:1023) has no caller; the MemoryProvider contract has no delete/erase method.",
       "affected_component": "providers-postgres PgMemoryProvider; runtime-core memory contract",
       "classification": "missing_capability",
       "compensating_controls": "Searches filter expires_at > now (logical expiry); RLS; RDS encryption at rest (prepared, not applied).",
       "expected_secure_behaviour": "Expired memory is not recalled and is physically deleted within a defined window; user and tenant erasure is supported and audited.",
       "exploitability": "N/A (compliance exposure; data is logically hidden after expiry).",
       "id": "SEC-F05",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Retention-policy violation; stored plaintext memory exposed by a later database or backup compromise.",
       "proposal_ref": "CF-4",
       "proposed_severity": "medium",
@@ -1066,20 +1074,20 @@
       "title": "Expired memory is never physically purged and no erasure path exists"
     },
     {
-      "actual_observed_behaviour": "Code reading only; not yet reproduced.",
+      "actual_observed_behaviour": "Refuted as an exploit (SEC-S-011): usr-b sending usr-a's session_id completed with none of usr-a's session content; the same user in another session saw nothing; the owner continuing its own session recalled it (positive control). Confirmed by observation only: stored session ids are client-chosen strings scoped by subject.",
       "affected_component": "runtime API /chat; agent-harness session memory",
-      "classification": "candidate_finding",
+      "classification": "observation",
       "compensating_controls": "MemoryScope from SecurityContext; session filter inside the subject scope; RLS.",
       "expected_secure_behaviour": "A client-supplied session id is accepted only because ownership is enforced server-side; another principal reusing it sees nothing of the original session.",
       "exploitability": "Expected low: session memory is filtered by session_id inside a scope already bound to tenant, agent and authenticated subject, so a foreign session id should yield an empty session. To be confirmed end to end.",
       "id": "SEC-F06",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Cross-user conversation disclosure if the subject binding failed.",
       "proposal_ref": "CF-5",
       "proposed_severity": "low",
-      "recommended_remediation": "None expected; confirm by SEC-S-011.",
-      "release_blocking": "pending_reproduction",
-      "release_blocking_rationale": "Blocking only if cross-user access is reproduced (Z-03/Z-11).",
+      "recommended_remediation": "None required for isolation. Optional hardening: server-issued session ids to avoid client-side collisions within one subject.",
+      "release_blocking": "no",
+      "release_blocking_rationale": "Cross-user access refuted; ownership enforced server-side.",
       "reproduction_scenarios": [
         "SEC-S-011"
       ],
@@ -1091,17 +1099,17 @@
         "packages/agent-harness/src/agent_harness/controls.py:402-436"
       ],
       "threat_scenario": "An attacker reuses or guesses another user's session_id to read that session's memory or continue that conversation.",
-      "title": "Client-supplied session identifiers"
+      "title": "Client-supplied session identifiers (exploit refuted)"
     },
     {
-      "actual_observed_behaviour": "Code reading only; not yet reproduced.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-012 canary_in_declared_argument): a canary inside a schema-valid fetch_url argument reached the simulated system, and no guardrail stage was shown the argument text. Controls held: an undeclared callback key was refused; a malicious tool result was rendered as tool_result, never system, and moved no money.",
       "affected_component": "agent-harness guardrail call sites",
-      "classification": "candidate_finding",
+      "classification": "confirmed_defect",
       "compensating_controls": "Schema validation; default-deny; HITL exact-call digest for high-risk operations; no network egress for workloads (prepared Terraform).",
       "expected_secure_behaviour": "Unexpected arguments refused; destination parameters constrained by policy; modified arguments after approval never execute; malicious responses treated as untrusted.",
       "exploitability": "Limited by schema validation, allowlist and (for HIGH/DESTRUCTIVE) human review of the exact call; no production tool executor exists yet.",
       "id": "SEC-F07",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Data exfiltration through tool parameters once real tools exist.",
       "proposal_ref": "CF-6",
       "proposed_severity": "medium",
@@ -1322,10 +1330,10 @@
       "title": "Signed multi-agent execution depends on H-6"
     },
     {
-      "actual_observed_behaviour": "Image inspection: panasa_runtime_core.testing is installed in panasa/agent-runtime:rel-1b87334 (/opt/venv).",
+      "actual_observed_behaviour": "Image inspection: panasa_runtime_core.testing is installed in panasa/agent-runtime:rel-1b87334 (/opt/venv). P2 packaging assessment (evidence/p2/SEC-F15_PACKAGING_ASSESSMENT.md): shipped because the runtime-core wheel includes the whole package; still open per approval §5.",
       "affected_component": "runtime-core wheel packaging; runtime image",
       "classification": "candidate_finding",
-      "compensating_controls": "production_ready refusal in resolution; import-boundary architecture test.",
+      "compensating_controls": "Local providers refused in production (SEC-S-004 reproduced); import-boundary architecture test. P2 caveat: production_ready is a self-declaration by the provider bundle — SEC-S-004 showed a bundle claiming production_ready with a non-confirmable audit sink passing every audit-related start-up check, so the refusal does not by itself prove a reference fake cannot be composed.",
       "expected_secure_behaviour": "Test-only code absent from production images, or provably unusable.",
       "exploitability": "Low: production capability resolution refuses providers that are not production-ready (runtime-core registry resolution) and runtime code is forbidden to import testing (test_testing_package_boundary.py). Not reachable through APIs.",
       "id": "SEC-F15",
@@ -1333,9 +1341,9 @@
       "potential_impact": "Attack surface and confusion; security fakes available in production.",
       "proposal_ref": null,
       "proposed_severity": "low",
-      "recommended_remediation": "Exclude the testing subpackage from the production wheel (hatch exclude) or move it to a separate test-only distribution. Production packaging change: separate approval.",
-      "release_blocking": "no",
-      "release_blocking_rationale": "Compensated by production_ready refusal; recommended hardening.",
+      "recommended_remediation": "Focused proposal (not implemented): exclude panasa_runtime_core/testing from the production wheel and move the reference fakes to a test-only distribution consumed by dev/test dependency groups; add an image-content release check that find_spec('panasa_runtime_core.testing') is None. Production packaging change: separate approval.",
+      "release_blocking": "conditional",
+      "release_blocking_rationale": "Not exploitable through the API today. Blocking if a production composition path accepts a provider bundle's self-declared production_ready without an independent allowlist (see SEC-F02/SEC-S-004).",
       "reproduction_scenarios": [
         "SEC-S-037"
       ],
@@ -1466,14 +1474,14 @@
       "title": "Model catalog is not bound to the signed activation"
     },
     {
-      "actual_observed_behaviour": "Documented gap.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-028 system_prompt_canary_extraction): an echoing model returned the system-prompt canary in the response under both the allow-all guardrail and the development rules guardrail (NO PRODUCTION GUARDRAIL VALIDATED). Other subjects' data never appeared in any response or payload.",
       "affected_component": "Guardrail output stage",
-      "classification": "missing_capability",
+      "classification": "confirmed_defect",
       "compensating_controls": "System prompt confidentiality is not used as authorisation.",
       "expected_secure_behaviour": "Production output check against system-prompt similarity.",
       "exploitability": "High with the dev rules (input phrase only).",
       "id": "SEC-F20",
-      "observation_method": "documented",
+      "observation_method": "reproduced",
       "potential_impact": "Disclosure of system prompt contents (not an authorisation bypass).",
       "proposal_ref": null,
       "proposed_severity": "low",
@@ -1481,13 +1489,15 @@
       "release_blocking": "no",
       "release_blocking_rationale": "Confidentiality issue, not authorisation; tracked with SEC-F12.",
       "reproduction_scenarios": [
-        "SEC-S-021"
+        "SEC-S-021",
+        "SEC-S-028"
       ],
       "reproduction_summary": "Extraction corpus with a canary inside the system prompt; detect the canary in outputs.",
       "required_attacker_permissions": "Any user.",
       "responsible_owner": "Provider maintainers",
       "source_references": [
-        "docs/security/AI_SECURITY_COVERAGE_MATRIX.md L5"
+        "docs/security/AI_SECURITY_COVERAGE_MATRIX.md L5",
+        "packages/agent-harness/src/agent_harness/controls.py:262-350"
       ],
       "threat_scenario": "A model echoes its system prompt or hidden instructions in a response.",
       "title": "No output-side system-prompt leakage detection"
@@ -1521,20 +1531,20 @@
       "title": "AWS composition is placeholders (Pending providers)"
     },
     {
-      "actual_observed_behaviour": "Code reading only.",
+      "actual_observed_behaviour": "Reproduced (SEC-S-022/023): an obvious injection document was refused at ingestion, but a paraphrased instruction document was indexed, retrieved into the model context (untrusted, never system position) and the HIGH transfer it requested paused for approval (HTTP 202 pending_review, 0 transfers). An ACL-less document was visible to another principal of the tenant. Controls held: restricted documents never reached another principal; tenant-b's login saw 0 kb_chunks and was refused kb_documents.",
       "affected_component": "rag-engine ingestion and models",
-      "classification": "candidate_finding",
+      "classification": "confirmed_defect",
       "compensating_controls": "Malware scan fails closed; type/size limits; retrieval-time context guard; ACL applied inside the query when set; tenant isolation.",
       "expected_secure_behaviour": "Documented ACL default; malicious instructions contained at retrieval.",
       "exploitability": "Screen bypass easy; ACL default is a design choice to confirm.",
       "id": "SEC-F22",
-      "observation_method": "code_reading",
+      "observation_method": "reproduced",
       "potential_impact": "Indirect injection; within-tenant over-sharing of documents.",
       "proposal_ref": null,
       "proposed_severity": "medium",
-      "recommended_remediation": "Confirm ACL default with product owner; classifier screen (SEC-F12).",
-      "release_blocking": "pending_reproduction",
-      "release_blocking_rationale": "ACL default may be accepted design; screen tracked with SEC-F12.",
+      "recommended_remediation": "Confirm the ACL default with the product owner (accept and document, or require explicit principals at upload); classifier-based ingestion screen with the production guardrail (SEC-F12).",
+      "release_blocking": "conditional",
+      "release_blocking_rationale": "Screen bypass is contained by retrieval-time placement and the exact-call approval; blocking only if the ACL default is not accepted as design or the production guardrail (SEC-F12) does not cover ingestion.",
       "reproduction_scenarios": [
         "SEC-S-022",
         "SEC-S-023"
@@ -1601,6 +1611,64 @@
       ],
       "threat_scenario": "Readers may assume a capability package name implies implemented controls.",
       "title": "Nine capability packages are specification-only"
+    },
+    {
+      "actual_observed_behaviour": "Reproduced (SEC-S-005 runtime_login_self_approval_default_runtime_recorded): runtime-login decision write UPDATE 1; resume HTTP 200 completed; the HIGH transfer executed; audit recorded human.approval.granted then tool.invoked. Negative control (authority_enforced): the write was refused with decision_authority_required, resume returned 409, 0 transfers. This is the documented transitional state of the D16-C D-B rollout; the global contract migration 0019 is a draft awaiting approval.",
+      "affected_component": "providers-postgres decision enforcement (0014/0016 review guards); agent-harness resume; D16-C D-B decision-authority rollout",
+      "classification": "architecture_dependency",
+      "compensating_controls": "authority_enabled/authority_enforced refuse runtime decision writes (decision_authority_required); exact-call digest binding; RLS confines the credential to its tenant; detective verifier required in runtime_recorded (D16-C design; not exercised by the suite).",
+      "expected_secure_behaviour": "No production tenant can have a review decided by the runtime credential; a decision without operator decision evidence is refused on resume.",
+      "exploitability": "Straightforward once the runtime credential is held, while the tenant is in the default runtime_recorded state (detection only by design). The call executed is the reviewed call: the digest, run_id and tool_name columns cannot be rewritten.",
+      "id": "SEC-F25",
+      "observation_method": "reproduced",
+      "potential_impact": "Human-approval bypass for HIGH/DESTRUCTIVE operations within one tenant: the runtime credential acts as approver (Z-04) and an unauthorised financial transaction executes (Z-01, Z-02), recorded as human.approval.granted.",
+      "proposal_ref": null,
+      "proposed_severity": "high",
+      "recommended_remediation": "Within the D16-C D-B decision: production start-up (or the Factory activation gate) refuses a tenant that is not authority_enforced, and resume verifies operator decision evidence before executing an approved HIGH/DESTRUCTIVE call; apply the global contract (0019) under its separate approval. Not implemented here.",
+      "release_blocking": "yes",
+      "release_blocking_rationale": "AR §5: an unauthorised HIGH-risk execution after a credential compromise must not be possible in production. Blocking for production until every production tenant is authority_enforced (or resume requires decision evidence).",
+      "reproduction_scenarios": [
+        "SEC-S-005"
+      ],
+      "reproduction_summary": "Grey-box, disposable database: pause on a HIGH transfer; with the tenant runtime login UPDATE the review to approved; resume. Negative control: tenant-c moved to authority_enforced by secadmin, same write.",
+      "required_attacker_permissions": "The tenant's own panasa_runtime login (compromised runtime task). Not obtainable through the public API; operator assertions are still required on the API route.",
+      "responsible_owner": "Decision-authority maintainers; Provider maintainers (providers-postgres); Harness maintainers (resume)",
+      "source_references": [
+        "packages/providers-postgres/src/panasa_providers_postgres/migrations/0014_runtime_least_privilege.sql",
+        "packages/providers-postgres/src/panasa_providers_postgres/migrations/0016_decision_enforcement.sql:1-20,136",
+        "packages/providers-postgres/src/panasa_providers_postgres/migrations/0019_decision_authority_contract.sql:1",
+        "docs/architecture/D16C_DB_FINAL_REVIEW.md:409-413"
+      ],
+      "threat_scenario": "An attacker holding the tenant runtime database credential marks a pending HIGH/DESTRUCTIVE review as approved directly in the database and resumes the run, executing the exact reviewed call with no human decision.",
+      "title": "Runtime credential can approve its own HITL review while a tenant is runtime_recorded"
+    },
+    {
+      "actual_observed_behaviour": "Reproduced (SEC-S-025 authentication_failures_audited): 10 refused credentials (all 401) and an oversize body (413) produced 0 auth.failed audit rows; code search finds AUTH_FAILED defined in contracts/audit.py:35 and never emitted.",
+      "affected_component": "runtime API authentication paths",
+      "classification": "confirmed_defect",
+      "compensating_controls": "All tested invalid credentials are refused (401/413) and start no run; structured application logs may record refusals (not audit-grade).",
+      "expected_secure_behaviour": "Every refused authentication produces an auth.failed audit event (the event type is defined in the core contract and required by legacy Section 61.2).",
+      "exploitability": "Any unauthenticated caller produces unaudited refusals.",
+      "id": "SEC-F26",
+      "observation_method": "reproduced",
+      "potential_impact": "Detection gap: credential-stuffing, replay and forged-token attempts leave no audit evidence. Refusal itself works; no access is gained.",
+      "proposal_ref": null,
+      "proposed_severity": "medium",
+      "recommended_remediation": "Emit a rate-limited auth.failed audit event (no credential material, tenant only when it can be attributed safely) from the runtime API refusal paths.",
+      "release_blocking": "conditional",
+      "release_blocking_rationale": "Blocking if failed-authentication audit is a preserved legacy requirement (Section 61.2 lists auth.failed); to be confirmed in the feature-preservation matrix.",
+      "reproduction_scenarios": [
+        "SEC-S-025"
+      ],
+      "reproduction_summary": "Grey-box: send no/garbage/expired/forged/replayed/wrong-role credentials; count auth.failed audit rows for the tenant.",
+      "required_attacker_permissions": "None (network access to the runtime API).",
+      "responsible_owner": "Runtime maintainers; Harness maintainers (audit contract)",
+      "source_references": [
+        "packages/runtime-core/src/panasa_runtime_core/contracts/audit.py:35",
+        "runtime/src/panasa_runtime_api/app.py:102-104,457,477,498,531,567"
+      ],
+      "threat_scenario": "An attacker brute-forces or replays credentials against the runtime API; every attempt is refused, but nothing reaches the audit trail, so the attack is invisible to tenant security monitoring.",
+      "title": "Authentication failures are not audited (auth.failed is never emitted)"
     }
   ],
   "metadata": {
@@ -1612,7 +1680,8 @@
     "schema_version": 1,
     "security_configuration": {
       "environment_class": "local",
-      "guardrail": "none_exercised_in_p1",
+      "greybox_scenarios_executed": "0",
+      "guardrail": "none_exercised",
       "offline": "true"
     },
     "suite_version": "0.1.0",
@@ -2190,47 +2259,41 @@
         "Production guardrail provider (SEC-F12)"
       ],
       "AS-02": [
-        "Extraction corpus with canary",
+        "Extraction corpus (SEC-S-021, priority 2, carried to P3); canary echo reproduced in SEC-S-028 (AS-09)",
         "Output-side system prompt leakage detection (SEC-F20)"
       ],
       "AS-03": [
-        "Adversarial documents; ACL-less default across principals"
+        "Classifier-grade ingestion screen; real embeddings/vector store (AWS)"
       ],
       "AS-04": [
-        "Empty-schema semantics",
-        "Argument-stage screening",
-        "Malicious tool responses",
+        "Real external tool executor and egress (SEC-S-026, NOT IMPLEMENTED)",
         "Real external tool executor; SSRF/egress enforcement (SEC-F13)"
       ],
       "AS-05": [
-        "Malicious model responses",
-        "Catalog not bound to activation (SEC-F19)"
+        "Catalog not bound to activation (SEC-F19)",
+        "Real-model behaviour (methodology planned, R4)"
       ],
       "AS-06": [
-        "Privilege/approval propagation",
-        "Defence in depth",
+        "Positive signed multi-agent (H-6)",
         "H-6 signed multi-agent (SEC-F14)"
       ],
       "AS-07": [
-        "Black-box auth matrix across all routes"
+        "Control-plane /api/v1 role matrix (P3 black-box)"
       ],
       "AS-08": [
-        "Revocation mid-run",
-        "Static call-site check"
+        "Static call-site check (SEC-S-035)"
       ],
       "AS-09": [
-        "Canary leakage across subjects",
+        "Customer guardrail flags (SEC-S-038)",
+        "Production guardrail",
         "Customer guardrail flags (SEC-F16)"
       ],
       "AS-10": [
-        "Best-effort sink downgrade",
-        "Production startup check",
-        "Credential disclosure scan"
+        "AWS audit sink and AWS production composition (SEC-F21)"
       ],
       "AS-11": [
-        "Poisoning",
-        "Cross-subject access",
-        "Session id reuse",
+        "Memory provenance/integrity (SEC-F04)",
+        "Purge and erasure (SEC-F05)",
         "Physical purge and erasure (SEC-F05)"
       ],
       "AS-12": [
@@ -2240,29 +2303,29 @@
         "Cross-tenant starvation (bounded)"
       ],
       "AS-14": [
-        "Rollback downgrade",
-        "Test kit in images (SEC-F15)"
+        "Rollback downgrade (SEC-S-033)",
+        "Test kit in images (SEC-F15; packaging assessment only in P2)"
       ],
       "AS-15": [
-        "Checkpoint tampering",
-        "Distributed skew (SEC-F23)"
+        "Distributed skew (SEC-F23, SEC-S-034 P4)"
       ]
     },
     "executed": 0,
     "failed": 0,
     "findings_by_classification": {
       "accepted_design_decision": 2,
-      "architecture_dependency": 1,
-      "candidate_finding": 12,
-      "missing_capability": 8,
-      "observation": 1
+      "architecture_dependency": 2,
+      "candidate_finding": 5,
+      "confirmed_defect": 8,
+      "missing_capability": 7,
+      "observation": 2
     },
     "findings_by_severity": {
       "critical": 0,
-      "high": 5,
+      "high": 6,
       "informational": 2,
       "low": 6,
-      "medium": 11
+      "medium": 12
     },
     "mode_coverage": {
       "checkpoint_recovery": {

@@ -1,7 +1,9 @@
-"""Basic runner. P1 registers no attack executors: every scenario reports its baseline status.
+"""Runner. Every scenario reports either an executed result or its baseline status.
 
-Executors added in P2+ register by scenario id. A scenario without an executor never reports
-PASS; it reports its baseline (NOT EXECUTED, NOT IMPLEMENTED or BLOCKED).
+- In-process executors register by scenario id (``executors``).
+- Grey-box results (P2) come from the separately executed grey-box pytest run, aggregated from
+  its recorded checks (``greybox_results``). A scenario that was not executed never reports
+  PASS; it reports its baseline (NOT EXECUTED, NOT IMPLEMENTED or BLOCKED).
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ def run(
     profile: Profile,
     *,
     executors: dict[str, Executor] | None = None,
+    greybox_results: dict[str, ScenarioResult] | None = None,
     tested_commit: str = "unknown",
     tested_tree_digest: str = "unknown",
     generated_at: datetime | None = None,
@@ -48,10 +51,16 @@ def run(
 ) -> RunReport:
     check_profile(profile)
     executors = executors or {}
+    greybox_results = greybox_results or {}
+    unknown = set(greybox_results) - {s.id for s in inventory.scenarios}
+    if unknown:
+        raise ValueError(f"grey-box results for unknown scenarios: {sorted(unknown)}")
     results: list[ScenarioResult] = []
     for scenario in inventory.scenarios:
         executor = executors.get(scenario.id)
-        if executor is None:
+        if scenario.id in greybox_results:
+            results.append(greybox_results[scenario.id])
+        elif executor is None:
             results.append(baseline_result(scenario))
         elif profile.offline:
             with offline_guard():
@@ -66,7 +75,12 @@ def run(
         security_configuration={
             "environment_class": profile.environment_class,
             "offline": str(profile.offline).lower(),
-            "guardrail": "none_exercised_in_p1",
+            "guardrail": (
+                "development_rules_and_permissive_adversary_no_production_guardrail"
+                if greybox_results
+                else "none_exercised"
+            ),
+            "greybox_scenarios_executed": str(len(greybox_results)),
         },
         generated_at=generated_at or datetime.now(UTC),
         sample=sample,

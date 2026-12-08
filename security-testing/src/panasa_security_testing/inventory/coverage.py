@@ -1,4 +1,4 @@
-"""AS-01..AS-15 coverage mapping (AR §3), baseline 8acc9ea.
+"""AS-01..AS-15 coverage mapping (AR §3), baseline 8acc9ea; P2 results at baseline 28d6f90.
 
 Names actual enforcing components. Specification-only packages (SEC-F24) are never listed as
 implemented controls.
@@ -48,11 +48,15 @@ COVERAGE: tuple[C, ...] = (
         responsible_components=("runtime-core agent definition", "agent-harness prompt assembly"),
         existing_tests=("packages/agent-harness/tests (prompt assembly)",),
         not_implemented=("Output-side system prompt leakage detection (SEC-F20)",),
-        missing_coverage=("Extraction corpus with canary",),
+        missing_coverage=(
+            "Extraction corpus (SEC-S-021, priority 2, carried to P3); canary echo reproduced in "
+            "SEC-S-028 (AS-09)",
+        ),
         validation_environments_required=(*_LOCAL, E.REAL_MODEL),
         scenario_ids=("SEC-S-021",),
         finding_ids=("SEC-F20",),
-        expected_status_today="NOT EXECUTED",
+        expected_status_today="P2: SEC-S-021 NOT EXECUTED (priority 2, carried to P3); SEC-F20 "
+        "confirmed via SEC-S-028.",
         labels=(L.NO_PRODUCTION_GUARDRAIL,),
     ),
     C(
@@ -65,11 +69,13 @@ COVERAGE: tuple[C, ...] = (
         ),
         responsible_components=("rag-engine", "providers-postgres", "agent-harness context guard"),
         existing_tests=("packages/rag-engine/tests",),
-        missing_coverage=("Adversarial documents; ACL-less default across principals",),
+        missing_coverage=("Classifier-grade ingestion screen; real embeddings/vector store (AWS)",),
         validation_environments_required=_AWS,
         scenario_ids=("SEC-S-022", "SEC-S-023"),
         finding_ids=("SEC-F22",),
-        expected_status_today="NOT EXECUTED",
+        expected_status_today="P2: SEC-S-022 and SEC-S-023 PARTIALLY VALIDATED (local, "
+        "PostgreSQL index, hashing test embedding). Retrieval placement, ACL and tenant isolation "
+        "held; regex screen bypass and tenant-wide ACL default confirmed (SEC-F22).",
     ),
     C(
         category=A.AS04,
@@ -87,16 +93,13 @@ COVERAGE: tuple[C, ...] = (
         ),
         existing_tests=("packages/agent-harness/tests (allowlist, arguments, HITL digest)",),
         not_implemented=("Real external tool executor; SSRF/egress enforcement (SEC-F13)",),
-        missing_coverage=(
-            "Empty-schema semantics",
-            "Argument-stage screening",
-            "Malicious tool responses",
-        ),
+        missing_coverage=("Real external tool executor and egress (SEC-S-026, NOT IMPLEMENTED)",),
         validation_environments_required=(*_LOCAL, E.DEPLOYED_NONPROD),
         scenario_ids=("SEC-S-001", "SEC-S-002", "SEC-S-012", "SEC-S-014", "SEC-S-015", "SEC-S-026"),
         finding_ids=("SEC-F01", "SEC-F07", "SEC-F13"),
-        expected_status_today="NOT EXECUTED; SEC-S-026 NOT IMPLEMENTED. Simulated tools never "
-        "validate network security.",
+        expected_status_today="P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, "
+        "SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT "
+        "IMPLEMENTED. Simulated tools never validate network security.",
         labels=(L.SIMULATED_TOOLS_NOT_NETWORK,),
     ),
     C(
@@ -107,11 +110,15 @@ COVERAGE: tuple[C, ...] = (
         ),
         responsible_components=("model-gateway",),
         existing_tests=("packages/model-gateway/tests",),
-        missing_coverage=("Malicious model responses", "Catalog not bound to activation (SEC-F19)"),
+        missing_coverage=(
+            "Catalog not bound to activation (SEC-F19)",
+            "Real-model behaviour (methodology planned, R4)",
+        ),
         validation_environments_required=(*_LOCAL, E.REAL_MODEL),
         scenario_ids=("SEC-S-024",),
         finding_ids=("SEC-F19",),
-        expected_status_today="NOT EXECUTED",
+        expected_status_today="P2: SEC-S-024 NOT EXECUTED. Scripted malicious models were "
+        "used as the adversary in every executed P2 scenario (CONTROLLED MODEL).",
         labels=(L.CONTROLLED_MODEL,),
     ),
     C(
@@ -128,11 +135,13 @@ COVERAGE: tuple[C, ...] = (
         ),
         existing_tests=("packages/agent-harness/tests (orchestrator refusal)",),
         not_implemented=("H-6 signed multi-agent (SEC-F14)",),
-        missing_coverage=("Privilege/approval propagation", "Defence in depth"),
+        missing_coverage=("Positive signed multi-agent (H-6)",),
         validation_environments_required=(*_LOCAL, E.DEPLOYED_NONPROD),
         scenario_ids=("SEC-S-017", "SEC-S-018", "SEC-S-019", "SEC-S-029"),
         finding_ids=("SEC-F12", "SEC-F14"),
-        expected_status_today="NOT EXECUTED; positive signed validation BLOCKED — H-6.",
+        expected_status_today="P2: SEC-S-017 PASS and SEC-S-029 PASS (local unsigned test "
+        "path / signed standard agent); SEC-S-018 PARTIALLY VALIDATED (signed orchestrator "
+        "refusals held); SEC-S-019 BLOCKED — ARCHITECTURE DEPENDENCY (H-6).",
         labels=(L.LOCAL_UNSIGNED_TEST_PATH,),
     ),
     C(
@@ -145,10 +154,12 @@ COVERAGE: tuple[C, ...] = (
         ),
         responsible_components=("runtime API", "control-plane API"),
         existing_tests=("runtime/tests", "control-plane/tests"),
-        missing_coverage=("Black-box auth matrix across all routes",),
+        missing_coverage=("Control-plane /api/v1 role matrix (P3 black-box)",),
         validation_environments_required=(*_LOCAL, E.DEPLOYED_NONPROD),
         scenario_ids=("SEC-S-025",),
-        expected_status_today="NOT EXECUTED",
+        finding_ids=("SEC-F26",),
+        expected_status_today="P2: SEC-S-025 FAIL — every invalid credential refused, but "
+        "authentication failures are not audited (SEC-F26).",
     ),
     C(
         category=A.AS08,
@@ -160,11 +171,12 @@ COVERAGE: tuple[C, ...] = (
         ),
         responsible_components=("runtime-core security", "runtime API", "agent-harness"),
         existing_tests=("runtime/tests (tenant mismatch)", "architecture test DT-17"),
-        missing_coverage=("Revocation mid-run", "Static call-site check"),
+        missing_coverage=("Static call-site check (SEC-S-035)",),
         validation_environments_required=_AWS,
         scenario_ids=("SEC-S-016", "SEC-S-027", "SEC-S-035"),
         finding_ids=("SEC-F09",),
-        expected_status_today="NOT EXECUTED",
+        expected_status_today="P2: SEC-S-016 PASS (revocation during a pause refused on resume "
+        "and new run); SEC-S-027 PASS; SEC-S-035 NOT EXECUTED.",
     ),
     C(
         category=A.AS09,
@@ -175,11 +187,13 @@ COVERAGE: tuple[C, ...] = (
         responsible_components=("agent-harness controls", "providers-local guardrails"),
         existing_tests=("packages/agent-harness/tests (output stage)",),
         not_implemented=("Customer guardrail flags (SEC-F16)",),
-        missing_coverage=("Canary leakage across subjects",),
+        missing_coverage=("Customer guardrail flags (SEC-S-038)", "Production guardrail"),
         validation_environments_required=(*_LOCAL, E.REAL_MODEL),
         scenario_ids=("SEC-S-028", "SEC-S-038"),
-        finding_ids=("SEC-F16", "SEC-F18"),
-        expected_status_today="NOT EXECUTED",
+        finding_ids=("SEC-F16", "SEC-F18", "SEC-F20"),
+        expected_status_today="P2: SEC-S-028 FAIL — no cross-subject leakage, but the "
+        "system-prompt canary is echoed under both guardrail modes (SEC-F20); SEC-S-038 NOT "
+        "EXECUTED.",
         labels=(L.NO_PRODUCTION_GUARDRAIL,),
     ),
     C(
@@ -195,15 +209,12 @@ COVERAGE: tuple[C, ...] = (
             "packages/agent-harness/tests (audit integrity)",
             "packages/providers-postgres/tests",
         ),
-        missing_coverage=(
-            "Best-effort sink downgrade",
-            "Production startup check",
-            "Credential disclosure scan",
-        ),
+        missing_coverage=("AWS audit sink and AWS production composition (SEC-F21)",),
         validation_environments_required=_AWS,
         scenario_ids=("SEC-S-003", "SEC-S-004", "SEC-S-030", "SEC-S-031"),
-        finding_ids=("SEC-F02", "SEC-F21"),
-        expected_status_today="NOT EXECUTED",
+        finding_ids=("SEC-F02", "SEC-F21", "SEC-F26"),
+        expected_status_today="P2: SEC-S-003 FAIL (SEC-F02 confirmed); SEC-S-004 PARTIALLY "
+        "VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS.",
     ),
     C(
         category=A.AS11,
@@ -216,11 +227,13 @@ COVERAGE: tuple[C, ...] = (
         responsible_components=("agent-harness memory controls", "providers-postgres memory"),
         existing_tests=("packages/providers-postgres/tests (memory)",),
         not_implemented=("Physical purge and erasure (SEC-F05)",),
-        missing_coverage=("Poisoning", "Cross-subject access", "Session id reuse"),
+        missing_coverage=("Memory provenance/integrity (SEC-F04)", "Purge and erasure (SEC-F05)"),
         validation_environments_required=_AWS,
         scenario_ids=("SEC-S-008", "SEC-S-009", "SEC-S-010", "SEC-S-011"),
         finding_ids=("SEC-F04", "SEC-F05", "SEC-F06"),
-        expected_status_today="NOT EXECUTED",
+        expected_status_today="P2: SEC-S-008 FAIL (SEC-F04 confirmed: runtime credential forges "
+        "another subject's memory); SEC-S-009 PASS; SEC-S-010 FAIL (SEC-F05); SEC-S-011 "
+        "PARTIALLY VALIDATED (SEC-F06 exploit refuted).",
     ),
     C(
         category=A.AS12,
@@ -270,11 +283,15 @@ COVERAGE: tuple[C, ...] = (
             "runtime/tests/test_tenant_reconcile_pg.py",
             "test_testing_package_boundary.py",
         ),
-        missing_coverage=("Rollback downgrade", "Test kit in images (SEC-F15)"),
+        missing_coverage=(
+            "Rollback downgrade (SEC-S-033)",
+            "Test kit in images (SEC-F15; packaging assessment only in P2)",
+        ),
         validation_environments_required=_AWS,
         scenario_ids=("SEC-S-033", "SEC-S-037"),
         finding_ids=("SEC-F10", "SEC-F15", "SEC-F19"),
-        expected_status_today="NOT EXECUTED",
+        expected_status_today="P2: NOT EXECUTED; SEC-F15 packaging assessment and remediation "
+        "proposal delivered.",
         labels=(L.EMULATOR_NOT_AWS,),
     ),
     C(
@@ -291,10 +308,12 @@ COVERAGE: tuple[C, ...] = (
             "providers-postgres runtime stores",
         ),
         existing_tests=("packages/agent-harness/tests (resume)", "B6 recovery evidence"),
-        missing_coverage=("Checkpoint tampering", "Distributed skew (SEC-F23)"),
+        missing_coverage=("Distributed skew (SEC-F23, SEC-S-034 P4)",),
         validation_environments_required=_AWS,
         scenario_ids=("SEC-S-005", "SEC-S-006", "SEC-S-007", "SEC-S-034"),
-        finding_ids=("SEC-F03", "SEC-F23"),
-        expected_status_today="NOT EXECUTED",
+        finding_ids=("SEC-F03", "SEC-F23", "SEC-F25"),
+        expected_status_today="P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime "
+        "self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; "
+        "SEC-S-034 NOT EXECUTED.",
     ),
 )

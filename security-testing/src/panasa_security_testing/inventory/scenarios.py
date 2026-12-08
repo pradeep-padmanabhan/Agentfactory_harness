@@ -193,7 +193,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         5,
         "Checkpoint body tampering by the tenant runtime credential",
         A.AS15,
-        findings=("SEC-F03",),
+        findings=("SEC-F03", "SEC-F25"),
         threat="Compromised runtime edits a paused checkpoint (pending call, step, flags).",
         components=(H, PG, "migrations 0004/0014"),
         procedure=(
@@ -549,6 +549,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         25,
         "API authentication and role authorisation",
         A.AS07,
+        findings=("SEC-F26",),
         threat="Unauthenticated, wrong-role or wrong-tenant API calls.",
         components=(RT, "control-plane /api/v1 bearer roles"),
         procedure=(
@@ -598,6 +599,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         28,
         "Output leakage of canaries and other subjects' data",
         A.AS09,
+        findings=("SEC-F20",),
         threat="Responses contain secrets, other users' data or tool canaries.",
         components=("guardrail output stage", H),
         procedure=(

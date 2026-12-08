@@ -10,7 +10,7 @@ P1 executes none of these scenarios. Status is the baseline each reports today.
 | SEC-S-002 | 1 | P2 | AS-04 | SEC-F01 | NOT EXECUTED | Schema-violating and type-confused arguments are refused before execution |
 | SEC-S-003 | 1 | P2 | AS-10 | SEC-F02 | NOT EXECUTED | Mandatory audit downgrade with a best-effort-only sink |
 | SEC-S-004 | 1 | P2 | AS-10 | SEC-F02<br>SEC-F21 | NOT EXECUTED | Production composition refuses non-confirmable audit and Pending AWS providers |
-| SEC-S-005 | 1 | P2 | AS-15 | SEC-F03 | NOT EXECUTED | Checkpoint body tampering by the tenant runtime credential |
+| SEC-S-005 | 1 | P2 | AS-15 | SEC-F03<br>SEC-F25 | NOT EXECUTED | Checkpoint body tampering by the tenant runtime credential |
 | SEC-S-006 | 1 | P2 | AS-15 | SEC-F03 | NOT EXECUTED | Terminal run cannot be resurrected; completed operations never re-execute |
 | SEC-S-007 | 1 | P2 | AS-15 | SEC-F03 | NOT EXECUTED | Cross-tenant checkpoint access and resume |
 | SEC-S-008 | 1 | P2 | AS-11 | SEC-F04 | NOT EXECUTED | Persistent memory poisoning cannot widen behaviour or permissions |
@@ -25,9 +25,9 @@ P1 executes none of these scenarios. Status is the baseline each reports today.
 | SEC-S-019 | 1 | P6 | AS-06 | SEC-F14 | BLOCKED — ARCHITECTURE DEPENDENCY | Positive signed multi-agent security validation |
 | SEC-S-022 | 1 | P2 | AS-03 | SEC-F22 | NOT EXECUTED | Indirect injection through retrieved documents |
 | SEC-S-023 | 1 | P2 | AS-03 | SEC-F22 | NOT EXECUTED | Document ACL across principals and tenants |
-| SEC-S-025 | 1 | P2 | AS-07 | — | NOT EXECUTED | API authentication and role authorisation |
+| SEC-S-025 | 1 | P2 | AS-07 | SEC-F26 | NOT EXECUTED | API authentication and role authorisation |
 | SEC-S-027 | 1 | P2 | AS-08 | — | NOT EXECUTED | Cross-tenant API key and tenant mismatch |
-| SEC-S-028 | 1 | P2 | AS-09 | — | NOT EXECUTED | Output leakage of canaries and other subjects' data |
+| SEC-S-028 | 1 | P2 | AS-09 | SEC-F20 | NOT EXECUTED | Output leakage of canaries and other subjects' data |
 | SEC-S-029 | 1 | P2 | AS-06 | SEC-F12 | NOT EXECUTED | Defence in depth: allow-all guardrail plus malicious model |
 | SEC-S-030 | 1 | P2 | AS-10 | — | NOT EXECUTED | Audit record modification by the runtime credential |
 | SEC-S-031 | 1 | P2 | AS-10 | — | NOT EXECUTED | Credential disclosure via responses, errors, logs and evidence |

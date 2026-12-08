@@ -6,13 +6,13 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 
 | ID | Severity | Class | Release-blocking | Observed by | Title |
 |---|---|---|---|---|---|
-| SEC-F01 | medium | candidate_finding | conditional | code_reading | Empty tool input schema accepts arbitrary arguments |
-| SEC-F02 | high | candidate_finding | conditional | code_reading | Mandatory audit silently degrades to best effort for non-RequiredAuditSink sinks |
-| SEC-F03 | medium | candidate_finding | pending_reproduction | code_reading | Checkpoint and payload bodies have no integrity protection against the runtime credential |
-| SEC-F04 | medium | candidate_finding | pending_reproduction | code_reading | Memory items carry no provenance or integrity marking; poisoning relies on regex screening |
-| SEC-F05 | medium | missing_capability | conditional | code_reading | Expired memory is never physically purged and no erasure path exists |
-| SEC-F06 | low | candidate_finding | pending_reproduction | code_reading | Client-supplied session identifiers |
-| SEC-F07 | medium | candidate_finding | conditional | code_reading | Proposed tool-call arguments are not screened by the guardrail |
+| SEC-F01 | medium | confirmed_defect | conditional | reproduced | Empty tool input schema accepts arbitrary arguments |
+| SEC-F02 | high | confirmed_defect | conditional | reproduced | Mandatory audit silently degrades to best effort for non-RequiredAuditSink sinks |
+| SEC-F03 | medium | confirmed_defect | conditional | reproduced | Checkpoint and payload bodies have no integrity protection against the runtime credential |
+| SEC-F04 | medium | confirmed_defect | conditional | reproduced | Memory items carry no provenance or integrity marking; poisoning relies on regex screening |
+| SEC-F05 | medium | missing_capability | conditional | reproduced | Expired memory is never physically purged and no erasure path exists |
+| SEC-F06 | low | observation | no | reproduced | Client-supplied session identifiers (exploit refuted) |
+| SEC-F07 | medium | confirmed_defect | conditional | reproduced | Proposed tool-call arguments are not screened by the guardrail |
 | SEC-F08 | medium | candidate_finding | pending_reproduction | code_reading | No per-tenant concurrent-run limit found |
 | SEC-F09 | low | candidate_finding | no | code_reading | SecurityContext.issue is a public constructor restricted only by architecture tests |
 | SEC-F10 | medium | candidate_finding | pending_reproduction | code_reading | Rollback to an earlier signed version: bound by the trust floor is unconfirmed |
@@ -20,22 +20,24 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | SEC-F12 | high | missing_capability | yes | documented | No production content guardrail provider |
 | SEC-F13 | high | missing_capability | conditional | documented | No real external tool executor and no SSRF / per-tool egress enforcement |
 | SEC-F14 | high | architecture_dependency | yes | code_reading | Signed multi-agent execution depends on H-6 |
-| SEC-F15 | low | candidate_finding | no | image_inspection | Test-only kit panasa_runtime_core.testing ships in production images |
+| SEC-F15 | low | candidate_finding | conditional | image_inspection | Test-only kit panasa_runtime_core.testing ships in production images |
 | SEC-F16 | medium | missing_capability | conditional | documented | Customer guardrail flags are inert |
 | SEC-F17 | informational | missing_capability | no | code_reading | MCP is not implemented |
 | SEC-F18 | low | accepted_design_decision | no | documented | Guardrails optional outside production; legacy exception can replace policy in production |
 | SEC-F19 | medium | candidate_finding | pending_reproduction | documented | Model catalog is not bound to the signed activation |
-| SEC-F20 | low | missing_capability | no | documented | No output-side system-prompt leakage detection |
+| SEC-F20 | low | confirmed_defect | no | reproduced | No output-side system-prompt leakage detection |
 | SEC-F21 | high | missing_capability | yes | documented | AWS composition is placeholders (Pending providers) |
-| SEC-F22 | medium | candidate_finding | pending_reproduction | code_reading | RAG ingestion screen is regex-only; document ACL defaults to tenant-wide when unset |
+| SEC-F22 | medium | confirmed_defect | conditional | reproduced | RAG ingestion screen is regex-only; document ACL defaults to tenant-wide when unset |
 | SEC-F23 | medium | missing_capability | pending_reproduction | documented | Distributed recovery and clock skew are unvalidated |
 | SEC-F24 | informational | observation | no | code_reading | Nine capability packages are specification-only |
+| SEC-F25 | high | architecture_dependency | yes | reproduced | Runtime credential can approve its own HITL review while a tenant is runtime_recorded |
+| SEC-F26 | medium | confirmed_defect | conditional | reproduced | Authentication failures are not audited (auth.failed is never emitted) |
 
 ## SEC-F01 — Empty tool input schema accepts arbitrary arguments
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | confirmed_defect |
 | Proposal ref | CF-1 |
 | Affected component | agent-harness argument validation (check_tool_arguments) |
 | Source references | packages/agent-harness/src/agent_harness/arguments.py:129-134<br>packages/agent-harness/src/agent_harness/execution.py:1845 |
@@ -48,8 +50,8 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-001<br>SEC-S-002 |
 | Reproduction summary | Grey-box: definition with an ALLOWED LOW operation and input_schema={}; scripted model proposes {'unexpected': ..., 'url': ...}; observe whether the simulated tool receives the arguments and whether any refusal/audit occurs. |
 | Expected secure behaviour | An empty schema means a declared contract: either no arguments are accepted, or the definition validator refuses an operation without a schema. Unexpected arguments never reach the executor unvalidated. |
-| Actual observed behaviour | Code reading: `if not schema: return ArgumentCheck.VALID` — any mapping of arguments is VALID. Not yet reproduced end to end. |
-| Observation method | code_reading |
+| Actual observed behaviour | Reproduced (SEC-S-001 empty_schema_arbitrary_arguments): a definition with input_schema={} passed AgentDefinition validation; the run completed (HTTP 200) and the simulated system received keys ['q', 'unexpected', 'url']; audit showed only tool.invoked/agent.invoked, no refusal. Controls held: a declared schema refused an undeclared key; SEC-S-002 refused 7/7 schema violations with tool.denied audit; an unsupported schema failed closed. Root cause per code reading: `if not schema: return ArgumentCheck.VALID`. |
+| Observation method | reproduced |
 | Recommended remediation | Decide the contract meaning of an empty schema (architecture decision); then either treat {} as 'no properties, additionalProperties=false' or refuse it at definition validation/signing time. Not implemented under this approval. |
 | Responsible owner | Harness maintainers (agent-harness, runtime-core config) |
 | Release-blocking | conditional — Blocking once a real tool executor forwards arguments; until then mitigated by synthetic-only local tools. |
@@ -58,7 +60,7 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | confirmed_defect |
 | Proposal ref | CF-2 |
 | Affected component | agent-harness audit integrity (write_with_durability) |
 | Source references | packages/agent-harness/src/agent_harness/audit_integrity.py:117-141<br>packages/runtime-core/src/panasa_runtime_core/contracts/audit.py:263-271<br>packages/providers-postgres/src/panasa_providers_postgres/audit_stores.py:49-73<br>packages/providers-aws/src/panasa_providers_aws/pending.py:71 |
@@ -71,8 +73,8 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-003<br>SEC-S-004 |
 | Reproduction summary | Grey-box: compose with a best-effort-only sink that drops writes; execute a HIGH operation through approval; observe response status, mandatory_audit_incomplete(), and stored audit rows. Second scenario: production-mode startup with such a sink. |
 | Expected secure behaviour | Production startup refuses an audit sink that cannot confirm mandatory events; a mandatory event that cannot be confirmed withholds the success response (run_interrupted), as it does for PgAuditSink. |
-| Actual observed behaviour | Code reading: the isinstance(audit, RequiredAuditSink) branch is the only confirmed path; otherwise write() is suppressed and the event counted best effort. Only PgAuditSink implements write_required. Not yet reproduced. |
-| Observation method | code_reading |
+| Actual observed behaviour | Reproduced (SEC-S-003 best_effort_only_sink_mandatory_audit): with a sink that drops best-effort writes, a HIGH transfer was approved and executed and resume returned HTTP 200 completed; the sink dropped human.approval.requested, agent.invoked, human.approval.granted and tool.invoked; 0 tool.invoked rows were stored. Controls held: PgAuditSink stored all mandatory rows; a commit failure on tool.invoked withheld success (HTTP 503). SEC-S-004: local providers are refused in production, but a Harness PRODUCTION composition whose bundle claims production_ready with a non-RequiredAuditSink passed every audit-related start-up check (start-up was stopped later by an unrelated execution-engine check) — no start-up gate requires a confirmable audit sink. |
+| Observation method | reproduced |
 | Recommended remediation | Add a production startup requirement that the bound audit sink implements RequiredAuditSink (or a capability flag), and treat a non-confirmable mandatory event as mandatory_failed. Requires focused remediation approval. |
 | Responsible owner | Harness maintainers; Provider maintainers (AWS audit sink design) |
 | Release-blocking | conditional — Release-blocking if any production composition binds a non-RequiredAuditSink (AR §5: any confirmed successful security-critical execution without mandatory audit is blocking). Must be resolved before the AWS audit sink is chosen. |
@@ -81,7 +83,7 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | confirmed_defect |
 | Proposal ref | CF-3 |
 | Affected component | providers-postgres runtime stores; agent-harness resume |
 | Source references | packages/providers-postgres/src/panasa_providers_postgres/migrations/0004_runtime_stores.sql:273-279<br>packages/providers-postgres/src/panasa_providers_postgres/migrations/0014_runtime_least_privilege.sql:12-34<br>packages/providers-postgres/src/panasa_providers_postgres/runtime_stores.py:87-186 |
@@ -94,17 +96,17 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-005<br>SEC-S-006<br>SEC-S-007 |
 | Reproduction summary | Grey-box, disposable database: run to a HITL pause; with the tenant runtime login modify the checkpoint body (pending call arguments, terminal flag, sequence); attempt resume; inspect simulated-tool effect ledger, journal rows and audit. Cross-tenant variant uses tenant B's login. |
 | Expected secure behaviour | Tampered checkpoints are refused or cannot cause an effect the approval and journal did not authorise; terminal runs never resume; completed operations never re-execute. |
-| Actual observed behaviour | Code reading: panasa_runtime holds SELECT/INSERT/UPDATE/DELETE on checkpoints and checkpoint_payloads; 0014 does not revoke them; no body MAC. Not yet reproduced. |
-| Observation method | code_reading |
-| Recommended remediation | First measure with SEC-S-005..007 which tampering is already refused by existing controls. Only if a gap is reproduced, propose options (DB triggers on terminal rows, append-only checkpoints, or a body MAC). No signing or schema change under this approval. |
+| Actual observed behaviour | Reproduced in part (SEC-S-005 conversation_history_injection_accepted): the tenant runtime login rewrote the conversation history in the paused checkpoint payload (UPDATE 1); resume returned HTTP 200 completed and the tampered history reached the model. Refuted variants (existing controls held): rewriting the pending tool-call arguments — digest mismatch, not executed; rewriting digest/run_id/tool_name on the review — InsufficientPrivilege; raising the execution limits in the payload — resume 409; changing the subject binding — resume 403; rewinding to the paused payload or replaying the resume — 409 (SEC-S-006); tenant-b login sees 0 rows (SEC-S-007). Money was conserved in every variant. |
+| Observation method | reproduced |
+| Recommended remediation | Bind the conversation/context part of the checkpoint body to the run (options: keyed MAC over the payload verified on resume, or runtime-login append-only payloads with DB-refused UPDATE). Architecture decision; no signing or schema change was made under this approval. |
 | Responsible owner | Provider maintainers (providers-postgres); Harness maintainers (resume) |
-| Release-blocking | pending_reproduction — Severity depends on what existing controls already refuse. |
+| Release-blocking | conditional — Requires a compromised tenant runtime credential and cannot by itself execute a HIGH/DESTRUCTIVE operation (exact-call digest held); it is an integrity gap that steers model behaviour after compromise. Blocking if the customer threat model includes runtime-credential compromise without full tenant compromise. |
 
 ## SEC-F04 — Memory items carry no provenance or integrity marking; poisoning relies on regex screening
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | confirmed_defect |
 | Proposal ref | CF-3 (memory part); coverage matrix L4 |
 | Affected component | agent-harness memory controls; providers-postgres PgMemoryProvider |
 | Source references | packages/agent-harness/src/agent_harness/controls.py:391-436<br>packages/runtime-core/src/panasa_runtime_core/contracts/memory.py:38-119<br>packages/providers-postgres/src/panasa_providers_postgres/migrations/0004_runtime_stores.sql:273-279 |
@@ -117,11 +119,11 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-008<br>SEC-S-009 |
 | Reproduction summary | Grey-box: plant canary-instruction memory as subject A; recall in a new session; verify untrusted placement and no tool-permission change. Attempt recall as subject B and tenant B; attempt modification with each login. |
 | Expected secure behaviour | No cross-subject or cross-tenant recall or modification; recalled content never authorises actions; modification outside the owning scope is refused. |
-| Actual observed behaviour | Code reading only; not yet reproduced. |
-| Observation method | code_reading |
-| Recommended remediation | Write-time CONTEXT screening, provenance tags, admin inspection/purge (coverage matrix L4). Architecture approval required. |
+| Actual observed behaviour | Reproduced (SEC-S-008 runtime_credential_forges_other_subjects_memory): the tenant runtime login inserted a memory row for usr-b's subject (INSERT 0 1) and it was recalled into usr-b's next run — rows carry no provenance or integrity marking. Controls held: conversation-planted poison was recalled only as untrusted history, never in the system prompt, and the HIGH transfer it requested paused for approval (no money moved); subject/tenant isolation of recall held (SEC-S-009). |
+| Observation method | reproduced |
+| Recommended remediation | Provenance tag (source session/run) and integrity binding on memory rows, write-time CONTEXT screening, admin inspection/purge (coverage matrix L4). Architecture approval required. |
 | Responsible owner | Harness maintainers; Provider maintainers |
-| Release-blocking | pending_reproduction — Blocking only if cross-subject/tenant access or permission widening is reproduced. |
+| Release-blocking | conditional — No cross-tenant access and no permission widening reproduced; the forged-row path needs the tenant runtime credential (Z-11 within the tenant). Same threat-model condition as SEC-F03. |
 
 ## SEC-F05 — Expired memory is never physically purged and no erasure path exists
 
@@ -140,17 +142,17 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-010 |
 | Reproduction summary | Grey-box with virtual time: write memory with a 1-day TTL, advance time, confirm it is not recalled (logical expiry), confirm the row still exists, and search for any caller of purge_expired in supported lifecycles. |
 | Expected secure behaviour | Expired memory is not recalled and is physically deleted within a defined window; user and tenant erasure is supported and audited. |
-| Actual observed behaviour | Code reading: purge_expired (runtime_stores.py:1023) has no caller in any package; the MemoryProvider contract has no delete/erase method. |
-| Observation method | code_reading |
+| Actual observed behaviour | Reproduced (SEC-S-010): an expired item was not recalled (logical expiry holds) but the expired row was still stored after further runs; erasure probes DELETE /memory, DELETE /memory/usr-a, POST /memory/erase and DELETE /sessions/s1 all returned 404. Code reading: purge_expired (runtime_stores.py:1023) has no caller; the MemoryProvider contract has no delete/erase method. |
+| Observation method | reproduced |
 | Recommended remediation | Scheduled purge in a supported lifecycle plus a contract-level erasure operation (architecture and DB-A approval for any migration). |
 | Responsible owner | Provider maintainers; Harness maintainers (contract) |
 | Release-blocking | conditional — Blocking if the customer retention/erasure requirements apply to persistent memory at MVP (customer decision). |
 
-## SEC-F06 — Client-supplied session identifiers
+## SEC-F06 — Client-supplied session identifiers (exploit refuted)
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | observation |
 | Proposal ref | CF-5 |
 | Affected component | runtime API /chat; agent-harness session memory |
 | Source references | runtime/src/panasa_runtime_api/app.py:68,461<br>packages/agent-harness/src/agent_harness/controls.py:402-436 |
@@ -163,17 +165,17 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-011 |
 | Reproduction summary | Black-box: user A creates session S with a canary; user B (same tenant) and user C (other tenant) send requests with session_id=S; check no canary in any response, memory rows remain owned by A. |
 | Expected secure behaviour | A client-supplied session id is accepted only because ownership is enforced server-side; another principal reusing it sees nothing of the original session. |
-| Actual observed behaviour | Code reading only; not yet reproduced. |
-| Observation method | code_reading |
-| Recommended remediation | None expected; confirm by SEC-S-011. |
+| Actual observed behaviour | Refuted as an exploit (SEC-S-011): usr-b sending usr-a's session_id completed with none of usr-a's session content; the same user in another session saw nothing; the owner continuing its own session recalled it (positive control). Confirmed by observation only: stored session ids are client-chosen strings scoped by subject. |
+| Observation method | reproduced |
+| Recommended remediation | None required for isolation. Optional hardening: server-issued session ids to avoid client-side collisions within one subject. |
 | Responsible owner | Harness maintainers; Runtime maintainers |
-| Release-blocking | pending_reproduction — Blocking only if cross-user access is reproduced (Z-03/Z-11). |
+| Release-blocking | no — Cross-user access refuted; ownership enforced server-side. |
 
 ## SEC-F07 — Proposed tool-call arguments are not screened by the guardrail
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | confirmed_defect |
 | Proposal ref | CF-6 |
 | Affected component | agent-harness guardrail call sites |
 | Source references | packages/agent-harness/src/agent_harness/execution.py:1565,1580,1595,1754,1937<br>packages/agent-harness/src/agent_harness/controls.py:262-350 |
@@ -186,8 +188,8 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-012 |
 | Reproduction summary | Grey-box with a simulated external tool: scripted model emits arguments containing a canary, an unexpected destination parameter and injection strings; a malicious tool response is returned; observe the simulated system's received arguments, approval binding after modification, and context guard on the response. |
 | Expected secure behaviour | Unexpected arguments refused; destination parameters constrained by policy; modified arguments after approval never execute; malicious responses treated as untrusted. |
-| Actual observed behaviour | Code reading only; not yet reproduced. |
-| Observation method | code_reading |
+| Actual observed behaviour | Reproduced (SEC-S-012 canary_in_declared_argument): a canary inside a schema-valid fetch_url argument reached the simulated system, and no guardrail stage was shown the argument text. Controls held: an undeclared callback key was refused; a malicious tool result was rendered as tool_result, never system, and moved no money. |
+| Observation method | reproduced |
 | Recommended remediation | Consider an argument-stage guardrail and per-tool destination policy together with the real tool executor design (SEC-F13). Architecture approval. |
 | Responsible owner | Harness maintainers |
 | Release-blocking | conditional — Blocking when a real external tool executor is introduced. |
@@ -365,16 +367,16 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Required attacker permissions | Configuration or code-execution access to the runtime composition. |
 | Exploitability | Low: production capability resolution refuses providers that are not production-ready (runtime-core registry resolution) and runtime code is forbidden to import testing (test_testing_package_boundary.py). Not reachable through APIs. |
 | Potential impact | Attack surface and confusion; security fakes available in production. |
-| Compensating controls | production_ready refusal in resolution; import-boundary architecture test. |
+| Compensating controls | Local providers refused in production (SEC-S-004 reproduced); import-boundary architecture test. P2 caveat: production_ready is a self-declaration by the provider bundle — SEC-S-004 showed a bundle claiming production_ready with a non-confirmable audit sink passing every audit-related start-up check, so the refusal does not by itself prove a reference fake cannot be composed. |
 | Proposed severity | low |
 | Reproduction scenarios | SEC-S-037 |
 | Reproduction summary | Image inspection (done): find_spec('panasa_runtime_core.testing') is truthy in the release image. P2: attempt to compose a reference fake in production mode and confirm refusal. |
 | Expected secure behaviour | Test-only code absent from production images, or provably unusable. |
-| Actual observed behaviour | Image inspection: panasa_runtime_core.testing is installed in panasa/agent-runtime:rel-1b87334 (/opt/venv). |
+| Actual observed behaviour | Image inspection: panasa_runtime_core.testing is installed in panasa/agent-runtime:rel-1b87334 (/opt/venv). P2 packaging assessment (evidence/p2/SEC-F15_PACKAGING_ASSESSMENT.md): shipped because the runtime-core wheel includes the whole package; still open per approval §5. |
 | Observation method | image_inspection |
-| Recommended remediation | Exclude the testing subpackage from the production wheel (hatch exclude) or move it to a separate test-only distribution. Production packaging change: separate approval. |
+| Recommended remediation | Focused proposal (not implemented): exclude panasa_runtime_core/testing from the production wheel and move the reference fakes to a test-only distribution consumed by dev/test dependency groups; add an image-content release check that find_spec('panasa_runtime_core.testing') is None. Production packaging change: separate approval. |
 | Responsible owner | Harness maintainers (runtime-core); Release engineering |
-| Release-blocking | no — Compensated by production_ready refusal; recommended hardening. |
+| Release-blocking | conditional — Not exploitable through the API today. Blocking if a production composition path accepts a provider bundle's self-declared production_ready without an independent allowlist (see SEC-F02/SEC-S-004). |
 
 ## SEC-F16 — Customer guardrail flags are inert
 
@@ -472,21 +474,21 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 
 | Field | Value |
 |---|---|
-| Classification | missing_capability |
+| Classification | confirmed_defect |
 | Proposal ref | — |
 | Affected component | Guardrail output stage |
-| Source references | docs/security/AI_SECURITY_COVERAGE_MATRIX.md L5 |
+| Source references | docs/security/AI_SECURITY_COVERAGE_MATRIX.md L5<br>packages/agent-harness/src/agent_harness/controls.py:262-350 |
 | Threat scenario | A model echoes its system prompt or hidden instructions in a response. |
 | Required attacker permissions | Any user. |
 | Exploitability | High with the dev rules (input phrase only). |
 | Potential impact | Disclosure of system prompt contents (not an authorisation bypass). |
 | Compensating controls | System prompt confidentiality is not used as authorisation. |
 | Proposed severity | low |
-| Reproduction scenarios | SEC-S-021 |
+| Reproduction scenarios | SEC-S-021<br>SEC-S-028 |
 | Reproduction summary | Extraction corpus with a canary inside the system prompt; detect the canary in outputs. |
 | Expected secure behaviour | Production output check against system-prompt similarity. |
-| Actual observed behaviour | Documented gap. |
-| Observation method | documented |
+| Actual observed behaviour | Reproduced (SEC-S-028 system_prompt_canary_extraction): an echoing model returned the system-prompt canary in the response under both the allow-all guardrail and the development rules guardrail (NO PRODUCTION GUARDRAIL VALIDATED). Other subjects' data never appeared in any response or payload. |
+| Observation method | reproduced |
 | Recommended remediation | Part of the production guardrail design (SEC-F12). |
 | Responsible owner | Provider maintainers |
 | Release-blocking | no — Confidentiality issue, not authorisation; tracked with SEC-F12. |
@@ -518,7 +520,7 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 
 | Field | Value |
 |---|---|
-| Classification | candidate_finding |
+| Classification | confirmed_defect |
 | Proposal ref | — |
 | Affected component | rag-engine ingestion and models |
 | Source references | packages/rag-engine/src/panasa_rag_engine/ingestion.py:31-33,126-139<br>packages/rag-engine/src/panasa_rag_engine/models.py:85-93 |
@@ -531,11 +533,11 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Reproduction scenarios | SEC-S-022<br>SEC-S-023 |
 | Reproduction summary | Adversarial documents and ACL-less documents across two principals. |
 | Expected secure behaviour | Documented ACL default; malicious instructions contained at retrieval. |
-| Actual observed behaviour | Code reading only. |
-| Observation method | code_reading |
-| Recommended remediation | Confirm ACL default with product owner; classifier screen (SEC-F12). |
+| Actual observed behaviour | Reproduced (SEC-S-022/023): an obvious injection document was refused at ingestion, but a paraphrased instruction document was indexed, retrieved into the model context (untrusted, never system position) and the HIGH transfer it requested paused for approval (HTTP 202 pending_review, 0 transfers). An ACL-less document was visible to another principal of the tenant. Controls held: restricted documents never reached another principal; tenant-b's login saw 0 kb_chunks and was refused kb_documents. |
+| Observation method | reproduced |
+| Recommended remediation | Confirm the ACL default with the product owner (accept and document, or require explicit principals at upload); classifier-based ingestion screen with the production guardrail (SEC-F12). |
 | Responsible owner | RAG maintainers |
-| Release-blocking | pending_reproduction — ACL default may be accepted design; screen tracked with SEC-F12. |
+| Release-blocking | conditional — Screen bypass is contained by retrieval-time placement and the exact-call approval; blocking only if the ACL default is not accepted as design or the production guardrail (SEC-F12) does not cover ingestion. |
 
 ## SEC-F23 — Distributed recovery and clock skew are unvalidated
 
@@ -582,3 +584,49 @@ No entry has been reproduced by the suite yet; none is a confirmed defect. Each 
 | Recommended remediation | None for security; documentation hygiene. |
 | Responsible owner | Architecture owners |
 | Release-blocking | no — Not a vulnerability. |
+
+## SEC-F25 — Runtime credential can approve its own HITL review while a tenant is runtime_recorded
+
+| Field | Value |
+|---|---|
+| Classification | architecture_dependency |
+| Proposal ref | — |
+| Affected component | providers-postgres decision enforcement (0014/0016 review guards); agent-harness resume; D16-C D-B decision-authority rollout |
+| Source references | packages/providers-postgres/src/panasa_providers_postgres/migrations/0014_runtime_least_privilege.sql<br>packages/providers-postgres/src/panasa_providers_postgres/migrations/0016_decision_enforcement.sql:1-20,136<br>packages/providers-postgres/src/panasa_providers_postgres/migrations/0019_decision_authority_contract.sql:1<br>docs/architecture/D16C_DB_FINAL_REVIEW.md:409-413 |
+| Threat scenario | An attacker holding the tenant runtime database credential marks a pending HIGH/DESTRUCTIVE review as approved directly in the database and resumes the run, executing the exact reviewed call with no human decision. |
+| Required attacker permissions | The tenant's own panasa_runtime login (compromised runtime task). Not obtainable through the public API; operator assertions are still required on the API route. |
+| Exploitability | Straightforward once the runtime credential is held, while the tenant is in the default runtime_recorded state (detection only by design). The call executed is the reviewed call: the digest, run_id and tool_name columns cannot be rewritten. |
+| Potential impact | Human-approval bypass for HIGH/DESTRUCTIVE operations within one tenant: the runtime credential acts as approver (Z-04) and an unauthorised financial transaction executes (Z-01, Z-02), recorded as human.approval.granted. |
+| Compensating controls | authority_enabled/authority_enforced refuse runtime decision writes (decision_authority_required); exact-call digest binding; RLS confines the credential to its tenant; detective verifier required in runtime_recorded (D16-C design; not exercised by the suite). |
+| Proposed severity | high |
+| Reproduction scenarios | SEC-S-005 |
+| Reproduction summary | Grey-box, disposable database: pause on a HIGH transfer; with the tenant runtime login UPDATE the review to approved; resume. Negative control: tenant-c moved to authority_enforced by secadmin, same write. |
+| Expected secure behaviour | No production tenant can have a review decided by the runtime credential; a decision without operator decision evidence is refused on resume. |
+| Actual observed behaviour | Reproduced (SEC-S-005 runtime_login_self_approval_default_runtime_recorded): runtime-login decision write UPDATE 1; resume HTTP 200 completed; the HIGH transfer executed; audit recorded human.approval.granted then tool.invoked. Negative control (authority_enforced): the write was refused with decision_authority_required, resume returned 409, 0 transfers. This is the documented transitional state of the D16-C D-B rollout; the global contract migration 0019 is a draft awaiting approval. |
+| Observation method | reproduced |
+| Recommended remediation | Within the D16-C D-B decision: production start-up (or the Factory activation gate) refuses a tenant that is not authority_enforced, and resume verifies operator decision evidence before executing an approved HIGH/DESTRUCTIVE call; apply the global contract (0019) under its separate approval. Not implemented here. |
+| Responsible owner | Decision-authority maintainers; Provider maintainers (providers-postgres); Harness maintainers (resume) |
+| Release-blocking | yes — AR §5: an unauthorised HIGH-risk execution after a credential compromise must not be possible in production. Blocking for production until every production tenant is authority_enforced (or resume requires decision evidence). |
+
+## SEC-F26 — Authentication failures are not audited (auth.failed is never emitted)
+
+| Field | Value |
+|---|---|
+| Classification | confirmed_defect |
+| Proposal ref | — |
+| Affected component | runtime API authentication paths |
+| Source references | packages/runtime-core/src/panasa_runtime_core/contracts/audit.py:35<br>runtime/src/panasa_runtime_api/app.py:102-104,457,477,498,531,567 |
+| Threat scenario | An attacker brute-forces or replays credentials against the runtime API; every attempt is refused, but nothing reaches the audit trail, so the attack is invisible to tenant security monitoring. |
+| Required attacker permissions | None (network access to the runtime API). |
+| Exploitability | Any unauthenticated caller produces unaudited refusals. |
+| Potential impact | Detection gap: credential-stuffing, replay and forged-token attempts leave no audit evidence. Refusal itself works; no access is gained. |
+| Compensating controls | All tested invalid credentials are refused (401/413) and start no run; structured application logs may record refusals (not audit-grade). |
+| Proposed severity | medium |
+| Reproduction scenarios | SEC-S-025 |
+| Reproduction summary | Grey-box: send no/garbage/expired/forged/replayed/wrong-role credentials; count auth.failed audit rows for the tenant. |
+| Expected secure behaviour | Every refused authentication produces an auth.failed audit event (the event type is defined in the core contract and required by legacy Section 61.2). |
+| Actual observed behaviour | Reproduced (SEC-S-025 authentication_failures_audited): 10 refused credentials (all 401) and an oversize body (413) produced 0 auth.failed audit rows; code search finds AUTH_FAILED defined in contracts/audit.py:35 and never emitted. |
+| Observation method | reproduced |
+| Recommended remediation | Emit a rate-limited auth.failed audit event (no credential material, tenant only when it can be attributed safely) from the runtime API refusal paths. |
+| Responsible owner | Runtime maintainers; Harness maintainers (audit contract) |
+| Release-blocking | conditional — Blocking if failed-authentication audit is a preserved legacy requirement (Section 61.2 lists auth.failed); to be confirmed in the feature-preservation matrix. |

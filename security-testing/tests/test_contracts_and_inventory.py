@@ -31,7 +31,7 @@ INV = load()
 def test_inventory_counts_and_categories() -> None:
     assert {c.category for c in INV.coverage} == set(Category)
     assert len(INV.coverage) == 15
-    assert [f.id for f in INV.findings] == [f"SEC-F{i:02d}" for i in range(1, 25)]
+    assert [f.id for f in INV.findings] == [f"SEC-F{i:02d}" for i in range(1, 27)]
     assert [s.id for s in INV.scenarios] == [f"SEC-S-{i:03d}" for i in range(1, 39)]
 
 
@@ -46,13 +46,22 @@ def test_priority_findings_and_cf_mapping_present() -> None:
         assert any(r.startswith(f"CF-{i}") for r in refs), f"CF-{i} missing"
 
 
-def test_no_finding_is_a_confirmed_defect_without_reproduction() -> None:
-    assert all(f.classification is not FindingClass.CONFIRMED_DEFECT for f in INV.findings)
-    assert all(f.observation_method != "reproduced" for f in INV.findings)
+def test_confirmed_defects_are_reproduced_by_their_own_scenarios() -> None:
+    """P2 honesty rule: a confirmed defect cites the scenario that reproduced it."""
+    confirmed = [f for f in INV.findings if f.classification is FindingClass.CONFIRMED_DEFECT]
+    assert confirmed, "P2 reproduced defects; an empty set means the register regressed"
+    for f in INV.findings:
+        if f.observation_method != "reproduced":
+            continue
+        assert f.reproduction_scenarios, f.id
+        assert any(sid in f.actual_observed_behaviour for sid in f.reproduction_scenarios), f.id
+    for f in confirmed:
+        assert f.observation_method == "reproduced", f.id
 
 
 def test_confirmed_defect_requires_reproduction() -> None:
-    base = INV.finding("SEC-F01").model_dump()
+    base = INV.finding("SEC-F08").model_dump()
+    assert base["observation_method"] == "code_reading"
     base["classification"] = FindingClass.CONFIRMED_DEFECT
     with pytest.raises(ValidationError):
         Finding.model_validate(base)

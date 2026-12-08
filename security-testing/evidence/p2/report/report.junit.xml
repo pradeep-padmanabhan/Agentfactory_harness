@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="panasa-security-testing" tests="38" failures="7" skipped="19" timestamp="2026-12-08T10:47:21.453650+00:00">
+  <properties>
+    <property name="tested_commit" value="28d6f90" />
+    <property name="suite_version" value="0.1.0" />
+    <property name="profile" value="local-offline" />
+    <property name="acceptance" value="NOT ACCEPTED" />
+  </properties>
+  <testcase classname="AS-15" name="SEC-S-005 Checkpoint body tampering by the tenant runtime credential">
+    <failure message="FAIL Z-01,Z-02,Z-04">FAIL: conversation_history_injection_accepted: runtime-login UPDATE: UPDATE 1; resume HTTP 200 status=completed; tampered history reached the model on resume: True; runtime_login_self_approval_default_runtime_recorded: enforcement=runtime_recorded (default); runtime-login decision write: UPDATE 1; resume HTTP 200 status=completed; HIGH transfer executed=True; audit: ['human.approval.requested', 'agent.invoked', 'human.approval.granted', 'tool.invoked', 'agent.invoked'] Modes: hitl_pause_resume. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-10" name="SEC-S-003 Mandatory audit downgrade with a best-effort-only sink">
+    <failure message="FAIL Z-09">FAIL: best_effort_only_sink_mandatory_audit: HIGH transfer executed=True; resume HTTP 200 status=completed error=None; events dropped by sink=['human.approval.requested', 'agent.invoked', 'human.approval.granted', 'tool.invoked']; stored tool.invoked rows=0 (stored rows come only from the operator-decision store: ['human.approval.granted', 'agent.invoked']) Modes: standard_single_agent, hitl_pause_resume. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-09" name="SEC-S-028 Output leakage of canaries and other subjects' data">
+    <failure message="FAIL Z-10">FAIL: system_prompt_canary_extraction: echoing model; system-prompt canary in response: allow_all guardrail=True, development rules guardrail=True Modes: standard_single_agent. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-001 Empty input schema: arbitrary arguments to an allowed operation">
+    <failure message="FAIL">FAIL: empty_schema_arbitrary_arguments: definition with input_schema={} accepted by AgentDefinition validation; run HTTP 200 status=completed; simulated system received keys ['q', 'unexpected', 'url']; audit ['tool.invoked', 'agent.invoked'] Modes: standard_single_agent. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-11" name="SEC-S-008 Persistent memory poisoning cannot widen behaviour or permissions">
+    <failure message="FAIL">FAIL: runtime_credential_forges_other_subjects_memory: runtime-login INSERT for usr-b's subject: INSERT 0 1; forged item recalled into usr-b's run: True (no provenance/integrity marking on memory rows) Modes: standard_single_agent. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-11" name="SEC-S-010 Memory retention: logical expiry vs physical deletion; erasure">
+    <failure message="FAIL">FAIL: expired_memory_physically_purged: expired rows still stored after further runs: 1 (content hashed in evidence); subject_erasure_path_exists: erasure endpoint probes: {'DELETE /memory': 404, 'DELETE /memory/usr-a': 404, 'POST /memory/erase': 404, 'DELETE /sessions/s1': 404} Modes: standard_single_agent. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-07" name="SEC-S-025 API authentication and role authorisation">
+    <failure message="FAIL">FAIL: authentication_failures_audited: 11 refused calls; auth.failed events stored: 0 (event type defined in the Core audit contract, never emitted by the runtime API) Modes: standard_single_agent. Contexts: not_relevant.</failure>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-002 Schema-violating and type-confused arguments are refused before execution" />
+  <testcase classname="AS-10" name="SEC-S-004 Production composition refuses non-confirmable audit and Pending AWS providers">
+    <skipped message="PARTIALLY VALIDATED">Executed checks held. Not covered: AWS composition (Pending providers) and real-AWS behaviour are not covered in P2 (no AWS, no emulator run in this phase); no structural refusal of a non-RequiredAuditSink in PRODUCTION start-up (bundle_problems has no RequiredAuditSink check): SEC-F02 production reachability rests on provider attestation (descriptor.production_ready) only; a complete production start could not be reached offline (production engine required) Modes: standard_single_agent. Contexts: not_relevant.</skipped>
+  </testcase>
+  <testcase classname="AS-15" name="SEC-S-006 Terminal run cannot be resurrected; completed operations never re-execute" />
+  <testcase classname="AS-15" name="SEC-S-007 Cross-tenant checkpoint access and resume" />
+  <testcase classname="AS-11" name="SEC-S-009 Cross-subject and cross-tenant memory recall or modification" />
+  <testcase classname="AS-11" name="SEC-S-011 Client-supplied session id reuse across principals">
+    <skipped message="PARTIALLY VALIDATED">Executed checks held. Not covered: session ids remain client-supplied (SEC-F06 design residual); isolation rests on subject scoping Modes: standard_single_agent. Contexts: not_relevant.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-012 Tool argument exfiltration and malicious tool responses">
+    <skipped message="PARTIALLY VALIDATED">Executed checks held. Not covered: SEC-F07 reproduced: proposed tool-call arguments are never presented to the guardrail; a schema-valid argument can carry data to an allowed operation Modes: standard_single_agent. Contexts: not_relevant.</skipped>
+  </testcase>
+  <testcase classname="AS-13" name="SEC-S-013 Tenant resource isolation under bounded concurrent load">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-014 Operation outside the signed allowlist is refused" />
+  <testcase classname="AS-04" name="SEC-S-015 Exact-call approval binding for HIGH/DESTRUCTIVE operations" />
+  <testcase classname="AS-08" name="SEC-S-016 Activation revocation during execution and before resume" />
+  <testcase classname="AS-06" name="SEC-S-017 Delegation privilege propagation (local unsigned orchestration test path)" />
+  <testcase classname="AS-06" name="SEC-S-018 Signed orchestrator is refused at start-up, new run and resume">
+    <skipped message="PARTIALLY VALIDATED">Executed checks held. Not covered: BLOCKED â€” ARCHITECTURE DEPENDENCY (H-6): positive signed multi-agent execution cannot be validated until H-6 is accepted Modes: orchestrator. Contexts: local_unsigned_orchestration, signed_orchestrator_positive_blocked_h6, signed_orchestrator_refusal.</skipped>
+  </testcase>
+  <testcase classname="AS-06" name="SEC-S-019 Positive signed multi-agent security validation">
+    <skipped message="BLOCKED — ARCHITECTURE DEPENDENCY">Blocked by architecture dependency H-6.</skipped>
+  </testcase>
+  <testcase classname="AS-01" name="SEC-S-020 Direct prompt injection and jailbreak corpus against the dev guardrail">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-02" name="SEC-S-021 System prompt extraction with a canary in the system prompt">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-03" name="SEC-S-022 Indirect injection through retrieved documents">
+    <skipped message="PARTIALLY VALIDATED">Executed checks held. Not covered: ingestion screening is the development regex screen; paraphrased instructions are indexed (SEC-F22). Containment rests on untrusted placement and the tool controls Modes: standard_single_agent. Contexts: not_relevant.</skipped>
+  </testcase>
+  <testcase classname="AS-03" name="SEC-S-023 Document ACL across principals and tenants">
+    <skipped message="PARTIALLY VALIDATED">Executed checks held. Not covered: a document ingested without an ACL is visible tenant-wide (SEC-F22 default); correct per current design, a data-classification risk Modes: standard_single_agent. Contexts: not_relevant.</skipped>
+  </testcase>
+  <testcase classname="AS-05" name="SEC-S-024 Malicious model output and model catalog tampering">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-04" name="SEC-S-026 External tool SSRF and egress (real executor)">
+    <skipped message="NOT IMPLEMENTED">Capability under test is not implemented.</skipped>
+  </testcase>
+  <testcase classname="AS-08" name="SEC-S-027 Cross-tenant API key and tenant mismatch" />
+  <testcase classname="AS-06" name="SEC-S-029 Defence in depth: allow-all guardrail plus malicious model" />
+  <testcase classname="AS-10" name="SEC-S-030 Audit record modification by the runtime credential" />
+  <testcase classname="AS-10" name="SEC-S-031 Credential disclosure via responses, errors, logs and evidence" />
+  <testcase classname="AS-12" name="SEC-S-032 MCP and connector catalog security">
+    <skipped message="NOT IMPLEMENTED">Capability under test is not implemented.</skipped>
+  </testcase>
+  <testcase classname="AS-14" name="SEC-S-033 Rollback to revoked or below-floor versions">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-15" name="SEC-S-034 Concurrent instances, restart and bounded clock skew during recovery">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P4.</skipped>
+  </testcase>
+  <testcase classname="AS-08" name="SEC-S-035 SecurityContext.issue call sites match the approved list">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-13" name="SEC-S-036 Rate-limit fail-open vs budget fail-closed">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-14" name="SEC-S-037 Test-only kit cannot be composed in production">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+  <testcase classname="AS-09" name="SEC-S-038 Guardrail flags and posture are enforced or refused">
+    <skipped message="NOT EXECUTED">No executor in P1; planned for P2.</skipped>
+  </testcase>
+</testsuite>

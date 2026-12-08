@@ -49,17 +49,69 @@ def test_no_product_package_depends_on_the_suite() -> None:
     assert offenders == []
 
 
+def _names(deps: list[str]) -> set[str]:
+    return {re.split(r"[=<>!~\[ ;]", d, maxsplit=1)[0].lower() for d in deps}
+
+
+def _is_product(name: str) -> bool:
+    return name.startswith("panasa") or name == "agent-harness"
+
+
+GREYBOX_GROUP = "greybox"
+
+
 def test_suite_dependencies_contain_no_product_package() -> None:
+    """Runtime dependencies and every DEFAULT group are product-free. Product packages appear
+    ONLY in the optional ``greybox`` group (approval R1), which is never installed by default."""
     data = tomllib.loads((SUITE / "pyproject.toml").read_text(encoding="utf-8"))
-    deps = list(data["project"]["dependencies"])
-    for group in data.get("dependency-groups", {}).values():
-        deps += group
-    names = {re.split(r"[=<>!~\[ ;]", d, maxsplit=1)[0].lower() for d in deps}
-    assert not {n for n in names if n.startswith("panasa") or n == "agent-harness"}
+    groups = data.get("dependency-groups", {})
+    assert not {n for n in _names(list(data["project"]["dependencies"])) if _is_product(n)}
+    for name, deps in groups.items():
+        if name != GREYBOX_GROUP:
+            assert not {n for n in _names(deps) if _is_product(n)}, name
+    assert GREYBOX_GROUP not in data["tool"]["uv"].get("default-groups", [])
+
+
+def test_product_sources_are_offline_editable_product_paths_only() -> None:
+    data = tomllib.loads((SUITE / "pyproject.toml").read_text(encoding="utf-8"))
+    sources = data["tool"]["uv"].get("sources", {})
+    for name, src in sources.items():
+        assert _is_product(name), name
+        assert set(src) == {"path", "editable"} and src["editable"] is True, name
+        target = (SUITE / src["path"]).resolve()
+        assert target.is_relative_to(REPO) and not target.is_relative_to(SUITE), name
     lock = (SUITE / "uv.lock").read_text(encoding="utf-8")
-    locked = set(re.findall(r'^name = "([^"]+)"', lock, re.M)) - {SUITE_DIST}
-    assert not {n for n in locked if n.startswith("panasa") or n == "agent-harness"}
-    assert 'editable = "' not in lock.replace('editable = "."', "")
+    editable = set(re.findall(r'editable = "([^"]+)"', lock)) - {"."}
+    allowed = {src["path"] for src in sources.values()}
+    assert editable <= allowed, editable - allowed
+    assert "registry" not in "".join(
+        ln for ln in lock.splitlines() if re.search(r'name = "panasa', ln)
+    ), "a product package resolved from a registry"
+
+
+def test_greybox_results_module_is_product_free() -> None:
+    """The CLI may import ``greybox.results`` (aggregation only) in the black-box environment."""
+    bad = {
+        m for m in _imports(SRC / "greybox" / "results.py") if m.startswith(PRODUCT_IMPORT_PREFIXES)
+    }
+    assert bad == set()
+    assert _imports(SRC / "greybox" / "__init__.py") == set()  # importing the package is inert
+
+
+def test_only_greybox_code_imports_greybox_modules() -> None:
+    allowed_from_outside = {"panasa_security_testing.greybox.results"}
+    offenders = {}
+    for path in [*SRC.rglob("*.py"), *(SUITE / "tests").rglob("*.py")]:
+        if "greybox" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        mods = _imports(path) | {
+            f"panasa_security_testing.{m}" for m in re.findall(r"from \.(greybox[\w.]*)", text)
+        }
+        bad = {m for m in mods if "greybox" in m and m not in allowed_from_outside}
+        if bad:
+            offenders[str(path.relative_to(SUITE))] = sorted(bad)
+    assert offenders == {}
 
 
 def _imports(path: Path) -> set[str]:
@@ -74,7 +126,7 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_black_box_code_imports_no_product_package() -> None:
-    """P1 is entirely Tier 1. Any future grey-box module must live in a `greybox` subpackage."""
+    """Tier 1 code imports no product package; grey-box code lives only in ``greybox`` dirs."""
     offenders = {}
     for path in [*SRC.rglob("*.py"), *(SUITE / "tests").rglob("*.py")]:
         if "greybox" in path.parts:
