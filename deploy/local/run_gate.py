@@ -63,8 +63,38 @@ STALL_SECONDS = 30.0
 WINDOWS = sys.platform == "win32"
 
 
+def _isolation_module() -> Any:
+    import importlib.util
+
+    name = "panasa_compose_isolation"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, REPO / "deploy/local/compose_isolation.py"
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
 def main(evidence: Path, start: str | None = None) -> int:
     evidence.mkdir(parents=True, exist_ok=True)
+    # P2-R1 (AR-20261209-P2R1-CONTINUATION-02 §3): a gate runs ONLY against this run's own
+    # disposable stack. Refused, before any database connection or Docker command, without a
+    # valid run identity, explicit disposable ports, this run's temporary credentials and an
+    # owned stack. The persistent project is snapshotted and checked after every step.
+    isolation = _isolation_module()
+    try:
+        owned = isolation.load(os.environ)
+        isolation.verify_owned(owned, allow_empty=False)
+    except isolation.IsolationError as error:
+        print(f"GATE REFUSED: {error}", flush=True)
+        return 5
+    persistent_before = isolation.persistent_snapshot()
+    (evidence / "persistent_before.txt").write_text(
+        "\n".join(persistent_before) + "\n", encoding="utf-8"
+    )
     sys.path.insert(0, str(REPO / "packages/providers-postgres/src"))
     sys.path.insert(0, str(REPO / "packages/providers-postgres"))
     from tests.conftest import role_settings
@@ -98,6 +128,17 @@ def main(evidence: Path, start: str | None = None) -> int:
 
     uv = os.environ.get("UV") or shutil.which("uv") or str(Path.home() / ".local/bin/uv.exe")
     say(f"runner: token {token[:8]}; started {datetime.now(UTC).isoformat(timespec='seconds')}")
+    say(
+        f"runner: isolated stack {owned.project} (run {owned.run_id}) pg={owned.pg_port} "
+        f"clamd={owned.clamd_port}; persistent objects recorded: {len(persistent_before)}"
+    )
+
+    def persistent_changed() -> bool:
+        if isolation.persistent_snapshot() == persistent_before:
+            return False
+        say("GATE STOPPED: the persistent environment changed during the run")
+        return True
+
     say(f"runner: cleanup before: {_cleanup(role_settings('postgres', 'panasa'))}")
     failed: str | None = None
     try:
@@ -120,6 +161,9 @@ def main(evidence: Path, start: str | None = None) -> int:
                 [uv, "run", "--offline", "pytest", "-q", "-p", "no:cacheprovider"], cwd, env
             )
             say(f"{Path(package).name}: {_last(result.stdout)}")
+            if persistent_changed():
+                failed = f"persistent environment modified (after {package})"
+                break
             if result.returncode != 0:
                 failed = f"pytest ({package})"
                 (evidence / f"failure_{Path(package).name}.txt").write_text(
@@ -128,11 +172,18 @@ def main(evidence: Path, start: str | None = None) -> int:
                 break
         if not failed:
             failed = _langgraph(children, env, evidence, say)
+            if persistent_changed():
+                failed = "persistent environment modified (after harness-on-langgraph)"
     finally:
         _keep_awake(False)
         stalls = watchdog.stop()
         children.close()
     say(f"runner: cleanup after: {_cleanup(role_settings('postgres', 'panasa'))}")
+    persistent_after = isolation.persistent_snapshot()
+    (evidence / "persistent_after.txt").write_text(
+        "\n".join(persistent_after) + "\n", encoding="utf-8"
+    )
+    say(f"runner: persistent environment unchanged: {persistent_after == persistent_before}")
     for start, seconds in stalls:
         say(f"host stall: {seconds:.0f} s from {start}")
     lost = lost_reason()

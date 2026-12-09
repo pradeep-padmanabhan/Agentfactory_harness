@@ -27,6 +27,7 @@ from panasa_factory_api.accounts import Principal
 from panasa_factory_api.local_auth import Role
 from panasa_factory_api.pgdb import BlockingDatabaseCallError, PgBridge
 from tests.conftest import Factory, factory_env, make_factory, wizard_body
+from tests.pg import compose_isolation
 
 TENANT = "tenant-a"
 
@@ -520,19 +521,17 @@ async def test_concurrent_updates_from_two_replicas_never_lose_or_duplicate_a_ve
 async def test_the_factory_keeps_working_across_a_database_restart(factory: Factory) -> None:
     """D16-C C4: the database restarts under a running Factory (never restarted). Every
     pooled connection dies; requests afterwards succeed and durable state is intact."""
-    import subprocess
-
     agent = await _validated_agent(factory)
 
     def restart() -> None:
-        compose = Path(__file__).resolve().parents[2] / "deploy" / "local" / "compose.yaml"
-        for args in (("restart", "postgres"), ("up", "-d", "--wait", "postgres")):
-            subprocess.run(  # noqa: S603 - fixed argv
-                ["docker", "compose", "-f", str(compose), *args],  # noqa: S607
-                check=True,
-                capture_output=True,
-                timeout=300,
-            )
+        # P2-R1: only this run's disposable stack, through the isolation guard
+        guard = compose_isolation()
+        for args in (
+            ("restart", "postgres"),
+            ("up", "-d", "--wait", "--no-build", "--pull", "never", "postgres"),
+        ):
+            done = guard.compose_run(args, timeout=300)
+            assert done.returncode == 0, done.stderr.decode(errors="replace")[-2000:]
 
     await asyncio.to_thread(restart)
     for _ in range(3):  # reads and a write, each on a connection opened after the restart

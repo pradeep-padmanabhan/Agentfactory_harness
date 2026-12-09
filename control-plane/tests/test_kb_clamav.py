@@ -15,7 +15,6 @@ import asyncio
 import io
 import os
 import socket
-import subprocess
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -25,10 +24,10 @@ from panasa_rag_engine.interfaces import ScanResult
 
 from tests.conftest import Factory, make_factory
 from tests.kb_fixtures import create_kb, upload_body
+from tests.pg import compose_isolation
 
 BASE = "/api/v1/platform/knowledge-bases"
 PORT = int(os.environ.get("PANASA_CLAMD_PORT", "3310"))
-COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "local" / "compose.yaml"
 EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 CLEAN = "Refunds over 100 GBP are processed within 30 days of the request."
 # The image's bundled signatures cannot update offline (F-C2-1): the local environment
@@ -183,22 +182,17 @@ async def test_an_oversized_upload_is_refused_before_scanning(tmp_path: Path) ->
 
 
 def test_the_local_clamd_has_no_egress() -> None:
-    probe = subprocess.run(  # noqa: S603 - fixed argv
-        [  # noqa: S607 - the developer's docker CLI
-            "docker",
-            "compose",
-            "-f",
-            str(COMPOSE),
+    # P2-R1: only this run's disposable clamd, through the isolation guard
+    probe = compose_isolation().compose_run(
+        (
             "exec",
             "-T",
             "clamav",
             "sh",
             "-c",
             "wget -q -T 5 -O- https://1.1.1.1 >/dev/null 2>&1 && echo CONNECTED || echo refused",
-        ],
-        capture_output=True,
-        text=True,
+        ),
         timeout=60,
-        check=False,
     )
-    assert probe.stdout.strip() == "refused", (probe.stdout, probe.stderr)
+    out = probe.stdout.decode(errors="replace")
+    assert out.strip() == "refused", (out, probe.stderr)

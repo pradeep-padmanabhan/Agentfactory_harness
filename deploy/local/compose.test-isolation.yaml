@@ -1,0 +1,26 @@
+# Test-run isolation override (P2-R1, AR-20261209-P2R1-CONTINUATION-02 §3).
+#
+# Applied ONLY by deploy/local/compose_isolation.py, together with compose.yaml, for a
+# disposable test stack. It never applies to the persistent environment, and compose.yaml
+# itself is unchanged (changing it would change the persistent project's configuration hash).
+#
+# Every container and the data volume carry the run's ownership label, and the volume gets
+# an explicit name derived from the run's own project. Lifecycle operations verify these
+# labels before touching anything.
+
+services:
+  postgres:
+    labels:
+      panasa.test.run: ${PANASA_TEST_RUN_ID:?PANASA_TEST_RUN_ID is required}
+  clamav:
+    labels:
+      panasa.test.run: ${PANASA_TEST_RUN_ID:?PANASA_TEST_RUN_ID is required}
+  clamd-gateway:
+    labels:
+      panasa.test.run: ${PANASA_TEST_RUN_ID:?PANASA_TEST_RUN_ID is required}
+
+volumes:
+  pgdata:
+    name: ${PANASA_TEST_COMPOSE_PROJECT:?PANASA_TEST_COMPOSE_PROJECT is required}_pgdata
+    labels:
+      panasa.test.run: ${PANASA_TEST_RUN_ID:?PANASA_TEST_RUN_ID is required}

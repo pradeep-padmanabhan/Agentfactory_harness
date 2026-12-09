@@ -14,18 +14,22 @@ import pytest
 
 from panasa_providers_postgres.connection import TenantScope, scoped
 from panasa_providers_postgres.migrations import routine, verify_schema
-from tests.conftest import LOCAL, ProvisionedDatabase, create_database, drop_database
+from tests.conftest import (
+    LOCAL,
+    ProvisionedDatabase,
+    compose_isolation,
+    create_database,
+    drop_database,
+)
 from tests.seed import TENANT_A, requester, seed, unit
 
 pytestmark = pytest.mark.docker
-COMPOSE: Final = ["docker", "compose", "-f", str(LOCAL / "compose.yaml")]
 TABLES: Final = ("knowledge_bases", "kb_documents", "kb_chunks", "kb_object_tombstones")
 
 
 def compose(*args: str, stdin: bytes | None = None) -> bytes:
-    result = subprocess.run(
-        [*COMPOSE, *args], input=stdin, capture_output=True, check=False, timeout=600
-    )
+    # P2-R1: only this run's disposable stack, through the isolation guard
+    result = compose_isolation().compose_run(args, stdin=stdin, timeout=600)
     if result.returncode != 0:
         raise AssertionError(result.stderr.decode(errors="replace")[-2000:])
     return result.stdout
@@ -144,7 +148,9 @@ async def test_data_survives_a_database_restart(tmp_path: Path) -> None:
         before = await counts(db)
         await db.close()
         await asyncio.to_thread(compose, "restart", "postgres")
-        await asyncio.to_thread(compose, "up", "-d", "--wait", "postgres")
+        await asyncio.to_thread(
+            compose, "up", "-d", "--wait", "--no-build", "--pull", "never", "postgres"
+        )
         assert await counts(db) == before
         async with scoped(
             await db.tenant_pool(TENANT_A, "runtime"), TenantScope(TENANT_A, ("usr-alice",))

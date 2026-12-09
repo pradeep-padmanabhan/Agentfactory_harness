@@ -248,3 +248,21 @@ class PgCluster(Cluster):
     def no_local_database(self) -> bool:
         """Proof that no durable SQLite store was created by any runtime process."""
         return not any(self.root.rglob("*.sqlite")) and not any(self.root.rglob("*.jsonl"))
+
+
+def compose_isolation() -> Any:
+    """The disposable-stack guard (deploy/local/compose_isolation.py, P2-R1): every Docker
+    Compose call made by a test goes through its ``compose_run``, which refuses anything not
+    provably owned by this test run (never the persistent project)."""
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parents[2] / "deploy" / "local" / "compose_isolation.py"
+    name = "panasa_compose_isolation"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]

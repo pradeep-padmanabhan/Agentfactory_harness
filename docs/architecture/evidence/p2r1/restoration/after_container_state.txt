@@ -1,0 +1,21 @@
+id=64af632510627e9b8dcb6ee0ec8f0d6c44d95206f9c30fde764329fe4637cae7
+state=running health=healthy started=2026-12-09T16:10:21.509934212Z restarts=0
+image=sha256:7a7e9f22015b67edb4bef5c59daeebcd7e74bfa570df6ce60ae01237c8648a84
+project=panasa-local workdir=E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local
+ports={"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"55532"}]}
+bind E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\secrets\pg_provisioner -> /run/secrets/pg_provisioner
+bind E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\secrets\pg_ops -> /run/secrets/pg_ops
+volume /var/lib/docker/volumes/panasa-local_pgdata/_data -> /var/lib/postgresql/data
+bind /run/desktop/mnt/host/e/Generic Agent Creation/Worspace/Agent Hareness/Panasa Agent Factory/deploy/local/postgres/initdb -> /docker-entrypoint-initdb.d
+bind E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\secrets\pg_secadmin -> /run/secrets/pg_secadmin
+bind E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\secrets\pg_bootstrap -> /run/secrets/pg_bootstrap
+bind E:\Generic Agent Creation\Worspace\Agent Hareness\Panasa Agent Factory\deploy\local\secrets\pg_migrator -> /run/secrets/pg_migrator
+
+volume=panasa-local_pgdata created=2026-10-19T11:20:40Z
+PostgreSQL Database directory appears to contain a database; Skipping initialization
+2026-12-09 16:10:21.968 UTC [29] LOG:  database system was shut down at 2026-12-09 10:50:28 UTC
+2026-12-09 16:10:21.985 UTC [1] LOG:  database system is ready to accept connections
+--- project containers
+panasa-local-postgres-1 Up 21 seconds (healthy)
+panasa-local-clamav-1 Up 7 hours (healthy)
+panasa-local-clamd-gateway-1 Up 7 hours

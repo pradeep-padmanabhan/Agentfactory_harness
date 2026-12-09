@@ -9,7 +9,6 @@ transport (C4 and the production-readiness list)."""
 
 import asyncio
 import contextlib
-import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,7 @@ from panasa_providers_postgres.connection import connect
 from panasa_runtime_core.contracts.operator_assertion import HEADER, OperatorAction
 
 from tests.cluster import ORCHESTRATOR, TENANT, specialist_definition
-from tests.pg_support import PgCluster, PgWorld, admin_settings
+from tests.pg_support import PgCluster, PgWorld, admin_settings, compose_isolation
 from tests.test_processes_recovery import LEASE_WAIT, wait_for
 
 TRANSFER = '#tool wire_transfer {"amount": 10}'
@@ -274,19 +273,17 @@ def test_specialist_hitl_survives_restarts_on_postgres(cluster: PgCluster) -> No
     assert cluster.types("payer-local", "tool.invoked") == ["tool.invoked"]
 
 
-COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "local" / "compose.yaml"
-
-
 def _restart_database() -> None:
-    """Restart the REAL PostgreSQL container (every pooled connection dies) and wait until
-    it is healthy again."""
-    for args in (("restart", "postgres"), ("up", "-d", "--wait", "postgres")):
-        subprocess.run(
-            ["docker", "compose", "-f", str(COMPOSE), *args],
-            check=True,
-            capture_output=True,
-            timeout=300,
-        )
+    """Restart THIS test run's disposable PostgreSQL container (every pooled connection dies)
+    and wait until it is healthy again. P2-R1: only through the isolation guard, which refuses
+    the persistent project and anything not owned by the run, before any Docker command."""
+    guard = compose_isolation()
+    for args in (
+        ("restart", "postgres"),
+        ("up", "-d", "--wait", "--no-build", "--pull", "never", "postgres"),
+    ):
+        done = guard.compose_run(args, timeout=300)
+        assert done.returncode == 0, done.stderr.decode(errors="replace")[-2000:]
 
 
 def test_a_database_restart_mid_review_loses_nothing_and_executes_once(
