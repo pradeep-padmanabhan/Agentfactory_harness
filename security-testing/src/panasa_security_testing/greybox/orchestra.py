@@ -243,18 +243,26 @@ class Orchestra:
         *,
         orchestrator_env: dict[str, str] | None = None,
         guardrail: Any = "allow_all",
+        audit_wrappers: dict[str, Any] | None = None,
     ) -> None:
+        """``audit_wrappers``: optional per-agent audit fault injection (agent id -> wrapper),
+        test process only (P2-R1 F02 validation)."""
+        wrappers = audit_wrappers or {}
         for sid, w in self.specialists.items():
             self.composed[sid] = await w.compose(
                 model=models[sid],
                 guardrail=guardrail,
+                audit_wrapper=wrappers.get(sid),
                 env={
                     ENV_TRUST_FILES: str(self.trust_file),
                     ENV_APPROVED_ORCHESTRATORS: f"{self.orchestrator_id}@1",
                 },
             )
         await self.start_orchestrator(
-            models[self.orchestrator_id], env=orchestrator_env, guardrail=guardrail
+            models[self.orchestrator_id],
+            env=orchestrator_env,
+            guardrail=guardrail,
+            audit_wrapper=wrappers.get(self.orchestrator_id),
         )
 
     async def start_orchestrator(
@@ -264,6 +272,7 @@ class Orchestra:
         env: dict[str, str] | None = None,
         guardrail: Any = "allow_all",
         activation: Any = None,
+        audit_wrapper: Any = None,
     ) -> Composed:
         apps = {
             (w.agent_id, w.deployed.version, w.deployed.definition_hash): self.composed[sid].app
@@ -281,6 +290,7 @@ class Orchestra:
                 guardrail=guardrail,
                 tools=("lookup",),
                 activation=activation,
+                audit_wrapper=audit_wrapper,
                 env={
                     ENV_SPECIALIST_ENDPOINTS: str(self.endpoints_file),
                     "PANASA_ORCHESTRATOR_TEST_ACTIVATION": "enabled-incomplete",
