@@ -31,6 +31,7 @@ from panasa_providers_local.delegation import (
 from panasa_providers_local.faults import with_claim_faults, with_journal_faults
 from panasa_providers_local.hitl import SqliteHITLProvider
 from panasa_providers_local.memory import SqliteMemoryProvider
+from panasa_providers_local.operator_assertion import FileOperatorAssertionVerifier
 from panasa_providers_local.orchestration import (
     SqliteRoundRobinCursor,
     SqliteSpecialistWaitStore,
@@ -221,7 +222,20 @@ def build_stores(settings: LocalSettings, env: Mapping[str, str], pools: Any = N
             agent_id=agent,
             state=PgStateProvider(pools, runtime_version=version),
             payloads=PgPayloadStore(pools),
-            hitl=with_claim_faults(PgHITLProvider(pools, tenant, agent, version=version), env),
+            hitl=with_claim_faults(
+                PgHITLProvider(
+                    pools,
+                    tenant,
+                    agent,
+                    version=version,
+                    # P2-R1 D-F25-2: ALWAYS verify operator-signed decision evidence before an
+                    # approved review is resumed (the runtime's own public trust document)
+                    evidence_trust=FileOperatorAssertionVerifier(
+                        settings.data_dir, tenant, agent
+                    ).evidence_trust,
+                ),
+                env,
+            ),
             quota=PgQuotaProvider(pools),
             memory=PgMemoryProvider(pools),
             audit=PgAuditSink(pools, runtime_version=version),

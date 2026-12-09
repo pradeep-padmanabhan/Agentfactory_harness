@@ -3,7 +3,7 @@ implementable and that the contract kits accept correct behaviour."""
 
 import asyncio
 import itertools
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timedelta
 
@@ -434,6 +434,12 @@ class StubAuditSink:
     async def write(self, event: AuditEvent) -> None:
         self.events.append(event)
 
+    async def write_required(self, event: AuditEvent) -> None:
+        """P2-R1 D-F02-1: confirmed in-memory write, deduplicated by ``event_id`` (the
+        ``RequiredAuditSink`` capability), so compositions with this fake are accepted."""
+        if all(e.event_id != event.event_id for e in self.events):
+            self.events.append(event)
+
 
 class StubTelemetryProvider:
     def start_span(
@@ -449,3 +455,44 @@ class StubTelemetryProvider:
         self, name: str, value: float, attributes: Mapping[str, str | int | float | bool]
     ) -> None:
         return None
+
+
+class EnforcedDecisionAuthority:
+    """P2-R1 D-F25-1 test probe: a tenant's human-decision enforcement as the database would
+    report it. Defaults to the enforced state with the gated contract (0019) activated."""
+
+    def __init__(self, state: str = "authority_enforced", *, activated: bool = True) -> None:
+        self.decision_state = state
+        self.activated = activated
+        self.calls = 0
+
+    async def state(self, tenant_id: str) -> str:
+        self.calls += 1
+        return self.decision_state
+
+    async def contract_activated(self) -> bool:
+        return self.activated
+
+
+class FinalizingInMemoryStateProvider(InMemoryStateProvider):
+    """``InMemoryStateProvider`` with the F7.2 ``RunFinalizer`` capability for production-
+    composition tests: the final checkpoint save (compare-and-set) and its events are applied
+    together, the events into ``sink`` (a confirmed audit fake)."""
+
+    def __init__(self, sink: StubAuditSink | None = None) -> None:
+        super().__init__()
+        self.sink = sink
+        self.finalized = 0
+
+    async def finalize(
+        self,
+        checkpoint: Checkpoint,
+        expected_sequence: int,
+        events: Sequence[AuditEvent],
+        payload: bytes | None = None,
+    ) -> None:
+        await self.save(checkpoint, expected_sequence)
+        self.finalized += 1
+        if self.sink is not None:
+            for event in events:
+                await self.sink.write_required(event)

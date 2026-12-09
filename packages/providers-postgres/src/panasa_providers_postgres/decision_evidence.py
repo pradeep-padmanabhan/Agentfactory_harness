@@ -32,12 +32,22 @@ decision against the evidence written in the decision's own transaction
 
 Known limits: reconciliation items carry no agent version, so a resolution's version
 binding is not re-checked.
+
+P2-R1 D-F25-2 (SEC-F25): the same evidence checks are also the PREVENTIVE control on the
+execution path. ``require_resume_evidence`` runs inside the resume claim's transaction (with
+the runtime's own credential and the runtime's operator trust document, PUBLIC keys only)
+and refuses an ``approved`` review whose evidence is missing, does not verify, was not live
+when recorded (database time), is bound to anything else, names a decider who is the
+requester, or was signed with a key that is not ``active`` NOW. The runtime cannot mint an
+assertion, so a review it marked approved itself can no longer cause execution.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from panasa_runtime_core.contracts.hitl import DecisionEvidenceInvalidError
 from panasa_runtime_core.contracts.operator_assertion import (
     OperatorAction,
     OperatorAssertionClaims,
@@ -49,6 +59,10 @@ from panasa_runtime_core.contracts.operator_assertion import (
 )
 
 from panasa_providers_postgres.pools import TenantPools, tenant_tx
+
+EvidenceTrust = Callable[[], tuple[str, SignatureCheck]]
+"""P2-R1 D-F25-2: the runtime's CURRENT operator trust: ``() -> (issuer, signature check)``,
+re-read on every call (key rotation). Raises when no trust is available (fail closed)."""
 
 
 class EvidenceProblem(StrEnum):
@@ -270,4 +284,75 @@ def _people(
     return []
 
 
-__all__ = ["EvidenceFinding", "EvidenceProblem", "verify_decision_evidence"]
+_RESUME_EVIDENCE = (
+    "SELECT r.run_id, r.tool_name, r.decided_by, r.agent_version, r.requested_by, "
+    "r.requested_subject, e.assertion, e.subject AS evidence_subject, "
+    "e.decision AS evidence_decision, e.issuer AS evidence_issuer, "
+    "e.key_id AS evidence_key_id, e.nonce AS evidence_nonce, "
+    "extract(epoch FROM e.recorded_at)::float8 AS recorded_at, "
+    "CASE WHEN e.assertion IS NULL THEN NULL "
+    "ELSE panasa.signing_key_status(e.issuer, e.key_id) END AS key_status "
+    "FROM panasa.reviews r LEFT JOIN panasa.operator_decision_evidence e ON "
+    "e.tenant_id = r.tenant_id AND e.agent_id = r.agent_id AND e.action = 'hitl.decide' AND "
+    "e.resource = r.review_id "
+    "WHERE r.tenant_id = $1 AND r.agent_id = $2 AND r.review_id = $3"
+)
+
+
+async def require_resume_evidence(
+    db: Any, tenant: str, agent: str, review_id: str, trust: EvidenceTrust
+) -> None:
+    """P2-R1 D-F25-2: raise ``DecisionEvidenceInvalidError`` unless the ``approved`` review
+    ``review_id`` carries genuine operator-signed decision evidence (see module docstring).
+    Runs in the caller's (claim) transaction; codes only, nothing is logged."""
+    row = await db.fetchrow(_RESUME_EVIDENCE, tenant, agent, review_id)
+    if row is None or row["assertion"] is None:
+        raise DecisionEvidenceInvalidError  # legacy or forged approval: no evidence
+    if row["key_status"] != "active" or row["evidence_decision"] != "approved":
+        raise DecisionEvidenceInvalidError
+    try:
+        issuer, check_signature = trust()
+    except Exception:
+        raise DecisionEvidenceInvalidError from None  # no trust: verify nothing
+    checked = {**dict(row), "legacy": False, "key_revoked_at": None}
+    problems = _Checker(tenant, agent, issuer, check_signature).evidence(
+        checked,
+        OperatorAction.HITL_DECIDE,
+        review_id,
+        decision="approved",
+        decider=row["decided_by"],
+        version=row["agent_version"],
+        run_id=row["run_id"],
+        tool_name=row["tool_name"],
+    )
+    problems += _people(row["decided_by"], row["requested_by"], row["requested_subject"])
+    if problems:
+        raise DecisionEvidenceInvalidError
+    # The key status above was read for the row's issuer/key_id columns: they must be the
+    # signed claims' own (a row naming an active key must not carry an assertion signed by
+    # another, e.g. revoked, key), and the row's nonce must be the signed nonce.
+    try:
+        claims = verify_recorded_assertion(
+            str(row["assertion"]),
+            check_signature=check_signature,
+            issuer=issuer,
+            expected_audience=audience(tenant, agent),
+            recorded_at=float(row["recorded_at"]),
+        )
+    except OperatorAssertionError:
+        raise DecisionEvidenceInvalidError from None
+    if (claims.iss, claims.kid, claims.n) != (
+        row["evidence_issuer"],
+        row["evidence_key_id"],
+        row["evidence_nonce"],
+    ):
+        raise DecisionEvidenceInvalidError
+
+
+__all__ = [
+    "EvidenceFinding",
+    "EvidenceProblem",
+    "EvidenceTrust",
+    "require_resume_evidence",
+    "verify_decision_evidence",
+]

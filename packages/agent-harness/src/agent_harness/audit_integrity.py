@@ -15,6 +15,16 @@ Rules:
   Core field) on every event written in that request. It is never derived from content and
   never leaves the customer environment through telemetry.
 - Nothing here claims persistence while the store itself is unavailable.
+- **No silent downgrade (P2-R1 D-F02-1, SEC-F02).** A mandatory event handed to a sink that
+  cannot confirm a durable commit (not a ``RequiredAuditSink``) is a mandatory *failure*
+  (counted, alerted with ``audit_not_confirmable``, request marked incomplete), never a
+  best-effort success. ``audit is None`` (no audit bound at all) is refused at composition
+  in production (``PRODUCTION_MANDATORY_DEPENDENCIES``); in other environments it stays a
+  no-op.
+- **Side-effect gate (P2-R1 D-F02-2).** ``require_audit_complete`` is called before every
+  external side effect; once a mandatory event of the request is unconfirmed, no further
+  side effect is started in that request (failures *after* a side effect keep the F7.2
+  ``run_interrupted`` / no-resend handling).
 """
 
 import contextlib
@@ -36,6 +46,15 @@ CORRELATION_PATTERN: Final = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 ALERT_AUDIT_DELIVERY_FAILED: Final = "audit_delivery_failed"
 AUDIT_INCOMPLETE: Final = "audit_incomplete"
 AUDIT_UNAVAILABLE: Final = "audit_unavailable"
+AUDIT_NOT_CONFIRMABLE: Final = "audit_not_confirmable"
+
+
+class MandatoryAuditIncompleteError(RuntimeError):
+    """A mandatory event of this request was not confirmed committed; the Harness must not
+    start another external side effect in it (P2-R1 D-F02-2). Carries a code only."""
+
+    def __init__(self) -> None:
+        super().__init__(AUDIT_INCOMPLETE)
 
 
 @dataclass
@@ -118,23 +137,33 @@ async def write_audit(
         return True
     event = correlated(event)
     mandatory = not best_effort and audit_durability(event.event_type) is AuditDurability.MANDATORY
-    if mandatory and isinstance(audit, RequiredAuditSink):
-        try:
-            await audit.write_required(event)
-        except Exception:
-            MANDATORY_AUDIT_FAILURES.mandatory_failed += 1
-            state = _REQUEST.get()
-            if state is not None:
-                state.mandatory_failures += 1
-            if alert is not None:
-                with contextlib.suppress(Exception):
-                    await alert(
-                        ALERT_AUDIT_DELIVERY_FAILED,
-                        {"event_type": event.event_type.value, "reason": AUDIT_UNAVAILABLE},
-                    )
-            return False
-        MANDATORY_AUDIT_FAILURES.mandatory_committed += 1
-        return True
+    if mandatory:
+        reason = AUDIT_UNAVAILABLE
+        if isinstance(audit, RequiredAuditSink) and audit_confirmable(audit):
+            committed = False
+            with contextlib.suppress(Exception):
+                await audit.write_required(event)
+                committed = True
+            if committed:
+                MANDATORY_AUDIT_FAILURES.mandatory_committed += 1
+                return True
+        else:
+            # D-F02-1: a sink that cannot confirm a commit never satisfies a mandatory
+            # event. Still hand it the event (the operator may read it), but count a failure.
+            reason = AUDIT_NOT_CONFIRMABLE
+            with contextlib.suppress(Exception):
+                await audit.write(event)
+        MANDATORY_AUDIT_FAILURES.mandatory_failed += 1
+        state = _REQUEST.get()
+        if state is not None:
+            state.mandatory_failures += 1
+        if alert is not None:
+            with contextlib.suppress(Exception):
+                await alert(
+                    ALERT_AUDIT_DELIVERY_FAILED,
+                    {"event_type": event.event_type.value, "reason": reason},
+                )
+        return False
     with contextlib.suppress(Exception):  # AuditSink.write must not raise; never break a run
         await audit.write(event)
     MANDATORY_AUDIT_FAILURES.best_effort += 1
@@ -147,18 +176,37 @@ def mandatory_audit_incomplete() -> bool:
     return state is not None and state.mandatory_failures > 0
 
 
+def audit_confirmable(audit: object) -> bool:
+    """P2-R1 D-F02-1: whether ``audit`` can confirm a durable commit of a mandatory event.
+    A wrapper that offers ``write_required`` may declare ``confirms_commits = False`` when
+    its inner sink cannot confirm (e.g. ``GuaranteedAuditSink`` over a best-effort sink)."""
+    return isinstance(audit, RequiredAuditSink) and bool(getattr(audit, "confirms_commits", True))
+
+
+def require_audit_complete() -> None:
+    """D-F02-2: raise ``MandatoryAuditIncompleteError`` when a mandatory event of the current
+    request is unconfirmed. Called before every external side effect (tool journal attempt,
+    duplicate-approval consumption, resume execution, delegation dispatch)."""
+    if mandatory_audit_incomplete():
+        raise MandatoryAuditIncompleteError
+
+
 __all__ = [
     "ALERT_AUDIT_DELIVERY_FAILED",
     "AUDIT_INCOMPLETE",
+    "AUDIT_NOT_CONFIRMABLE",
     "AUDIT_UNAVAILABLE",
     "CORRELATION_PATTERN",
     "MANDATORY_AUDIT_FAILURES",
+    "MandatoryAuditIncompleteError",
     "RequestAudit",
+    "audit_confirmable",
     "audit_scope",
     "correlated",
     "current_request",
     "mandatory_audit_incomplete",
     "new_correlation_id",
+    "require_audit_complete",
     "valid_correlation_id",
     "write_audit",
 ]

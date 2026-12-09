@@ -25,6 +25,7 @@ from panasa_runtime_core.contracts.operator_assertion import (
     AssertionRefusal,
     OperatorAssertionClaims,
     OperatorAssertionError,
+    SignatureCheck,
     audience,
     verify_assertion,
 )
@@ -102,6 +103,13 @@ class FileOperatorAssertionVerifier:
             expected_audience=self._audience,
             now=now,
         )
+
+    def evidence_trust(self) -> tuple[str, SignatureCheck]:
+        """P2-R1 D-F25-2: the CURRENT issuer and signature check, for re-verifying recorded
+        decision evidence at resume (same public keys and rotation as live verification).
+        Raises ``OperatorAssertionError`` when no trust is available (fail closed)."""
+        trust = self._current()
+        return trust.issuer, trust.check
 
 
 __all__ = ["TRUST_FILE", "FileOperatorAssertionVerifier"]

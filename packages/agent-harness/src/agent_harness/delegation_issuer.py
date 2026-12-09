@@ -60,7 +60,7 @@ from panasa_runtime_core.contracts.run_tree import SliceRequest, TreeBudget, pla
 from panasa_runtime_core.errors import AuthorizationError
 from panasa_runtime_core.registry import RuntimeEnvironment
 
-from agent_harness.audit_integrity import write_audit
+from agent_harness.audit_integrity import require_audit_complete, write_audit
 from agent_harness.delegation_signing import DelegationSigner, sign_assertion
 from agent_harness.errors import ActivationRefusedError, HarnessStartupError
 from agent_harness.run_identity import new_run_id
@@ -295,6 +295,12 @@ class DelegationIssuer:
             AuditResult.ALLOWED,
             {"delegation_key": key},
         )
+        if operation is DelegationOperation.DELEGATE:
+            # P2-R1 D-F02-2: a delegation starts a specialist run (an external side effect);
+            # it is never sent once a mandatory event of this request, including the
+            # delegation.requested just written, is unconfirmed. STATUS is a lookup and CANCEL
+            # only stops work, so neither is gated.
+            require_audit_complete()
         try:
             if operation is DelegationOperation.DELEGATE and request is not None:
                 result = await self._transport.delegate(assertion, request, parent.context)

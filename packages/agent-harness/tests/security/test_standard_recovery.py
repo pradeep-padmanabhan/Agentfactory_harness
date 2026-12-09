@@ -529,12 +529,16 @@ class CrashOnceAudit:
             self.crashed = True
             raise _Crash()
 
+    # P2-R1 D-F02-1: mandatory events take the confirmed path; same crash behaviour.
+    write_required = write
+
 
 async def test_a_crash_during_audit_emission_executes_nothing_and_a_retry_is_idempotent() -> None:
     d, run_id = await crashed(_Crash(), "done")
     audit = CrashOnceAudit(d.audit)
     original = d.audit.write
     d.audit.write = audit.write  # type: ignore[method-assign]
+    d.audit.write_required = audit.write_required  # type: ignore[method-assign]
     audit.inner = type("Inner", (), {"write": staticmethod(original)})()
     with pytest.raises(_Crash):
         await d.loop.recover(run_id, recovery())

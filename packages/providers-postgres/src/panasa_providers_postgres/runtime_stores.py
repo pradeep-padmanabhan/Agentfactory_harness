@@ -52,6 +52,7 @@ from panasa_runtime_core.contracts import (
 from panasa_runtime_core.contracts.operator_assertion import VerifiedOperator
 
 from panasa_providers_postgres import tool_journal as _journal
+from panasa_providers_postgres.decision_evidence import EvidenceTrust, require_resume_evidence
 from panasa_providers_postgres.operator_identity import (
     NotRecordedError,
     Writer,
@@ -365,6 +366,7 @@ class PgHITLProvider:
         *,
         version: int | None = None,
         writer: Writer = "runtime",
+        evidence_trust: EvidenceTrust | None = None,
     ) -> None:
         self._pools = pools
         self._tenant = tenant_id
@@ -372,6 +374,11 @@ class PgHITLProvider:
         self._clock = clock
         self._version = version
         self._writer: Writer = writer  # D-B: "decider" = the Decision Authority's login
+        self._evidence_trust = evidence_trust
+        """P2-R1 D-F25-2: when set (always, by the runtime composition root), an approved
+        review is resumed only with valid operator-signed decision evidence. ``None`` is the
+        low-level store primitive used by store-level tests and by the Decision Authority
+        (which decides but never claims); no runtime composition builds it without trust."""
 
     def _scope(self, first_free: int) -> tuple[str, list[Any]]:
         if self._version is None:
@@ -511,8 +518,16 @@ class PgHITLProvider:
                     return False
                 if row["claimed"]:
                     return bool(row["claim_token"] == token)
-                if (await self._effective(db, tenant, agent, row)).status is ReviewStatus.PENDING:
+                status = (await self._effective(db, tenant, agent, row)).status
+                if status is ReviewStatus.PENDING:
                     return False
+                if status is ReviewStatus.APPROVED and self._evidence_trust is not None:
+                    # P2-R1 D-F25-2: in the claim's own transaction, before the claim; a
+                    # refusal rolls back and takes nothing. Rejected/timed-out reviews need no
+                    # evidence: nothing executes on them.
+                    await require_resume_evidence(
+                        db, tenant, agent, review_id, self._evidence_trust
+                    )
                 claimed = await db.fetchval(
                     "UPDATE panasa.reviews SET claimed = true, claim_token = $4, "
                     "claimed_at = now() WHERE "

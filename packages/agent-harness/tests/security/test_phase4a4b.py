@@ -21,9 +21,10 @@ from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor, Run
 from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
 from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore
 from panasa_runtime_core.testing.reference_fakes import (
+    EnforcedDecisionAuthority,
+    FinalizingInMemoryStateProvider,
     InMemoryHITLProvider,
     InMemoryQuotaProvider,
-    InMemoryStateProvider,
     StubAuditSink,
     StubAuthenticator,
     StubContextProvider,
@@ -319,7 +320,7 @@ class _TimeRef:
 
 def _providers() -> dict[CapabilityName, Any]:
     return {
-        CapabilityName.STATE: InMemoryStateProvider(),
+        CapabilityName.STATE: FinalizingInMemoryStateProvider(),
         CapabilityName.QUOTA: InMemoryQuotaProvider(),
         CapabilityName.AUDIT: StubAuditSink(),
         CapabilityName.HITL: InMemoryHITLProvider(),
@@ -344,6 +345,7 @@ def _full_bundle(world: World, *, ready: bool = True, **overrides: Any) -> Provi
         "tool_journal": InMemoryToolJournal(),
         "drift_alerts": RecordingAlerts(),
         "time_reference": _TimeRef(),
+        "decision_enforcement": EnforcedDecisionAuthority(),
         "capabilities": {
             c: ProviderRegistration(_descriptor(c, ready=ready), p) for c, p in providers.items()
         },
@@ -472,7 +474,7 @@ async def test_providers_for_another_contract_version_are_refused() -> None:
     caps = dict(bundle.capabilities)
     caps[CapabilityName.STATE] = ProviderRegistration(
         _descriptor(CapabilityName.STATE).model_copy(update={"contract_version": "1.0.0-draft.9"}),
-        InMemoryStateProvider(),
+        FinalizingInMemoryStateProvider(),
     )
     with pytest.raises(HarnessStartupError, match="registration_refused"):
         await _compose(

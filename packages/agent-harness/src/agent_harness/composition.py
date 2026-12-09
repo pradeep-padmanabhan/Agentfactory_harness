@@ -27,6 +27,7 @@ from panasa_runtime_core.config import (
 )
 from panasa_runtime_core.contracts import AuditSink, ExecutionSettings
 from panasa_runtime_core.contracts.common import utc_now
+from panasa_runtime_core.contracts.state import RunFinalizer
 from panasa_runtime_core.contracts.tool_idempotency import (
     BusinessOperationGuard,
     IdempotentToolProvider,
@@ -45,8 +46,10 @@ from panasa_runtime_core.registry import (
     RuntimeEnvironment,
 )
 
+from agent_harness.audit_integrity import audit_confirmable
 from agent_harness.clock import ClockDriftMonitor, DriftAlerts, TimeReference
 from agent_harness.controls import ReconciliationRecovery, RecoveryAlerts
+from agent_harness.decision_enforcement import DecisionEnforcementProbe, enforcement_problems
 from agent_harness.deployment import load_deployment_config
 from agent_harness.errors import HarnessStartupError
 from agent_harness.execution import EngineFactory, HarnessExecutionLoop
@@ -99,6 +102,11 @@ class ProviderBundle:
     current_authorization: CurrentAuthorizationSource | None = None
     """F3T-E1/F3T-D3: the customer's CURRENT view of an initiator, read before recovery and
     before every external operation of a recovered run. Required with the identity store."""
+    decision_enforcement: DecisionEnforcementProbe | None = None
+    """P2-R1 D-F25-1: read-only probe of the tenant's human-decision enforcement. REQUIRED in
+    PRODUCTION whenever the HITL capability is bound; the runtime then refuses to start (and
+    refuses each resume) unless the tenant is ``authority_enforced`` and the gated decision
+    contract (0019) is activated."""
     capabilities: Mapping[CapabilityName, ProviderRegistration] = field(default_factory=dict)
     not_production_ready: frozenset[str] = frozenset()
     """Names of bundle dependencies (fields above) the factory declares not production-ready
@@ -163,7 +171,23 @@ def bundle_problems(bundle: ProviderBundle, environment: RuntimeEnvironment) -> 
         bundle.recovery_identities is not None or bundle.current_authorization is not None
     ):
         problems.append("provider:standard_recovery:not_approved")
+    # P2-R1 D-F02-1 (A2): a mandatory audit event can only be satisfied by a sink that
+    # confirms a durable commit; any other sink is refused before the first request.
+    audit_providers = [bundle.audit]
+    audit_registration = bundle.capabilities.get(CapabilityName.AUDIT)
+    if audit_registration is not None:
+        audit_providers.append(audit_registration.provider)  # type: ignore[arg-type]
+    if any(p is not None and not audit_confirmable(p) for p in audit_providers):
+        problems.append("provider:audit_not_confirmable")
     if production:
+        state_registration = bundle.capabilities.get(CapabilityName.STATE)
+        if state_registration is not None and not isinstance(
+            state_registration.provider, RunFinalizer
+        ):
+            # F7.2: the final checkpoint and the final mandatory event commit together
+            problems.append("provider:state_not_finalizer")
+        if CapabilityName.HITL in bundle.capabilities and bundle.decision_enforcement is None:
+            problems.append("provider:missing:decision_enforcement")  # P2-R1 D-F25-1
         problems += [f"provider:not_production_ready:{n}" for n in bundle.not_production_ready]
         problems += [
             f"provider:missing:{c.value}"
@@ -270,6 +294,19 @@ async def compose_harness(
         activation_status=bundle.activation_status,
     )
     runtime = await start_harness(env, deps)
+    enforcement = None
+    if (
+        config.environment is RuntimeEnvironment.PRODUCTION
+        and CapabilityName.HITL in bundle.capabilities
+    ):
+        # P2-R1 D-F25-1: never start a production runtime that could act on a
+        # runtime-recorded human decision (refused before any request is served).
+        enforcement = bundle.decision_enforcement
+        if enforcement is None:  # unreachable after bundle_problems; kept explicit
+            raise HarnessStartupError(["provider:missing:decision_enforcement"])
+        problems = await enforcement_problems(enforcement, runtime.definition.definition.tenant_id)
+        if problems:
+            raise HarnessStartupError(problems)
     registry = CapabilityRegistry()
     try:
         for registration in bundle.capabilities.values():
@@ -301,6 +338,7 @@ async def compose_harness(
         recovery_identities=bundle.recovery_identities,
         current_authorization=bundle.current_authorization,
         business_guard=bundle.business_guard,
+        decision_enforcement=enforcement,
     )
     monitor = None
     if bundle.time_reference is not None:

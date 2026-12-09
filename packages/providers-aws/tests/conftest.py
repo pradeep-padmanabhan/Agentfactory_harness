@@ -40,6 +40,10 @@ class RecordingAudit:
     async def write(self, event: AuditEvent) -> None:
         self.events.append(event)
 
+    async def write_required(self, event: AuditEvent) -> None:  # P2-R1 D-F02-1
+        if all(e.event_id != event.event_id for e in self.events):
+            self.events.append(event)
+
 
 def make_artifact(**overrides: Any) -> DefinitionArtifact:
     capabilities = dict(overrides.pop("capabilities", {}) or {})

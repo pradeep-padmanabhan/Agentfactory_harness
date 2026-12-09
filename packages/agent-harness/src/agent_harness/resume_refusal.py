@@ -48,6 +48,13 @@ class ResumeRefusalReason(StrEnum):
     NOT_RECOVERABLE = "not_recoverable"
     """draft.12: a recovery of a run that is paused, terminal, not yet stale or already
     claimed by another recoverer."""
+    DECISION_AUTHORITY_NOT_ENFORCED = "decision_authority_not_enforced"
+    """P2-R1 D-F25-1: a PRODUCTION resume while the tenant is not ``authority_enforced`` or
+    the gated decision contract (0019) is not activated (nothing claimed, nothing run)."""
+    DECISION_EVIDENCE_INVALID = "decision_evidence_invalid"
+    """P2-R1 D-F25-2: an ``approved`` review without valid operator-signed decision evidence
+    (missing, unverifiable, not bound to this review, outside its validity at the database
+    record time, or signed by a key that is no longer active). Nothing claimed, nothing run."""
 
 
 class ResumeRefusedError(CheckpointError):

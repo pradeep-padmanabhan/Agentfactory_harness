@@ -157,6 +157,16 @@ def build_local_providers(env: Mapping[str, str], pools: Any = None) -> LocalPro
     )
 
 
+def _decision_enforcement(providers: LocalProviders) -> Any:
+    """P2-R1 D-F25-1: the read-only enforcement probe on PostgreSQL (the SQLite development
+    store records no operator decisions and is refused in production)."""
+    if providers.stores.backend != "postgres":
+        return None
+    from panasa_providers_postgres.decision_enforcement_probe import PgDecisionEnforcementProbe
+
+    return PgDecisionEnforcementProbe(providers.stores.pools, providers.stores.tenant_id)
+
+
 def bundle_of(providers: LocalProviders, activation: Any = None) -> ProviderBundle:
     """``activation`` (D16F F5-D2, AR-1123-7): an object with ``source``, ``status`` and
     ``verifier`` (the customer-signed activation path, e.g.
@@ -188,6 +198,7 @@ def bundle_of(providers: LocalProviders, activation: Any = None) -> ProviderBund
         recovery_identities=providers.recovery_identities,
         current_authorization=providers.current_authorization,
         drift_alerts=providers.alerts,
+        decision_enforcement=_decision_enforcement(providers),
         capabilities={c: ProviderRegistration(_descriptor(c), p) for c, p in capabilities.items()},
         not_production_ready=frozenset(
             {"definition_source", "key_store", "audit", "payload_store", "alerts"}

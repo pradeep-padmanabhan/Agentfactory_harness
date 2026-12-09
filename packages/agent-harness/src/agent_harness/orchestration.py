@@ -113,6 +113,7 @@ from panasa_runtime_core.registry import CapabilityName, CapabilityRegistry, Res
 from pydantic import AwareDatetime, Field, NonNegativeInt, PositiveInt
 
 from agent_harness.arguments import ArgumentCheck, check_tool_arguments
+from agent_harness.audit_integrity import require_audit_complete
 from agent_harness.boundaries import ModelRequest, account_pauses, guard_step, paused_seconds
 from agent_harness.controls import (
     MAX_CONTEXT_CHARS,
@@ -793,6 +794,9 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         controls: RunControls,
         capabilities: ResolvedCapabilities,
     ) -> StepResult:
+        # P2-R1 D-F02-2: no delegation is sent after an unconfirmed mandatory event of this
+        # request (a specialist run is an external side effect of the orchestrator).
+        require_audit_complete()
         data = dict(state.data)
         orch = _orch(data)
         batch = orch.batch

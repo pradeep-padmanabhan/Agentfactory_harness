@@ -47,6 +47,7 @@ from panasa_runtime_core.errors import (
     DependencyUnavailableError,
     PanasaRuntimeError,
 )
+from panasa_runtime_core.registry import RuntimeEnvironment
 from pydantic import BaseModel, ConfigDict, Field
 
 from panasa_runtime_api import __version__
@@ -575,6 +576,10 @@ def create_app(
             )
         except AuthorizationError:
             return _fixed(403, FORBIDDEN)
+        if c.runtime.environment is RuntimeEnvironment.PRODUCTION:
+            # P2-R1 D-F25-1: a production runtime never records a human decision itself;
+            # decisions go through the Decision Authority (no runtime fallback, no write)
+            return _fixed(410, "decision_authority_required")
         decide_verified = getattr(c.providers.hitl, "decide_verified", None)
         if decide_verified is None:
             # A store that cannot commit the nonce, decision and audit atomically (the SQLite

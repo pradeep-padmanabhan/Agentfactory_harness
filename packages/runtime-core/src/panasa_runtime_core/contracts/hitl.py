@@ -187,6 +187,18 @@ class ResumeResult(CoreModel):
         return self
 
 
+class DecisionEvidenceInvalidError(Exception):
+    """P2-R1 D-F25-2: an ``approved`` review has no valid operator-signed decision evidence
+    (missing, unverifiable, not bound to the review, outside its validity at the database
+    record time, or signed by a key that is no longer active). Carries a code only; the
+    resume claim was not taken and nothing may run."""
+
+    code: Final = "decision_evidence_invalid"
+
+    def __init__(self) -> None:
+        super().__init__(self.code)
+
+
 @runtime_checkable
 class HITLProvider(Protocol):
     async def request_review(self, request: HITLRequest) -> PendingReview:
@@ -208,5 +220,9 @@ class HITLProvider(Protocol):
     async def claim_resume(self, review_id: ReviewId, security_context: SecurityContext) -> bool:
         """Atomically claim the right to resume. Returns True for exactly one caller,
         and only once the decision is final (not PENDING). Idempotent: every later
-        call returns False. Refuses reviews belonging to another tenant or agent."""
+        call returns False. Refuses reviews belonging to another tenant or agent.
+
+        P2-R1 D-F25-2 (additive): a provider that stores operator-signed decision evidence
+        verifies it for an ``APPROVED`` review inside the claim transaction and raises
+        ``DecisionEvidenceInvalidError`` (claim NOT taken) when it is missing or invalid."""
         ...

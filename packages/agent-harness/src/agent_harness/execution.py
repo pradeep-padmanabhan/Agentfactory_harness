@@ -74,6 +74,7 @@ from panasa_runtime_core.contracts.delegation import (
     recovered_initiator_context,
 )
 from panasa_runtime_core.contracts.execution import ExecutionStatus
+from panasa_runtime_core.contracts.hitl import DecisionEvidenceInvalidError
 from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.contracts.state import RunFinalizer
@@ -124,9 +125,11 @@ from agent_harness.arguments import ArgumentCheck, check_tool_arguments
 from agent_harness.audit_integrity import (
     AUDIT_INCOMPLETE,
     AUDIT_UNAVAILABLE,
+    MandatoryAuditIncompleteError,
     audit_scope,
     correlated,
     mandatory_audit_incomplete,
+    require_audit_complete,
     write_audit,
 )
 from agent_harness.boundaries import (
@@ -156,6 +159,7 @@ from agent_harness.controls import (
     tool_result_text,
     tool_turns_of,
 )
+from agent_harness.decision_enforcement import DecisionEnforcementProbe, enforcement_problems
 from agent_harness.delegated_run import (
     DELEGATION_DATA_KEY,
     DelegatedRunGrant,
@@ -328,6 +332,13 @@ def _interruption(error: BaseException, phase: _RunPhase) -> RunInterruptedError
     wrapped: side effects may exist and a retry is never safe."""
     if isinstance(error, RunInterruptedError) or not isinstance(error, Exception):
         return None
+    if isinstance(error, MandatoryAuditIncompleteError):
+        # P2-R1 D-F02-2: the side-effect gate refused; nothing further was started.
+        return RunInterruptedError(
+            phase.run_id,
+            side_effects_possible=phase.side_effects_possible,
+            cause_code=AUDIT_INCOMPLETE,
+        )
     if phase.side_effects_possible:
         if isinstance(error, DependencyUnavailableError):
             code = INTERRUPTED_DEPENDENCY
@@ -541,6 +552,7 @@ class HarnessExecutionLoop:
         recovery_identities: "RecoveryIdentityStore | None" = None,
         current_authorization: "CurrentAuthorizationSource | None" = None,
         business_guard: BusinessOperationGuard | None = None,
+        decision_enforcement: DecisionEnforcementProbe | None = None,
     ) -> None:
         if not isinstance(runtime, HarnessRuntime):
             raise TypeError("HarnessExecutionLoop requires a HarnessRuntime")
@@ -562,6 +574,7 @@ class HarnessExecutionLoop:
         self._recovery = reconciliation_recovery
         self._alerts = alerts
         self._journal = tool_journal
+        self._decision_enforcement = decision_enforcement
         self._identities: RecoveryIdentityStore | None = recovery_identities
         self._current_authorization: CurrentAuthorizationSource | None = current_authorization
         self._replay: dict[tuple[str, str], ToolResult] = {}
@@ -846,13 +859,23 @@ class HarnessExecutionLoop:
             # the single-use claim so a refused resume never consumes it.
             await self._entry_checks(capabilities, security_context, definition, run_id)
             hitl = capabilities.hitl
+            await self._require_enforced_decisions()
             try:
                 decision = await hitl.get_decision(review_id, security_context)
             except LookupError:
                 raise ResumeRefusedError(ResumeRefusalReason.REVIEW_NOT_FOUND) from None
             if decision.status is ReviewStatus.PENDING:
                 raise ResumeRefusedError(ResumeRefusalReason.REVIEW_PENDING)
-            if not await hitl.claim_resume(review_id, security_context):
+            # P2-R1 D-F02-2: never consume the single-use claim (and so never continue the
+            # approved action) after an unconfirmed mandatory event in this request.
+            require_audit_complete()
+            try:
+                claimed = await hitl.claim_resume(review_id, security_context)
+            except DecisionEvidenceInvalidError:
+                # P2-R1 D-F25-2: the provider verified the stored operator-signed decision
+                # in the claim transaction and refused it; the claim was not taken.
+                raise ResumeRefusedError(ResumeRefusalReason.DECISION_EVIDENCE_INVALID) from None
+            if not claimed:
                 raise ResumeRefusedError(ResumeRefusalReason.ALREADY_RESUMED)
             # F71-D8: the single-use claim is consumed and the approved action continues; a
             # retry of this request can never be safe from here on.
@@ -871,6 +894,17 @@ class HarnessExecutionLoop:
             await self._refused(active, security_context, run_id, checkpoint, stored_binding, error)
             raise
         return await self._finish(capabilities, outcome, security_context, definition)
+
+    async def _require_enforced_decisions(self) -> None:
+        """P2-R1 D-F25-1: in PRODUCTION, re-read the tenant's decision enforcement before
+        every resume, so a downgrade after start-up is refused (fail closed; no probe, or a
+        probe failure, is a refusal)."""
+        if self._runtime.environment is not RuntimeEnvironment.PRODUCTION:
+            return
+        probe = self._decision_enforcement
+        tenant = self._runtime.definition.definition.tenant_id
+        if probe is None or await enforcement_problems(probe, tenant):
+            raise ResumeRefusedError(ResumeRefusalReason.DECISION_AUTHORITY_NOT_ENFORCED)
 
     # --- F-3T: automatic recovery of a crashed STANDARD run ------------------------------
 
@@ -1882,6 +1916,10 @@ class HarnessExecutionLoop:
                         call,
                         AuditResult.PENDING,
                     )
+                    # P2-R1 D-F02-2: an approval request that could not be audited never
+                    # becomes a resumable pause (the run is interrupted instead; a later
+                    # decision on the orphaned review finds no paused checkpoint to resume).
+                    require_audit_complete()
                     data["messages"] = messages
                     data["pending"] = [_call_json(c) for c in pending]
                     data["awaiting"] = {"review_id": review.review_id, "call_id": call.call_id}
@@ -1981,7 +2019,12 @@ class HarnessExecutionLoop:
 
         draft.16: a business duplicate (plan §6) is claimed before the write-ahead journal;
         a duplicate is denied or paused for its own approval. The call then runs through
-        ``ToolCallExecutor`` (classification, journal ownership, retries)."""
+        ``ToolCallExecutor`` (classification, journal ownership, retries).
+
+        P2-R1 D-F02-2: before anything else (activation read, business claim, write-ahead
+        journal attempt), refuse when a mandatory event of this request is unconfirmed (e.g.
+        ``human.approval.granted`` failed to commit): no journal attempt, no execution."""
+        require_audit_complete()
         await self._verify_before_tool(ctx, audit, call, op, state.execution.run_id)
         sc = ctx.security_context
         policy = op.business_dedupe
@@ -2044,6 +2087,7 @@ class HarnessExecutionLoop:
                 await self._audit_tool(
                     audit, sc, AuditEventType.HUMAN_APPROVAL_REQUESTED, call, AuditResult.PENDING
                 )
+                require_audit_complete()  # P2-R1 D-F02-2: see the approval pause above
                 data["messages"] = messages
                 data["pending"] = [_call_json(c) for c in pending]
                 data["awaiting"] = {
@@ -2091,6 +2135,7 @@ class HarnessExecutionLoop:
         await self._audit_tool(
             audit, sc, AuditEventType.HUMAN_APPROVAL_GRANTED, call, AuditResult.ALLOWED
         )
+        require_audit_complete()  # P2-R1 D-F02-2: before consuming the duplicate approval
         await self._verify_before_tool(ctx, audit, call, op, state.execution.run_id)
         policy, guard = op.business_dedupe, self._business
         reference = (

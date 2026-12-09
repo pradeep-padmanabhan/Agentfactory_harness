@@ -18,12 +18,13 @@ Order of operations:
 Normal rotation and expiry are NOT revocations and emit no ``subject_key.revoked`` event.
 """
 
+import contextlib
 import uuid
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from panasa_runtime_core.contracts import AuditEvent, AuditSink
-from panasa_runtime_core.contracts.audit import RequiredAuditSink
+from panasa_runtime_core.contracts.audit import AuditUnavailableError, RequiredAuditSink
 from panasa_runtime_core.contracts.subject import revoke_subject_key
 
 from agent_harness.invalidation import KeyInvalidationPublisher, announce_key_change
@@ -89,6 +90,40 @@ class GuaranteedAuditSink:
                 return  # durably queued; the retry job delivers it
         if not queued:
             raise AuditDeliveryError("audit event could not be delivered or queued")
+
+    @property
+    def confirms_commits(self) -> bool:
+        """P2-R1 D-F02-1: this wrapper confirms a commit only when its primary does."""
+        return isinstance(self._primary, RequiredAuditSink) and bool(
+            getattr(self._primary, "confirms_commits", True)
+        )
+
+    async def write_required(self, event: AuditEvent) -> None:
+        """P2-R1 D-F02-1 (A5): the ``RequiredAuditSink`` capability is preserved through the
+        wrapper. Returns only when the primary confirmed the commit. Otherwise the event is
+        still handed to the outbox and alerted (never lost silently), and
+        ``AuditUnavailableError`` is raised: a queued event is not a confirmed commit."""
+        primary = self._primary
+        if self.confirms_commits and isinstance(primary, RequiredAuditSink):
+            try:
+                await primary.write_required(event)
+                return
+            except Exception:  # noqa: S110 - falls through to the outbox below
+                pass
+        attributes: dict[str, str | int] = {
+            "event_type": event.event_type.value,
+            "event_id": event.event_id,
+        }
+        try:
+            await self._outbox.enqueue(event)
+            queued = True
+        except Exception:
+            queued = False
+        with contextlib.suppress(Exception):
+            await self._alerts.raise_alert(
+                "audit_delivery_deferred" if queued else "audit_delivery_failed", attributes
+            )
+        raise AuditUnavailableError("audit_unavailable")
 
 
 async def revoke_subject_key_version(

@@ -24,6 +24,7 @@ from panasa_runtime_core.config import (
     canonical_activation_payload,
 )
 from panasa_runtime_core.contracts import AuditEvent
+from panasa_runtime_core.contracts.audit import AuditUnavailableError
 from panasa_runtime_core.contracts.auth import AgentIdentity
 from panasa_runtime_core.registry import (
     CapabilityName,
@@ -204,6 +205,12 @@ class RecordingAudit:
         if self.fail:
             raise OSError("audit store unavailable")
         self.events.append(event)
+
+    async def write_required(self, event: AuditEvent) -> None:
+        if self.fail:
+            raise AuditUnavailableError("audit_unavailable")
+        if all(e.event_id != event.event_id for e in self.events):
+            self.events.append(event)
 
 
 def key_bytes(version: int) -> bytes:

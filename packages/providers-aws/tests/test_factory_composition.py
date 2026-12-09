@@ -117,6 +117,13 @@ def test_production_problems_name_every_remaining_placeholder(anchors: str) -> N
     expected = {
         f"provider:not_production_ready:{n}" for n in PENDING_DEPENDENCIES - ACTIVATION_DEPENDENCIES
     } | {f"provider:not_production_ready:{c.value}" for c in bundle.capabilities}
+    # P2-R1: the placeholders are also refused for what they cannot do (D-F02-1: no confirmed
+    # audit commit, no atomic finalisation; D-F25-1: no decision-enforcement probe)
+    expected |= {
+        "provider:audit_not_confirmable",
+        "provider:state_not_finalizer",
+        "provider:missing:decision_enforcement",
+    }
     assert set(problems) == expected
 
 

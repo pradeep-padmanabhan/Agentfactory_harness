@@ -63,6 +63,26 @@ def failure_cause_of(error: BaseException) -> str:
     return f"{kind.__module__}.{kind.__qualname__}"[:128]
 
 
+def _decisions_enforced(db: Any, tenant: str) -> bool:
+    """P2-R1 D-F25-1: the tenant is ``authority_enforced`` (written only by security
+    administration) AND the gated decision contract (0019) is applied with its pinned
+    checksum. Read in the claim's transaction; anything else refuses the deployment."""
+    from panasa_providers_postgres.migrations import GATED
+
+    state = db.execute(
+        "SELECT state FROM panasa.decision_enforcement WHERE tenant_id = ?", (tenant,)
+    ).fetchone()
+    contract = db.execute(
+        "SELECT name, sha256 FROM panasa.schema_migrations WHERE version = ?", (19,)
+    ).fetchone()
+    return (
+        state is not None
+        and state[0] == "authority_enforced"
+        and contract is not None
+        and (str(contract[0]), str(contract[1])) == GATED[19]
+    )
+
+
 class DeployFailedError(Exception):
     def __init__(self, stage: str, code: str) -> None:
         super().__init__(code)
@@ -142,6 +162,10 @@ class Deployer:
                 and not self._settings.orchestrator_test_activation
             ):
                 raise conflict("orchestration_not_available")  # H-6 stays the default
+            if self._settings.environment == "production" and not _decisions_enforced(db, tenant):
+                # P2-R1 D-F25-1: never activate a production agent version for a tenant whose
+                # human decisions the runtime could still record itself
+                raise conflict("decision_authority_not_enforced")
             triggered = now_iso()
             record = {
                 "agent_id": agent_id,

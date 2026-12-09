@@ -28,6 +28,7 @@ from panasa_runtime_core.registry import CapabilityName
 from panasa_runtime_core.testing.builders import policy, tool_binding
 from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
 from panasa_runtime_core.testing.reference_fakes import (
+    EnforcedDecisionAuthority,
     InMemoryHITLProvider,
     InMemoryMemoryProvider,
     InMemoryQuotaProvider,
@@ -139,6 +140,10 @@ class RecordingAuditSink:
 
     async def write(self, event: AuditEvent) -> None:
         self.events.append(event)
+
+    async def write_required(self, event: AuditEvent) -> None:
+        if all(e.event_id != event.event_id for e in self.events):
+            self.events.append(event)
 
     def types(self) -> list[str]:
         return [e.event_type.value for e in self.events]
@@ -273,6 +278,7 @@ class Deployment:
         self.state = InMemoryStateProvider()
         self.payloads = InMemoryPayloadStore()
         self.audit = RecordingAuditSink()
+        self.decision_enforcement = EnforcedDecisionAuthority()  # P2-R1 D-F25-1
         self.telemetry = RecordingTelemetry()
         self.settings = settings
         self.runtime: HarnessRuntime | None = None
@@ -310,6 +316,7 @@ class Deployment:
             alerts=self.alerts,
             tool_journal=self.journal,
             business_guard=self.business_guard,
+            decision_enforcement=self.decision_enforcement,
         )
 
     def request(self, message: str = "hello", **extra: Any) -> LoopRequest:

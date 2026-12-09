@@ -30,9 +30,10 @@ from panasa_runtime_core.registry import CapabilityName, ProviderDescriptor
 from panasa_runtime_core.testing.builders import NOW
 from panasa_runtime_core.testing.reference_engine import InMemoryPayloadStore, ReferenceEngine
 from panasa_runtime_core.testing.reference_fakes import (
+    EnforcedDecisionAuthority,
+    FinalizingInMemoryStateProvider,
     InMemoryHITLProvider,
     InMemoryQuotaProvider,
-    InMemoryStateProvider,
     StubAuditSink,
     StubAuthenticator,
     StubContextProvider,
@@ -143,7 +144,7 @@ class EmulatedDeployment:
         source = InMemoryDefinitionSource()
         source.put(self.artifact)
         doubles: dict[CapabilityName, object] = {
-            CapabilityName.STATE: InMemoryStateProvider(),
+            CapabilityName.STATE: FinalizingInMemoryStateProvider(),
             CapabilityName.QUOTA: InMemoryQuotaProvider(),
             CapabilityName.AUDIT: StubAuditSink(),
             CapabilityName.HITL: InMemoryHITLProvider(),
@@ -164,6 +165,7 @@ class EmulatedDeployment:
             alerts=alerts,
             drift_alerts=alerts,
             time_reference=TimeRef(),
+            decision_enforcement=EnforcedDecisionAuthority(),  # P2-R1 D-F25-1
             capabilities={c: ProviderRegistration(_ready(c), p) for c, p in doubles.items()},
             not_production_ready=frozenset(),
         )
