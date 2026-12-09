@@ -1,0 +1,17 @@
+2026-12-09T16:28:47Z
+3dc6b8e27db1675ab05fb7dbe8a1b4fabf66486cff365a40189a0927836a49b8  daily.cvd.new
+verify: Successfully verified file 'daily.cvd' with signature './daily-28206.cvd.sign', signed by 'ClamAV_datafiles_release'
+total 110212
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 bytecode-339.cvd.sign
+-rw-r--r--    1 clamav   clamav      281702 Nov 16 01:47 bytecode.cvd
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 daily-28184.cvd.sign.superseded
+-rwxr-xr-x    1 clamav   clamav        9078 Dec  9 16:27 daily-28206.cvd.sign
+-rwxr-xr-x    1 clamav   clamav    23445549 Dec  9 16:27 daily.cvd
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 main-63.cvd.sign
+-rw-r--r--    1 clamav   clamav    89072577 Nov 16 01:47 main.cvd
+ClamAV 1.5.4/28184/Sun Nov 15 06:27:28 2026
+ClamAV 1.5.4/28206/Wed Dec  9 06:24:59 2026
+sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e networks=panasa-test-b9c5c8927741_scan 
+panasa-test-b9c5c8927741_scan internal=true
+Wed Dec  9 16:29:18 2026 -> Database correctly reloaded (3628211 signatures)
+Wed Dec  9 16:29:18 2026 -> Activating the newly loaded database...

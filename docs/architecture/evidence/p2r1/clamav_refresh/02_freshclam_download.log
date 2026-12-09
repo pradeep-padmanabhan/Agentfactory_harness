@@ -1,0 +1,283 @@
+Wed Dec  9 16:27:43 2026 -> Current working dir is /var/lib/clamav/
+Wed Dec  9 16:27:43 2026 -> Can't open freshclam.dat in /var/lib/clamav
+Wed Dec  9 16:27:43 2026 -> It probably doesn't exist yet. That's ok.
+Wed Dec  9 16:27:43 2026 -> Failed to load freshclam.dat; will create a new freshclam.dat
+Wed Dec  9 16:27:43 2026 -> Creating new freshclam.dat
+LibClamAV debug: Adding certificate to verifier store: X509 { serial_number: "0493F2B851C5D5BED1", signature_algorithm: sha512WithRSAEncryption, issuer: [organizationalUnitName = "Arbor", organizationName = "Cisco", commonName = "Cisco Software Identity Root CA RSA 4096 SHA512 2099"], subject: [organizationalUnitName = "Arbor", organizationName = "Cisco", commonName = "Cisco Software Identity Root CA RSA 4096 SHA512 2099"], not_before: Jan 24 18:45:25 2024 GMT, not_after: Jan 24 18:45:25 2099 GMT, public_key: PKey { algorithm: "RSA" } }
+LibClamAV debug: Verifier created successfully
+Wed Dec  9 16:27:43 2026 -> Saved freshclam.dat
+Wed Dec  9 16:27:43 2026 -> ClamAV update process started at Wed Dec  9 16:27:43 2026
+Wed Dec  9 16:27:43 2026 -> Current working dir is /var/lib/clamav/
+Wed Dec  9 16:27:43 2026 -> Querying current.cvd.clamav.net
+Wed Dec  9 16:27:44 2026 -> TTL: 1305
+Wed Dec  9 16:27:44 2026 -> fc_dns_query_update_info: Software version from DNS: 1.4.7
+Wed Dec  9 16:27:44 2026 -> Current working dir is /var/lib/clamav/
+Wed Dec  9 16:27:44 2026 -> check_for_new_database_version: Local copy of daily found: daily.cvd.
+Wed Dec  9 16:27:44 2026 -> query_remote_database_version: daily.cvd version from DNS: 28206
+Wed Dec  9 16:27:44 2026 -> daily database available for update (local version: 28184, remote version: 28206)
+Wed Dec  9 16:27:44 2026 -> Retrieving https://database.clamav.net/daily.cvd
+Wed Dec  9 16:27:44 2026 -> downloadFile: Download source:      https://database.clamav.net/daily.cvd
+Wed Dec  9 16:27:44 2026 -> downloadFile: Download destination: /var/lib/clamav/tmp.3dd896fb5c/daily.cvd
+* Host database.clamav.net:443 was resolved.
+* IPv6: (none)
+* IPv4: 104.18.203.90, 104.17.196.15
+*   Trying 104.18.203.90:443...
+* ALPN: curl offers h2,http/1.1
+* SSL Trust Anchors:
+*   CAfile: /etc/ssl/certs/ca-certificates.crt
+*   CApath: /etc/ssl/certs
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*   subject: CN=database.clamav.net
+*   start date: Nov 17 04:05:56 2026 GMT
+*   expire date: Feb 15 05:05:52 2027 GMT
+*   issuer: C=US; O=Google Trust Services; CN=WE1
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   subjectAltName: "database.clamav.net" matches cert's "database.clamav.net"
+* OpenSSL verify result: 0
+* SSL certificate verified via OpenSSL.
+* Established connection to database.clamav.net (104.18.203.90 port 443) from 172.17.0.2 port 54316 
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://database.clamav.net/daily.cvd
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: database.clamav.net]
+* [HTTP/2] [1] [:path: /daily.cvd]
+* [HTTP/2] [1] [user-agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])]
+* [HTTP/2] [1] [accept: */*]
+* [HTTP/2] [1] [if-modified-since: Sun, 15 Nov 2026 06:27:28 GMT]
+> GET /daily.cvd HTTP/2
+Host: database.clamav.net
+User-Agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])
+Accept: */*
+If-Modified-Since: Sun, 15 Nov 2026 06:27:28 GMT
+Connection: close
+
+* Request completely sent off
+< HTTP/2 200 
+< date: Wed, 09 Dec 2026 16:27:44 GMT
+< content-type: application/octet-stream
+< content-length: 23445549
+< server: cloudflare
+< last-modified: Wed, 09 Dec 2026 06:24:00 GMT
+< etag: "6b18f400-165c02d"
+< expires: Thu, 10 Dec 2026 04:27:44 GMT
+< cache-control: public, max-age=43200
+< accept-ranges: bytes
+< age: 36036
+< cf-cache-status: HIT
+< strict-transport-security: max-age=15552000
+< x-content-type-options: nosniff
+< vary: accept-encoding
+< set-cookie: __cf_bm=PQiSZPBgykKBqNXd.HsNXHwxs2jOFICwNAN5if508T4-1796833664.9450424-1.0.1.1-grrvKAKObYLvQFszbDWESusdAWuYUrmxLzp8XVY_gbmO4ZMdZyHqt74c6J3jCE5zsdGh1fOb26cMFm62d9nMUxMpxI3c4ubrcweVWmCFH86VHkPN8d2.Rjn1rBxcviW8; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=clamav.net; Expires=Wed, 09 Dec 2026 16:57:44 GMT
+< cf-ray: a6756105eef138d4-MAA
+< 
+* Connection #0 to host database.clamav.net:443 left intact
+Wed Dec  9 16:27:59 2026 -> Retrieving https://database.clamav.net/daily-28206.cvd.sign
+Wed Dec  9 16:27:59 2026 -> downloadFile: Download source:      https://database.clamav.net/daily-28206.cvd.sign
+Wed Dec  9 16:27:59 2026 -> downloadFile: Download destination: /var/lib/clamav/tmp.3dd896fb5c/daily-28206.cvd.sign
+* Host database.clamav.net:443 was resolved.
+* IPv6: (none)
+* IPv4: 104.18.203.90, 104.17.196.15
+*   Trying 104.18.203.90:443...
+* ALPN: curl offers h2,http/1.1
+* SSL Trust Anchors:
+*   CAfile: /etc/ssl/certs/ca-certificates.crt
+*   CApath: /etc/ssl/certs
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*   subject: CN=database.clamav.net
+*   start date: Nov 17 04:05:56 2026 GMT
+*   expire date: Feb 15 05:05:52 2027 GMT
+*   issuer: C=US; O=Google Trust Services; CN=WE1
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   subjectAltName: "database.clamav.net" matches cert's "database.clamav.net"
+* OpenSSL verify result: 0
+* SSL certificate verified via OpenSSL.
+* Established connection to database.clamav.net (104.18.203.90 port 443) from 172.17.0.2 port 37718 
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://database.clamav.net/daily-28206.cvd.sign
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: database.clamav.net]
+* [HTTP/2] [1] [:path: /daily-28206.cvd.sign]
+* [HTTP/2] [1] [user-agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])]
+* [HTTP/2] [1] [accept: */*]
+> GET /daily-28206.cvd.sign HTTP/2
+Host: database.clamav.net
+User-Agent: ClamAV/1.5.4 (OS: Linux, ARCH: x86_64, CPU: x86_64, UUID: [REDACTED])
+Accept: */*
+Connection: close
+
+* Request completely sent off
+< HTTP/2 200 
+< date: Wed, 09 Dec 2026 16:27:59 GMT
+< content-type: application/octet-stream
+< content-length: 9078
+< server: cloudflare
+< last-modified: Wed, 09 Dec 2026 06:24:00 GMT
+< etag: "6b18f400-2376"
+< accept-ranges: bytes
+< cf-cache-status: DYNAMIC
+< strict-transport-security: max-age=15552000
+< x-content-type-options: nosniff
+< set-cookie: __cf_bm=oOi6g3tDlAuSS1ytQG6K3eLyXLCEnJtKPZjWYp636.s-1796833679.4166396-1.0.1.1-G6_Ucus3ejIeR2mpk1MO8SyVDfOIhEFOlePWZFABR4hLmgnnaMcijsjg18vn9zkV8qOMGJa3As3JlcQxsW1rmccFmIiV_Ul.DUh7NvCbu7_r.E_9xNkAyoXM_lKmBdC5; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=clamav.net; Expires=Wed, 09 Dec 2026 16:57:59 GMT
+< cf-ray: a675616059363f08-MAA
+< 
+* Connection #0 to host database.clamav.net:443 left intact
+Wed Dec  9 16:27:59 2026 -> Downloaded digital signature file: /var/lib/clamav/tmp.3dd896fb5c/daily-28206.cvd.sign
+LibClamAV debug: Successfully verified signature signed by: ["ClamAV_datafiles_release"]
+Wed Dec  9 16:27:59 2026 -> updatedb: Running g_cb_download_complete callback...
+Wed Dec  9 16:27:59 2026 -> download_complete_callback: Download complete for database : /var/lib/clamav/tmp.3dd896fb5c/daily.cvd
+Wed Dec  9 16:27:59 2026 -> download_complete_callback:   fc_context->bTestDatabases   : 1
+Wed Dec  9 16:27:59 2026 -> download_complete_callback:   fc_context->bBytecodeEnabled : 1
+Wed Dec  9 16:27:59 2026 -> Testing database: '/var/lib/clamav/tmp.3dd896fb5c/daily.cvd' ...
+LibClamAV debug: Successfully verified "/var/lib/clamav/tmp.3dd896fb5c/daily.cvd" signed by ClamAV_datafiles_release
+LibClamAV debug: CVD verified successfully with detached signature file
+Wed Dec  9 16:27:59 2026 -> Loading signatures from /var/lib/clamav/tmp.3dd896fb5c/daily.cvd
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Initializing phishcheck module
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Phishcheck: Compiling regex: ^ *(http|https|ftp:(//)?)?[0-9]{1,3}(\.[0-9]{1,3}){3}[/?:]? *$
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Phishcheck module initialized
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Bytecode initialized in interpreter mode
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: clean_cache_init: Caching disabled.
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: clean_cache_init: Cache initialized successfully.
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Adding certificate to verifier store: X509 { serial_number: "0493F2B851C5D5BED1", signature_algorithm: sha512WithRSAEncryption, issuer: [organizationalUnitName = "Arbor", organizationName = "Cisco", commonName = "Cisco Software Identity RWed Dec  9 16:27:59 2026 -> oot CA RSA 4096 SHA512 2099"], subject: [organizationalUnitName = "Arbor", organizationName = "Cisco", commonName = "Cisco Software Identity Root CA RSA 4096 SHA512 2099"], not_before: Jan 24 18:45:25 2024 GMT, not_after: Jan 24 18:45:25 2099 GMT, public_Wed Dec  9 16:27:59 2026 -> key: PKey { algorithm: "RSA" } }
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Verifier created successfully
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: in cli_cvdload()
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Successfully verified signature signed by: ["ClamAV_datafiles_release"]
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Successfully verified "/var/lib/clamav/tmp.3dd896fb5c/daily.cvd" signed by ClamAV_datafiles_release
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: CVD verified successfully with detached signature file
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: in cli_tgzload()
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.info loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: in cli_tgzload_cleanup()
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: in cli_tgzload()
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.cfg loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.ign loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.ign2 loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Initializing engine matching structures
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Loaded 256 filetype definitions
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.ftm loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.hdb loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 64
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.hdu loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 512
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 512
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 512
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 1024
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 1024
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 1024
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 2048
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 2048
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 2048
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 4096
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 4096
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 4096
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 8192
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 8192
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 8192
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 16384
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 16384
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 16384
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 32768
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 32768
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ea0, because it has exceeded maxfill, old size: 32768
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 65536
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ea0 size after grow: 65536
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ee0, because it has exceeded maxfill, old size: 64
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ee0 size after grow: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7111084b5ee0, because it has exceeded maxfill, old size: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x7111084b5ee0 size after grow: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.hsb loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: daily.hsu loaded
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x711107cfe558, because it has exceeded maxfill, old size: 64
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x711107cfe558 size after grow: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x711107cfe558, because it has exceeded maxfill, old size: 128
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x711107cfe558 size after grow: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x711107cfe558, because it has exceeded maxfill, old size: 256
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 512
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x711107cfe558 size after grow: 512
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x711107cfe558, because it has exceeded maxfill, old size: 512
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 1024
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x711107cfe558 size after grow: 1024
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x711107cfe558, because it has exceeded maxfill, old size: 1024
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: hashtab.c: new capacity: 2048
+Wed Dec  9 16:27:59 2026 -> LibClamAV debug: Table 0x711107cfe558 size after grow: 2048
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x711107cfe558, because it has exceeded maxfill, old size: 2048
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: hashtab.c: new capacity: 4096
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: Table 0x711107cfe558 size after grow: 4096
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: daily.mdb loaded
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: daily.mdu loaded
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: daily.msb loaded
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: daily.msu loaded
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: Initializing engine matching structures
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: daily.ndb loaded
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: Initializing engine matching structures
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: daily.ndu loaded
+Wed Dec  9 16:28:00 2026 -> LibClamAV debug: Initializing engine matching structures
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.ldb loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Initializing engine matching structures
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.ldu loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: cli_loadidb: 222 signatures loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.idb loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7110e0795720, because it has exceeded maxfill, old size: 64
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c: new capacity: 128
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Table 0x7110e0795720 size after grow: 128
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7110e0795720, because it has exceeded maxfill, old size: 128
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c: new capacity: 256
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Table 0x7110e0795720 size after grow: 256
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7110e0795720, because it has exceeded maxfill, old size: 256
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c: new capacity: 512
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Table 0x7110e0795720 size after grow: 512
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c:Growing hashtable 0x7110e0795720, because it has exceeded maxfill, old size: 512
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: hashtab.c: new capacity: 1024
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Table 0x7110e0795720 size after grow: 1024
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.fp loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.sfp loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Loading regex_list
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.pdb loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Loading regex_list
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.wdb loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Number of certs: 30
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.crb loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: daily.cdb loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: in cli_tgzload_cleanup()
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: /var/lib/clamav/tmp.3dd896fb5c/daily.cvd loaded
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: No bytecodes loaded, not running builtin test
+Wed Dec  9 16:28:10 2026 -> Properly loaded 355835 signatures from /var/lib/clamav/tmp.3dd896fb5c/daily.cvd
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Cleaning up phishcheck
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Freeing phishcheck struct
+Wed Dec  9 16:28:10 2026 -> LibClamAV debug: Phishcheck cleaned up
+WARNING: Wed Dec  9 16:28:11 2026 -> Stderr output from database load : LibClamAV debug: Initialized 1.5.4 engine [...] LibClamAV debug: Phishcheck cleaned up
+WARNING: Wed Dec  9 16:28:11 2026 -> Database successfully loaded, but there is stderr output
+Wed Dec  9 16:28:11 2026 -> Database test passed.
+Wed Dec  9 16:28:11 2026 -> updatedb: Moving /var/lib/clamav/tmp.3dd896fb5c/daily.cvd to /var/lib/clamav//daily.cvd
+LibClamAV debug: Deleting: "daily-28184.cvd.sign"
+Wed Dec  9 16:28:11 2026 -> updatedb: Moving signature file /var/lib/clamav/tmp.3dd896fb5c/daily-28206.cvd.sign to database directory
+Wed Dec  9 16:28:11 2026 -> daily.cvd updated (version: 28206, sigs: 355835, f-level: 90, builder: svc.clamav-publisher)
+Wed Dec  9 16:28:11 2026 -> fc_update_database: daily.cvd updated.
+Wed Dec  9 16:28:11 2026 -> Current working dir is /var/lib/clamav/
+Wed Dec  9 16:28:11 2026 -> check_for_new_database_version: Local copy of main found: main.cvd.
+Wed Dec  9 16:28:11 2026 -> query_remote_database_version: main.cvd version from DNS: 63
+Wed Dec  9 16:28:11 2026 -> main.cvd database is up-to-date (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+Wed Dec  9 16:28:11 2026 -> fc_update_database: main.cvd already up-to-date.
+Wed Dec  9 16:28:11 2026 -> Current working dir is /var/lib/clamav/
+Wed Dec  9 16:28:11 2026 -> check_for_new_database_version: Local copy of bytecode found: bytecode.cvd.
+Wed Dec  9 16:28:11 2026 -> query_remote_database_version: bytecode.cvd version from DNS: 339
+Wed Dec  9 16:28:11 2026 -> bytecode.cvd database is up-to-date (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+Wed Dec  9 16:28:11 2026 -> fc_update_database: bytecode.cvd already up-to-date.

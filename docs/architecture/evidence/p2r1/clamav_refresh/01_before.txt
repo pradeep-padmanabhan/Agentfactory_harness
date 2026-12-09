@@ -1,0 +1,26 @@
+2026-12-09T16:27:29Z
+sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+total 110204
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 bytecode-339.cvd.sign
+-rw-r--r--    1 clamav   clamav      281702 Nov 16 01:47 bytecode.cvd
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 daily-28184.cvd.sign
+-rw-r--r--    1 clamav   clamav    23450444 Nov 16 01:47 daily.cvd
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 main-63.cvd.sign
+-rw-r--r--    1 clamav   clamav    89072577 Nov 16 01:47 main.cvd
+ClamAV 1.5.4/28184/Sun Nov 15 06:27:28 2026
+File: /var/lib/clamav/bytecode.cvd
+Build time: 11 Sep 2025 08:29 -0400
+Version: 339
+Verification OK.
+LibClamAV Warning: **************************************************
+LibClamAV Warning: ***  The virus database is older than 7 days!  ***
+LibClamAV Warning: ***   Please update it as soon as possible.    ***
+LibClamAV Warning: **************************************************
+File: /var/lib/clamav/daily.cvd
+Build time: 15 Nov 2026 06:27 +0000
+Version: 28184
+Verification OK.
+File: /var/lib/clamav/main.cvd
+Build time: 16 Dec 2025 23:18 +0000
+Version: 63
+Verification OK.

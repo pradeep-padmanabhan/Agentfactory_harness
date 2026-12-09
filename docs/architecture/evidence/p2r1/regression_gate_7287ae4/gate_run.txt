@@ -1,0 +1,19 @@
+runner: token 0225076c; started 2026-12-09T16:30:34+00:00
+runner: isolated stack panasa-test-[REDACTED] (run [REDACTED]) pg=55642 clamd=33910; persistent objects recorded: 4
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 21.48s
+rag-engine: 65 passed in 21.54s
+agent-harness: 751 passed, 3 skipped in 39.85s
+model-gateway: 109 passed in 9.09s
+providers-local: 108 passed in 33.61s
+providers-aws: 741 passed, 45 skipped in 272.42s (0:04:32)
+langgraph-adapter: 42 passed in 18.69s
+runtime: 401 passed, 1 skipped in 2849.29s (0:47:29)
+decision-authority: 312 passed in 132.73s (0:02:12)
+control-plane: 362 passed, 1 skipped in 1324.16s (0:22:04)
+providers-postgres: 784 passed in 675.97s (0:11:15)
+harness-on-langgraph: panasa_lg_guard: engine=langgraph tracing=off graph_invocations=655 outbound_attempts=0 | 753 passed, 1 skipped in 49.95s
+harness-on-langgraph TRACING=on: panasa_lg_guard: tracing-on classification failed=379 explained_by_refusal=379 unexplained=0 refusals_observed=394 | 379 failed, 374 passed, 1 skipped in 106.82s (0:01:46)
+runner: cleanup after: dropped 0 []; kept []
+runner: persistent environment unchanged: True
+ALL GATES PASSED (including tracing-on)

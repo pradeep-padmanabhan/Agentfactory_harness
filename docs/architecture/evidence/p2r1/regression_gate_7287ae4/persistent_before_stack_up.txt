@@ -1,0 +1,4 @@
+container /panasa-local-clamd-gateway-1 2cff28fae60e7760ff728f4480ad36829ed7a9cdb5d9c37ad76e7e7979168eef created=2026-10-21T16:24:49.126059689Z state=running started=2026-12-09T09:26:17.361424057Z restarts=0
+container /panasa-local-clamav-1 483c875f32f4367d057a5bcb465eb5f4255e97ec4062134ba6459b8952b4a9a7 created=2026-11-16T12:07:50.785928951Z state=running started=2026-12-09T09:26:17.358791246Z restarts=0
+container /panasa-local-postgres-1 64af632510627e9b8dcb6ee0ec8f0d6c44d95206f9c30fde764329fe4637cae7 created=2026-12-09T16:10:20.860108848Z state=running started=2026-12-09T16:10:21.509934212Z restarts=0
+volume panasa-local_pgdata 2026-10-19T11:20:40Z
