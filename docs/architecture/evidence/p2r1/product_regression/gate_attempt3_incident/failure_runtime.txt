@@ -1,0 +1,28 @@
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+..........FF............................................................ [ 53%]
+........................................................................ [ 71%]
+........................................................................ [ 89%]
+...............s..........................                               [100%]
+================================== FAILURES ===================================
+__ test_a_database_restart_mid_review_loses_nothing_and_executes_once[local] __
+tests\test_processes_pg_stores.py:304: in test_a_database_restart_mid_review_loses_nothing_and_executes_once
+    _restart_database()
+tests\test_processes_pg_stores.py:284: in _restart_database
+    subprocess.run(
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\subprocess.py:571: in run
+    raise CalledProcessError(retcode, process.args,
+E   subprocess.CalledProcessError: Command '['docker', 'compose', '-f', 'E:\\p2r1-regress\\deploy\\local\\compose.yaml', 'up', '-d', '--wait', 'postgres']' returned non-zero exit status 1.
+_ test_a_database_restart_mid_review_loses_nothing_and_executes_once[langgraph] _
+tests\test_processes_pg_stores.py:304: in test_a_database_restart_mid_review_loses_nothing_and_executes_once
+    _restart_database()
+tests\test_processes_pg_stores.py:284: in _restart_database
+    subprocess.run(
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\subprocess.py:571: in run
+    raise CalledProcessError(retcode, process.args,
+E   subprocess.CalledProcessError: Command '['docker', 'compose', '-f', 'E:\\p2r1-regress\\deploy\\local\\compose.yaml', 'up', '-d', '--wait', 'postgres']' returned non-zero exit status 1.
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_tenant_s3_signed_pg.py:590: moto does not model KMS key state on S3 reads
+FAILED tests/test_processes_pg_stores.py::test_a_database_restart_mid_review_loses_nothing_and_executes_once[local]
+FAILED tests/test_processes_pg_stores.py::test_a_database_restart_mid_review_loses_nothing_and_executes_once[langgraph]
+2 failed, 399 passed, 1 skipped in 2477.07s (0:41:17)

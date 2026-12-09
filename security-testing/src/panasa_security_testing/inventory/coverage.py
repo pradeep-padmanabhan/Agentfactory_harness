@@ -214,7 +214,11 @@ COVERAGE: tuple[C, ...] = (
         scenario_ids=("SEC-S-003", "SEC-S-004", "SEC-S-030", "SEC-S-031"),
         finding_ids=("SEC-F02", "SEC-F21", "SEC-F26"),
         expected_status_today="P2: SEC-S-003 FAIL (SEC-F02 confirmed); SEC-S-004 PARTIALLY "
-        "VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS.",
+        "VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS. "
+        "P2-R1 (13e8ee4): the historical SEC-S-003 executor is refused at composition "
+        "(HarnessStartupError provider:audit_not_confirmable; its 3 checks not executed); the "
+        "versioned v2 executor and the F02 extended executor pass (SEC-F02 PROVISIONALLY "
+        "REMEDIATED, not closed).",
     ),
     C(
         category=A.AS11,
@@ -314,6 +318,8 @@ COVERAGE: tuple[C, ...] = (
         finding_ids=("SEC-F03", "SEC-F23", "SEC-F25"),
         expected_status_today="P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime "
         "self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; "
-        "SEC-S-034 NOT EXECUTED.",
+        "SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and "
+        "the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the "
+        "SEC-F03 history-injection check still FAILS.",
     ),
 )

@@ -150,7 +150,11 @@ FINDINGS: tuple[Finding, ...] = (
         recommended_remediation=(
             "Add a production startup requirement that the bound audit sink implements "
             "RequiredAuditSink (or a capability flag), and treat a non-confirmable mandatory event "
-            "as mandatory_failed. Requires focused remediation approval."
+            "as mandatory_failed. Requires focused remediation approval. P2-R1 (D-F02-1, "
+            "D-F02-2; commit 503cb1a): implemented. Non-confirmable sinks are refused at start-up; "
+            "an unconfirmed mandatory event stops further side effects (tool execution, approval "
+            "pause, delegation dispatch). PROVISIONALLY REMEDIATED, not closed: accepted only after "
+            "P2-R1 acceptance (test_zz_p2r1_s003_v2, test_zz_p2r1_f02_extended)."
         ),
         responsible_owner="Harness maintainers; Provider maintainers (AWS audit sink design)",
         release_blocking=RB.CONDITIONAL,
@@ -1083,7 +1087,13 @@ FINDINGS: tuple[Finding, ...] = (
             "Within the D16-C D-B decision: production start-up (or the Factory activation "
             "gate) refuses a tenant that is not authority_enforced, and resume verifies operator "
             "decision evidence before executing an approved HIGH/DESTRUCTIVE call; apply the "
-            "global contract (0019) under its separate approval. Not implemented here."
+            "global contract (0019) under its separate approval. Not implemented here. P2-R1 "
+            "(D-F25-1, D-F25-2; commit 503cb1a): implemented. A production runtime refuses to "
+            "record decisions (410) and production activation requires authority_enforced; resume "
+            "re-verifies operator-signed decision evidence (row bound to claims, active key, "
+            "validity at record time) inside the claim. PROVISIONALLY REMEDIATED, not closed: "
+            "accepted only after P2-R1 acceptance (test_zz_p2r1_f25_extended). Residual: in "
+            "development the runtime login can INSERT evidence rows; forged rows never authorise."
         ),
         responsible_owner=(
             "Decision-authority maintainers; Provider maintainers (providers-postgres); Harness "

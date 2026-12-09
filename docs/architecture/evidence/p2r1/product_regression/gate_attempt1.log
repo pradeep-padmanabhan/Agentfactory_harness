@@ -1,0 +1,11 @@
+runner: token b5a31e45; started 2026-12-09T10:22:38+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 20.65s
+rag-engine: 65 passed in 21.22s
+agent-harness: 751 passed, 3 skipped in 35.67s
+model-gateway: 109 passed in 25.14s
+providers-local: 108 passed in 44.43s
+providers-aws: 741 passed, 45 skipped in 243.53s (0:04:03)
+langgraph-adapter: 42 passed in 17.31s
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: mypy (runtime)

@@ -1,0 +1,25 @@
+................................sF.F.................................... [ 66%]
+....................................                                     [100%]
+================================== FAILURES ===================================
+____________ test_the_aws_package_is_not_installed_for_local_mock _____________
+tests\test_factory_and_isolation.py:87: in test_the_aws_package_is_not_installed_for_local_mock
+    assert importlib.util.find_spec("panasa_providers_aws") is None
+E   AssertionError: assert ModuleSpec(name='panasa_providers_aws', loader=<_frozen_importlib_external.SourceFileLoader object at 0x0000022CF3FE9B...aws\\__init__.py', submodule_search_locations=['E:\\p2r1-regress\\packages\\providers-aws\\src\\panasa_providers_aws']) is None
+E    +  where ModuleSpec(name='panasa_providers_aws', loader=<_frozen_importlib_external.SourceFileLoader object at 0x0000022CF3FE9B...aws\\__init__.py', submodule_search_locations=['E:\\p2r1-regress\\packages\\providers-aws\\src\\panasa_providers_aws']) = <function find_spec at 0x0000022CEF2BEB60>('panasa_providers_aws')
+E    +    where <function find_spec at 0x0000022CEF2BEB60> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_preflight_without_the_bedrock_extra_reports_a_code ___________
+tests\test_factory_and_isolation.py:111: in test_preflight_without_the_bedrock_extra_reports_a_code
+    assert json.loads(capsys.readouterr().out) == {
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\json\__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\panasa156user\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\json\decoder.py:341: in decode
+    raise JSONDecodeError("Extra data", s, end)
+E   json.decoder.JSONDecodeError: Extra data: line 2 column 1 (char 53)
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_factory_and_isolation.py:79: panasa-providers-aws is installed in this environment
+FAILED tests/test_factory_and_isolation.py::test_the_aws_package_is_not_installed_for_local_mock
+FAILED tests/test_factory_and_isolation.py::test_preflight_without_the_bedrock_extra_reports_a_code
+2 failed, 105 passed, 1 skipped in 29.90s

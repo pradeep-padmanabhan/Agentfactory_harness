@@ -1,0 +1,9 @@
+{
+  "container": "panasa-sectest-pg-c89c6a83525f",
+  "port": 60720,
+  "container_remaining": false,
+  "secrets_dir_remaining": false,
+  "tenant_secret_files_remaining": [],
+  "tenant_secret_dir_remaining": false,
+  "labelled_containers_remaining": []
+}

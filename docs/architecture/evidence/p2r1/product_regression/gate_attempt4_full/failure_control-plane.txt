@@ -1,0 +1,24 @@
+........................................................................ [ 19%]
+...........s............................................................ [ 39%]
+..................FF.................................................... [ 59%]
+........................................................................ [ 79%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+================================== FAILURES ===================================
+___________ test_a_clean_document_is_scanned_by_clamd_then_indexed ____________
+tests\test_kb_clamav.py:100: in test_a_clean_document_is_scanned_by_clamd_then_indexed
+    assert status == 201 and document["status"] == "ACTIVE", document
+E   AssertionError: {'detail': [{'field': 'content_base64', 'message': 'document refused', 'code': 'malware_signatures_stale'}]}
+E   assert (422 == 201)
+___________ test_malware_is_refused_never_indexed_and_never_stored ____________
+tests\test_kb_clamav.py:112: in test_malware_is_refused_never_indexed_and_never_stored
+    assert status == 422 and refused["detail"][0]["code"] == "malware_detected"
+E   AssertionError: assert (422 == 422 and 'malware_signatures_stale' == 'malware_detected'
+E     
+E     - malware_detected
+E     + malware_signatures_stale)
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_bridge_production.py:424: opt-in benchmark
+FAILED tests/test_kb_clamav.py::test_a_clean_document_is_scanned_by_clamd_then_indexed
+FAILED tests/test_kb_clamav.py::test_malware_is_refused_never_indexed_and_never_stored
+2 failed, 360 passed, 1 skipped in 1262.22s (0:21:02)

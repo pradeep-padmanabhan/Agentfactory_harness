@@ -1,0 +1,12 @@
+runner: token 8dd337be; started 2026-12-09T10:36:36+00:00
+runner: cleanup before: dropped 0 []; kept []
+runtime-core: 1615 passed in 11.54s
+rag-engine: 65 passed in 15.48s
+agent-harness: 751 passed, 3 skipped in 21.42s
+model-gateway: 109 passed in 4.56s
+providers-local: 108 passed in 15.73s
+providers-aws: 741 passed, 45 skipped in 157.58s (0:02:37)
+langgraph-adapter: 42 passed in 11.53s
+runtime: 2 failed, 399 passed, 1 skipped in 2477.07s (0:41:17)
+runner: cleanup after: dropped 0 []; kept []
+GATE FAILED: pytest (runtime)

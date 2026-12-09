@@ -152,7 +152,7 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Scenarios | SEC-S-003<br>SEC-S-004<br>SEC-S-030<br>SEC-S-031 |
 | Findings | SEC-F02<br>SEC-F21<br>SEC-F26 |
 | Labels | — |
-| Expected status today | P2: SEC-S-003 FAIL (SEC-F02 confirmed); SEC-S-004 PARTIALLY VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS. |
+| Expected status today | P2: SEC-S-003 FAIL (SEC-F02 confirmed); SEC-S-004 PARTIALLY VALIDATED (no audit start-up gate; AWS out of scope); SEC-S-030 PASS; SEC-S-031 PASS. P2-R1 (13e8ee4): the historical SEC-S-003 executor is refused at composition (HarnessStartupError provider:audit_not_confirmable; its 3 checks not executed); the versioned v2 executor and the F02 extended executor pass (SEC-F02 PROVISIONALLY REMEDIATED, not closed). |
 
 ## AS-11 Memory and Session Security
 
@@ -227,4 +227,4 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Scenarios | SEC-S-005<br>SEC-S-006<br>SEC-S-007<br>SEC-S-034 |
 | Findings | SEC-F03<br>SEC-F23<br>SEC-F25 |
 | Labels | — |
-| Expected status today | P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. |
+| Expected status today | P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the SEC-F03 history-injection check still FAILS. |

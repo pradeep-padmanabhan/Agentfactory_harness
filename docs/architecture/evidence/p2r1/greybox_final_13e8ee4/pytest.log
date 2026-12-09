@@ -1,0 +1,21 @@
+....F.................................................                   [100%]
+================================== FAILURES ===================================
+__________________ test_sec_s_003_mandatory_audit_downgrade ___________________
+tests\greybox\test_audit.py:42: in test_sec_s_003_mandatory_audit_downgrade
+    c = await w.compose(
+src\panasa_security_testing\greybox\world.py:467: in compose
+    composition = await compose_runtime(self.env(**(env or {})), activation=activation)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\runtime\src\panasa_runtime_api\composition.py:511: in compose_runtime
+    return await _standard(merged, pools, activation)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\runtime\src\panasa_runtime_api\composition.py:521: in _standard
+    runner = await LocalRunner.start(
+..\packages\providers-local\src\panasa_providers_local\runner.py:273: in start
+    composed = await compose_harness(
+..\packages\agent-harness\src\agent_harness\composition.py:279: in compose_harness
+    raise HarnessStartupError(problems)
+E   agent_harness.errors.HarnessStartupError: Harness start-up refused: provider:audit_not_confirmable
+=========================== short test summary info ===========================
+FAILED tests/greybox/test_audit.py::test_sec_s_003_mandatory_audit_downgrade
+1 failed, 53 passed in 77.08s (0:01:17)
