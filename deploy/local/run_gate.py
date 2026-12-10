@@ -88,10 +88,10 @@ def main(evidence: Path, start: str | None = None) -> int:
     try:
         owned = isolation.load(os.environ)
         isolation.verify_owned(owned, allow_empty=False)
+        persistent_before = isolation.persistent_snapshot()
     except isolation.IsolationError as error:
         print(f"GATE REFUSED: {error}", flush=True)
         return 5
-    persistent_before = isolation.persistent_snapshot()
     (evidence / "persistent_before.txt").write_text(
         "\n".join(persistent_before) + "\n", encoding="utf-8"
     )
@@ -133,10 +133,17 @@ def main(evidence: Path, start: str | None = None) -> int:
         f"clamd={owned.clamd_port}; persistent objects recorded: {len(persistent_before)}"
     )
 
+    def persistent_snapshot_or_none() -> list[str] | None:
+        try:
+            return list(isolation.persistent_snapshot())
+        except isolation.IsolationError as error:
+            say(f"runner: persistent environment could not be read: {error}")
+            return None
+
     def persistent_changed() -> bool:
-        if isolation.persistent_snapshot() == persistent_before:
+        if persistent_snapshot_or_none() == persistent_before:
             return False
-        say("GATE STOPPED: the persistent environment changed during the run")
+        say("GATE STOPPED: the persistent environment changed or could not be verified")
         return True
 
     say(f"runner: cleanup before: {_cleanup(role_settings('postgres', 'panasa'))}")
@@ -179,11 +186,13 @@ def main(evidence: Path, start: str | None = None) -> int:
         stalls = watchdog.stop()
         children.close()
     say(f"runner: cleanup after: {_cleanup(role_settings('postgres', 'panasa'))}")
-    persistent_after = isolation.persistent_snapshot()
+    persistent_after = persistent_snapshot_or_none()
     (evidence / "persistent_after.txt").write_text(
-        "\n".join(persistent_after) + "\n", encoding="utf-8"
+        "\n".join(persistent_after or ["<unreadable>"]) + "\n", encoding="utf-8"
     )
     say(f"runner: persistent environment unchanged: {persistent_after == persistent_before}")
+    if persistent_after != persistent_before and not failed:
+        failed = "persistent environment changed or could not be verified (end of run)"
     for start, seconds in stalls:
         say(f"host stall: {seconds:.0f} s from {start}")
     lost = lost_reason()

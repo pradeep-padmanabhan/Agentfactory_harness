@@ -183,3 +183,30 @@ def test_persistent_snapshot_detects_a_recreated_container(stack: Path) -> None:
     assert before == guard.persistent_snapshot(runner, stack)
     state["id"] = "bbb"  # the incident: the container was recreated
     assert guard.persistent_snapshot(runner, stack) != before
+
+
+@pytest.mark.parametrize(
+    "failing", [("ps",), ("inspect",), ("volume", "ls"), ("volume", "inspect")]
+)
+def test_persistent_snapshot_fails_closed_when_docker_cannot_be_queried(
+    stack: Path, failing: tuple[str, ...]
+) -> None:
+    """2026-12-10: with the engine stopped, two empty snapshots compared equal and a run was
+    reported as 'persistent unchanged'. An unanswerable query is now an error."""
+
+    def runner(argv: list[str], **_: Any) -> SimpleNamespace:
+        if tuple(argv[1 : 1 + len(failing)]) == failing:
+            return SimpleNamespace(returncode=1, stdout="", stderr="cannot connect")
+        out = {"ps": "cid1", "inspect": "/c x", "volume": "v1"}.get(argv[1], "")
+        return SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    with pytest.raises(guard.IsolationError, match="persistent state unknown"):
+        guard.persistent_snapshot(runner, stack)
+
+
+def test_persistent_snapshot_with_engine_down_never_equals_a_real_snapshot(stack: Path) -> None:
+    def down(argv: list[str], **_: Any) -> SimpleNamespace:
+        return SimpleNamespace(returncode=1, stdout="", stderr="engine not running")
+
+    with pytest.raises(guard.IsolationError):
+        guard.persistent_snapshot(down, stack)

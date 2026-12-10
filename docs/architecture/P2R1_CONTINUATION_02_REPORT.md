@@ -326,3 +326,34 @@ Checks on `7287ae4`'s changes:
   - It is no longer used by any gate.
   - Its removal (`git worktree remove`) is pending your confirmation.
 - **Disposable stack `panasa-test-b9c5c8927741`** and worktree `E:\p2r1-gate`: kept until the final gate after F01/F03; removed with `compose_isolation.py down` (own project only).
+
+## 11. Addendum, 2026-12-10: Docker engine stopped; snapshot hardened
+
+**Grey-box re-run at `9b8b2f6`: environment-blocked, not executed.**
+
+- The run started at about 13:50 IST and errored in setup for all 54 tests: `DisposableDatabaseError: docker run failed`.
+- The cause is that Docker Desktop's engine was not running. The `dockerDesktopLinuxEngine` pipe was absent and no Docker process existed.
+- This is not a product or test result. It is recorded as **not executed**.
+- The last valid grey-box result is still the one at `13e8ee4` (§8).
+- No Docker engine was started by this work. Starting it restarts the persistent stack through its `restart: unless-stopped` policy (see the earlier daemon-start incident). That decision is left to the user.
+
+**Safeguard weakness found and fixed.**
+
+- With the engine down, `persistent_snapshot()` returned an empty list, so the "before" and "after" snapshots compared equal. The ad-hoc grey-box wrapper therefore printed "persistent unchanged" without having verified anything.
+- The regression gate itself was not affected: it refuses without an owned stack, which needs a working engine.
+- Fixed in `deploy/local/compose_isolation.py`. A failed Docker query in the snapshot now raises `IsolationError` ("persistent state unknown") instead of returning empty.
+- Fixed in `run_gate.py`:
+  - an unreadable snapshot during the run stops the gate;
+  - the end-of-run comparison now **fails** the gate when the state changed or cannot be verified. Before, it was only logged.
+- 5 new mock-based negative controls; 62 isolation tests pass.
+- Verified against the stopped engine: "refused: docker ps failed; persistent state unknown".
+
+**Other checks on 2026-12-10:**
+
+- `uv lock --check --offline`: consistent in all 12 projects.
+- security-testing:
+  - self-tests: 61 passed;
+  - ruff and format: clean;
+  - mypy: no issues;
+  - `panasa-security-test validate`: inventory OK (15 categories, 26 findings, 38 scenarios).
+- `deploy/local`: 112 ruff findings under a default configuration, because `deploy/` has no ruff configuration. All but one are in pre-existing scripts. The new `persistent_db_catalog_fingerprint.py` has one RUF100 (`# noqa: S603`), the same pattern as the existing `persistent_db_fingerprint.py`. The 2 findings in `run_gate.py` (I001, PLR1704) exist at `889eafe`.

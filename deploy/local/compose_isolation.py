@@ -217,23 +217,33 @@ def compose_run(
     )
 
 
+def _read_strict(runner: Runner, argv: Sequence[str]) -> str:
+    """Like ``_read`` but a failed Docker query is an error, never an empty answer: an
+    unreachable engine must not make two snapshots compare equal."""
+    done = runner(list(argv), capture_output=True, text=True, check=False, timeout=120)
+    if done.returncode != 0:
+        raise IsolationError(f"refused: docker {argv[1]} failed; persistent state unknown")
+    return str(done.stdout)
+
+
 def persistent_snapshot(runner: Runner = subprocess.run, compose_dir: Path = HERE) -> list[str]:
     """Identity, creation, state and start time of every persistent-project container and
-    volume (read-only). Compare before and after a regression run."""
+    volume (read-only). Compare before and after a regression run. Raises ``IsolationError``
+    when Docker cannot be queried (fail closed)."""
     out: list[str] = []
     for project in sorted(persistent_projects(compose_dir)):
-        ids = _read(runner, ["docker", "ps", "-a", "-q", "--filter",
+        ids = _read_strict(runner, ["docker", "ps", "-a", "-q", "--filter",
                              f"label={PROJECT_LABEL}={project}"]).split()  # fmt: skip
         for cid in sorted(ids):
-            out.append("container " + _read(runner, [
+            out.append("container " + _read_strict(runner, [
                 "docker", "inspect", cid, "--format",
                 ("{{.Name}} {{.Id}} created={{.Created}} state={{.State.Status}} "
                  "started={{.State.StartedAt}} restarts={{.RestartCount}}"),
             ]).strip())  # fmt: skip
-        volumes = _read(runner, ["docker", "volume", "ls", "-q", "--filter",
+        volumes = _read_strict(runner, ["docker", "volume", "ls", "-q", "--filter",
                                  f"label={PROJECT_LABEL}={project}"]).split()  # fmt: skip
         for name in sorted(volumes):
-            out.append("volume " + _read(runner, [
+            out.append("volume " + _read_strict(runner, [
                 "docker", "volume", "inspect", name, "--format", "{{.Name}} {{.CreatedAt}}",
             ]).strip())  # fmt: skip
     return out
