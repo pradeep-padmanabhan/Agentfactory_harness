@@ -1,0 +1,20 @@
+2026-12-10T16:25:17Z
+1af440002af5e3c057fa5048151364038f32eff3116b8c04b4d9a8c41360efc5  daily.cvd.new
+verify: Successfully verified file 'daily.cvd' with signature './daily-28207.cvd.sign', signed by 'ClamAV_datafiles_release'
+total 110212
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 bytecode-339.cvd.sign
+-rw-r--r--    1 clamav   clamav      281702 Nov 16 01:47 bytecode.cvd
+-rw-r--r--    1 clamav   clamav        9078 Nov 30 13:40 daily-28197.cvd.sign.superseded
+-rwxr-xr-x    1 clamav   clamav        9078 Dec 10 16:24 daily-28207.cvd.sign
+-rwxr-xr-x    1 clamav   clamav    23445561 Dec 10 16:24 daily.cvd
+-rw-r--r--    1 clamav   clamav        9078 Nov 16 01:47 main-63.cvd.sign
+-rw-r--r--    1 clamav   clamav    89072577 Nov 16 01:47 main.cvd
+ClamAV 1.5.4/28197/Mon Nov 30 06:27:54 2026
+ClamAV 1.5.4/28197/Mon Nov 30 06:27:54 2026
+sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e id=483c875f32f4367d057a5bcb465eb5f4255e97ec4062134ba6459b8952b4a9a7 created=2026-11-16T12:07:50.785928951Z started=2026-12-10T08:30:05.327856933Z restarts=0 health=healthy
+pg id=64af632510627e9b8dcb6ee0ec8f0d6c44d95206f9c30fde764329fe4637cae7 started=2026-12-10T08:30:05.342895511Z
+== after reload (checked 2026-12-10T16:26:45Z)
+ClamAV 1.5.4/28207/Thu Dec 10 06:26:00 2026
+Thu Dec 10 16:25:39 2026 -> Reading databases from /var/lib/clamav
+Thu Dec 10 16:26:09 2026 -> Database correctly reloaded (3628211 signatures)
+Thu Dec 10 16:26:09 2026 -> Activating the newly loaded database...

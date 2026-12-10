@@ -1,0 +1,15 @@
+2026-12-10T16:25:04Z
+1af440002af5e3c057fa5048151364038f32eff3116b8c04b4d9a8c41360efc5 *daily.cvd
+3fe97864e8302dc35f5d8f242b033afd18297b086912731d2f6124cc664136a9 *daily-28207.cvd.sign
+== daily (network none)
+File: daily.cvd
+Build time: 10 Dec 2026 06:26 +0000
+Version: 28207
+Signatures: 355835
+Functionality level: 90
+Builder: svc.clamav-publisher
+MD5: 57c959fdc8807428b2f9e50cc22baa5f
+Digital signature: js+kEtzxhKQyMb5kW2f23E8VE1YFd526l4sCeqRneUTywuFWGuk6E+484KTK7MkjWDeYIn88zlilOiS6NHpDbXBViKu1EqO/IVUt3+PZeJ8NY1nqLmpfQ7d7RUst0vin8nKS/TuSGrM6DKGV7a/X6qNiVGPI216oPtJdt8oI8ag
+Verification OK.
+verify: Successfully verified file 'daily.cvd' with signature './daily-28207.cvd.sign', signed by 'ClamAV_datafiles_release'
+verify_exit=0

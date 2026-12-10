@@ -1,0 +1,8 @@
+2026-12-10T16:26:47Z
+/tmp/p2r1_clean.txt: OK
+clean_exit=0
+/tmp/p2r1_eicar.txt: Eicar-Test-Signature FOUND
+eicar_exit=1
+Build time: 10 Dec 2026 06:26 +0000
+Version: 28207
+health=healthy restarts=0

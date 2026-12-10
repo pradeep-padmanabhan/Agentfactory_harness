@@ -1,0 +1,14 @@
+2026-12-10T16:28:22Z
+E:\p2r1-regress removed via 'git worktree remove' after overwriting+deleting 5 orphaned disposable credential files
+preconditions: uncommitted/untracked=0, stashes=0, HEAD 13e8ee4 contained in p2r1/remediation, container refs=0, volume refs=0, process refs=0, toplevel=E:/p2r1-regress (worktree of this repo)
+E:/Generic Agent Creation/Worspace/Agent Hareness/Panasa Agent Factory 5d46018 [p2r1/remediation]
+E:/p2r1-baseline                                                       0fe9342 (detached HEAD)
+E:/p2r1-gate                                                           2fa06c0 (detached HEAD)
+E:/panasa-eval/wt_c85                                                  c85cd4a (detached HEAD)
+E:/panasa-release-build/src                                            f84e427 (detached HEAD)
+E:\sectest-tmp: untouched
+total 8
+drwxr-xr-x 1 panasa156user 197121 0 Dec  9 15:12 .
+drwxr-xr-x 1 panasa156user 197121 0 Dec 10 21:58 ..
+drwxr-xr-x 1 panasa156user 197121 0 Dec  9 15:12 pytest-of-panasa156user
+-rw-r--r-- 1 panasa156user 197121 0 Dec  9 15:12 uv-daf09d8b7659eaa2.lock
