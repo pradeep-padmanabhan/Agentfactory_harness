@@ -1,0 +1,20 @@
+date_utc=2026-12-10T11:27:31Z tree=2fa06c06f650084ce81c623f09249fb677b61f90
+== panasa-test-b9c5c8927741-clamav-1
+created=2026-12-09T16:26:31.83270142Z started=2026-12-10T08:30:05.322547314Z restarts=0 health=healthy
+-rw-r--r--    1 clamav   clamav        9078 2026-11-16 01:47:27 +0000 /var/lib/clamav/daily-28184.cvd.sign.superseded
+-rwxr-xr-x    1 clamav   clamav        9078 2026-12-09 16:27:59 +0000 /var/lib/clamav/daily-28206.cvd.sign
+-rwxr-xr-x    1 clamav   clamav    23445549 2026-12-09 16:27:59 +0000 /var/lib/clamav/daily.cvd
+Build time: 09 Dec 2026 06:24 +0000
+Version: 28206
+ClamAV 1.5.4/28206/Wed Dec  9 06:24:59 2026
+== panasa-local-clamav-1
+created=2026-11-16T12:07:50.785928951Z started=2026-12-10T08:30:05.327856933Z restarts=0 health=healthy
+-rw-r--r--    1 clamav   clamav        9078 2026-11-30 13:40:22 +0000 /var/lib/clamav/daily-28197.cvd.sign
+-rw-r--r--    1 clamav   clamav    23445922 2026-11-30 13:40:21 +0000 /var/lib/clamav/daily.cvd
+Build time: 30 Nov 2026 06:27 +0000
+LibClamAV Warning: **************************************************
+LibClamAV Warning: ***  The virus database is older than 7 days!  ***
+LibClamAV Warning: ***   Please update it as soon as possible.    ***
+LibClamAV Warning: **************************************************
+Version: 28197
+ClamAV 1.5.4/28197/Mon Nov 30 06:27:54 2026

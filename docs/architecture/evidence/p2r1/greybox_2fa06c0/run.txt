@@ -1,0 +1,5 @@
+commit=2fa06c06f650084ce81c623f09249fb677b61f90
+started=2026-12-10T11:24:19Z
+finished=2026-12-10T11:26:43Z
+rc=1 (1 failed: historical SEC-S-003 refusal at startup, same as 13e8ee4)
+worktree_status_empty=yes

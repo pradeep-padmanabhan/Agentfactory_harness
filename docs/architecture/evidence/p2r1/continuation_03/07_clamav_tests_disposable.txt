@@ -1,0 +1,21 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.1.1, pluggy-1.7.0 -- E:\p2r1-gate\control-plane\.venv\Scripts\python.exe
+rootdir: E:\p2r1-gate\control-plane
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 11 items
+
+tests/test_kb_clamav.py::test_a_clean_document_is_scanned_by_clamd_then_indexed PASSED [  9%]
+tests/test_kb_clamav.py::test_malware_is_refused_never_indexed_and_never_stored PASSED [ 18%]
+tests/test_kb_clamav.py::test_archives_are_refused_before_the_scanner_runs[bundle.zip-unsupported_media_type] PASSED [ 27%]
+tests/test_kb_clamav.py::test_archives_are_refused_before_the_scanner_runs[bundle.txt-invalid_document_structure] PASSED [ 36%]
+tests/test_kb_clamav.py::test_stale_signatures_refuse_every_upload PASSED [ 45%]
+tests/test_kb_clamav.py::test_a_scanner_outage_refuses_every_upload PASSED [ 54%]
+tests/test_kb_clamav.py::test_misconfiguration_falls_back_to_refusing_not_to_skipping[env0] PASSED [ 63%]
+tests/test_kb_clamav.py::test_misconfiguration_falls_back_to_refusing_not_to_skipping[env1] PASSED [ 72%]
+tests/test_kb_clamav.py::test_misconfiguration_falls_back_to_refusing_not_to_skipping[env2] PASSED [ 81%]
+tests/test_kb_clamav.py::test_an_oversized_upload_is_refused_before_scanning PASSED [ 90%]
+tests/test_kb_clamav.py::test_the_local_clamd_has_no_egress PASSED       [100%]
+
+============================= 11 passed in 26.65s =============================
