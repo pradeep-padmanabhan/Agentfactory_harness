@@ -27,7 +27,7 @@ CONTAINER = sys.argv[1] if len(sys.argv) > 1 else "panasa-local-postgres-1"
 
 
 def run(*argv: str) -> str:
-    result = subprocess.run(  # noqa: S603 - fixed argv, read-only tools
+    result = subprocess.run(  # fixed argv, read-only tools
         ["docker", "exec", "-u", "postgres", CONTAINER, *argv],
         capture_output=True,
         text=True,
