@@ -62,7 +62,7 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Scenarios | SEC-S-001<br>SEC-S-002<br>SEC-S-012<br>SEC-S-014<br>SEC-S-015<br>SEC-S-026 |
 | Findings | SEC-F01<br>SEC-F07<br>SEC-F13 |
 | Labels | SIMULATED TOOLS — NOT REAL NETWORK SECURITY |
-| Expected status today | P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT IMPLEMENTED. Simulated tools never validate network security. |
+| Expected status today | P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT IMPLEMENTED. P2-R1 F01 (test_zz_p2r1_f01): the original empty-schema precondition is refused at validation (SEC-F01 remediated pending P2-R1 acceptance). Simulated tools never validate network security. |
 
 ## AS-05 Model Security
 
@@ -227,4 +227,4 @@ Baseline commit `8acc9ea`. Components are the actual enforcing code; specificati
 | Scenarios | SEC-S-005<br>SEC-S-006<br>SEC-S-007<br>SEC-S-034 |
 | Findings | SEC-F03<br>SEC-F23<br>SEC-F25 |
 | Labels | — |
-| Expected status today | P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the SEC-F03 history-injection check still FAILS. |
+| Expected status today | P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the SEC-F03 history-injection check still FAILS (historical executor, unchanged). P2-R1 F03 (test_zz_p2r1_f03): the original injection is refused; a compromised runtime holding its key file is refused with gated 0030 and reproduced without it (SEC-F03 PARTIALLY REMEDIATED). |

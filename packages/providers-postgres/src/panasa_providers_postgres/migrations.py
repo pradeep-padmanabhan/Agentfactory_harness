@@ -165,6 +165,19 @@ GATED: Final[dict[int, tuple[str, str]]] = {
         "audit_evidence_export",
         "5a0cad7b796bb07b4e16b8cc3f8a2e988d8b199e4cb69623fa023c409e34981f",
     ),
+    # 0029 / 0030 (P2-R1 SEC-F03, AR-20261210-P2R1-FINAL-IMPLEMENTATION-01 §2): D-F03-2
+    # append-only checkpoint payloads and Gap 2 approval-bound checkpoint commitments.
+    # Approved for implementation and testing on DISPOSABLE databases only; never applied by a
+    # routine run or to a persistent database without separate approval. Independent of each
+    # other and of the later migrations (the runtime works with or without either).
+    29: (
+        "checkpoint_payload_append_only",
+        "2554cfb35a634e50baa44f52ecaab47c4431e166b7f41d18c45bee28cfff9eb7",
+    ),
+    30: (
+        "checkpoint_approval_commitment",
+        "24fc90dfbaaefe5acebca7b72512c14989606e10b15aff8eb9e2a228be91946e",
+    ),
 }
 
 

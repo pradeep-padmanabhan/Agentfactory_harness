@@ -46,6 +46,7 @@ from agent_harness.runtime import start_harness
 from tests.helpers import environment, make_artifact
 from tests.loop_fixtures import (
     ARTIFACT,
+    TOOL_SCHEMA,
     ScriptedGuardrail,
     ScriptedModel,
     ScriptedPlanner,
@@ -63,9 +64,9 @@ def _artifact(**caps: Any) -> Any:
     limits = caps.pop("limits", None) or {}
     tools = {
         "bindings": [
-            tool_binding("lookup", description="Look up"),
-            tool_binding("wire_transfer", description="Move money"),
-            tool_binding("purge", description="Forbidden"),
+            tool_binding("lookup", description="Look up", input_schema=TOOL_SCHEMA),
+            tool_binding("wire_transfer", description="Move money", input_schema=TOOL_SCHEMA),
+            tool_binding("purge", description="Forbidden", input_schema=TOOL_SCHEMA),
         ],
         "policies": [
             policy("lookup", "LOW"),

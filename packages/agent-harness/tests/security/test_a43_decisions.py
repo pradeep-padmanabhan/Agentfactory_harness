@@ -30,6 +30,7 @@ from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from agent_harness.runtime import start_harness
 from tests.helpers import DEV, environment, make_artifact, operator_ctx, registry
 from tests.loop_fixtures import (
+    TOOL_SCHEMA,
     ScriptedGuardrail,
     StandInEngineFactory,
     deployment,
@@ -43,7 +44,10 @@ HIGH = ModelReply(tool_calls=(tool_call("wire_transfer"),))
 def _artifact(**caps: Any) -> Any:
     identity = caps.pop("identity", None)
     tools = {
-        "bindings": [tool_binding("lookup"), tool_binding("wire_transfer")],
+        "bindings": [
+            tool_binding("lookup", input_schema=TOOL_SCHEMA),
+            tool_binding("wire_transfer", input_schema=TOOL_SCHEMA),
+        ],
         "policies": [policy("lookup", "LOW"), policy("wire_transfer", "HIGH")],
     }
     extra = {"identity": identity} if identity else {}
@@ -392,7 +396,7 @@ async def test_exception_use_is_audited_on_start_runs_and_resumes_with_safe_fiel
         "reason_code": "legacy_guardrail_migration",
     }
     tools = {
-        "bindings": [tool_binding("wire_transfer")],
+        "bindings": [tool_binding("wire_transfer", input_schema=TOOL_SCHEMA)],
         "policies": [policy("wire_transfer", "HIGH")],
     }
     artifact = make_artifact(

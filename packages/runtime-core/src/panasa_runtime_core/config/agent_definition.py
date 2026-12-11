@@ -43,6 +43,12 @@ from panasa_runtime_core.config.catalog import (
     is_wildcard_scope,
     risk_rank,
 )
+from panasa_runtime_core.config.tool_schema import (
+    SCHEMA_UNRESTRICTED_WITHOUT_POLICY,
+    UNRESTRICTED_POLICY_WITHOUT_UNRESTRICTED_SCHEMA,
+    UNRESTRICTED_RISK_ABOVE_LOW,
+    inspect_tool_schema,
+)
 from panasa_runtime_core.contracts.common import (
     AgentId,
     CoreModel,
@@ -203,10 +209,47 @@ class RAGSettings(CoreModel):
     """Total characters of evidence supplied to the model."""
 
 
+class UnrestrictedArgumentsPolicy(CoreModel):
+    """P2-R1 D-F01-4: the only way a binding may accept unrestricted arguments
+    (``additionalProperties: true``). Reviewed and approved by someone other than its
+    author, embedded in the binding so the definition hash (and the customer-signed
+    activation over it) covers it. Valid only when every operation of the binding is LOW
+    risk; the ceiling cannot be raised above LOW."""
+
+    reason: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    authored_by_ref: Identifier
+    approved_by_ref: Identifier
+    approved_at: AwareDatetime
+    risk_ceiling: ToolRisk = ToolRisk.LOW
+
+    @model_validator(mode="after")
+    def _independent_low(self) -> Self:
+        if self.authored_by_ref == self.approved_by_ref:
+            raise ValueError(
+                "unrestricted_arguments must be approved by someone other than its author"
+            )
+        if self.risk_ceiling is not ToolRisk.LOW:
+            raise ValueError(f"{UNRESTRICTED_RISK_ABOVE_LOW}: the risk ceiling must be LOW")
+        return self
+
+
 class ToolBinding(CoreModel):
+    CANONICAL_OMIT_IF_DEFAULT: ClassVar[frozenset[str]] = frozenset(
+        {"input_schema", "unrestricted_arguments"}
+    )
+
     tool_name: ToolName
     description: ShortText = ""
-    input_schema: FrozenJsonObject = Field(default_factory=dict)
+    input_schema: FrozenJsonObject | None = None
+    """P2-R1 D-F01-1: ``None`` means "not configured" and ``{}`` is ambiguous; neither
+    permits arguments, and a binding with an ALLOW policy is refused with either. A tool
+    without arguments declares ``{"type":"object","properties":{},
+    "additionalProperties":false}``. Object schemas are closed by default (D-F01-2).
+    Hash-neutral: absent (``None``) is omitted from the canonical form, and every earlier
+    definition stored an explicit mapping, so earlier hashes are unchanged."""
+    unrestricted_arguments: UnrestrictedArgumentsPolicy | None = None
+    """P2-R1 D-F01-4: required for, and only for, a schema with ``additionalProperties:
+    true``; LOW-risk operations only. Hash-neutral at the default."""
     executor_type: ExecutorType
     executor_ref: ProviderRef
     """Where the tool runs (e.g. the per-agent tool Lambda). Required: no executor, no tool."""
@@ -599,6 +642,37 @@ class ToolSettings(CoreModel):
         for policy in self.policies:
             if not {o.operation for o in policy.operations} <= accepted[policy.tool_name]:
                 raise ValueError("a policy lists an operation the tool binding does not accept")
+        return self
+
+    @model_validator(mode="after")
+    def _argument_schemas(self) -> Self:
+        """P2-R1 SEC-F01 (D-F01-1/2/4). Runs wherever a definition is constructed:
+        definition validation, Factory publish, signed activation and run-time load. An
+        existing signed definition is never reinterpreted: one that relied on ``{}`` or on
+        an unrestricted schema without a reviewed policy is refused, not re-read."""
+        policies = {p.tool_name: p for p in self.policies}
+        for binding in self.bindings:
+            name = binding.tool_name
+            inspection = inspect_tool_schema(binding.input_schema)
+            marker = binding.unrestricted_arguments
+            if marker is not None and not inspection.unrestricted:
+                raise ValueError(
+                    f"{UNRESTRICTED_POLICY_WITHOUT_UNRESTRICTED_SCHEMA}: tool {name!r}"
+                )
+            policy = policies.get(name)
+            if policy is None or policy.effect is not ToolEffect.ALLOW:
+                continue  # not exposable: default deny already refuses every call
+            if inspection.problem is not None:
+                raise ValueError(f"{inspection.problem}: tool {name!r}")
+            if not inspection.unrestricted:
+                continue
+            if marker is None:
+                raise ValueError(f"{SCHEMA_UNRESTRICTED_WITHOUT_POLICY}: tool {name!r}")
+            risks = {op.operation: op for op in policy.operations}
+            for operation in binding.operations:
+                op = risks.get(operation)
+                if op is None or risk_rank(op.effective_risk) > risk_rank(marker.risk_ceiling):
+                    raise ValueError(f"{UNRESTRICTED_RISK_ABOVE_LOW}: tool {name!r}")
         return self
 
     @property

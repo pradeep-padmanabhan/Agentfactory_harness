@@ -14,13 +14,14 @@ Same semantics as the local SQLite providers, which are the specification:
 Another tenant's or agent's data is refused exactly like an unknown id (no oracle). Every
 transaction runs on the requesting tenant's OWN pool (``TenantPools``)."""
 
+import hashlib
 import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from panasa_runtime_core.contracts import (
     AuditEvent,
@@ -28,7 +29,10 @@ from panasa_runtime_core.contracts import (
     AuditResult,
     BudgetReservation,
     Checkpoint,
+    CheckpointCommitment,
+    CheckpointCommitmentError,
     CheckpointConflictError,
+    CommitmentState,
     HITLRequest,
     MemoryItem,
     MemoryKind,
@@ -297,7 +301,9 @@ class PgPayloadStore:
     async def put(
         self, security_context: SecurityContext, run_id: str, sequence: int, payload: bytes
     ) -> str:
-        ref = f"payloads/{run_id}/{sequence}"
+        # P2-R1 D-F03-2: content-addressed, so a retried save with different bytes never
+        # needs to rewrite a stored payload (0029 makes stored payload rows append-only).
+        ref = f"payloads/{run_id}/{sequence}/{hashlib.sha256(payload).hexdigest()[:32]}"
         try:
             async with tenant_tx(self._pools, security_context.tenant_id) as db:
                 await db.execute(
@@ -352,6 +358,11 @@ class ReviewSummary:
     decided_at: str | None = None
 
 
+COMMITMENT_MISMATCH: Final = "PD004"
+"""SQLSTATE of gated migration 0030's commitment refusal (checkpoint_commitment_mismatch)."""
+COMMITMENT_MIGRATION: Final = (30, "checkpoint_approval_commitment")
+
+
 class PgHITLProvider:
     """``tenant_id``/``agent_id``/``version``: the runtime this provider serves. With a
     ``version`` every review it creates is stamped with it and every read, claim, decision
@@ -375,6 +386,7 @@ class PgHITLProvider:
         self._version = version
         self._writer: Writer = writer  # D-B: "decider" = the Decision Authority's login
         self._evidence_trust = evidence_trust
+        self._commitments = False
         """P2-R1 D-F25-2: when set (always, by the runtime composition root), an approved
         review is resumed only with valid operator-signed decision evidence. ``None`` is the
         low-level store primitive used by store-level tests and by the Decision Authority
@@ -544,6 +556,91 @@ class PgHITLProvider:
             return await retry_ambiguous(claim_once)
         except UnknownTenantError:
             return False
+        except Exception as error:
+            if getattr(error, "sqlstate", None) == COMMITMENT_MISMATCH:
+                raise CheckpointCommitmentError() from None  # 0030: claim not taken
+            raise
+
+    # --- P2-R1 SEC-F03 Gap 2: approval-bound checkpoint commitments (gated 0030) ----------
+
+    async def _commitments_enforced(self, db: Any) -> bool:
+        """True once gated migration 0030 is applied to this database (then the database
+        refuses to claim or decide any review without a matching commitment). Cached once
+        true: a migration is never un-applied."""
+        if self._commitments:
+            return True
+        found = await db.fetchval(
+            "SELECT 1 FROM panasa.schema_migrations WHERE version = $1 AND name = $2",
+            COMMITMENT_MIGRATION[0],
+            COMMITMENT_MIGRATION[1],
+        )
+        self._commitments = found is not None
+        return self._commitments
+
+    async def commit_checkpoint(
+        self,
+        review_id: str,
+        security_context: SecurityContext,
+        commitment: CheckpointCommitment,
+    ) -> None:
+        """Ask the database to record the review's commitment. The database computes the
+        payload digest itself from the stored rows and refuses (PD004) a mismatch, a second
+        different commitment, or a review that is no longer pending and unclaimed."""
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+
+        async def once() -> None:
+            async with tenant_tx(self._pools, tenant) as db:
+                if not await self._commitments_enforced(db):
+                    return  # 0030 not applied: nothing records or enforces commitments
+                await db.execute(
+                    "SELECT panasa.commit_review_checkpoint($1, $2, $3, $4, $5)",
+                    agent,
+                    review_id,
+                    commitment.run_id,
+                    commitment.sequence,
+                    commitment.payload_digest,
+                )
+
+        try:
+            await retry_ambiguous(once)
+        except UnknownTenantError:
+            raise CheckpointCommitmentError() from None
+        except Exception as error:
+            if getattr(error, "sqlstate", None) == COMMITMENT_MISMATCH:
+                raise CheckpointCommitmentError() from None
+            raise
+
+    async def commitment_state(
+        self, review_id: str, security_context: SecurityContext
+    ) -> CommitmentState:
+        tenant, agent = security_context.tenant_id, security_context.agent_id
+        try:
+            async with tenant_tx(self._pools, tenant) as db:
+                if not await self._commitments_enforced(db):
+                    return CommitmentState(enforced=False)
+                scope, extra = self._scope(4)
+                row = await db.fetchrow(
+                    "SELECT run_id, checkpoint_sequence, checkpoint_digest FROM panasa.reviews "  # noqa: S608 - {scope} is fixed SQL + $n
+                    f"WHERE tenant_id = $1 AND agent_id = $2 AND review_id = $3{scope}",
+                    tenant,
+                    agent,
+                    review_id,
+                    *extra,
+                )
+        except UnknownTenantError:
+            raise LookupError("unknown review") from None
+        if row is None:
+            raise LookupError("unknown review")
+        if row["checkpoint_digest"] is None:
+            return CommitmentState(enforced=True)
+        return CommitmentState(
+            enforced=True,
+            commitment=CheckpointCommitment(
+                run_id=str(row["run_id"]),
+                sequence=int(row["checkpoint_sequence"]),
+                payload_digest=str(row["checkpoint_digest"]),
+            ),
+        )
 
     async def decide(
         self, review_id: str, status: ReviewStatus, decided_by: str | None = None
@@ -664,6 +761,11 @@ class PgHITLProvider:
             return await retry_ambiguous(once)
         except NotRecordedError:
             return False
+        except Exception as error:
+            if getattr(error, "sqlstate", None) == COMMITMENT_MISMATCH:
+                # 0030: the run's stored checkpoint is not the one the review committed to
+                raise CheckpointCommitmentError() from None
+            raise
 
     async def list_reviews(self, tenant_id: str, agent_id: str) -> list[ReviewSummary]:
         scope, extra = self._scope(3)

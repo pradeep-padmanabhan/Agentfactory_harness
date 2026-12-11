@@ -119,3 +119,16 @@ Status values describe evidence in this repository, not intent. "Contract" means
 | Signed artifacts / approval verification | `proposals/AGENT_FACTORY_SECURITY_DEPLOYMENT.md` | Definition hash only; not signed | — | GAP (P3-F6, DT-24) |
 | Config-only vs IaC activation with mandatory approval | CLAUDE_COMMON §5, §13; `00` §27 | Control plane (outside this workspace) | — | DOCUMENTED; control-plane alignment pending (DT-19) |
 | Customer-owned data and artifacts | CLAUDE_COMMON §1, §6 | Import-boundary test (no cloud SDK in Core) | `tests/security/test_import_boundary.py` | PARTIAL — deployment evidence pending |
+
+## P2-R1 intentional compatibility changes (2026-12-10)
+
+| Feature | Previous behaviour | New behaviour | Migration required | Evidence |
+|---|---|---|---|---|
+| Tool `input_schema` absent or `{}` (SEC-F01, D-F01-1) | `{}` accepted any arguments; legacy adapter turned a missing schema into `{}` | Definition refused (`schema_not_configured` / `schema_empty_ambiguous`); run-time validator treats `None`/`{}` as INVALID | Declare the tool's properties, or `{"type":"object","properties":{},"additionalProperties":false}` for a no-argument tool | `packages/runtime-core/tests/security/test_p2r1_f01_schema_semantics.py`, `packages/agent-harness/tests/security/test_p2r1_f01_runtime_arguments.py`, `security-testing/tests/greybox/test_zz_p2r1_f01.py` |
+| Object schema without `additionalProperties` (D-F01-2) | Undeclared properties accepted | Closed (`false`) at every nesting level; malformed schemas fail closed | Declare every property the tool accepts | same |
+| Implicitly or explicitly open tools (D-F01-4) | Any open schema accepted | `additionalProperties: true` only with a signed `unrestricted_arguments` policy (approver ≠ author) on an all-LOW binding | Add the reviewed policy, or close the schema | same |
+| Stored pre-P2R1 definitions | — | Canonical bytes and hash unchanged; affected definitions are refused on load, never reinterpreted | Re-author and re-sign; a read-only scan of persistent tenant definitions needs separate approval | `packages/runtime-core/tests/legacy_parity/test_draft11_compatibility.py::test_draft10_tools_definition_bytes_unchanged_but_now_refused` |
+| Paused runs across the D-F03-1 upgrade | Unsealed checkpoints resumed | Refused `checkpoint_integrity_unverified_legacy` (never silently trusted) | Drain paused/unfinished runs first; `panasa-db checkpoint-readiness --tenant <id>` (read-only; exit 6 = drain required) | `packages/providers-postgres/tests/test_p2r1_f03_commitment_db.py` |
+| Reviews pending when 0030 is activated (gated, disposable DBs only) | Claimable | No commitment, so never claimable or decidable | Drain pending reviews before activation | same |
+| Postgres payload reference format | `payloads/{run}/{seq}` | `payloads/{run}/{seq}/{sha256[:32]}` (content-addressed; old refs still readable) | None | same |
+| Operator / Decision-Authority decide routes | 200 / existing errors | Additional 409 `checkpoint_commitment_mismatch` when the stored checkpoint no longer matches the review commitment | None (fail closed) | `packages/agent-harness/tests/security/test_p2r1_f03_gap2_commitment.py` |

@@ -52,6 +52,7 @@ from panasa_runtime_core.contracts import (
     SecurityContext,
 )
 from panasa_runtime_core.contracts.auth import AgentIdentity
+from panasa_runtime_core.contracts.checkpoint_integrity import HmacCheckpointSealer
 from panasa_runtime_core.contracts.common import utc_now
 from panasa_runtime_core.contracts.delegation import derive_delegation_key
 from panasa_runtime_core.contracts.subject import HmacSubjectBinder
@@ -124,12 +125,14 @@ class HarnessRuntime:
         "_lifetimes",
         "_orchestration_test",
         "_ring",
+        "_sealer",
     )
     _config: DeploymentConfig
     _definition: VerifiedDefinition
     _deps: HarnessDependencies
     _ring: SecretStoreKeyRing
     _binder: HmacSubjectBinder
+    _sealer: HmacCheckpointSealer
     _lifetimes: LifetimeGuard
     _orchestration_test: bool
 
@@ -144,6 +147,7 @@ class HarnessRuntime:
         binder: HmacSubjectBinder,
         lifetimes: LifetimeGuard,
         orchestration_test: bool = False,
+        sealer: HmacCheckpointSealer | None = None,
     ) -> None:
         if token is not _CREATE_TOKEN:
             raise TypeError("HarnessRuntime is created by start_harness only")
@@ -153,6 +157,7 @@ class HarnessRuntime:
             ("_deps", deps),
             ("_ring", ring),
             ("_binder", binder),
+            ("_sealer", sealer if sealer is not None else HmacCheckpointSealer(ring)),
             ("_lifetimes", lifetimes),
             ("_orchestration_test", orchestration_test),
         ):
@@ -172,6 +177,12 @@ class HarnessRuntime:
 
     def __repr__(self) -> str:
         return f"HarnessRuntime(environment={self.environment.value})"
+
+    @property
+    def checkpoint_sealer(self) -> HmacCheckpointSealer:
+        """P2-R1 D-F03-1: seals and verifies checkpoint payloads with a key derived from the
+        same protected ring as the subject binder (never stored in the database)."""
+        return self._sealer
 
     # --- read-only views ----------------------------------------------------------------
 
@@ -516,6 +527,14 @@ class HarnessRuntime:
         if len(parts) != 3 or not parts[1].startswith("v") or not parts[1][1:].isdigit():
             return KeyVersionState.UNKNOWN
         return self._ring.version_state(int(parts[1][1:]))
+
+    async def ensure_key_ring_fresh(self) -> None:
+        """P2-R1 D-F03-1: reload a stale key-ring snapshot (raises if the store is down)."""
+        await self._ring.ensure_fresh()
+
+    def key_version_state(self, version: int) -> KeyVersionState:
+        """P2-R1 D-F03-1: the state of the ring version a checkpoint MAC names."""
+        return self._ring.version_state(version)
 
 
 _CREATE_TOKEN = object()

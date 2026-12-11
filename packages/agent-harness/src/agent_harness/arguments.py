@@ -10,7 +10,17 @@ Supported: ``type`` (object, array, string, number, integer, boolean, null, or a
 ``items`` (single schema), ``minItems``/``maxItems``, ``minLength``/``maxLength``,
 ``minimum``/``maximum``/``exclusiveMinimum``/``exclusiveMaximum``. Annotations
 (``title``, ``description``, ``examples``, ``default``, ``$comment``, ``format``,
-``$schema``) are ignored. An empty schema accepts any JSON object.
+``$schema``) are ignored.
+
+P2-R1 SEC-F01 (D-F01-1/2/4), enforced here as defence in depth behind definition
+validation:
+
+* an absent (``None``) or empty (``{}``) schema is INVALID, never "accept anything";
+* an object schema without ``additionalProperties`` is closed (``false``) at every level;
+* ``additionalProperties: true`` is honoured only when the binding carries a reviewed
+  ``unrestricted_arguments`` policy (``unrestricted_allowed``); otherwise the schema is
+  unverifiable and the call is refused;
+* a non-list ``required`` (or a non-string entry) fails closed (``UNSUPPORTED_SCHEMA``).
 """
 
 from collections.abc import Mapping, Sequence
@@ -70,7 +80,7 @@ def _type_ok(value: Any, name: str) -> bool:
     raise _UnsupportedSchemaError()
 
 
-def _valid(value: Any, schema: Any, depth: int) -> bool:
+def _valid(value: Any, schema: Any, depth: int, unrestricted_allowed: bool) -> bool:
     if depth > MAX_DEPTH or not isinstance(schema, Mapping):
         raise _UnsupportedSchemaError()
     unknown = set(schema) - _SUPPORTED - _ANNOTATIONS
@@ -105,34 +115,49 @@ def _valid(value: Any, schema: Any, depth: int) -> bool:
             "maxItems", len(value)
         ):
             return False
-        if "items" in schema and not all(_valid(v, schema["items"], depth + 1) for v in value):
+        if "items" in schema and not all(
+            _valid(v, schema["items"], depth + 1, unrestricted_allowed) for v in value
+        ):
             return False
     if isinstance(value, Mapping):
         properties = schema.get("properties", {})
         if not isinstance(properties, Mapping):
             raise _UnsupportedSchemaError()
         required = schema.get("required", [])
-        if not isinstance(required, list) or any(name not in value for name in required):
+        if not isinstance(required, list) or not all(isinstance(n, str) for n in required):
+            raise _UnsupportedSchemaError()
+        if any(name not in value for name in required):
             return False
-        additional = schema.get("additionalProperties", True)
+        additional = schema.get("additionalProperties", False)  # D-F01-2: closed by default
         if not isinstance(additional, bool):
             raise _UnsupportedSchemaError()
+        if additional and not unrestricted_allowed:
+            raise _UnsupportedSchemaError()  # D-F01-4: no reviewed policy, never open
         for key, item in value.items():
             if key in properties:
-                if not _valid(item, properties[key], depth + 1):
+                if not _valid(item, properties[key], depth + 1, unrestricted_allowed):
                     return False
             elif not additional:
                 return False
     return True
 
 
-def check_tool_arguments(arguments: Mapping[str, Any], schema: Mapping[str, Any]) -> ArgumentCheck:
-    """Validate ``arguments`` against ``schema``; fail closed on unsupported schemas."""
+def check_tool_arguments(
+    arguments: Mapping[str, Any],
+    schema: Mapping[str, Any] | None,
+    *,
+    unrestricted_allowed: bool = False,
+) -> ArgumentCheck:
+    """Validate ``arguments`` against ``schema``; fail closed on unsupported schemas.
+
+    ``unrestricted_allowed`` is true only for a binding with a reviewed
+    ``unrestricted_arguments`` policy (D-F01-4)."""
     if not isinstance(arguments, Mapping):
         return ArgumentCheck.INVALID
     if not schema:
-        return ArgumentCheck.VALID
+        return ArgumentCheck.INVALID  # D-F01-1: absent or {} never permits arguments
     try:
-        return ArgumentCheck.VALID if _valid(arguments, schema, 0) else ArgumentCheck.INVALID
+        valid = _valid(arguments, schema, 0, unrestricted_allowed)
+        return ArgumentCheck.VALID if valid else ArgumentCheck.INVALID
     except _UnsupportedSchemaError:
         return ArgumentCheck.UNSUPPORTED_SCHEMA

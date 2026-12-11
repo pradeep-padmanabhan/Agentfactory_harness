@@ -473,7 +473,7 @@
       "existing_tests": [
         "packages/agent-harness/tests (allowlist, arguments, HITL digest)"
       ],
-      "expected_status_today": "P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT IMPLEMENTED. Simulated tools never validate network security.",
+      "expected_status_today": "P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT IMPLEMENTED. P2-R1 F01 (test_zz_p2r1_f01): the original empty-schema precondition is refused at validation (SEC-F01 remediated pending P2-R1 acceptance). Simulated tools never validate network security.",
       "finding_ids": [
         "SEC-F01",
         "SEC-F07",
@@ -887,7 +887,7 @@
         "packages/agent-harness/tests (resume)",
         "B6 recovery evidence"
       ],
-      "expected_status_today": "P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the SEC-F03 history-injection check still FAILS.",
+      "expected_status_today": "P2: SEC-S-005 FAIL (history injection, SEC-F03; runtime self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the SEC-F03 history-injection check still FAILS (historical executor, unchanged). P2-R1 F03 (test_zz_p2r1_f03): the original injection is refused; a compromised runtime holding its key file is refused with gated 0030 and reproduced without it (SEC-F03 PARTIALLY REMEDIATED).",
       "finding_ids": [
         "SEC-F03",
         "SEC-F23",
@@ -936,7 +936,7 @@
       "potential_impact": "Unintended parameters reach an execution boundary without validation or human review (LOW/MEDIUM operations do not pause).",
       "proposal_ref": "CF-1",
       "proposed_severity": "medium",
-      "recommended_remediation": "Decide the contract meaning of an empty schema (architecture decision); then either treat {} as 'no properties, additionalProperties=false' or refuse it at definition validation/signing time. Not implemented under this approval.",
+      "recommended_remediation": "Decide the contract meaning of an empty schema (architecture decision); then either treat {} as 'no properties, additionalProperties=false' or refuse it at definition validation/signing time. Not implemented under this approval. P2-R1 (D-F01-1, D-F01-2, D-F01-4; AR-20261210-P2R1-FINAL-IMPLEMENTATION-01 §1): implemented. Absent or empty schemas are refused at definition validation; object schemas are closed by default at every level; open arguments require a signed unrestricted_arguments policy (approver != author) on an all-LOW binding. REMEDIATED pending P2-R1 acceptance (test_zz_p2r1_f01). D-F01-3 deferred to P2-R2.",
       "release_blocking": "conditional",
       "release_blocking_rationale": "Blocking once a real tool executor forwards arguments; until then mitigated by synthetic-only local tools.",
       "reproduction_scenarios": [
@@ -996,7 +996,7 @@
       "potential_impact": "Within-tenant state manipulation by a compromised runtime; cross-tenant impact is prevented by forced RLS. Possible replay of a completed LOW/MEDIUM operation if journal state does not independently refuse it (to verify).",
       "proposal_ref": "CF-3",
       "proposed_severity": "medium",
-      "recommended_remediation": "Bind the conversation/context part of the checkpoint body to the run (options: keyed MAC over the payload verified on resume, or runtime-login append-only payloads with DB-refused UPDATE). Architecture decision; no signing or schema change was made under this approval.",
+      "recommended_remediation": "Bind the conversation/context part of the checkpoint body to the run (options: keyed MAC over the payload verified on resume, or runtime-login append-only payloads with DB-refused UPDATE). Architecture decision; no signing or schema change was made under this approval. P2-R1 (D-F03-1, D-F03-2, Gap 1, Gap 2; AR-20261210-P2R1-FINAL-IMPLEMENTATION-01 §2): implemented. HMAC-sealed payloads, distinct legacy refusal, gated 0029 append-only payloads and gated 0030 Decision-Authority review commitment. test_zz_p2r1_f03: the original history injection is refused on every store (HMAC; plus 0029 where active), and a compromised runtime holding its key file is refused where 0030 is active. The same re-MACed injection is REPRODUCED on a store without 0030 (p2r1_f03_residual_remaced_injection_without_0030). PARTIALLY REMEDIATED, not closed: persistent stores are not upgraded (activation not approved); residuals in docs/architecture/P2R1_SEC-F03_RESIDUAL_RISK.md.",
       "release_blocking": "conditional",
       "release_blocking_rationale": "Requires a compromised tenant runtime credential and cannot by itself execute a HIGH/DESTRUCTIVE operation (exact-call digest held); it is an integrity gap that steers model behaviour after compromise. Blocking if the customer threat model includes runtime-credential compromise without full tenant compromise.",
       "reproduction_scenarios": [

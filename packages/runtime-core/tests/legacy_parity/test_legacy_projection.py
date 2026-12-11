@@ -18,7 +18,7 @@ from panasa_runtime_core.config import (
     ProjectionOptions,
 )
 from panasa_runtime_core.contracts import DelegationMode
-from tests.legacy_parity.fake_catalog import project, stored_dict, with_changes
+from tests.legacy_parity.fake_catalog import migrated_dict, project, stored_dict, with_changes
 
 WIZARD, PLANNER, KYC = "wizard_kb_tools", "task_planner", "pre_wizard_kyc"
 
@@ -383,7 +383,7 @@ def test_r_map_17_error_message_carries_no_values() -> None:
 @pytest.mark.parametrize("fixture", [WIZARD, PLANNER, KYC])
 def test_r_map_18_string_and_dict_input_give_same_projection(fixture: str) -> None:
     from_string = project(fixture)
-    from_dict = project(fixture, stored_dict(fixture))
+    from_dict = project(fixture, migrated_dict(fixture))
     assert from_string == from_dict
 
 

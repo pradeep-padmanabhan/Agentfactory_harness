@@ -31,6 +31,10 @@ from panasa_runtime_core.contracts import (
     ToolProvider,
     ToolResult,
 )
+from panasa_runtime_core.contracts.checkpoint_integrity import (
+    CheckpointIntegrityError,
+    CheckpointIntegrityReason,
+)
 from panasa_runtime_core.contracts.common import RunId
 from panasa_runtime_core.contracts.tool_idempotency import (
     AdapterIdentity,
@@ -47,6 +51,7 @@ from panasa_runtime_core.framework import (
     run_state_from_payload,
 )
 
+from agent_harness.checkpoint_integrity import CheckpointIntegrityGuard
 from agent_harness.errors import RuntimeObjectLeakError
 from agent_harness.isolation import Boundary, JsonValue, ensure_boundary_safe
 
@@ -253,10 +258,16 @@ class GuardedPayloadStore:
     JSON is ever persisted. ``subject_binding`` is the one engine-owned field allowed to
     hold a binding; nothing in ``data`` may."""
 
-    __slots__ = ("_inner",)
+    __slots__ = ("_guard", "_inner")
 
-    def __init__(self, inner: CheckpointPayloadStore) -> None:
+    def __init__(
+        self, inner: CheckpointPayloadStore, guard: CheckpointIntegrityGuard | None = None
+    ) -> None:
         self._inner = inner
+        self._guard = guard
+        """P2-R1 D-F03-1: records the digest of every stored payload and verifies every
+        fetched payload against its checkpoint before it is returned (``None`` only for
+        callers that persist no checkpoints)."""
 
     async def put(
         self, security_context: SecurityContext, run_id: RunId, sequence: int, payload: bytes
@@ -268,7 +279,15 @@ class GuardedPayloadStore:
                 Boundary.EXECUTION_PAYLOAD.value, "not_a_run_state"
             ) from None
         ensure_boundary_safe(state.data, boundary=Boundary.EXECUTION_PAYLOAD)
-        return await self._inner.put(security_context, run_id, sequence, payload)
+        ref = await self._inner.put(security_context, run_id, sequence, payload)
+        if self._guard is not None:
+            self._guard.record_put(security_context, ref, payload)
+        return ref
 
     async def get(self, security_context: SecurityContext, payload_ref: str) -> bytes:
-        return await self._inner.get(security_context, payload_ref)
+        payload = await self._inner.get(security_context, payload_ref)
+        if self._guard is not None:
+            if not await self._guard.ensure_fresh():
+                raise CheckpointIntegrityError(CheckpointIntegrityReason.FAILED)
+            self._guard.verify(security_context, payload_ref, payload)  # before any parse
+        return payload

@@ -18,6 +18,7 @@ from panasa_runtime_core.config import (
     ToolRegistryRef,
     ToolRegistryStatus,
     ToolRisk,
+    legacy_config_hash,
     project_legacy_configuration,
 )
 from panasa_runtime_core.contracts import DelegationMode
@@ -77,11 +78,22 @@ class FakeCatalog:
                 name="Jira",
                 executor_type=ExecutorType.HTTP,
                 endpoint_template="https://{domain}.atlassian.net/rest/api/3",
+                # P2-R1 D-F01-1: catalog connectors declare an explicit schema.
+                input_schema={
+                    "type": "object",
+                    "properties": {"query": {"type": "string"}},
+                    "additionalProperties": False,
+                },
             ),
             "conn-payroll-api": ConnectorSpec(
                 connector_id="conn-payroll-api",
                 name="Payroll API",
                 executor_type=ExecutorType.LAMBDA,
+                input_schema={
+                    "type": "object",
+                    "properties": {"employee_id": {"type": "string"}},
+                    "additionalProperties": False,
+                },
             ),
         }
         self.missing = missing
@@ -185,6 +197,45 @@ def stored_dict(name: str) -> dict[str, Any]:
     return json.loads(load_fixture(name)["stored_configuration"])  # type: ignore[no-any-return]
 
 
+MIGRATED_TOOL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"number": {"type": "string"}},
+    "additionalProperties": False,
+}
+"""P2-R1 D-F01-1 migration step (FEATURE_PRESERVATION_MATRIX): a legacy ``tools[]`` entry
+without a schema (absent or ``{}``) must declare one before it can be activated. Tests
+that exercise projection behaviour other than SEC-F01 use the migrated configuration; the
+raw fixture is kept unmodified and is proven refused (``test_p2r1_f01_legacy_schema``)."""
+
+
+def migrate_tool_schemas(configuration: Mapping[str, Any]) -> dict[str, Any]:
+    """The stored configuration with the explicit migration applied to schema-less tools."""
+    migrated = dict(configuration)
+    tools = migrated.get("tools")
+    if isinstance(tools, list):
+        migrated["tools"] = [
+            {**t, "input_schema": dict(MIGRATED_TOOL_SCHEMA)}
+            if isinstance(t, Mapping) and not t.get("input_schema")
+            else t
+            for t in tools
+        ]
+    return migrated
+
+
+def migrated_dict(name: str) -> dict[str, Any]:
+    return migrate_tool_schemas(stored_dict(name))
+
+
+def projected_source_hash(name: str) -> str:
+    """The legacy hash ``project(name)`` must carry: the stored fixture's golden hash when
+    the SEC-F01 migration changes nothing, otherwise the hash of the migrated configuration
+    (the configuration actually projected). The golden hashes of the raw fixtures are
+    still checked unchanged in ``test_p2r1_f01_legacy_schema``."""
+    if migrated_dict(name) == stored_dict(name):
+        return str(load_fixture(name)["legacy_config_hash"])
+    return legacy_config_hash(migrated_dict(name))
+
+
 def agent_fields(name: str, **overrides: Any) -> LegacyAgentFields:
     return LegacyAgentFields(**{**load_fixture(name)["agent"], **overrides})
 
@@ -199,13 +250,19 @@ def project(
     exceptions: tuple[MigrationException, ...] = (),
     as_of: datetime = NOW,
     grants: Mapping[str, tuple[str, ...]] | None = None,
+    migrated: bool = True,
     **agent_overrides: Any,
 ) -> ProjectionResult:
-    """Fixtures are existing legacy agents, so ``grandfathered`` defaults to True here."""
+    """Fixtures are existing legacy agents, so ``grandfathered`` defaults to True here.
+
+    Without ``configuration``, the fixture is projected after the explicit SEC-F01 tool
+    schema migration (``migrated=True``) or exactly as stored (``migrated=False``)."""
     fixture = load_fixture(name)
+    if configuration is None:
+        configuration = migrated_dict(name) if migrated else fixture["stored_configuration"]
     return project_legacy_configuration(
         agent_fields(name, **agent_overrides),
-        fixture["stored_configuration"] if configuration is None else configuration,
+        configuration,
         catalog or FakeCatalog(),
         ProjectionOptions(
             delegation_for_legacy=delegation,
@@ -218,5 +275,6 @@ def project(
 
 
 def with_changes(name: str, **changes: Any) -> dict[str, Any]:
-    """The stored fixture configuration with top-level keys replaced."""
-    return {**stored_dict(name), **changes}
+    """The migrated fixture configuration with top-level keys replaced (tools passed in
+    ``changes`` get the same explicit SEC-F01 schema migration)."""
+    return migrate_tool_schemas({**stored_dict(name), **changes})

@@ -177,7 +177,7 @@ def test_0019_is_bundled_gated_and_pinned_to_the_reviewed_checksum() -> None:
         )
     )
     assert [v for v in ALL_VERSIONS if v != 19] == ROUTINE_VERSIONS  # 0019 skipped
-    assert sorted(GATED) == [19, 24, 25, 26, 27, 28]
+    assert sorted(GATED) == [19, 24, 25, 26, 27, 28, 29, 30]
 
 
 async def test_a_routine_run_never_activates_and_activation_is_explicit(

@@ -630,7 +630,9 @@ def _tools(
                 {
                     "tool_name": tool_id,
                     "description": tool.get("tool_name", ""),
-                    "input_schema": tool.get("input_schema") or {},
+                    # P2-R1 D-F01-1: absent stays "not configured" (never ``{}``), so a
+                    # schema-less legacy tool with an ALLOW policy is refused, not opened.
+                    "input_schema": tool.get("input_schema"),
                     "executor_type": tool.get("executor_type"),
                     "executor_ref": executor_ref,
                     "endpoint": tool.get("endpoint"),

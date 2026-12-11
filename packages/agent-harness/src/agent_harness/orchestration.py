@@ -1127,7 +1127,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         runtime = self._runtime
         active = runtime.resolve_resume_capabilities(self._registry)
         try:
-            checkpoint = await active.state.load(run_id, security_context)
+            checkpoint = await self._state(active).load(run_id, security_context)
         except (LookupError, ValueError):
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
         _mark_admitted()  # the run's durable checkpoint exists
@@ -1136,7 +1136,7 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
         ctx = await runtime.resume_step_context(security_context, capabilities, checkpoint)
         try:
             state = run_state_from_payload(
-                await self._payloads.get(security_context, checkpoint.payload_ref)
+                await self._verified_payload(security_context, checkpoint)
             )
         except (LookupError, ValueError):
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH) from None
@@ -1317,11 +1317,9 @@ class OrchestratorExecutionLoop(HarnessExecutionLoop):
             raise AuthorizationError()
         active = self._runtime.resolve_resume_capabilities(self._registry)
         try:
-            checkpoint = await active.state.load(run_id, recovery)
+            checkpoint = await self._state(active).load(run_id, recovery)
             _mark_admitted()  # the run's durable checkpoint exists
-            state = run_state_from_payload(
-                await self._payloads.get(recovery, checkpoint.payload_ref)
-            )
+            state = run_state_from_payload(await self._verified_payload(recovery, checkpoint))
         except (LookupError, ValueError):
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
         if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):

@@ -89,6 +89,7 @@ SECURITY_COMMANDS = (
 )
 NOT_READY = 4  # readiness: some tenant has no valid Decision Authority path
 UNRESOLVED_WITHOUT_VERSION = 5  # backfill-assess: open items no one can ever resolve
+DRAIN_REQUIRED = 6  # checkpoint-readiness: unfinished runs without a payload MAC (Gap 1)
 
 
 async def _security(command: str, args: argparse.Namespace) -> int:
@@ -180,6 +181,24 @@ async def _backfill_assess(tenant: str) -> int:
     return UNRESOLVED_WITHOUT_VERSION if report.unresolved_without_version else 0
 
 
+async def _checkpoint_readiness(tenant: str) -> int:
+    """P2-R1 SEC-F03 Gap 1, READ-ONLY: the tenant's unfinished runs whose checkpoint carries
+    no payload MAC (refused after the upgrade as ``checkpoint_integrity_unverified_legacy``),
+    as JSON. Run with the tenant's RUNTIME login. Writes nothing. Exit ``DRAIN_REQUIRED``
+    while any such run exists."""
+    import json
+
+    from panasa_providers_postgres.checkpoint_readiness import assess_checkpoints
+
+    connection = await connect(DatabaseSettings.from_env(), application_name="panasa-db-ckpt")
+    try:
+        report = await assess_checkpoints(connection, tenant)
+    finally:
+        await connection.close()
+    print(json.dumps(report.as_dict(), indent=2, sort_keys=True))
+    return DRAIN_REQUIRED if report.unverified_legacy_runs else 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="panasa-db")
     parser.add_argument(
@@ -190,6 +209,7 @@ def main() -> None:
             "status",
             "provision-tenant",
             "backfill-assess",
+            "checkpoint-readiness",
             *SECURITY_COMMANDS,
         ),
     )
@@ -201,7 +221,9 @@ def main() -> None:
         help="migrate: also apply this GATED migration (e.g. decision_authority_contract); "
         "never implied by a routine run",
     )
-    parser.add_argument("--tenant", help="provision-tenant / backfill-assess: the tenant id")
+    parser.add_argument(
+        "--tenant", help="provision-tenant / backfill-assess / checkpoint-readiness: the tenant id"
+    )
     parser.add_argument("--credentials-dir", type=Path, help="provision-tenant: output folder")
     parser.add_argument("--issuer", help="register-key / revoke-key: the key's issuer")
     parser.add_argument("--kid", help="register-key / revoke-key: the key id")
@@ -221,6 +243,10 @@ def main() -> None:
             if not args.tenant:
                 parser.error("backfill-assess needs --tenant")
             code = asyncio.run(_backfill_assess(args.tenant))
+        elif args.command == "checkpoint-readiness":
+            if not args.tenant:
+                parser.error("checkpoint-readiness needs --tenant")
+            code = asyncio.run(_checkpoint_readiness(args.tenant))
         elif args.command in SECURITY_COMMANDS:
             needed = {
                 "register-key": ("issuer", "kid"),

@@ -30,6 +30,7 @@ from panasa_runtime_core.contracts import (
     SecurityContext,
     require_operator_scope,
 )
+from panasa_runtime_core.contracts.hitl import CheckpointCommitmentError
 from panasa_runtime_core.contracts.operator_assertion import (
     HEADER,
     AssertionRefusal,
@@ -622,6 +623,8 @@ def create_app(
             return _identity_refused(error)
         except DecisionAuthorityRequiredError:
             return _fixed(410, "decision_authority_required")  # D-B: no runtime fallback
+        except CheckpointCommitmentError:
+            return _fixed(409, CheckpointCommitmentError.code)  # P2-R1 SEC-F03 Gap 2
         except Exception:
             return _fixed(503, "audit_unavailable")
         if not decided:

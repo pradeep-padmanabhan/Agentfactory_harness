@@ -383,3 +383,43 @@ def operator_ctx(*scopes: str, tenant_id: str = "tenant-a", agent_id: str = "age
         authenticated_at=NOW,
         scopes=scopes or ("quota:reconcile",),
     )
+
+
+def reseal_as_compromised_runtime(runtime: Any, state: Any, payloads: Any) -> None:
+    """TEST ONLY (P2-R1 SEC-F03): simulate a COMPROMISED RUNTIME, which holds the key ring and
+    can therefore re-MAC a payload it modified. Used to keep exercising the independent
+    controls behind D-F03-1 (which explicitly does not claim this attacker)."""
+    from panasa_runtime_core.contracts.checkpoint_integrity import payload_digest
+
+    for run_id, checkpoint in list(state._checkpoints.items()):
+        entry = payloads._payloads.get(checkpoint.payload_ref)
+        if entry is not None:
+            state._checkpoints[run_id] = runtime.checkpoint_sealer.seal(
+                checkpoint, payload_digest(entry[2])
+            )
+
+
+def strip_integrity(state: Any) -> None:
+    """TEST ONLY (P2-R1 Gap 1): turn every stored checkpoint into a pre-P2R1 one (no MAC)."""
+    for run_id, checkpoint in list(state._checkpoints.items()):
+        state._checkpoints[run_id] = checkpoint.model_copy(
+            update={"payload_digest": None, "payload_mac": None, "payload_key_version": None}
+        )
+
+
+def rebind_commitments(hitl: Any, state: Any) -> None:
+    """TEST ONLY (P2-R1 SEC-F03 Gap 2): re-record each pending review's commitment to the run's
+    CURRENT stored checkpoint, as if that checkpoint had been the one written at the pause.
+    Models a legitimately written older format; no runtime credential can do this to a real
+    commitment store (the commitment is written once, by the store)."""
+    from panasa_runtime_core.contracts.hitl import CheckpointCommitment
+
+    by_run = {cp.run_id: cp for cp in state._checkpoints.values()}
+    for review_id, commitment in list(hitl._commitments.items()):
+        checkpoint = by_run.get(commitment.run_id)
+        if checkpoint is not None and checkpoint.payload_digest is not None:
+            hitl._commitments[review_id] = CheckpointCommitment(
+                run_id=checkpoint.run_id,
+                sequence=checkpoint.sequence,
+                payload_digest=checkpoint.payload_digest,
+            )

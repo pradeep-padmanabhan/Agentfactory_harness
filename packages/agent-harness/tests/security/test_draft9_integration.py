@@ -38,8 +38,17 @@ from agent_harness.errors import ActivationRefusedError, HarnessStartupError
 from agent_harness.loop import LoopRequest, LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from agent_harness.runtime import start_harness
-from tests.helpers import DEV, environment, make_artifact, operator_ctx, record_for
+from tests.helpers import (
+    DEV,
+    environment,
+    make_artifact,
+    operator_ctx,
+    rebind_commitments,
+    record_for,
+    reseal_as_compromised_runtime,
+)
 from tests.loop_fixtures import (
+    TOOL_SCHEMA,
     ScriptedGuardrail,
     ScriptedModel,
     ScriptedPlanner,
@@ -54,7 +63,11 @@ HIGH = ModelReply(tool_calls=(tool_call("wire_transfer"),))
 def _artifact(**caps: Any) -> Any:
     limits = caps.pop("limits", None) or {}
     tools = {
-        "bindings": [tool_binding("lookup"), tool_binding("wire_transfer"), tool_binding("purge")],
+        "bindings": [
+            tool_binding("lookup", input_schema=TOOL_SCHEMA),
+            tool_binding("wire_transfer", input_schema=TOOL_SCHEMA),
+            tool_binding("purge", input_schema=TOOL_SCHEMA),
+        ],
         "policies": [
             policy("lookup", "LOW"),
             policy("wire_transfer", "HIGH"),
@@ -491,7 +504,14 @@ async def test_no_trusted_runtime_objects_in_prompts_or_checkpoints() -> None:
 # --- compatibility --------------------------------------------------------------------------
 
 
-async def _paused_with_payload(edit: Any) -> Any:
+async def _paused_with_payload(edit: Any, *, reseal: bool = True, rebind: bool = True) -> Any:
+    """P2-R1 D-F03-1: an edited payload only verifies when re-MACed by a principal holding the
+    runtime key ring (``reseal``): a legitimately written older format, or a compromised
+    runtime. Without it, the edit is refused before the payload is parsed.
+
+    SEC-F03 Gap 2: ``rebind`` additionally re-records the review's commitment to the edited
+    checkpoint, i.e. the edited payload is the one the pause actually wrote (a legitimate
+    older format). Without it, a re-MACed edit is refused by the commitment."""
     d = await deployment(HIGH, "done", artifact=_artifact())
     paused = await d.loop.start(d.request(), make_ctx(**JWT))
     await d.hitl.decide(paused.review_id, ReviewStatus.APPROVED)
@@ -499,7 +519,29 @@ async def _paused_with_payload(edit: Any) -> Any:
         payload = json.loads(raw)
         edit(payload["data"])
         d.payloads._payloads[ref] = (tenant, agent, json.dumps(payload).encode())
+    if reseal:
+        reseal_as_compromised_runtime(d.runtime, d.state, d.payloads)
+        if rebind:
+            rebind_commitments(d.hitl, d.state)
     return d, paused
+
+
+async def test_an_edited_payload_without_a_valid_mac_is_refused_before_parsing() -> None:
+    d, paused = await _paused_with_payload(lambda data: data.update(x=1), reseal=False)
+    with pytest.raises(ResumeRefusedError) as refused:
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
+    assert refused.value.reason is ResumeRefusalReason.CHECKPOINT_INTEGRITY_FAILED
+    assert len(d.model.requests) == 1  # nothing after the pause reached the model
+
+
+async def test_a_remaced_edit_is_refused_by_the_review_commitment() -> None:
+    """SEC-F03 Gap 2: a compromised runtime re-MACs its edited payload (D-F03-1 cannot tell);
+    the review's commitment, recorded at the pause, refuses it before the claim."""
+    d, paused = await _paused_with_payload(lambda data: data.update(x=1), rebind=False)
+    with pytest.raises(ResumeRefusedError) as refused:
+        await d.loop.resume(paused.run_id, paused.review_id, make_ctx(**JWT))
+    assert refused.value.reason is ResumeRefusalReason.CHECKPOINT_COMMITMENT_MISMATCH
+    assert len(d.model.requests) == 1  # nothing after the pause reached the model
 
 
 async def test_pre_draft9_checkpoint_resumes_with_its_rendered_context() -> None:

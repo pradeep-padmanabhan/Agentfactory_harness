@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from panasa_runtime_core.config import (
+    AgentDefinition,
     BusinessDedupePolicy,
     ToolIdempotencyCapability,
     capability_digest,
@@ -38,6 +39,7 @@ from panasa_runtime_core.testing.builders import (
     policy,
     tool_binding,
 )
+from tests.legacy_parity.schema_compat import document_hash, pre_p2r1_document
 
 # Hashes computed with the code at c85cd4a (before draft.16), pinned: existing definitions
 # keep their exact hash.
@@ -278,7 +280,12 @@ def test_existing_definition_hashes_are_unchanged() -> None:
             }
         }
     )
-    assert definition_hash(d) == PINNED_TOOLS_HASH
+    # P2-R1 SEC-F01: the pinned document stored both schemas as ``{}``; its bytes and hash
+    # are unchanged, and that stored definition is now refused (not reinterpreted).
+    document = pre_p2r1_document(d)
+    assert document_hash(document) == PINNED_TOOLS_HASH
+    with pytest.raises(ValidationError, match="schema_empty_ambiguous"):
+        AgentDefinition.model_validate(document)
     assert definition_hash(make_definition()) == PINNED_PLAIN_HASH
 
 

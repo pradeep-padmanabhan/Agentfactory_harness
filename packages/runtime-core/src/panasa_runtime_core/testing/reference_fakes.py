@@ -12,7 +12,10 @@ from panasa_runtime_core.contracts import (
     AuditEvent,
     BudgetReservation,
     Checkpoint,
+    CheckpointCommitment,
+    CheckpointCommitmentError,
     CheckpointConflictError,
+    CommitmentState,
     ContentTrust,
     ContextRequest,
     Credentials,
@@ -67,8 +70,14 @@ class InMemoryHITLProvider:
     """Reviews are owned by (tenant, agent). The tool-call digest is stored at request
     time and returned unchanged on every decision (F-6)."""
 
-    def __init__(self, clock: Callable[[], datetime] = utc_now) -> None:
+    def __init__(
+        self, clock: Callable[[], datetime] = utc_now, *, enforce_commitments: bool = False
+    ) -> None:
         self._decisions: dict[str, ReviewDecision] = {}
+        self._commitments: dict[str, CheckpointCommitment] = {}
+        self._enforce = enforce_commitments
+        """P2-R1 SEC-F03 Gap 2 (reference behaviour): a review is claimable only with a
+        recorded commitment, written once while the review is pending and unclaimed."""
         self._owners: dict[str, tuple[str, str]] = {}
         self._expires: dict[str, datetime] = {}
         self._claimed: dict[str, ReviewDecision] = {}
@@ -135,6 +144,34 @@ class InMemoryHITLProvider:
             raise LookupError("unknown review")  # same error as unknown: no existence oracle
         return self._effective(review_id)
 
+    async def commit_checkpoint(
+        self,
+        review_id: str,
+        security_context: SecurityContext,
+        commitment: CheckpointCommitment,
+    ) -> None:
+        async with self._lock:
+            if not self._owned(review_id, security_context):
+                raise CheckpointCommitmentError()
+            existing = self._commitments.get(review_id)
+            if existing is not None:
+                if existing != commitment:
+                    raise CheckpointCommitmentError()  # written once, never replaced
+                return
+            if (
+                review_id in self._claimed
+                or self._effective(review_id).status is not ReviewStatus.PENDING
+            ):
+                raise CheckpointCommitmentError()
+            self._commitments[review_id] = commitment
+
+    async def commitment_state(
+        self, review_id: str, security_context: SecurityContext
+    ) -> CommitmentState:
+        if not self._owned(review_id, security_context):
+            raise LookupError("unknown review")
+        return CommitmentState(enforced=self._enforce, commitment=self._commitments.get(review_id))
+
     async def claim_resume(self, review_id: str, security_context: SecurityContext) -> bool:
         async with self._lock:
             if not self._owned(review_id, security_context):
@@ -142,6 +179,8 @@ class InMemoryHITLProvider:
             decision = self._effective(review_id)
             if decision.status is ReviewStatus.PENDING or review_id in self._claimed:
                 return False
+            if self._enforce and review_id not in self._commitments:
+                raise CheckpointCommitmentError()
             await asyncio.sleep(0)  # widen the race window; the lock must still hold
             self._claimed[review_id] = decision
             return True

@@ -46,6 +46,7 @@ from agent_harness.runtime import start_harness
 from agent_harness.tool_journal import InMemoryToolJournal
 from tests.helpers import DEV, World, environment, make_artifact, operator_ctx
 from tests.loop_fixtures import (
+    TOOL_SCHEMA,
     RecordingAlerts,
     RecordingRecovery,
     ScriptedModel,
@@ -61,7 +62,10 @@ def _artifact() -> Any:
     return make_artifact(
         capabilities={
             "tools": {
-                "bindings": [tool_binding("lookup"), tool_binding("wire_transfer")],
+                "bindings": [
+                    tool_binding("lookup", input_schema=TOOL_SCHEMA),
+                    tool_binding("wire_transfer", input_schema=TOOL_SCHEMA),
+                ],
                 "policies": [policy("lookup", "LOW"), policy("wire_transfer", "HIGH")],
             },
             "hitl": {"enabled": True, "timeout_hours": 24},

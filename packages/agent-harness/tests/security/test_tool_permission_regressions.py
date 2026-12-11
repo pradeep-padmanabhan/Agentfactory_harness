@@ -13,7 +13,7 @@ from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
 from agent_harness.loop import LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from tests.helpers import make_artifact
-from tests.loop_fixtures import ScriptedTools, deployment, tool_call
+from tests.loop_fixtures import TOOL_SCHEMA, ScriptedTools, deployment, tool_call
 
 USER = {"subject_id": "user-1"}
 
@@ -24,7 +24,9 @@ def _artifact(*policies: dict[str, Any], provenance: str = "factory", **caps: An
         provenance=provenance,
         capabilities={
             "tools": {
-                "bindings": [tool_binding(n, description=n) for n in sorted(names)],
+                "bindings": [
+                    tool_binding(n, description=n, input_schema=TOOL_SCHEMA) for n in sorted(names)
+                ],
                 "policies": list(policies),
             },
             "hitl": {"enabled": True, "timeout_hours": 24},

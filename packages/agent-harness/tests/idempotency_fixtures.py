@@ -30,6 +30,7 @@ from panasa_runtime_core.contracts.tool_idempotency import (
 from panasa_runtime_core.testing.builders import capability_record, capability_ref, policy
 
 from tests.helpers import make_artifact
+from tests.loop_fixtures import TOOL_SCHEMA
 
 Step = Literal["ok", "lost_ack", "timeout", "reject", "not_executed", "hang"]
 
@@ -157,7 +158,12 @@ def keyed_artifact(
             "tools": {
                 "bindings": [
                     pay_binding,
-                    {"tool_name": "lookup", "executor_type": "http", "executor_ref": "lk"},
+                    {
+                        "tool_name": "lookup",
+                        "executor_type": "http",
+                        "executor_ref": "lk",
+                        "input_schema": TOOL_SCHEMA,
+                    },
                 ],
                 "policies": [pay, policy("lookup")],
                 "idempotency_capabilities": [record] if record is not None else [],

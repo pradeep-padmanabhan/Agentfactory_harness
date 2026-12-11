@@ -226,3 +226,61 @@ class HITLProvider(Protocol):
         verifies it for an ``APPROVED`` review inside the claim transaction and raises
         ``DecisionEvidenceInvalidError`` (claim NOT taken) when it is missing or invalid."""
         ...
+
+
+# --- P2-R1 SEC-F03 Gap 2: approval-bound checkpoint commitments --------------------------
+
+
+class CheckpointCommitment(CoreModel):
+    """The checkpoint a human review pause is bound to: the run, the checkpoint sequence and
+    the SHA-256 (hex) of the checkpoint payload bytes. Recorded ONCE, after the paused
+    checkpoint is saved, by a store principal the runtime cannot use to alter it."""
+
+    run_id: RunId
+    sequence: int = Field(ge=0)
+    payload_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class CommitmentState(CoreModel):
+    """``enforced`` is True when the store binds every review it holds to a commitment
+    (a review without one can never be claimed). ``commitment`` is the recorded one."""
+
+    enforced: bool
+    commitment: CheckpointCommitment | None = None
+
+
+class CheckpointCommitmentError(Exception):
+    """P2-R1 SEC-F03 Gap 2: the checkpoint presented for a review does not match the
+    commitment recorded at the pause (or a review that must carry one has none). Carries a
+    code only; the claim (or decision) was not taken and nothing may run."""
+
+    code: Final = "checkpoint_commitment_mismatch"
+
+    def __init__(self) -> None:
+        super().__init__(self.code)
+
+
+@runtime_checkable
+class CheckpointCommitmentProvider(Protocol):
+    """Optional HITL store capability (Gap 2). A store that offers it records the
+    commitment of a human review pause independently of the runtime's own writes, and its
+    claim / decision paths refuse (``CheckpointCommitmentError``) when the stored
+    checkpoint no longer matches. Ordinary checkpoints never touch it."""
+
+    async def commit_checkpoint(
+        self,
+        review_id: ReviewId,
+        security_context: SecurityContext,
+        commitment: CheckpointCommitment,
+    ) -> None:
+        """Record the commitment once. Raises ``CheckpointCommitmentError`` when the
+        presented values do not match the stored checkpoint, when a different commitment
+        is already recorded, or when the review is no longer pending and unclaimed. A store
+        that does not enforce commitments accepts and ignores the call."""
+        ...
+
+    async def commitment_state(
+        self, review_id: ReviewId, security_context: SecurityContext
+    ) -> CommitmentState:
+        """The recorded commitment and whether this store enforces commitments."""
+        ...

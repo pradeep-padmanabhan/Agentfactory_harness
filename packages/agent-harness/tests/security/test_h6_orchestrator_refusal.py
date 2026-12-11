@@ -23,11 +23,14 @@ from agent_harness.loop import LoopStatus, ModelReply
 from agent_harness.resume_refusal import ResumeRefusalReason, ResumeRefusedError
 from agent_harness.runtime import start_harness
 from tests.helpers import DEV, PROD, Clock, World, environment, make_artifact
-from tests.loop_fixtures import Deployment, ScriptedModel, deployment, tool_call
+from tests.loop_fixtures import TOOL_SCHEMA, Deployment, ScriptedModel, deployment, tool_call
 
 JWT: dict[str, Any] = {"subject_id": "user-1", "principal_type": PrincipalType.JWT}
 TOOLS = {
-    "bindings": [tool_binding("lookup"), tool_binding("wire_transfer")],
+    "bindings": [
+        tool_binding("lookup", input_schema=TOOL_SCHEMA),
+        tool_binding("wire_transfer", input_schema=TOOL_SCHEMA),
+    ],
     "policies": [policy("lookup", "LOW"), policy("wire_transfer", "HIGH")],
 }
 

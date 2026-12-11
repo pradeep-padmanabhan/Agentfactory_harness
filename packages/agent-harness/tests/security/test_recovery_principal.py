@@ -13,6 +13,7 @@ from panasa_runtime_core.testing.builders import NOW
 from agent_harness.loop import LoopStatus
 from agent_harness.resume_refusal import ResumeRefusedError
 from tests.delegation_fixtures import TENANT, initiator
+from tests.helpers import reseal_as_compromised_runtime
 from tests.orchestration_fixtures import Orchestra
 
 # crash recovery: the crashed run is bounded by a real-clock deadline; run it on the
@@ -102,6 +103,12 @@ async def test_a_tampered_checkpoint_initiator_fails_the_subject_binding() -> No
         agent,
         body.replace(SUBJECT.encode(), b"subject-mallory"),
     )
+    # P2-R1 D-F03-1: a payload modified through the database alone fails its keyed MAC
+    with pytest.raises(ResumeRefusedError) as refused:
+        await o.loop.recover(run_id, recovery())  # type: ignore[union-attr]
+    assert refused.value.reason.value == "checkpoint_integrity_failed"
+    # a compromised runtime can re-MAC its forgery; the subject binding still refuses it
+    reseal_as_compromised_runtime(o.loop._runtime, o.state, o.payloads)  # type: ignore[union-attr]
     with pytest.raises(AuthorizationError):
         await o.loop.recover(run_id, recovery())  # type: ignore[union-attr]
     assert not o.events("agent.orchestration.recovered")

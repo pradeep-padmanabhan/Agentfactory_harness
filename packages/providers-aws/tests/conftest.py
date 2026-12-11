@@ -27,6 +27,13 @@ from panasa_providers_aws.kms_signing import KmsActivationSigner, export_trust_a
 from panasa_providers_aws.settings import AwsProviderSettings, load_aws_settings
 from tests.aws_emulator import emulator_backend, selected_backend
 
+# P2-R1 F01: every allowed binding declares a closed argument schema.
+TOOL_SCHEMA = {
+    "type": "object",
+    "properties": {"q": {}, "n": {}, "amount": {}},
+    "additionalProperties": False,
+}
+
 REGION = "eu-west-2"
 TABLE = "customer-activations"
 KEY_1 = "customer-p256-2026a"
@@ -51,7 +58,10 @@ def make_artifact(**overrides: Any) -> DefinitionArtifact:
     capabilities.setdefault(
         "tools",
         {
-            "bindings": [tool_binding("lookup"), tool_binding("wire_transfer")],
+            "bindings": [
+                tool_binding("lookup", input_schema=TOOL_SCHEMA),
+                tool_binding("wire_transfer", input_schema=TOOL_SCHEMA),
+            ],
             "policies": [policy("lookup", "LOW"), policy("wire_transfer", "HIGH")],
         },
     )

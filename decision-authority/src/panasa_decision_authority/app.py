@@ -39,6 +39,7 @@ from panasa_providers_postgres.operator_identity import TenantNotEnabledError
 from panasa_providers_postgres.redaction import install_log_redaction
 from panasa_runtime_core.contracts import ReviewStatus
 from panasa_runtime_core.contracts.common import utc_now
+from panasa_runtime_core.contracts.hitl import CheckpointCommitmentError
 from panasa_runtime_core.contracts.operator_assertion import (
     AssertionRefusal,
     OperatorAction,
@@ -196,6 +197,10 @@ def create_app(
             return _fixed(STATUS[error.refusal], error.refusal.value)
         except TenantNotEnabledError:
             return _fixed(403, "tenant_not_enabled")
+        except CheckpointCommitmentError:
+            # P2-R1 SEC-F03 Gap 2: the run's stored checkpoint is not the one this review
+            # committed to at its pause (or it has no commitment): nothing recorded
+            return _fixed(409, CheckpointCommitmentError.code)
         except Exception:  # database or audit failure: nothing recorded (fail closed)
             return _fixed(503, "decision_store_unavailable")
         if not recorded:

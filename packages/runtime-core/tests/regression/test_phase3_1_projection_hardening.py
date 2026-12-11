@@ -26,6 +26,7 @@ from tests.legacy_parity.fake_catalog import (
     agent_fields,
     load_fixture,
     project,
+    projected_source_hash,
     stored_dict,
     with_changes,
 )
@@ -239,7 +240,7 @@ def test_unchanged_empty_executor_reference_is_unresolved() -> None:
 
 @pytest.mark.parametrize("name", [WIZARD, PLANNER, KYC])
 def test_unchanged_legacy_config_hash(name: str) -> None:
-    assert project(name).source_config_hash == load_fixture(name)["legacy_config_hash"]
+    assert project(name).source_config_hash == projected_source_hash(name)
 
 
 def test_unchanged_lookup_for_another_tenant_is_unresolved() -> None:

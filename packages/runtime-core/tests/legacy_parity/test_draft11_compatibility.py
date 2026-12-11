@@ -28,6 +28,7 @@ from panasa_runtime_core.testing.builders import (
     policy,
     tool_binding,
 )
+from tests.legacy_parity.schema_compat import document_hash, pre_p2r1_document
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "draft10_checkpoints"
 
@@ -56,9 +57,18 @@ def _definitions() -> dict[str, AgentDefinition]:
     }
 
 
-@pytest.mark.parametrize("name", sorted(DRAFT10_HASHES))
+@pytest.mark.parametrize("name", sorted(set(DRAFT10_HASHES) - {"tools"}))
 def test_draft10_definition_hashes_unchanged(name: str) -> None:
     assert definition_hash(_definitions()[name]) == DRAFT10_HASHES[name]
+
+
+def test_draft10_tools_definition_bytes_unchanged_but_now_refused() -> None:
+    """P2-R1 SEC-F01: the draft.10 ``tools`` definition (ALLOW policy, schema stored as
+    ``{}``) keeps its canonical bytes and hash, and is now refused, not reinterpreted."""
+    document = pre_p2r1_document(_definitions()["tools"])
+    assert document_hash(document) == DRAFT10_HASHES["tools"]
+    with pytest.raises(ValidationError, match="schema_empty_ambiguous"):
+        AgentDefinition.model_validate(document)
 
 
 def test_new_orchestration_fields_absent_from_canonical_form_at_default() -> None:

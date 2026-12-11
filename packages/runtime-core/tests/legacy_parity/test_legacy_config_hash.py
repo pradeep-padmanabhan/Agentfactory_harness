@@ -10,7 +10,12 @@ import json
 import pytest
 
 from panasa_runtime_core.config import legacy_config_hash
-from tests.legacy_parity.fake_catalog import FIXTURE_NAMES, load_fixture, project
+from tests.legacy_parity.fake_catalog import (
+    FIXTURE_NAMES,
+    load_fixture,
+    project,
+    projected_source_hash,
+)
 
 
 @pytest.mark.parametrize("fixture", FIXTURE_NAMES)
@@ -23,7 +28,7 @@ def test_r_map_10_legacy_hash_reproduced_exactly(fixture: str) -> None:
 @pytest.mark.parametrize("fixture", FIXTURE_NAMES)
 def test_r_map_10_projection_preserves_source_hash(fixture: str) -> None:
     result = project(fixture)
-    assert result.source_config_hash == load_fixture(fixture)["legacy_config_hash"]
+    assert result.source_config_hash == projected_source_hash(fixture)
 
 
 @pytest.mark.parametrize("fixture", FIXTURE_NAMES)
@@ -31,7 +36,7 @@ def test_r_map_10_artifact_carries_legacy_hash(fixture: str) -> None:
     from panasa_runtime_core.testing.builders import NOW
 
     artifact = project(fixture).to_artifact(created_at=NOW)
-    assert artifact.source_config_hash == load_fixture(fixture)["legacy_config_hash"]
+    assert artifact.source_config_hash == projected_source_hash(fixture)
 
 
 def test_r_map_10_any_stored_change_changes_legacy_hash() -> None:

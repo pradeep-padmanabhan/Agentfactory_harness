@@ -55,6 +55,18 @@ class ResumeRefusalReason(StrEnum):
     """P2-R1 D-F25-2: an ``approved`` review without valid operator-signed decision evidence
     (missing, unverifiable, not bound to this review, outside its validity at the database
     record time, or signed by a key that is no longer active). Nothing claimed, nothing run."""
+    CHECKPOINT_INTEGRITY_FAILED = "checkpoint_integrity_failed"
+    """P2-R1 D-F03-1: the checkpoint payload does not verify against its keyed MAC (modified,
+    replaced, forged at a new sequence, partially sealed or sealed with a key version that is
+    no longer on the ring). Never parsed, never executed; left for reconciliation."""
+    CHECKPOINT_INTEGRITY_UNVERIFIED_LEGACY = "checkpoint_integrity_unverified_legacy"
+    """P2-R1 Gap 1: a checkpoint written before D-F03-1 (no integrity fields at all). Refused
+    exactly like a failed MAC, with a distinct code so operators can tell it from tampering;
+    no fallback accepts it and nothing back-signs it."""
+    CHECKPOINT_COMMITMENT_MISMATCH = "checkpoint_commitment_mismatch"
+    """P2-R1 SEC-F03 Gap 2: the checkpoint presented at a human-review resume is not the one
+    the review's commitment (recorded independently at the pause) names, or a store that
+    enforces commitments holds none for the review. Nothing claimed, nothing run."""
 
 
 class ResumeRefusedError(CheckpointError):
@@ -68,12 +80,15 @@ class ResumeRefusedError(CheckpointError):
 class ResumeForbiddenError(AuthorizationError):
     """A resume refused for identity reasons; keeps Core's ``AUTHORIZATION`` mapping."""
 
-    def __init__(self, reason: ResumeRefusalReason) -> None:
+    def __init__(self, reason: ResumeRefusalReason, *, key_version: int | None = None) -> None:
         self.reason = reason
+        self.key_version = key_version
+        """P2-R1 D-F03-1: the ring version of a checkpoint MAC refused because that version
+        is revoked, expired or unknown (audited as the key state, never the MAC)."""
         super().__init__()
 
 
-_KEY_REASONS = {
+KEY_STATE_REASONS = {
     KeyVersionState.REVOKED: ResumeRefusalReason.SUBJECT_KEY_REVOKED,
     KeyVersionState.EXPIRED: ResumeRefusalReason.SUBJECT_KEY_EXPIRED,
     KeyVersionState.UNKNOWN: ResumeRefusalReason.SUBJECT_KEY_UNKNOWN,
@@ -90,7 +105,7 @@ def classify_resume_refusal(
         return error.reason
     if isinstance(error, AuthorizationError):
         # The engine refused the subject binding: revocation/expiry vs another subject.
-        return _KEY_REASONS.get(key_state, ResumeRefusalReason.SUBJECT_MISMATCH)  # type: ignore[arg-type]
+        return KEY_STATE_REASONS.get(key_state, ResumeRefusalReason.SUBJECT_MISMATCH)  # type: ignore[arg-type]
     return ResumeRefusalReason.CHECKPOINT_MISMATCH
 
 

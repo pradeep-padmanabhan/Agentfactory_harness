@@ -43,6 +43,14 @@ from agent_harness.runtime import HarnessRuntime, start_harness
 from agent_harness.tool_journal import InMemoryToolJournal
 from tests.helpers import Clock, World, environment, make_artifact, registry
 
+TOOL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"q": {}, "n": {}, "amount": {}},
+    "additionalProperties": False,
+}
+"""P2-R1 SEC-F01: explicit, closed argument schema for the fixture tools (an absent or
+empty schema is refused for an allowed tool; extra keys are refused)."""
+
 
 def engine_type() -> Any:
     """The engine every Harness test runs on: Core's reference engine by default, or the
@@ -73,9 +81,9 @@ ARTIFACT = make_artifact(
     capabilities={
         "tools": {
             "bindings": [
-                tool_binding("lookup", description="Look something up"),
-                tool_binding("wire_transfer", description="Move money"),
-                tool_binding("purge", description="Forbidden"),
+                tool_binding("lookup", input_schema=TOOL_SCHEMA, description="Look something up"),
+                tool_binding("wire_transfer", input_schema=TOOL_SCHEMA, description="Move money"),
+                tool_binding("purge", input_schema=TOOL_SCHEMA, description="Forbidden"),
             ],
             "policies": [
                 policy("lookup", "LOW"),

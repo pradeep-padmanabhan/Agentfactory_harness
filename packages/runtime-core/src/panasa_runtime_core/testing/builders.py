@@ -94,11 +94,22 @@ GUARDRAIL_REF = GuardrailRef(
 )
 
 
+NO_ARGUMENTS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": False,
+}
+"""P2-R1 D-F01-1: the explicit form for a tool that takes no arguments."""
+
+
 def tool_binding(name: str = "lookup", **overrides: Any) -> dict[str, Any]:
+    """A tool binding with an explicit no-arguments schema by default (P2-R1 D-F01-1:
+    an absent or empty schema is refused for a binding with an ALLOW policy)."""
     return {
         "tool_name": name,
         "executor_type": "http",
         "executor_ref": f"panasa-agent-a-tool-{name}",
+        "input_schema": dict(NO_ARGUMENTS_SCHEMA),
         **overrides,
     }
 

@@ -19,7 +19,7 @@ from agent_harness.controls import PendingReconciliation, replay_reconciliation
 from agent_harness.errors import ActivationRefusedError
 from agent_harness.loop import ModelReply
 from tests.helpers import make_artifact, operator_ctx
-from tests.loop_fixtures import deployment, tool_call
+from tests.loop_fixtures import TOOL_SCHEMA, deployment, tool_call
 
 HIGH = ModelReply(tool_calls=(tool_call("wire_transfer"),))
 JWT: dict[str, Any] = {"subject_id": "user-1", "principal_type": PrincipalType.JWT}
@@ -31,7 +31,7 @@ def _artifact() -> Any:
     return make_artifact(
         capabilities={
             "tools": {
-                "bindings": [tool_binding("wire_transfer")],
+                "bindings": [tool_binding("wire_transfer", input_schema=TOOL_SCHEMA)],
                 "policies": [policy("wire_transfer", "HIGH")],
             },
             "hitl": {"enabled": True, "timeout_hours": 24},

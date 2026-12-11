@@ -40,6 +40,19 @@ class Checkpoint(CoreModel):
     ``ExecutionState.lineage``. A resume refuses a checkpoint whose metadata lineage
     differs from the payload's (the engine and the Harness both check). Omitted for a
     root run, so root checkpoints are byte-identical to draft.10."""
+    payload_digest: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    """P2-R1 D-F03-1: sha256 (hex) of the payload at ``payload_ref``. Written by the
+    runtime's sealer (``contracts.checkpoint_integrity``), never by a provider."""
+    payload_mac: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    """P2-R1 D-F03-1: keyed MAC binding tenant, agent, run, sequence, reference and digest.
+    The three integrity fields are omitted when absent, so checkpoints written before
+    P2-R1 keep their exact bytes (and are refused on load as unverified legacy)."""
+    payload_key_version: NonNegativeInt | None = Field(default=None, exclude_if=lambda v: v is None)
+    """P2-R1 D-F03-1: the key-ring version the MAC key was derived from."""
 
 
 class CheckpointConflictError(CheckpointError):

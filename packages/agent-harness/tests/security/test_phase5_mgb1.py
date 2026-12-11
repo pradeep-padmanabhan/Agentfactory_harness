@@ -11,6 +11,7 @@ import pytest
 from panasa_runtime_core.contracts import PrincipalType, ReviewStatus, UsageRecord, utc_now
 from panasa_runtime_core.errors import ConfigurationError, ModelError
 from panasa_runtime_core.testing.builders import make_ctx, policy, tool_binding
+from pydantic import ValidationError
 
 from agent_harness.arguments import ArgumentCheck, check_tool_arguments
 from agent_harness.boundaries import ModelRequest
@@ -29,7 +30,7 @@ from agent_harness.loop import (
 from agent_harness.run_identity import RUN_REF_PATTERN
 from tests import loop_fixtures
 from tests.helpers import DEV, PROD, TEST, environment, make_artifact
-from tests.loop_fixtures import Deployment, ScriptedModel, deployment, tool_call
+from tests.loop_fixtures import TOOL_SCHEMA, Deployment, ScriptedModel, deployment, tool_call
 
 JWT: dict[str, Any] = {"subject_id": "user-1", "principal_type": PrincipalType.JWT}
 PIN_A = "a" * 64
@@ -46,7 +47,8 @@ SCHEMA = {
 
 
 def _artifact(schema: dict[str, Any] | None = None) -> Any:
-    extra = {"input_schema": schema} if schema is not None else {}
+    # P2-R1 F01: a binding with an ALLOW policy must declare a closed schema.
+    extra = {"input_schema": schema if schema is not None else TOOL_SCHEMA}
     return make_artifact(
         capabilities={
             "tools": {
@@ -371,18 +373,21 @@ async def test_valid_arguments_still_execute() -> None:
 
 
 async def test_an_unsupported_schema_fails_closed() -> None:
+    # P2-R1 F01 (D-F01-4): an unsupported keyword is now refused when the definition is
+    # validated, before any run starts. Previously (pre-P2R1, preserved in history) the
+    # definition loaded and the call failed at run time with ``tool_schema_unsupported``;
+    # that run-time refusal remains as defence in depth (see the subset test below).
     schema = {"type": "object", "properties": {"q": {"$ref": "#/defs/q"}}}
-    d = await deployment(ModelReply(tool_calls=(tool_call(),)), "done", artifact=_artifact(schema))
-    await d.loop.start(d.request(), make_ctx())  # type: ignore[union-attr]
-    assert d.tools.calls == []
-    tool_message = json.loads(d.model.requests[1])["messages"][-1]
-    assert tool_message["content"] == "tool_schema_unsupported"
+    with pytest.raises(ValidationError, match="schema_unsupported"):
+        _artifact(schema)
+    assert check_tool_arguments({"q": "x"}, schema) is ArgumentCheck.UNSUPPORTED_SCHEMA
 
 
 @pytest.mark.parametrize(
     ("arguments", "schema", "expected"),
     [
-        ({}, {}, ArgumentCheck.VALID),
+        # P2-R1 F01: an empty schema no longer means "accept anything" (D-F01-1).
+        ({}, {}, ArgumentCheck.INVALID),
         (
             {"a": [1, 2]},
             {"properties": {"a": {"type": "array", "items": {"type": "integer"}}}},
@@ -404,7 +409,9 @@ async def test_an_unsupported_schema_fails_closed() -> None:
             ArgumentCheck.UNSUPPORTED_SCHEMA,
         ),
         ({"a": "x"}, {"type": "unknown"}, ArgumentCheck.UNSUPPORTED_SCHEMA),
-        ({"a": 1}, {"description": "annotation only", "type": "object"}, ArgumentCheck.VALID),
+        # P2-R1 F01: objects are closed by default (D-F01-2).
+        ({"a": 1}, {"description": "annotation only", "type": "object"}, ArgumentCheck.INVALID),
+        ({}, {"description": "annotation only", "type": "object"}, ArgumentCheck.VALID),
     ],
 )
 def test_argument_validator_subset(

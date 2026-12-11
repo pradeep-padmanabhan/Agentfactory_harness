@@ -25,7 +25,7 @@ from agent_harness.delegation_signing import delegation_trust_domain
 from agent_harness.runtime import start_delegation_issuer_runtime
 from agent_harness.signing import AsymmetricSignatureVerifier, TrustAnchor
 from tests.helpers import Clock, World, environment, make_artifact
-from tests.loop_fixtures import Deployment, ScriptedModel, ScriptedTools
+from tests.loop_fixtures import TOOL_SCHEMA, Deployment, ScriptedModel, ScriptedTools
 
 TENANT = "tenant-a"
 DELEGATION_KEY_ID = "tenant-a-delegation-1"
@@ -33,9 +33,9 @@ HIGH_SCOPE = "payments:approve"
 
 SPECIALIST_TOOLS = {
     "bindings": [
-        tool_binding("lookup", description="Look something up"),
-        tool_binding("wire_transfer", description="Move money"),
-        tool_binding("purge", description="Delete everything"),
+        tool_binding("lookup", input_schema=TOOL_SCHEMA, description="Look something up"),
+        tool_binding("wire_transfer", input_schema=TOOL_SCHEMA, description="Move money"),
+        tool_binding("purge", input_schema=TOOL_SCHEMA, description="Delete everything"),
     ],
     "policies": [
         policy("lookup", "LOW"),

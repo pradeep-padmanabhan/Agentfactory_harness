@@ -24,6 +24,7 @@ concurrent resumes. Every refusal is classified and audited as ``run.resume_refu
 """
 
 import contextlib
+import hmac
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from contextvars import ContextVar
@@ -64,6 +65,7 @@ from panasa_runtime_core.contracts import (
     assemble_model_context,
     ensure_agent_run_principal,
 )
+from panasa_runtime_core.contracts.checkpoint_integrity import CheckpointIntegrityError
 from panasa_runtime_core.contracts.common import ReviewId, RunId, utc_now
 from panasa_runtime_core.contracts.delegation import (
     DELEGATION_SCOPE,
@@ -74,7 +76,12 @@ from panasa_runtime_core.contracts.delegation import (
     recovered_initiator_context,
 )
 from panasa_runtime_core.contracts.execution import ExecutionStatus
-from panasa_runtime_core.contracts.hitl import DecisionEvidenceInvalidError
+from panasa_runtime_core.contracts.hitl import (
+    CheckpointCommitment,
+    CheckpointCommitmentError,
+    CheckpointCommitmentProvider,
+    DecisionEvidenceInvalidError,
+)
 from panasa_runtime_core.contracts.rag import CitationVerifier
 from panasa_runtime_core.contracts.security import PrincipalType
 from panasa_runtime_core.contracts.state import RunFinalizer
@@ -144,6 +151,7 @@ from agent_harness.business_dedupe import (
     BUSINESS_REFERENCE_DATA_KEY,
     resolve_business_reference,
 )
+from agent_harness.checkpoint_integrity import CheckpointIntegrityGuard
 from agent_harness.controls import (
     INSUFFICIENT_EVIDENCE_TEXT,
     MAX_CONTEXT_CHARS,
@@ -182,6 +190,7 @@ from agent_harness.loop import (
     RunUsage,
 )
 from agent_harness.resume_refusal import (
+    KEY_STATE_REASONS,
     ResumeForbiddenError,
     ResumeRefusal,
     ResumeRefusalReason,
@@ -587,7 +596,12 @@ class HarnessExecutionLoop:
         self._runtime = runtime
         self._registry = registry
         self._engine_factory = engine_factory
-        self._payloads = GuardedPayloadStore(payload_store)
+        self._integrity = CheckpointIntegrityGuard(
+            runtime.checkpoint_sealer, refresh=runtime.ensure_key_ring_fresh
+        )
+        """P2-R1 D-F03-1: every checkpoint is sealed on save and every payload verified on
+        read, for the Harness and for the engine it builds (``_state``, ``_payloads``)."""
+        self._payloads = GuardedPayloadStore(payload_store, self._integrity)
         self._model = model
         self._settings = settings
         self._graph: GraphSpec = GRAPH
@@ -833,7 +847,7 @@ class HarnessExecutionLoop:
         stored_binding: str | None = None
         try:
             try:
-                checkpoint = await active.state.load(run_id, security_context)
+                checkpoint = await self._state(active).load(run_id, security_context)
             except (LookupError, ValueError):
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
             _mark_admitted()  # the run's durable checkpoint exists
@@ -842,7 +856,7 @@ class HarnessExecutionLoop:
             ctx = await runtime.resume_step_context(security_context, capabilities, checkpoint)
             try:
                 state = run_state_from_payload(
-                    await self._payloads.get(security_context, checkpoint.payload_ref)
+                    await self._verified_payload(security_context, checkpoint)
                 )
             except (LookupError, ValueError):
                 raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_MISMATCH) from None
@@ -860,6 +874,7 @@ class HarnessExecutionLoop:
             await self._entry_checks(capabilities, security_context, definition, run_id)
             hitl = capabilities.hitl
             await self._require_enforced_decisions()
+            await self._check_commitment(hitl, review_id, security_context, checkpoint)
             try:
                 decision = await hitl.get_decision(review_id, security_context)
             except LookupError:
@@ -875,6 +890,12 @@ class HarnessExecutionLoop:
                 # P2-R1 D-F25-2: the provider verified the stored operator-signed decision
                 # in the claim transaction and refused it; the claim was not taken.
                 raise ResumeRefusedError(ResumeRefusalReason.DECISION_EVIDENCE_INVALID) from None
+            except CheckpointCommitmentError:
+                # P2-R1 SEC-F03 Gap 2: the store re-checked the stored checkpoint against the
+                # review's commitment inside the claim and refused; the claim was not taken.
+                raise ResumeRefusedError(
+                    ResumeRefusalReason.CHECKPOINT_COMMITMENT_MISMATCH
+                ) from None
             if not claimed:
                 raise ResumeRefusedError(ResumeRefusalReason.ALREADY_RESUMED)
             # F71-D8: the single-use claim is consumed and the approved action continues; a
@@ -894,6 +915,77 @@ class HarnessExecutionLoop:
             await self._refused(active, security_context, run_id, checkpoint, stored_binding, error)
             raise
         return await self._finish(capabilities, outcome, security_context, definition)
+
+    async def _check_commitment(
+        self,
+        hitl: object,
+        review_id: ReviewId,
+        sc: SecurityContext,
+        checkpoint: Checkpoint,
+    ) -> None:
+        """P2-R1 SEC-F03 Gap 2: before the single-use claim, the checkpoint this resume
+        loaded (and verified) must be exactly the one the review's commitment names. The
+        commitment is read from the HITL store, which recorded it at the pause through a
+        path the runtime's own credential cannot alter; a store that enforces commitments
+        and holds none for the review is a refusal. Stores without the capability (and
+        stores that do not enforce it and hold none) are unaffected."""
+        if not isinstance(hitl, CheckpointCommitmentProvider):
+            return
+        try:
+            state = await hitl.commitment_state(review_id, sc)
+        except LookupError:
+            raise ResumeRefusedError(ResumeRefusalReason.REVIEW_NOT_FOUND) from None
+        commitment = state.commitment
+        if commitment is None:
+            if state.enforced:
+                raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_COMMITMENT_MISMATCH)
+            return
+        presented = checkpoint.payload_digest
+        if (
+            commitment.run_id != checkpoint.run_id
+            or commitment.sequence != checkpoint.sequence
+            or presented is None
+            or not hmac.compare_digest(commitment.payload_digest, presented)
+        ):
+            raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_COMMITMENT_MISMATCH)
+
+    async def _commit_pause(
+        self,
+        capabilities: ResolvedCapabilities,
+        outcome: EngineOutcome,
+        sc: SecurityContext,
+    ) -> bool:
+        """P2-R1 SEC-F03 Gap 2: a human-review pause is bound to the checkpoint this process
+        just saved for it. ``False`` when the commitment could not be recorded: the pause is
+        then not released as resumable (a store that enforces commitments would refuse its
+        claim anyway). Specialist waits and stores without the capability are unaffected:
+        ordinary checkpoints never involve the commitment store."""
+        interrupt = outcome.interrupt
+        if (
+            interrupt is None
+            or not interrupt.kind.is_human_review
+            or not capabilities.is_bound(CapabilityName.HITL)
+        ):
+            return True
+        hitl = capabilities.hitl
+        if not isinstance(hitl, CheckpointCommitmentProvider):
+            return True
+        run_id = outcome.state.execution.run_id
+        saved = self._integrity.saved(sc, run_id)
+        if (
+            saved is None
+            or saved.payload_digest is None
+            or saved.sequence != outcome.state.sequence
+        ):
+            return False  # never commit to a checkpoint this process did not save
+        commitment = CheckpointCommitment(
+            run_id=run_id, sequence=saved.sequence, payload_digest=saved.payload_digest
+        )
+        try:
+            await hitl.commit_checkpoint(interrupt.review_id, sc, commitment)
+        except Exception:
+            return False
+        return True
 
     async def _require_enforced_decisions(self) -> None:
         """P2-R1 D-F25-1: in PRODUCTION, re-read the tenant's decision enforcement before
@@ -950,13 +1042,16 @@ class HarnessExecutionLoop:
             await self._refused(active, security_context, run_id, None, None, AuthorizationError())
             raise AuthorizationError()
         try:
-            checkpoint = await active.state.load(run_id, security_context)
+            checkpoint = await self._state(active).load(run_id, security_context)
             _mark_admitted()  # the run's durable checkpoint exists
             state = run_state_from_payload(
-                await self._payloads.get(security_context, checkpoint.payload_ref)
+                await self._verified_payload(security_context, checkpoint)
             )
         except (LookupError, ValueError):
             raise ResumeRefusedError(ResumeRefusalReason.CHECKPOINT_NOT_FOUND) from None
+        except ResumeRefusedError as error:  # P2-R1 D-F03-1: integrity refusal, audited
+            await self._refused(active, security_context, run_id, None, None, error)
+            raise
         if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):
             raise AuthorizationError()
         audit = active.audit if active.is_bound(CapabilityName.AUDIT) else None
@@ -1065,7 +1160,7 @@ class HarnessExecutionLoop:
             scopes=sorted(effective.scopes),
         )
         try:
-            checkpoint = await active.state.load(run_id, initiator_context)
+            checkpoint = await self._state(active).load(run_id, initiator_context)
             definition = await runtime.resume_definition(checkpoint)
             capabilities = runtime.resolve_capabilities(self._registry, definition)
             ctx = await runtime.resume_step_context(initiator_context, capabilities, checkpoint)
@@ -1144,11 +1239,16 @@ class HarnessExecutionLoop:
             raise AuthorizationError()
         active = self._runtime.resolve_resume_capabilities(self._registry)
         try:
-            checkpoint = await active.state.load(run_id, security_context)
+            checkpoint = await self._state(active).load(run_id, security_context)
             state = run_state_from_payload(
-                await self._payloads.get(security_context, checkpoint.payload_ref)
+                await self._verified_payload(security_context, checkpoint)
             )
         except (LookupError, ValueError):
+            return None
+        except ResumeRefusedError as error:
+            # P2-R1 D-F03-1: an unverifiable payload is never settled from or read as
+            # evidence; refused (audited) and left for reconciliation.
+            await self._refused(active, security_context, run_id, None, None, error)
             return None
         if (state.execution.tenant_id, state.execution.agent_id) != (d.tenant_id, d.agent_id):
             raise AuthorizationError()
@@ -1193,7 +1293,7 @@ class HarnessExecutionLoop:
         if found is None:
             return None
         active, checkpoint, state = found
-        store = active.state
+        store = self._state(active)
         if not isinstance(store, RunFinalizer) or FINALIZED_DATA_KEY in state.data:
             return None
         if checkpoint.created_at >= stale_before:
@@ -1288,7 +1388,10 @@ class HarnessExecutionLoop:
             return None
         if decision.status is not ReviewStatus.TIMED_OUT:
             return None  # pending, or decided in time: the caller resumes it
-        await capabilities.hitl.claim_resume(pending.review_id, security_context)
+        try:
+            await capabilities.hitl.claim_resume(pending.review_id, security_context)
+        except CheckpointCommitmentError:
+            return None  # the store refused the stored state: leave it visible
         return REVIEW_EXPIRED
 
     async def _recovery_audit(
@@ -1441,7 +1544,28 @@ class HarnessExecutionLoop:
     # --- graph steps --------------------------------------------------------------------
 
     def _engine(self, capabilities: ResolvedCapabilities) -> ExecutionEngine:
-        return self._engine_factory(capabilities.state, self._payloads)
+        return self._engine_factory(self._state(capabilities), self._payloads)
+
+    async def _verified_payload(self, sc: SecurityContext, checkpoint: Checkpoint) -> bytes:
+        """The checkpoint's payload, verified against its keyed MAC before anyone parses it
+        (P2-R1 D-F03-1). A failure refuses with ``checkpoint_integrity_failed`` or, for a
+        checkpoint written before P2-R1, ``checkpoint_integrity_unverified_legacy``."""
+        try:
+            return await self._payloads.get(sc, checkpoint.payload_ref)
+        except CheckpointIntegrityError as error:
+            version = checkpoint.payload_key_version
+            if version is not None:
+                # the MAC key shares the subject ring: a revoked/expired/unknown version is
+                # refused with the same key-state classification as the subject binding
+                reason = KEY_STATE_REASONS.get(self._runtime.key_version_state(version))
+                if reason is not None:
+                    raise ResumeForbiddenError(reason, key_version=version) from None
+            raise ResumeRefusedError(ResumeRefusalReason(error.reason.value)) from None
+
+    def _state(self, capabilities: ResolvedCapabilities) -> StateProvider:
+        """The capability's state provider behind the checkpoint-integrity guard (P2-R1
+        D-F03-1). Every checkpoint read or write of this loop goes through it."""
+        return self._integrity.state(capabilities.state)
 
     def _steps(self, capabilities: ResolvedCapabilities) -> Mapping[str, ExecutionStep]:
         tools = (
@@ -1684,7 +1808,9 @@ class HarnessExecutionLoop:
             ToolDefinition(
                 name=name,
                 description=bindings[op.tool_name].description,
-                input_schema=bindings[op.tool_name].input_schema,
+                # Exposed operations always have a validated schema (SEC-F01); the
+                # ``or`` only satisfies the type checker and is never reached.
+                input_schema=bindings[op.tool_name].input_schema or {},
             )
             for name, op in self._permitted(definition, state.data).items()
             if op.is_executable_at(now)
@@ -1830,7 +1956,11 @@ class HarnessExecutionLoop:
         binding = bindings.get(op.tool_name)
         if binding is None:
             return ArgumentCheck.INVALID
-        return check_tool_arguments(call.arguments, binding.input_schema)
+        return check_tool_arguments(
+            call.arguments,
+            binding.input_schema,
+            unrestricted_allowed=binding.unrestricted_arguments is not None,
+        )
 
     async def _tools_step(
         self,
@@ -2478,6 +2608,14 @@ class HarnessExecutionLoop:
                 stage_ms=_stage_ms(state.data),
             )
         elif outcome.status is EngineStatus.INTERRUPTED and outcome.interrupt is not None:
+            if not await self._commit_pause(capabilities, outcome, sc):
+                phase = _PHASE.get()
+                raise RunInterruptedError(
+                    run_id,
+                    side_effects_possible=(phase is not None and phase.side_effects_possible)
+                    or _tool_executed(state.data),
+                    cause_code=ResumeRefusalReason.CHECKPOINT_COMMITMENT_MISMATCH.value,
+                )
             result = LoopResult(
                 run_id=run_id,
                 status=LoopStatus.PENDING_REVIEW,
@@ -2567,7 +2705,7 @@ class HarnessExecutionLoop:
         falls back to the mandatory audit path. Without a finaliser the mandatory path is
         used; a sink offering neither keeps today's best-effort write (local test fakes)."""
         audit = capabilities.audit if capabilities.is_bound(CapabilityName.AUDIT) else None
-        state_store = capabilities.state
+        state_store = self._state(capabilities)
         terminal = outcome.status in (
             EngineStatus.COMPLETED,
             EngineStatus.FAILED,
@@ -2651,6 +2789,9 @@ class HarnessExecutionLoop:
         error: BaseException,
     ) -> None:
         key_state = self._runtime.binding_key_state(stored_binding)
+        mac_version = getattr(error, "key_version", None)
+        if stored_binding is None and isinstance(mac_version, int):
+            key_state = self._runtime.key_version_state(mac_version)  # P2-R1 D-F03-1
         reason = classify_resume_refusal(error, key_state)
         if isinstance(error, ResumeRefusedError | ResumeForbiddenError):
             key_state = key_state if reason.value.startswith("subject_key") else None
@@ -2658,6 +2799,8 @@ class HarnessExecutionLoop:
         if key_state is not None and stored_binding is not None:
             with contextlib.suppress(ValueError, IndexError):
                 key_version = int(stored_binding.split(":")[1][1:])
+        elif key_state is not None and isinstance(mac_version, int):
+            key_version = mac_version
         refusal = ResumeRefusal(
             run_id=run_id,
             reason=reason,

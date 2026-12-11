@@ -81,6 +81,7 @@ from panasa_runtime_core.config.agent_definition import (
     ToolPolicy,
     ToolRisk,
     ToolSettings,
+    UnrestrictedArgumentsPolicy,
     capability_digest,
     exposed_operations,
     model_visible_name,
@@ -152,6 +153,7 @@ from panasa_runtime_core.config.startup import (
     load_runtime_definition,
     require_verified_activation,
 )
+from panasa_runtime_core.config.tool_schema import SchemaInspection, inspect_tool_schema
 from panasa_runtime_core.config.validation import (
     Severity,
     ValidationProblem,
@@ -243,6 +245,7 @@ __all__ = [
     "Rule",
     "RuntimeConfig",
     "RuntimeConfigError",
+    "SchemaInspection",
     "ScopeEntry",
     "SequentialStep",
     "Severity",
@@ -267,6 +270,7 @@ __all__ = [
     "ToolSettings",
     "UnknownActivationStatus",
     "UnknownReason",
+    "UnrestrictedArgumentsPolicy",
     "ValidationProblem",
     "VerifiedActivation",
     "VerifiedDefinition",
@@ -279,6 +283,7 @@ __all__ = [
     "ensure_not_revoked",
     "exposed_operations",
     "hashes_equal",
+    "inspect_tool_schema",
     "legacy_config_hash",
     "load_active_definition",
     "load_pinned_definition",

@@ -10,7 +10,7 @@ plane; Core only defines the contract.
 from enum import StrEnum
 from typing import Annotated, Final, Protocol, runtime_checkable
 
-from pydantic import AfterValidator, AwareDatetime, Field, StringConstraints
+from pydantic import AfterValidator, AwareDatetime, StringConstraints
 
 from panasa_runtime_core.contracts.common import CoreModel, FrozenJsonObject, Identifier
 from panasa_runtime_core.contracts.references import (  # moved in draft.8; re-exported
@@ -114,7 +114,9 @@ class ConnectorSpec(CoreModel):
     name: Annotated[str, StringConstraints(min_length=1, max_length=256)]
     description: Annotated[str, StringConstraints(max_length=4096)] = ""
     executor_type: ExecutorType
-    input_schema: FrozenJsonObject = Field(default_factory=dict)
+    input_schema: FrozenJsonObject | None = None
+    """P2-R1 D-F01-1: ``None`` = not configured (a projected binding with an ALLOW policy
+    is then refused); never defaulted to ``{}``."""
     endpoint_template: Annotated[str, StringConstraints(max_length=2048)] | None = None
 
 

@@ -76,7 +76,12 @@ FINDINGS: tuple[Finding, ...] = (
         recommended_remediation=(
             "Decide the contract meaning of an empty schema (architecture decision); then either "
             "treat {} as 'no properties, additionalProperties=false' or refuse it at definition "
-            "validation/signing time. Not implemented under this approval."
+            "validation/signing time. Not implemented under this approval. P2-R1 (D-F01-1, "
+            "D-F01-2, D-F01-4; AR-20261210-P2R1-FINAL-IMPLEMENTATION-01 §1): implemented. Absent "
+            "or empty schemas are refused at definition validation; object schemas are closed by "
+            "default at every level; open arguments require a signed unrestricted_arguments policy "
+            "(approver != author) on an all-LOW binding. REMEDIATED pending P2-R1 acceptance "
+            "(test_zz_p2r1_f01). D-F01-3 deferred to P2-R2."
         ),
         responsible_owner="Harness maintainers (agent-harness, runtime-core config)",
         release_blocking=RB.CONDITIONAL,
@@ -229,7 +234,16 @@ FINDINGS: tuple[Finding, ...] = (
             "Bind the conversation/context part of the checkpoint body to the run (options: "
             "keyed MAC over the payload verified on resume, or runtime-login append-only payloads "
             "with DB-refused UPDATE). Architecture decision; no signing or schema change was made "
-            "under this approval."
+            "under this approval. P2-R1 (D-F03-1, D-F03-2, Gap 1, Gap 2; "
+            "AR-20261210-P2R1-FINAL-IMPLEMENTATION-01 §2): implemented. HMAC-sealed payloads, "
+            "distinct legacy refusal, gated 0029 append-only payloads and gated 0030 "
+            "Decision-Authority review commitment. test_zz_p2r1_f03: the original history "
+            "injection is refused on every store (HMAC; plus 0029 where active), and a compromised "
+            "runtime holding its key file is refused where 0030 is active. The same re-MACed "
+            "injection is REPRODUCED on a store without 0030 "
+            "(p2r1_f03_residual_remaced_injection_without_0030). PARTIALLY REMEDIATED, not closed: "
+            "persistent stores are not upgraded (activation not approved); residuals in "
+            "docs/architecture/P2R1_SEC-F03_RESIDUAL_RISK.md."
         ),
         responsible_owner="Provider maintainers (providers-postgres); Harness maintainers (resume)",
         release_blocking=RB.CONDITIONAL,

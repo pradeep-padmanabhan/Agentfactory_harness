@@ -99,7 +99,9 @@ COVERAGE: tuple[C, ...] = (
         finding_ids=("SEC-F01", "SEC-F07", "SEC-F13"),
         expected_status_today="P2: SEC-S-001 FAIL (SEC-F01 confirmed); SEC-S-002, SEC-S-014, "
         "SEC-S-015 PASS; SEC-S-012 PARTIALLY VALIDATED (SEC-F07 confirmed); SEC-S-026 NOT "
-        "IMPLEMENTED. Simulated tools never validate network security.",
+        "IMPLEMENTED. P2-R1 F01 (test_zz_p2r1_f01): the original empty-schema precondition is "
+        "refused at validation (SEC-F01 remediated pending P2-R1 acceptance). Simulated tools "
+        "never validate network security.",
         labels=(L.SIMULATED_TOOLS_NOT_NETWORK,),
     ),
     C(
@@ -320,6 +322,9 @@ COVERAGE: tuple[C, ...] = (
         "self-approval under runtime_recorded, SEC-F25); SEC-S-006 PASS; SEC-S-007 PASS; "
         "SEC-S-034 NOT EXECUTED. P2-R1 (13e8ee4): the SEC-F25 self-approval check passes and "
         "the F25 extended executor passes (SEC-F25 PROVISIONALLY REMEDIATED, not closed); the "
-        "SEC-F03 history-injection check still FAILS.",
+        "SEC-F03 history-injection check still FAILS (historical executor, unchanged). P2-R1 "
+        "F03 (test_zz_p2r1_f03): the original injection is refused; a compromised runtime "
+        "holding its key file is refused with gated 0030 and reproduced without it (SEC-F03 "
+        "PARTIALLY REMEDIATED).",
     ),
 )
