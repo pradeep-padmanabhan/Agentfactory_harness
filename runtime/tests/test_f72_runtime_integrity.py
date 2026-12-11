@@ -16,11 +16,17 @@ from typing import Any
 
 import pytest
 from agent_harness.execution import FINALIZED_DATA_KEY, TOOL_ATTEMPTS_DATA_KEY
+from agent_harness.key_ring import SecretStoreKeyRing
 from panasa_providers_local.auth_context import local_recovery_context, local_token
+from panasa_providers_local.keys import LocalKeyFile
 from panasa_providers_local.runner import write_example
 from panasa_providers_postgres.connection import connect
 from panasa_providers_postgres.pools import PoolExhaustedError
 from panasa_runtime_core.contracts import utc_now
+from panasa_runtime_core.contracts.checkpoint_integrity import (
+    HmacCheckpointSealer,
+    payload_digest,
+)
 from panasa_runtime_core.contracts.execution import ExecutionStatus
 from panasa_runtime_core.framework import run_state_from_payload, run_state_payload
 
@@ -167,6 +173,25 @@ async def _latest(composition: Any, run_id: str) -> Any:
     return checkpoint, run_state_from_payload(payload)
 
 
+async def _crashed(composition: Any, data: Path, checkpoint: Any, crashed: Any) -> None:
+    """Store ``crashed`` as a new run exactly as the runtime itself would have written it
+    before dying: payload plus a checkpoint sealed with the runtime's own subject key ring
+    (P2-R1 D-F03-1). An unsealed checkpoint is a pre-P2R1 one, refused as legacy."""
+    run_id = crashed.execution.run_id
+    context = local_recovery_context(composition.tenant_id, composition.agent_id)
+    payload = run_state_payload(crashed)
+    ref = await composition.providers.payloads.put(context, run_id, 0, payload)
+    ring = SecretStoreKeyRing(
+        LocalKeyFile(data / "subject_keys.json"), retention=timedelta(days=30)
+    )
+    await ring.refresh()
+    sealed = HmacCheckpointSealer(ring).seal(
+        checkpoint.model_copy(update={"run_id": run_id, "sequence": 0, "payload_ref": ref}),
+        payload_digest(payload),
+    )
+    await composition.providers.state.save(sealed, None)
+
+
 async def test_a_completed_run_is_finalized_with_its_audit_in_one_commit(
     world: PgWorld, data_dir: Path
 ) -> None:
@@ -215,14 +240,7 @@ async def test_an_unaudited_run_stays_visible_and_is_settled_by_the_terminal_swe
         )
         data = {k: v for k, v in state.data.items() if k != FINALIZED_DATA_KEY}
         crashed = state.model_copy(update={"execution": execution, "data": data, "sequence": 0})
-        context = local_recovery_context(composition.tenant_id, composition.agent_id)
-        ref = await composition.providers.payloads.put(
-            context, crashed_id, 0, run_state_payload(crashed)
-        )
-        await composition.providers.state.save(
-            checkpoint.model_copy(update={"run_id": crashed_id, "sequence": 0, "payload_ref": ref}),
-            None,
-        )
+        await _crashed(composition, data_dir, checkpoint, crashed)
         await _bootstrap(
             world,
             "UPDATE panasa.checkpoints SET created_at = now() - interval '2 hours', "
@@ -405,6 +423,60 @@ async def _database_available(world: PgWorld, available: bool) -> None:
         await admin.close()
 
 
+async def test_an_unsealed_legacy_abandoned_run_stays_visible_and_is_never_settled(
+    world: PgWorld, data_dir: Path
+) -> None:
+    """P2-R1 Gap 1: a RUNNING run whose checkpoint predates D-F03-1 (no seal) is never
+    silently trusted. The terminal sweep refuses to settle it (nothing is written); the run
+    stays visible to the operator as unresolved, and the read-only readiness report lists it
+    for draining before the upgrade."""
+    composition, app, token = await _pg(world, data_dir)
+    try:
+        status, body = await call(
+            app, "POST", "/chat", body={"message": "hello", "session_id": "s-1"}, token=token
+        )
+        assert status == 200
+        checkpoint, state = await _latest(composition, body["run_id"])
+        legacy_id = "run-" + "e" * 32
+        execution = state.execution.model_copy(
+            update={"run_id": legacy_id, "status": ExecutionStatus.RUNNING}
+        )
+        data = {k: v for k, v in state.data.items() if k != FINALIZED_DATA_KEY}
+        legacy = state.model_copy(update={"execution": execution, "data": data, "sequence": 0})
+        context = local_recovery_context(composition.tenant_id, composition.agent_id)
+        ref = await composition.providers.payloads.put(
+            context, legacy_id, 0, run_state_payload(legacy)
+        )
+        unsealed = checkpoint.model_copy(
+            update={
+                "run_id": legacy_id,
+                "sequence": 0,
+                "payload_ref": ref,
+                "payload_digest": None,
+                "payload_mac": None,
+                "payload_key_version": None,
+            }
+        )
+        await composition.providers.state.save(unsealed, None)
+        await _bootstrap(
+            world,
+            "UPDATE panasa.checkpoints SET created_at = now() - interval '2 hours', "
+            "body = jsonb_set(body, '{created_at}', to_jsonb(now() - interval '2 hours')) "
+            "WHERE run_id = $1",
+            legacy_id,
+        )
+        assert await composition.terminal_sweep() == []
+        rows = await world.query(
+            "SELECT sequence FROM panasa.checkpoints WHERE run_id = $1", legacy_id
+        )
+        assert [r["sequence"] for r in rows] == [0]  # nothing written for it
+        status, view = await call(app, "GET", f"/operator/runs/{legacy_id}", token=OPERATOR)
+        assert status == 200
+        assert view["unresolved"] is True and view["state_status"] == "running"
+    finally:
+        await composition.aclose()
+
+
 async def test_after_a_complete_outage_admitted_runs_are_found_and_nothing_is_resent(
     world: PgWorld, data_dir: Path
 ) -> None:
@@ -432,14 +504,7 @@ async def test_after_a_complete_outage_admitted_runs_are_found_and_nothing_is_re
         )
         data = {k: v for k, v in state.data.items() if k != FINALIZED_DATA_KEY}
         crashed = state.model_copy(update={"execution": execution, "data": data, "sequence": 0})
-        context = local_recovery_context(composition.tenant_id, composition.agent_id)
-        ref = await composition.providers.payloads.put(
-            context, crashed_id, 0, run_state_payload(crashed)
-        )
-        await composition.providers.state.save(
-            checkpoint.model_copy(update={"run_id": crashed_id, "sequence": 0, "payload_ref": ref}),
-            None,
-        )
+        await _crashed(composition, data_dir, checkpoint, crashed)
         # 3. complete outage of the tenant database
         await _database_available(world, False)
         try:
